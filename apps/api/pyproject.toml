@@ -8,6 +8,7 @@ dependencies = [
   "asyncpg",
   "fastapi",
   "pydantic-settings",
+  "sentry-sdk[fastapi]",
   "sqlalchemy[asyncio]",
   "structlog",
   "uvicorn[standard]",

@@ -3,11 +3,14 @@ from importlib.metadata import PackageNotFoundError, version
 from fastapi import FastAPI
 
 from app.config import Settings, get_settings
+from app.logging import configure_logging
+from app.middleware import RequestIdMiddleware
+from app.observability.sentry import init_sentry
 from app.routers.health import router as health_router
 
 
 def register_middleware(app: FastAPI) -> None:
-    """Register application middleware in one place for later issues."""
+    app.add_middleware(RequestIdMiddleware)
 
 
 def register_handlers(app: FastAPI) -> None:
@@ -27,6 +30,8 @@ def _package_version() -> str:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings if settings is not None else get_settings()
+    configure_logging(resolved_settings)
+    init_sentry(resolved_settings)
     application = FastAPI(
         title="APRON API",
         version=_package_version(),
