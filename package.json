@@ -3,6 +3,8 @@
   "private": true,
   "packageManager": "pnpm@10.15.0",
   "scripts": {
+    "check": "pnpm --filter @apron/web check",
+    "test": "pnpm --filter @apron/web test",
     "e2e": "pnpm --filter @apron/e2e test",
     "e2e:ui": "pnpm --filter @apron/e2e test:ui"
   }

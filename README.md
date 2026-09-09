@@ -1,2 +1,3 @@
-# APRON
-Ledgercross AI Procurement Negotiator
+APRON is the Ledgercross AI Procurement Negotiator.
+Read `docs/ENGINEERING.md` before your first task.
+`make install && make dev`

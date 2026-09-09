@@ -1,0 +1,10 @@
+{
+  "name": "@apron/web",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'scaffold pending'",
+    "build": "echo 'scaffold pending'",
+    "check": "echo 'scaffold pending'",
+    "test": "echo 'scaffold pending'"
+  }
+}
