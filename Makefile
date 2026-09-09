@@ -5,8 +5,8 @@ WEB := apps/web
 
 .PHONY: dev down status logs check test e2e seed lint
 
-dev:            ## start compose infra, api, worker and web in one tmux session
-	@scripts/dev-local.sh up
+dev:            ## start compose infra, api, worker and web in one tmux session (under doppler when available)
+	@if command -v doppler >/dev/null 2>&1 && [ -z "$$DOPPLER_PROJECT" ]; then doppler run -- scripts/dev-local.sh up; else scripts/dev-local.sh up; fi
 
 down:
 	@scripts/dev-local.sh down

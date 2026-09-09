@@ -1,22 +1,39 @@
 ---
 name: dev-local
-description: Start, inspect and stop the one-command local APRON stack (compose infra, api, worker, web in a tmux session). Use when asked to run the app locally, check whether it is up, read its logs, or restart one service.
+description: Start, inspect and stop the one-command local APRON stack (compose infra, api, worker, web in a tmux session). Use when asked to run the app locally, "start the stack", "is the app up", read its logs, restart one service, run migrations or seed.
 user_invocable: true
 ---
 
 # /dev-local
 
-`scripts/dev-local.sh` runs every service in one tmux session named `apron`. Secrets come from Doppler; run it as `doppler run -- make dev` (after `doppler setup` once in the repo root).
+`scripts/dev-local.sh` runs every service in one tmux session named `apron`. Secrets come from Doppler: `doppler run -- make dev` (after `doppler setup` once in the repo root). Parts not built yet are skipped with the issue that creates them.
 
-| Command | Effect |
+| Service | Command (inside its window) | Port | Depends on |
+|---|---|---|---|
+| postgres (pgvector) | `docker compose -f infra/docker-compose.yml up -d --wait` | 5432 | Docker |
+| pgbouncer | same compose stack | 6432 | postgres |
+| minio | same compose stack | 9000 | Docker |
+| api | `uv run uvicorn app.main:app --reload --port 8000` | 8000 | postgres, minio, Doppler env |
+| worker | `uv run python -m app.worker` | none | postgres, Doppler env |
+| web | `pnpm dev --port 5173` | 5173 | api |
+
+| Subcommand | Effect |
 |---|---|
-| `doppler run -- make dev` (or `scripts/dev-local.sh up`) | compose infra (postgres with pgvector on 5432, pgbouncer on 6432, minio on 9000), api on 8000 with reload, worker, web on 5173; each in its own tmux window; parts not built yet are skipped with the issue that creates them |
-| `scripts/dev-local.sh status` | windows running, compose services, api health |
-| `scripts/dev-local.sh logs api` | last 200 lines of a window (`api`, `worker`, `web`, `infra`) |
-| `scripts/dev-local.sh restart worker` | Ctrl-C and rerun that window's command |
-| `scripts/dev-local.sh down` | stop compose and kill the session |
-| `doppler run -- make seed` | load the Harbor Fresh Foods dataset into the default tenant (idempotent) |
+| `up` | preflight (tmux, docker daemon, uv, pnpm), infra first (reused if already listening), then one window per server; idempotent |
+| `down` / `down --all` | kill the session / also stop the compose infra |
+| `status` | windows, compose services, per-port listening check, api identity check, URLs |
+| `logs <api\|worker\|web\|infra>` | last 200 lines of that window |
+| `restart <name>` | Ctrl-C and rerun that window's command |
+| `attach` | `tmux attach -t apron` |
+| `migrate` | `alembic upgrade head` (one-shot, never part of `up`) |
+| `seed` | Harbor Fresh Foods dataset, `TENANT=<slug>` optional (one-shot, idempotent) |
 
-Attach interactively with `tmux attach -t apron`. Prerequisites installed once: Docker (OrbStack on this Mac), tmux, `uv`, `pnpm` via corepack, the Doppler CLI logged in.
+Prerequisites once per machine: Docker (OrbStack on this Mac), tmux, `uv`, `pnpm` via corepack, the Doppler CLI logged in.
 
-For parallel agent loops that need their own stack each, use `crabbox-setup` for an isolated cloud box; the commands are the same inside the box.
+Troubleshooting:
+- `port :8000 listening` but no `api: APRON responding`: another process owns the port; `lsof -ti :8000` and stop it, or change `API_PORT` in the script.
+- A window shows `[api exited]`: read `logs api`, fix, then `restart api`.
+- `docker daemon not running`: start OrbStack, then `up` again; infra is reused if it was already running.
+- Missing env values at startup: you ran the script outside `doppler run`, or the Doppler config has a blank required value (`docs/integrations/doppler.md`).
+
+For parallel agent loops that each need their own stack, use `crabbox-setup`; the subcommands are the same inside the box.
