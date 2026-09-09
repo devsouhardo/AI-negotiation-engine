@@ -8,11 +8,9 @@ import { sendMail } from "./email.js"
 import { env } from "./env.js"
 
 // One pool for Better Auth and for the two lookups the token needs. Every connection works in schema auth
-// (set here rather than through a URL option, which pgbouncer refuses).
-export const pool = new Pool({ connectionString: env.databaseUrl })
-pool.on("connect", (client) => {
-  client.query("set search_path to auth").catch((e: unknown) => console.error("search_path", e))
-})
+// through a startup parameter, so it is in place before the first query. This means the service must talk to
+// Postgres directly (pgbouncer rejects startup options); the compose stack and the dev URL both do.
+export const pool = new Pool({ connectionString: env.databaseUrl, options: "-c search_path=auth" })
 
 type Membership = { organizationId: string; role: string }
 
