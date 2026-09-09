@@ -29,5 +29,5 @@ awk '/^## 20/{p=/^## 2026-06/} p' LOG.md
 ---
 
 ## 2026-09-09 · issue-runner loop created + first run · #ops #infra
-What: New issue-runner loop scaffolded; first run dispatched milestone-6 issue #149 (monorepo scaffold) to a codex worker via Orca orchestration in a fresh top-level worktree, then a follow-up dispatch to the same worker to commit and open the PR after it left the scaffold uncommitted.
-Refs: loops/issue-runner/README.md (new), https://github.com/ledgercross-team/APRON/pull/295 (new).
+What: New issue-runner loop scaffolded; first run dispatched milestone-6 issue #149 (monorepo scaffold) to a codex worker via Orca orchestration in a fresh top-level worktree, then a follow-up dispatch to the same worker to commit and open the PR after it left the scaffold uncommitted. PR #295's CI initially failed (pnpm-workspace.yaml dropped e2e/, invalid packageManager pin); pushed a direct fix, CI went green, user merged, issue #149 auto-closed.
+Refs: loops/issue-runner/README.md (new), https://github.com/ledgercross-team/APRON/pull/295 (merged, d432dc0).
