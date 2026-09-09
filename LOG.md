@@ -67,3 +67,7 @@ Refs: loops/issue-rescope/README.md (updated), docs/ENGINEERING.md (updated), pl
 ## 2026-09-09 · auth service built and verified end to end · #backend #infra
 What: apps/auth (Better Auth on Hono, organization and jwt plugins) runs, migrates and seeds against the local stack; a real sign-in yields an EdDSA JWT carrying org_id, org_role and is_operator that Python verifies through the JWKS, with forged tokens rejected. Production Postgres moves from Neon to a compose service on the Dokploy box.
 Refs: apps/auth/ (new), infra/auth.Dockerfile (new), infra/dokploy/web.compose.yml (updated), docs/integrations/auth.md (new), loops/issue-rescope/README.md (updated).
+
+## 2026-09-09 · auth service live on apron.tuiber.com · #infra #ops
+What: Deployed the Better Auth service through Dokploy: web, auth and postgres healthy behind Traefik with TLS. Fixed the compose service pointing at a nonexistent file, stale Doppler references to deleted Clerk secrets that aborted deploys, and a domain bound to the wrong port. The privacy page Google verification needs is now live at https://apron.tuiber.com/privacy. RESEND_API_KEY is still empty, so mail-dependent flows wait on it.
+Refs: infra/dokploy/web.compose.yml, docs/integrations/auth.md, docs/integrations/gmail.md (updated), loops/issue-rescope/README.md (updated).

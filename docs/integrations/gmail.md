@@ -14,8 +14,8 @@ Cost: GCP projects, the Gmail API, the consent screen and OAuth clients are free
 | App name | APRON by Ledgercross | |
 | Support email and developer contact | a shared Ledgercross mailbox, not a personal address | |
 | Authorized domain | `tuiber.com` | |
-| Homepage URL | `https://apron.tuiber.com` | Served by `apps/web` on Dokploy (`infra/dokploy/web.compose.yml`) |
-| Privacy policy URL | `https://apron.tuiber.com/privacy` | Static route `apps/web/src/routes/privacy.tsx`, text from `docs/legal/privacy-policy.md` |
+| Homepage URL | `https://apron.tuiber.com` | Live, returns 200 (`apps/web` on Dokploy, `infra/dokploy/web.compose.yml`) |
+| Privacy policy URL | `https://apron.tuiber.com/privacy` | Live, returns 200. Static route `apps/web/src/routes/privacy.tsx`, text from `docs/legal/privacy-policy.md` |
 | OAuth client | one client, type Web application | Not yet created |
 | Redirect URIs | `${APP_BASE_URL}/integrations/gmail/callback` for staging and for production, both on the same client | |
 | Client id and secret | Doppler `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` in `stg` and `prd` (same values) | Names exist, values empty |
