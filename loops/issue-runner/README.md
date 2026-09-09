@@ -12,7 +12,7 @@ Consumes: open issues labeled `ready` in the active milestone (currently milesto
 Produces: one PR per run (title = issue title, body ends `Closes #n`), or a signal when a run gets blocked.
 
 ## Current focus
-Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 open issues, 1 closed (#149). #150 and #151 both touch apps/api/app/config.py and apps/api/.env.example, and #151's spec assumes #150's config.py already exists — that's an undocumented dependency the tracker doesn't show (only "Blocked by #149" on both). Running them sequentially: #150 now, #151 once #150 is merged.
+Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 2 closed (#149, #170), #150 has an open PR (#297) awaiting merge. #150 and #151 both touch apps/api/app/config.py and apps/api/.env.example, and #151's spec assumes #150's config.py already exists — that's an undocumented dependency the tracker doesn't show (only "Blocked by #149" on both). Running them sequentially: #150 now, #151 once #150 is merged. Note: another session is also driving this same loop concurrently (shipped #170) — expect to rebase loop README edits.
 
 ## Backlog
 - [x] #149 chore(infra): monorepo scaffold with apps/api, apps/web, infra and Makefile — PR #295 merged (d432dc0), issue closed
