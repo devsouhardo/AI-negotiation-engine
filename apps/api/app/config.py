@@ -77,6 +77,6 @@ def _validation_messages(error: ValidationError) -> list[str]:
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     try:
-        return Settings()  # type: ignore[call-arg]
+        return Settings(**{})
     except ValidationError as error:
         raise RuntimeError("\n".join(_validation_messages(error))) from error

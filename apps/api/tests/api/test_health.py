@@ -1,10 +1,15 @@
 from collections.abc import AsyncIterator
+from typing import Any, cast
 
 import httpx
 import pytest
+from app.config import Settings
 from fastapi import FastAPI
 
-from app.config import Settings
+
+def _settings(values: dict[str, object]) -> Settings:
+    # Environment-derived settings arrive as dynamic keyword values at this boundary.
+    return Settings(**cast("dict[str, Any]", values))
 
 
 def _valid_settings(**overrides: object) -> dict[str, object]:
@@ -28,9 +33,9 @@ def api_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     for name, value in _valid_settings().items():
         monkeypatch.setenv(name, str(value))
 
-    from app.main import create_app
+    from app.main import create_app  # noqa: PLC0415
 
-    return create_app(Settings(_env_file=None, **_valid_settings()))
+    return create_app(_settings({"_env_file": None, **_valid_settings()}))
 
 
 @pytest.fixture
@@ -52,7 +57,7 @@ async def test_healthz_200(client: httpx.AsyncClient) -> None:
 async def test_readyz_200_when_db_up(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.routers import health
+    from app.routers import health  # noqa: PLC0415
 
     class FakeConnection:
         async def execute(self, statement: str) -> None:
@@ -61,9 +66,9 @@ async def test_readyz_200_when_db_up(
         async def close(self) -> None:
             return None
 
-    async def fake_connect(dsn: str, *, timeout: float) -> FakeConnection:
+    async def fake_connect(dsn: str, **kwargs: object) -> FakeConnection:
         assert dsn.startswith("postgresql://")
-        assert timeout == 2
+        assert kwargs["timeout"] == 2
         return FakeConnection()
 
     monkeypatch.setattr(health.asyncpg, "connect", fake_connect)
@@ -77,7 +82,7 @@ async def test_readyz_200_when_db_up(
 async def test_readyz_503_when_db_down(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.routers import health
+    from app.routers import health  # noqa: PLC0415
 
     async def fake_connect(*args: object, **kwargs: object) -> object:
         raise ConnectionRefusedError("database is not listening")

@@ -1,9 +1,14 @@
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
+from app.config import Settings, get_settings
 from pydantic import ValidationError
 
-from app.config import Settings, get_settings
+
+def _settings(values: dict[str, object]) -> Settings:
+    # Environment-derived settings arrive as dynamic keyword values at this boundary.
+    return Settings(**cast("dict[str, Any]", values))
 
 
 def _valid_settings(**overrides: object) -> dict[str, object]:
@@ -52,13 +57,13 @@ def test_missing_required_lists_every_missing_name(
 
 def test_env_must_be_known_value() -> None:
     with pytest.raises(ValidationError) as exc_info:
-        Settings(_env_file=None, **_valid_settings(ENV="prod"))
+        _settings({"_env_file": None, **_valid_settings(ENV="prod")})
 
     assert "ENV" in str(exc_info.value)
 
 
 def test_defaults() -> None:
-    settings = Settings(_env_file=None, **_valid_settings())
+    settings = _settings({"_env_file": None, **_valid_settings()})
 
     assert settings.GMAIL_ENABLED is False
     assert settings.LOG_LEVEL == "INFO"
@@ -67,6 +72,6 @@ def test_defaults() -> None:
 
 def test_unknown_var_rejected() -> None:
     with pytest.raises(ValidationError) as exc_info:
-        Settings(_env_file=None, **_valid_settings(APRON_FOO=1))
+        _settings({"_env_file": None, **_valid_settings(APRON_FOO=1)})
 
     assert "APRON_FOO" in str(exc_info.value)

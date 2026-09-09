@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs test e2e seed check lint api-install web-install install
+.PHONY: dev dev-down dev-logs test e2e seed check check-api check-web fmt lint api-install web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -36,8 +36,17 @@ e2e:
 seed:
 	@echo "seed: not wired yet, see plan/issues"
 
-check:
-	@echo "check: not wired yet, see plan/issues"
+check: check-api check-web
+
+check-api:
+	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests
+	# check_rls added by issue 017
+
+check-web:
+	@test -f apps/web/tsconfig.json && pnpm -C apps/web run check || echo "web: skipped, no tsconfig yet"
+
+fmt:
+	cd apps/api && uv run ruff format . && uv run ruff check --fix .
 
 lint:
 	@echo "lint: not wired yet, see plan/issues"

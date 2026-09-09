@@ -1,0 +1,36 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^apps/api/.*\.py$
+      - id: ruff-format
+        files: ^apps/api/.*\.py$
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run --directory apps/api mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: no-em-dash
+        name: no em dash
+        entry: >-
+          bash -c 'status=0; for file; do if grep -q $'"'"'\u2014'"'"' "$file"; then
+          echo "$file"; status=1; fi; done; exit "$status"' --
+        language: system
+        files: ^(?:docs/[^/]+\.md|apps/.*\.(?:py|ts|tsx))$
+        types_or: [markdown, python, ts, tsx]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        exclude: ^docs/solution-plan-v1\.0\.txt$
+      - id: check-yaml
+      - id: check-added-large-files
+        args: [--maxkb=2048]

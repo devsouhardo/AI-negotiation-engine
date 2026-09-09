@@ -1,8 +1,38 @@
 import os
+from importlib import import_module
+from typing import Protocol, cast
 
-import asyncpg
-import boto3
 import pytest
+
+
+class _Record(Protocol):
+    def __getitem__(self, key: str) -> str: ...
+
+
+class _AsyncpgConnection(Protocol):
+    async def fetch(self, query: str) -> list[_Record]: ...
+
+    async def fetchval(self, query: str) -> str | None: ...
+
+    async def execute(self, query: str) -> str: ...
+
+    async def close(self) -> None: ...
+
+
+class _Asyncpg(Protocol):
+    async def connect(self, dsn: str) -> _AsyncpgConnection: ...
+
+
+class _S3Client(Protocol):
+    def list_buckets(self) -> dict[str, list[dict[str, str]]]: ...
+
+
+class _Boto3(Protocol):
+    def client(self, service_name: str, **kwargs: str) -> _S3Client: ...
+
+
+asyncpg = cast("_Asyncpg", import_module("asyncpg"))
+boto3 = cast("_Boto3", import_module("boto3"))
 
 
 def _setting(name: str, default: str) -> str:
@@ -24,9 +54,7 @@ async def _extension_names(url: str) -> set[str]:
 
 @pytest.mark.asyncio
 async def test_direct_connection_has_pgvector() -> None:
-    url = _setting(
-        "DATABASE_URL", "postgresql+asyncpg://apron:apron@localhost:5432/apron"
-    )
+    url = _setting("DATABASE_URL", "postgresql+asyncpg://apron:apron@localhost:5432/apron")
 
     assert "vector" in await _extension_names(url)
 
