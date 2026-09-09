@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs test e2e seed check check-api check-web fmt lint api-install web-install install
+.PHONY: dev dev-down dev-logs test web e2e seed check check-api check-web fmt lint api-install web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -28,7 +28,10 @@ dev-logs:
 	@docker compose -f infra/docker-compose.yml logs -f
 
 test:
-	@echo "test: not wired yet, see plan/issues"
+	@pnpm -C apps/web run test
+
+web:
+	@pnpm -C apps/web run dev
 
 e2e:
 	@echo "e2e: not wired yet, see plan/issues"
