@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# One-command local stack in a tmux session: compose infra (postgres, pgbouncer, minio), api, worker, web.
+# One-command local stack in a tmux session: compose infra (postgres, pgbouncer, minio), api, worker, auth, web.
 #   scripts/dev-local.sh up            # infra first, then one tmux window per server; idempotent
 #   scripts/dev-local.sh down [--all]  # kill the session; --all also stops the compose infra
 #   scripts/dev-local.sh status        # windows, compose services, port checks
-#   scripts/dev-local.sh logs <name>   # api | worker | web | infra
+#   scripts/dev-local.sh logs <name>   # api | worker | auth | web | infra
 #   scripts/dev-local.sh restart <name>
 #   scripts/dev-local.sh attach
 #   scripts/dev-local.sh migrate       # alembic upgrade head (one-shot, not part of up)
@@ -16,7 +16,8 @@ SESSION="apron"
 COMPOSE="$ROOT/infra/docker-compose.yml"
 API="$ROOT/apps/api"
 WEB="$ROOT/apps/web"
-API_PORT=8000; WEB_PORT=5173; PG_PORT=5432; PGB_PORT=6432; MINIO_PORT=9000
+AUTH="$ROOT/apps/auth"
+API_PORT=8000; WEB_PORT=5173; AUTH_PORT=3001; PG_PORT=5432; PGB_PORT=6432; MINIO_PORT=9000
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*" >&2; }
@@ -64,6 +65,9 @@ cmd_up() {
   else
     warn "apps/api not present yet (issue 001); skipping api and worker"
   fi
+  if [ -f "$AUTH/package.json" ]; then
+    window auth "$AUTH" "pnpm dev"
+  fi
   if [ -f "$WEB/package.json" ]; then
     window web "$WEB" "pnpm dev --port $WEB_PORT"
   else
@@ -83,11 +87,11 @@ cmd_status() {
   if have_session; then say "windows: $(tmux list-windows -t "$SESSION" -F '#W' | tr '\n' ' ')"; else say "session not running"; fi
   [ -f "$COMPOSE" ] && docker compose -f "$COMPOSE" ps --format 'table {{.Service}}\t{{.Status}}' 2>/dev/null || true
   local p
-  for p in "postgres:$PG_PORT" "pgbouncer:$PGB_PORT" "minio:$MINIO_PORT" "api:$API_PORT" "web:$WEB_PORT"; do
+  for p in "postgres:$PG_PORT" "pgbouncer:$PGB_PORT" "minio:$MINIO_PORT" "api:$API_PORT" "auth:$AUTH_PORT" "web:$WEB_PORT"; do
     if port_up "${p##*:}"; then printf '  %-10s :%s listening\n' "${p%%:*}" "${p##*:}"; else printf '  %-10s :%s not listening\n' "${p%%:*}" "${p##*:}"; fi
   done
   if curl -sf "http://localhost:$API_PORT/openapi.json" 2>/dev/null | grep -q '"APRON'; then say "api: APRON responding at http://localhost:$API_PORT"; fi
-  echo "urls: web http://localhost:$WEB_PORT  api http://localhost:$API_PORT  minio http://localhost:$MINIO_PORT"
+  echo "urls: web http://localhost:$WEB_PORT  api http://localhost:$API_PORT  auth http://localhost:$AUTH_PORT/api/auth  minio http://localhost:$MINIO_PORT"
 }
 
 cmd_logs()    { have_session || die "session not running"; tmux capture-pane -p -t "$SESSION:${1:-api}" -S -200; }

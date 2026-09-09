@@ -31,8 +31,8 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 |---|---|---|
 | API | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), Alembic, `uv` | `apps/api` |
 | Worker | Same codebase, separate process (`python -m app.worker`) | Postgres-backed `job` table, `FOR UPDATE SKIP LOCKED`, no Redis |
-| Database | PostgreSQL 16 + pgvector. Local: Docker Compose (postgres + pgbouncer + minio). Prod: Neon (pooled endpoint for the app, direct endpoint for migrations) | RLS on every tenant table |
-| Auth | Better Auth, self-hosted as `apps/auth` (Node 22, Hono, `pg`) on the same Neon database in schema `auth`, mounted at `${WEB_BASE_URL}/api/auth` (same origin as the web app, first-party cookies). Plugins: `organization` (organization = tenant; org role `owner` or `admin` = our `admin`, `member` = our `buyer`), `jwt` (EdDSA, 15 min, claims `sub`, `email`, `name`, `org_id`, `org_role`, `is_operator`). Email and password with verification and reset through Resend. `user.additionalFields.is_operator` | API verifies the JWT against `AUTH_JWKS_URL` (`${WEB_BASE_URL}/api/auth/jwks`), issuer `AUTH_ISSUER`, audience `AUTH_AUDIENCE`. Web gets a token from `authClient.token()` per request. The `auth` schema is owned by Better Auth's CLI migrations and excluded from `check_rls` |
+| Database | PostgreSQL 16 + pgvector. Local: Docker Compose (postgres + pgbouncer + minio). Prod: the `postgres` service in `infra/dokploy/web.compose.yml` on the Dokploy box (volume `pgdata`, `POSTGRES_PASSWORD` from Doppler); one database `apron`, schema `auth` for the auth service, `public` for the API | RLS on every tenant table |
+| Auth | Better Auth, self-hosted as `apps/auth` (Node 22, Hono, `pg`) on the same Postgres in schema `auth`, mounted at `${WEB_BASE_URL}/api/auth` (same origin as the web app, first-party cookies). Plugins: `organization` (organization = tenant; org role `owner` or `admin` = our `admin`, `member` = our `buyer`), `jwt` (EdDSA, 15 min, claims `sub`, `email`, `name`, `org_id`, `org_role`, `is_operator`). Email and password with verification and reset through Resend. `user.additionalFields.is_operator` | API verifies the JWT against `AUTH_JWKS_URL` (`${WEB_BASE_URL}/api/auth/jwks`), issuer `AUTH_ISSUER`, audience `AUTH_AUDIENCE`. Web gets a token from `authClient.token()` per request. The `auth` schema is owned by Better Auth's CLI migrations and excluded from `check_rls` |
 | Object storage | Cloudflare R2 (S3 API) in prod, MinIO locally. Presigned PUT from the browser | never proxy file bytes through the API |
 | Inbound email | Cloudflare Email Routing + Email Worker posting raw MIME to the API with HMAC | tenant key is in the address local part, `in+<tenantkey>@ingest.<domain>` |
 | Mailbox integration | Microsoft Graph (M365) direct. Gmail OAuth scaffolded behind a flag, verification started week 1, never blocking | |
@@ -135,7 +135,7 @@ APP_BASE_URL, WEB_BASE_URL
 ```
 
 Web: `VITE_API_BASE_URL` only; the auth service is same-origin at `/api/auth` (Vite proxies it to `localhost:3001` in dev).
-Auth service (`apps/auth`): `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `WEB_BASE_URL`), `AUTH_DATABASE_URL` (Neon URL with `?options=-c search_path=auth`), `AUTH_JWT_TTL` (seconds, default 900, 60 locally), `APP_BASE_URL` (JWT audience), `ENV`, `RESEND_API_KEY`, `AUTH_FROM`.
+Auth service (`apps/auth`): `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `WEB_BASE_URL`), `AUTH_DATABASE_URL` (plain Postgres URL; the service sets `search_path` to `auth` itself), `AUTH_JWT_TTL` (seconds, default 900, 60 locally), `APP_BASE_URL` (JWT audience), `ENV`, `RESEND_API_KEY`, `AUTH_FROM`.
 
 ## Local development
 

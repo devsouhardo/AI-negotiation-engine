@@ -63,3 +63,7 @@ Refs: loops/issue-rescope/README.md (new), docs/integrations/gmail.md (updated),
 ## 2026-09-09 · auth switched from Clerk to self-hosted Better Auth · #ops #backend #frontend #docs
 What: Second issue-rescope run. Better Auth runs as apps/auth (Node, Hono, pg, same Neon database, schema auth) under /api/auth on the web origin; FastAPI verifies its EdDSA JWTs via JWKS, so the Python backend needs no SDK. Spec, docs, e2e helpers, api settings and Doppler names updated; new issue for the service (spec id 148) blocking #014 and #021. Dokploy host verified able to run it.
 Refs: loops/issue-rescope/README.md (updated), docs/ENGINEERING.md (updated), plan/issues/148.md (new), plan/issues/014.md, plan/issues/021.md, e2e/helpers/auth.ts (new), apps/api/app/config.py.
+
+## 2026-09-09 · auth service built and verified end to end · #backend #infra
+What: apps/auth (Better Auth on Hono, organization and jwt plugins) runs, migrates and seeds against the local stack; a real sign-in yields an EdDSA JWT carrying org_id, org_role and is_operator that Python verifies through the JWKS, with forged tokens rejected. Production Postgres moves from Neon to a compose service on the Dokploy box.
+Refs: apps/auth/ (new), infra/auth.Dockerfile (new), infra/dokploy/web.compose.yml (updated), docs/integrations/auth.md (new), loops/issue-rescope/README.md (updated).

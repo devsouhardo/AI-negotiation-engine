@@ -10,6 +10,7 @@ SELECT format('CREATE DATABASE %I OWNER %I', 'apron_test', 'apron')
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'apron_test')\gexec
 
 CREATE EXTENSION IF NOT EXISTS vector;
+CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION apron;
 
 \connect apron_test
 

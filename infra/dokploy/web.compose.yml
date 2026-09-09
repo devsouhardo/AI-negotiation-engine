@@ -1,8 +1,8 @@
-# Dokploy compose service for the web app at https://apron.tuiber.com.
+# Dokploy compose stack for the web domain (https://apron.tuiber.com): the static web image, the Better Auth
+# service under /api/auth on the same origin, and Postgres for both auth (schema auth) and, later, the API.
 # Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
-# No env vars and no secrets: the build is static. Add the domain in Dokploy's
-# Domains tab (service web, port 80) or keep the labels below; both work.
-# The api and worker stack is a separate file (issue 281).
+# Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills from the prd config.
+# The api and worker stack is a separate file (issue 133) and reaches postgres through this compose's network.
 services:
   web:
     build:
@@ -16,8 +16,64 @@ services:
       - traefik.http.routers.apron-web.rule=Host(`apron.tuiber.com`)
       - traefik.http.routers.apron-web.entrypoints=websecure
       - traefik.http.routers.apron-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.apron-web.priority=1
       - traefik.http.services.apron-web.loadbalancer.server.port=80
+
+  auth:
+    build:
+      context: ../..
+      dockerfile: infra/auth.Dockerfile
+    restart: unless-stopped
+    environment:
+      ENV: ${ENV}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      WEB_BASE_URL: ${WEB_BASE_URL}
+      APP_BASE_URL: ${APP_BASE_URL}
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL}
+      AUTH_JWT_TTL: ${AUTH_JWT_TTL}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      AUTH_FROM: ${AUTH_FROM}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.apron-auth.rule=Host(`apron.tuiber.com`) && PathPrefix(`/api/auth`)
+      - traefik.http.routers.apron-auth.entrypoints=websecure
+      - traefik.http.routers.apron-auth.tls.certresolver=letsencrypt
+      - traefik.http.routers.apron-auth.priority=100
+      - traefik.http.services.apron-auth.loadbalancer.server.port=3001
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: apron
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: apron
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres/init-prod.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apron -d apron"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - default
 
 networks:
   dokploy-network:
     external: true
+
+volumes:
+  pgdata:

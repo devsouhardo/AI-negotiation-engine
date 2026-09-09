@@ -27,7 +27,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: e2e package typecheck
-        run: pnpm install --frozen-lockfile --filter @apron/e2e && pnpm --filter @apron/e2e typecheck
+        run: pnpm install --frozen-lockfile --filter @apron/e2e --filter @apron/auth && pnpm --filter @apron/e2e typecheck && pnpm --filter @apron/auth check && pnpm --filter @apron/auth test
 
   # Proves the Doppler wiring: the staging service token in the GitHub environment fetches the stg config.
   # Secrets are masked by the action; only names and the ENV value are echoed.

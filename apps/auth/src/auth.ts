@@ -1,0 +1,104 @@
+import { betterAuth } from "better-auth"
+import { jwt } from "better-auth/plugins/jwt"
+import { organization } from "better-auth/plugins/organization"
+import { Pool } from "pg"
+
+import { buildClaims } from "./claims.js"
+import { sendMail } from "./email.js"
+import { env } from "./env.js"
+
+// One pool for Better Auth and for the two lookups the token needs. Every connection works in schema auth
+// (set here rather than through a URL option, which pgbouncer refuses).
+export const pool = new Pool({ connectionString: env.databaseUrl })
+pool.on("connect", (client) => {
+  client.query("set search_path to auth").catch((e: unknown) => console.error("search_path", e))
+})
+
+type Membership = { organizationId: string; role: string }
+
+async function membership(userId: string, organizationId: string | null | undefined): Promise<Membership | null> {
+  if (!organizationId) return null
+  const r = await pool.query<Membership>(
+    'select "organizationId", role from member where "userId" = $1 and "organizationId" = $2',
+    [userId, organizationId],
+  )
+  return r.rows[0] ?? null
+}
+
+async function firstOrganization(userId: string): Promise<string | null> {
+  const r = await pool.query<{ organizationId: string }>(
+    'select "organizationId" from member where "userId" = $1 order by "createdAt" limit 1',
+    [userId],
+  )
+  return r.rows[0]?.organizationId ?? null
+}
+
+export const auth = betterAuth({
+  appName: "APRON",
+  database: pool,
+  trustedOrigins: [env.webBaseUrl],
+  user: {
+    additionalFields: {
+      // Set by operators through SQL or the seed script, never by the user (input: false).
+      is_operator: { type: "boolean", required: false, defaultValue: false, input: false },
+    },
+  },
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendMail({ to: user.email, kind: "reset", url, subject: "Reset your APRON password", text: `Reset your password: ${url}` })
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendMail({ to: user.email, kind: "verification", url, subject: "Verify your APRON email", text: `Verify your email: ${url}` })
+    },
+  },
+  session: {
+    expiresIn: 60 * 60 * 24 * 7,
+    cookieCache: { enabled: true, maxAge: 5 * 60 },
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        // A fresh session starts in the user's first organization, so the first token already carries org_id.
+        before: async (session) => ({ data: { ...session, activeOrganizationId: await firstOrganization(session.userId) } }),
+      },
+    },
+  },
+  advanced: {
+    database: { generateId: "uuid" },
+    useSecureCookies: env.isProduction,
+    // Behind Traefik the socket address is the proxy, so per-IP rate limiting needs the forwarded header.
+    ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
+  },
+  rateLimit: { enabled: true, storage: "database" },
+  plugins: [
+    organization({
+      invitationExpiresIn: 60 * 60 * 24 * 7,
+      sendInvitationEmail: async (data) => {
+        const url = `${env.webBaseUrl}/accept-invitation?id=${data.id}`
+        await sendMail({
+          to: data.email,
+          kind: "invitation",
+          url,
+          subject: `Join ${data.organization.name} on APRON`,
+          text: `${data.inviter.user.name} invited you to ${data.organization.name}: ${url}`,
+        })
+      },
+    }),
+    jwt({
+      jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
+      jwt: {
+        issuer: env.baseUrl,
+        audience: env.appBaseUrl,
+        expirationTime: `${env.jwtTtlSeconds}s`,
+        definePayload: async ({ user, session }) =>
+          buildClaims(user, await membership(user.id, (session as { activeOrganizationId?: string | null }).activeOrganizationId)),
+      },
+    }),
+  ],
+})

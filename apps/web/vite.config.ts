@@ -19,6 +19,10 @@ export default defineConfig({
       "@": path.resolve(srcPath),
     },
   },
+  server: {
+    // same-origin auth in dev, as in production where Traefik routes /api/auth to apps/auth
+    proxy: { "/api/auth": "http://localhost:3001" },
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["src/test/setup.ts"],

@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs migrate migration test web e2e seed check check-api check-web fmt lint api-install web-install install
+.PHONY: dev dev-down dev-logs migrate migration test web e2e seed check check-api check-web check-auth fmt lint api-install web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -36,6 +36,7 @@ migration:
 
 test:
 	@pnpm -C apps/web run test
+	@test -f apps/auth/package.json && pnpm -C apps/auth run test || echo "auth: skipped"
 
 web:
 	@pnpm -C apps/web run dev
@@ -44,9 +45,10 @@ e2e:
 	@echo "e2e: not wired yet, see plan/issues"
 
 seed:
-	@echo "seed: not wired yet, see plan/issues"
+	@test -f apps/auth/package.json && pnpm -C apps/auth seed || echo "seed: auth not present"
+	@echo "seed: api dataset not wired yet, see plan/issues"
 
-check: check-api check-web
+check: check-api check-web check-auth
 
 check-api:
 	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests
@@ -54,6 +56,9 @@ check-api:
 
 check-web:
 	@test -f apps/web/tsconfig.json && pnpm -C apps/web run check || echo "web: skipped, no tsconfig yet"
+
+check-auth:
+	@test -f apps/auth/tsconfig.json && pnpm -C apps/auth run check || echo "auth: skipped, no tsconfig yet"
 
 fmt:
 	cd apps/api && uv run ruff format . && uv run ruff check --fix .
