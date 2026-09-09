@@ -9,10 +9,11 @@ apps/api/        FastAPI, SQLAlchemy async, Alembic, worker (python -m app.worke
 apps/web/        React 19, Vite, TypeScript strict, Tailwind, TanStack Router+Query   [created by issue 007]
 infra/           docker-compose.yml (local), Dockerfile, dokploy/compose.yml
 scripts/         dev-local.sh, lint/ (custom lints), repo tooling
+devbox/, cbx.sh, setup.sh, .crabbox.yaml   isolated Daytona box per agent (see .claude/skills/crabbox/SKILL.md)
 docs/            system of record: ENGINEERING.md, index.md, architecture, testing, glossary, e2e-flows, runbooks
 e2e/             system tests with real accounts per role: specs, flows, helpers (see e2e/README.md)
 plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitHub sync)
-.claude/skills/  repo skills: verify
+.claude/skills/  repo skills: dev-local, verify, new-loop, crabbox
 ```
 
 ## Golden rules (mechanically checked where possible)

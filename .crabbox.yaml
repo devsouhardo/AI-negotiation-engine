@@ -1,0 +1,26 @@
+# crabbox: an isolated Daytona box per agent, driven by cbx.sh. See .claude/skills/crabbox/SKILL.md.
+provider: daytona
+target: linux
+daytona:
+  snapshot: apron-test            # built from devbox/Dockerfile (see that file's header)
+  workRoot: /home/daytona/crabbox
+sync:
+  exclude:
+    - node_modules
+    - dist
+    - .venv
+    - __pycache__
+    - .pytest_cache
+    - .mypy_cache
+    - .ruff_cache
+    - test-results
+    - playwright-report
+    - evidence
+    - verification
+    - e2e/.auth
+    - .crabbox
+    - "**/.env"
+    - "**/.env.*"
+env:
+  allow:
+    - DOPPLER_TOKEN               # a config-scoped dev service token; the box runs everything through `doppler run`
