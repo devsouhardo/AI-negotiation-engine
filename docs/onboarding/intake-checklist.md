@@ -1,0 +1,73 @@
+# Customer intake checklist
+
+## Decisions
+
+| Decision | Default | Options | Lands in | Owner | Status |
+| --- | --- | --- | --- | --- | --- |
+| Pilot mail platform | Microsoft 365 for at least two of first three pilots. | Microsoft 365, IT allow-list, manual forward, shared mailbox | not stored (mailbox connection) | Account owner | Confirm at intake |
+| First ERP | NetSuite; CSV remains universal fallback. | NetSuite, CSV, XLSX | not stored (import mapping) | Account owner | Pending, not blocking |
+| Tax convention | Assume exclusive only after customer mapping confirms it. | Exclusive after mapping confirmation, inclusive after mapping confirmation | tax_default | Customer admin | Confirm during mapping |
+| Tenant currency | One base currency per tenant; manual FX fallback outside supported source. | ISO 4217 base currency, manual FX fallback | base_currency | Customer admin | Confirm at intake |
+| Buyer count | 1 to 5 buyers and one admin for initial pilots. | 1 to 5 buyers, one admin | not stored (tenant membership) | Customer admin | Confirm at intake |
+| Site structure | One entity initially; optional site field. | One entity, optional site field | single_site | Customer admin | Confirm at intake |
+| Won definition | Supplier-written confirmation; manual agreed price allowed with buyer evidence. | Supplier-written confirmation, manual agreed price with buyer evidence | won_definition | Procurement lead | Confirm at intake |
+| Retention | 365 days default; minimum 30 days where policy permits. | 30 days minimum where policy permits, 365 days default | retention_days | Customer admin | Confirm before import |
+| Data residency | Default US; region-pinned tenant configuration where required. | US default, required pinned region | region | Customer admin | Confirm before import |
+| Autonomy | Human sends supplier messages in MVP. | Human sends, bounded autonomy after approval | autonomy_level | Procurement lead | Confirm at intake |
+| Supplier pricing confidentiality | Do not cite unless explicitly permitted. | Do not cite, cite when explicitly permitted | not stored (per supplier do_not_cite) | Procurement lead | Confirm per supplier |
+| Weekly digest | Enabled by default. | Enabled, disabled | digest_enabled | Customer admin | Confirm at intake |
+| Cross-customer benchmark | Not in MVP or roadmap until legal review. | Not available pending legal review | not stored (refused pending legal review) | Ledgercross | Not available |
+
+## Paperwork
+
+1. Send the NDA using the template owned by #173.
+2. Send the DPA with the subprocessor register attached. The templates and register remain owned by #173; do not duplicate them here.
+3. Have the customer return signed copies of the NDA and DPA.
+4. Record the signed-copy date in the sign-off block, then mark `nda_dpa_signed` and `subprocessor_list_sent`.
+5. Confirm that export and deletion on termination are available through #177. Retention is enforced by the daily job from #176.
+
+## Mail ingestion tier
+
+- **M365 direct:** Connect the customer's Microsoft 365 mailbox. Choose this when the pilot can grant Microsoft admin consent and direct mailbox access is acceptable.
+- **IT allow-list of inbound domain:** Ask IT to allow-list the inbound domain. Choose this when direct mailbox access is restricted but inbound routing is approved.
+- **Manual forward:** Have a buyer forward supplier messages. Choose this when the customer needs the fastest fallback with no integration approval.
+- **Shared mailbox:** Route supplier messages to a shared mailbox. Choose this when the procurement team already manages supplier mail centrally.
+
+Proof artifact: forward one supplier email to `in+<ingest_key>@ingest.<domain>` and confirm it appears in the documents list.
+
+Gmail and Google OAuth remain pending, not blocking, and no pilot waits for them.
+
+## ERP path
+
+Request the NetSuite sandbox, but no pilot waits for it. NetSuite is pending, not blocking. Use a CSV or XLSX export as the path for the first import.
+
+## Sample data
+
+Use the [sample request](sample-request.md) to ask for the initial export. Import the sample through the mapping screen, where the tax convention is confirmed. The tax convention is never assumed.
+
+## Checklist ids
+
+| ID | Human label | Blocks import |
+| --- | --- | --- |
+| `nda_dpa_signed` | NDA / DPA signed | Yes |
+| `sample_received` | 100-line PO sample received | Yes |
+| `region_retention_decided` | Region and retention decided | Yes |
+| `m365_admin_consent` | M365 admin consent | Yes |
+| `ms_publisher_verified` | Microsoft publisher verification | Yes |
+| `google_oauth_verified` | Google OAuth verification | No |
+| `netsuite_sandbox` | NetSuite sandbox | No |
+| `item_master_imported` | Item master imported (CSV) | Yes |
+| `contracts_uploaded` | Contracts uploaded | Yes |
+| `do_not_cite_reviewed` | Do-not-cite reviewed per supplier | Yes |
+| `policy_limits_set` | Policy limits set | Yes |
+| `subprocessor_list_sent` | Subprocessor list sent | Yes |
+
+## Sign-off
+
+- Tenant slug: ______________________________
+- Region: ___________________________________
+- Retention days: ____________________________
+- Base currency: _____________________________
+- Mail tier: _________________________________
+- Admin name: ________________________________
+- Date: ______________________________________
