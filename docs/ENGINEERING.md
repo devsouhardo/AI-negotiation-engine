@@ -76,8 +76,9 @@ apps/
       api/               generated types + fetch client
       components/
       lib/
-    e2e/                 Playwright
+    (no e2e here; system tests live in the top-level e2e/ package)
 docs/                    this file, the plan, ADRs
+e2e/                     system tests: specs (auth, crud, routes, journey), flows per user flow, helpers, fixtures
 plan/                    issue spec and generated issue bodies
 infra/                   docker-compose.yml (local), Dockerfile, dokploy/compose.yml, scripts
 ```
@@ -114,7 +115,7 @@ Test types and where they live:
 - `tests/api/`: `httpx.AsyncClient` against the app with a real Postgres (compose `db_test`), one transaction per test rolled back at the end. Auth is mocked by signing a JWT with a test key (`tests/conftest.py::auth_headers(tenant, role)`).
 - `tests/rls/`: same but through pgbouncer (`DATABASE_URL_POOLED`) and using two tenants. These are the isolation proofs.
 - `tests/golden/`: JSON input/expected pairs for extraction and classification. Run against the real model only in the nightly `evals` workflow; in PR CI they run against recorded responses (cassettes under `tests/golden/cassettes/`).
-- Web: Vitest for components and pure functions, Playwright under `apps/web/e2e/` against the seeded dev stack.
+- Web: Vitest for components and pure functions. System e2e is the top-level `e2e/` package (Playwright) with real Clerk accounts for every role, run against the seeded dev stack or staging; see `e2e/README.md` and `docs/e2e-flows.md`.
 
 ## Environment variables
 

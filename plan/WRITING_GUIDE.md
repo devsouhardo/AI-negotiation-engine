@@ -43,7 +43,7 @@ Concrete instructions. Function signatures where they matter. Names of endpoints
 The specific mistakes this task invites. Every non-negotiable that applies here, stated for this task, not in general.
 
 ## Tests first
-Written before implementation. Exact file paths under tests/ or apps/web/src or apps/web/e2e, and named test cases, one line each, in the form:
+Written before implementation. Exact file paths under tests/, apps/web/src or the top-level e2e/ package, and named test cases, one line each, in the form:
 - `tests/unit/test_normalize.py::test_gloves_example_lands_at_0_488`: normalize(...) returns Decimal("0.488") with assumptions == []
 Every branch, every error path, and every rule named in Do gets a case. Money paths get a hypothesis property test. API routes get a 200, a 4xx for each failure mode, and a cross-tenant 404 case.
 

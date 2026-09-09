@@ -9,7 +9,8 @@ apps/api/        FastAPI, SQLAlchemy async, Alembic, worker (python -m app.worke
 apps/web/        React 19, Vite, TypeScript strict, Tailwind, TanStack Router+Query   [created by issue 007]
 infra/           docker-compose.yml (local), Dockerfile, dokploy/compose.yml
 scripts/         dev-local.sh, lint/ (custom lints), repo tooling
-docs/            system of record: ENGINEERING.md, index.md, architecture, testing, glossary, runbooks
+docs/            system of record: ENGINEERING.md, index.md, architecture, testing, glossary, e2e-flows, runbooks
+e2e/             system tests with real accounts per role: specs, flows, helpers (see e2e/README.md)
 plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitHub sync)
 .claude/skills/  repo skills: verify
 ```
@@ -39,6 +40,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 | What every screen shows, with dummy data | https://ss.iosrank.lol/procurement-negotiator-app (source `docs/product-mock.html`) |
 | Layers and request paths | `docs/architecture.md` |
 | Test types, fixtures, cassettes, golden sets | `docs/testing.md` |
+| Every user flow and the spec that proves it | `docs/e2e-flows.md`, `e2e/README.md` |
 | Domain words (canonical item, pack, normalization, confidence, evidence, firewall, stages) | `docs/glossary.md` |
 | Runbooks | `docs/runbooks/` (created by issue 140) |
 | The work itself | GitHub issues; spec in `plan/issues.yaml`, bodies in `plan/issues/`, sync via `plan/README.md` |
@@ -58,7 +60,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 make dev     # scripts/dev-local.sh up: compose infra, api, worker, web in one tmux session
 make check   # ruff, mypy, tsc, eslint, check_rls, scripts/lint/boundaries.py
 make test    # api unit + api + rls, web vitest
-make e2e     # playwright against the seeded dev stack
+make e2e     # the e2e/ suite with real accounts against the seeded stack
 make seed    # Harbor Fresh Foods dataset
 ```
 

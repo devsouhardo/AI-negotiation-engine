@@ -1,0 +1,71 @@
+# APRON end-to-end suite
+
+System tests through the real app: real Clerk accounts for every user type, real data seeded from the product mock, real endpoints, no bypass. This suite is the per-PR gate and the definition of "the project works".
+
+## What "e2e pass" means
+
+All of the following green on the seeded stack:
+
+1. `specs/auth.spec.ts`: real sign-in, org selection and sign-out; wrong password rejected without a 5xx; signed-out redirects.
+2. `specs/crud.spec.ts`: every operation in the OpenAPI spec, as buyer, admin and anonymous: 2xx where allowed, 401, 403, 404 and 422 as RFC 9457 problem details where not, and never a 5xx anywhere, including malformed bodies.
+3. `specs/routes.spec.ts`: every web route in `routes.json` renders for buyer and admin with zero console errors and zero non-2xx requests (the buyer's 403 on admin routes is the only allowed exception).
+4. `specs/journey.spec.ts`: the whole product from CSV import to realized savings, asserting the mock's numbers at every step.
+5. `flows/*.spec.ts`: one spec per user flow (setup, documents and import, review, suppliers and items, contracts, email ingestion, comparison, opportunities, negotiation, approvals, policy, savings, digest, activity, tenant export and delete, roles and isolation, onboarding and users). Every user type is exercised: buyer, admin, a second tenant's admin, a platform operator, a user with no organization, a freshly invited user and a freshly signed-up tenant owner.
+6. `specs/polish.spec.ts`: every route for both roles at desktop and phone width: no serious or critical accessibility violation (axe, WCAG 2 A and AA), no horizontal overflow, every form control labelled, visible focus ring, a real page title, true-black theme, no em dashes in rendered copy, and loading and error states per data block.
+7. `flows/edge-cases.spec.ts`: empty and not-found states, filters with no matches, unicode and long and whitespace inputs, inline validation, number formatting, double submits, refresh mid-flow, browser back, expired session token, role change mid-session, wrong-type and oversize uploads, duplicate uploads, scanned and encrypted and oversized PDFs, emails without Message-ID or over the size limit or malformed, concurrent approval decisions, rate limits, offline recovery, timezones and currencies.
+8. Every page in every spec is watched: a console error or a non-2xx response fails the test unless the test declares that status on that path with `allow()` and says why.
+
+While a screen is not built yet its flow spec is `test.fixme` and reports as such; the suite is green when no fixme remains and every spec passes. `docs/GATES.md` (issue 146) links the suite from the production gates.
+
+## Accounts
+
+All accounts are real users in the Clerk development instance (local) or staging instance (staging). Passwords and keys live in Doppler (`dev` and `stg` configs), never in the repo.
+
+| Role | Email | Org | Used for |
+|---|---|---|---|
+| buyer | buyer@harborfresh.test | Harbor Fresh Foods Ltd | every buyer flow |
+| admin | admin@harborfresh.test | Harbor Fresh Foods Ltd | approvals, policy, settings, do-not-cite |
+| otherAdmin | admin@nordictest.test | Nordic Test Co | isolation through UI and API |
+| operator | operator@harborfresh.test | Harbor Fresh Foods Ltd, `is_operator` | cross-tenant job list |
+| noOrg | noorg@harborfresh.test | none | not-provisioned page, 403 everywhere |
+| invitee, owner | created per run with `+clerk_test` addresses, deleted afterwards | | invitation and tenant provisioning |
+
+Sessions are minted once per role in `helpers/global-setup.ts` by signing in through the UI and saving storage state under `.auth/` (gitignored, refreshed every 6 hours). Only `specs/auth.spec.ts` and the onboarding flow sign in during a test.
+
+`+clerk_test` addresses with code `424242` are Clerk's sanctioned way to run the real sign-up on development instances; they do not exist on production instances, which is one of the reasons the suite refuses production.
+
+## Environment
+
+```
+E2E_WEB_URL, E2E_API_URL
+E2E_BUYER_EMAIL, E2E_BUYER_PASSWORD, E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_ORG_NAME
+E2E_OTHER_ADMIN_EMAIL, E2E_OTHER_ADMIN_PASSWORD, E2E_OTHER_ORG_NAME      (optional; isolation flows skip without them)
+E2E_OPERATOR_EMAIL, E2E_OPERATOR_PASSWORD                                (optional)
+E2E_NOORG_EMAIL, E2E_NOORG_PASSWORD                                      (optional)
+E2E_CLERK_PUBLISHABLE_KEY, E2E_CLERK_SECRET_KEY                          (dev or staging instance; live keys are refused)
+E2E_INGEST_HMAC_SECRET, E2E_INGEST_ADDRESS                               (for email flows)
+```
+
+## Running
+
+```
+make dev && make seed                       # or point E2E_WEB_URL and E2E_API_URL at staging
+doppler run --config dev -- pnpm e2e        # whole suite
+pnpm --filter @apron/e2e test:crud          # the API floor only
+pnpm --filter @apron/e2e test flows/negotiation.spec.ts
+pnpm --filter @apron/e2e report             # open the HTML report with traces and videos
+```
+
+The suite never boots the app. It refuses to run when the API has no `/testing` router (production), when a Clerk key is a live key, or when the stack is not seeded.
+
+## Adding a spec with a feature PR
+
+Every screen or endpoint PR adds or un-fixmes its flow spec, adds its routes to `routes.json`, and adds `data-testid` handles only where roles, labels and text are not enough. The suite compounds; it is never trimmed to go green.
+
+## When a test fails
+
+Classify first: a real bug (fix the code), a stale test (the contract changed, confirmed from the diff, update the test), or environment (stack down, not seeded, rate limit). Never loosen or delete an assertion to pass.
+
+## External services
+
+Clerk: development or staging instance only. Email inbound: signed posts to `/ingest/email`, never a real mailbox. Microsoft Graph: a test tenant mailbox on staging only, driven by its own flow in issue 073. Model calls: recorded cassettes; a live call in e2e is a failure.

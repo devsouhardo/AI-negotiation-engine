@@ -31,8 +31,8 @@ test:           ## api unit + api + rls, web vitest
 	@if [ -f $(API)/pyproject.toml ]; then (cd $(API) && uv run pytest tests/unit tests/api -q && uv run pytest tests/rls -q); else echo "apps/api not present yet (issue 001)"; fi
 	@if [ -f $(WEB)/package.json ]; then (cd $(WEB) && pnpm vitest run); else echo "apps/web not present yet (issue 007)"; fi
 
-e2e:            ## playwright against the seeded dev stack
-	@if [ -d $(WEB)/e2e ]; then (cd $(WEB) && pnpm exec playwright test); else echo "apps/web/e2e not present yet (issue 143)"; fi
+e2e:            ## the system suite in e2e/ against the running, seeded stack (see e2e/README.md)
+	@pnpm --filter @apron/e2e test
 
 seed:           ## load the Harbor Fresh Foods dataset (TENANT=<slug>)
 	@if [ -f $(API)/scripts/seed.py ]; then (cd $(API) && uv run python scripts/seed.py --tenant $${TENANT:-harbor-fresh}); else echo "seed.py not present yet (issue 041)"; fi

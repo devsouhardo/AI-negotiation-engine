@@ -13,7 +13,7 @@ Tests are written before implementation. Every issue names its test files and ca
 | Security | `apps/api/tests/security/` | injection fixtures, tool matrix, cross-tenant fuzz, retry proofs | yes, job `security` |
 | Contract | `apps/api/tests/contract/` | schemathesis over the OpenAPI spec, no 5xx, problem details on 4xx | yes |
 | Web unit | `apps/web/src/**/*.test.tsx` | Vitest, rendering rules and pure logic | yes |
-| E2E | `apps/web/e2e/` | Playwright against the seeded dev or staging stack | yes, job `e2e` |
+| E2E | `e2e/` (top-level package) | Playwright with real Clerk accounts per role against the seeded dev or staging stack; specs, flows, API floor, route sweep. Catalog in `docs/e2e-flows.md` | yes, job `e2e` |
 | Evals | nightly workflow | golden sets against the live model, `AI_CASSETTES=off` | nightly |
 | Load | `infra/load/` | k6 against staging with budgets | manual |
 
@@ -34,6 +34,6 @@ Tests are written before implementation. Every issue names its test files and ca
 
 ```
 make test          # unit, api, rls, web vitest
-make e2e           # playwright on the dev stack after make seed
+make e2e           # the e2e/ suite on the running seeded stack (doppler run --config dev -- make e2e)
 cd apps/api && uv run pytest tests/unit/test_normalize.py -q
 ```

@@ -1,0 +1,27 @@
+{
+  "comment": "Every web route. Static routes are visited as-is; dynamic routes take their id from the API list endpoint named in `from`. Frontend issues add a line when they add a route; specs/routes.spec.ts visits all of them as buyer and admin.",
+  "routes": [
+    { "path": "/", "issue": 122 },
+    { "path": "/setup", "issue": 24 },
+    { "path": "/setup/email", "issue": 75 },
+    { "path": "/documents", "issue": 49 },
+    { "path": "/documents/{id}/map", "from": "/documents?kind=other&source=csv", "issue": 46 },
+    { "path": "/review", "issue": 61 },
+    { "path": "/suppliers", "issue": 68 },
+    { "path": "/suppliers/{id}", "from": "/suppliers", "issue": 68 },
+    { "path": "/items", "issue": 68 },
+    { "path": "/items/{id}", "from": "/items", "issue": 68 },
+    { "path": "/contracts", "issue": 99 },
+    { "path": "/contracts/{id}", "from": "/contracts", "issue": 99 },
+    { "path": "/compare?rfqId={id}", "from": "/rfqs", "issue": 86 },
+    { "path": "/opportunities", "issue": 98 },
+    { "path": "/opportunities?id={id}", "from": "/opportunities", "issue": 98 },
+    { "path": "/negotiations", "issue": 113 },
+    { "path": "/negotiations/{id}", "from": "/negotiations", "issue": 113 },
+    { "path": "/approvals", "issue": 114 },
+    { "path": "/policy", "issue": 115, "adminOnly": true },
+    { "path": "/savings", "issue": 121 },
+    { "path": "/digest", "issue": 123 },
+    { "path": "/activity", "issue": 125 }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@apron/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "test:flows": "playwright test flows",
+    "test:crud": "playwright test specs/crud.spec.ts",
+    "test:routes": "playwright test specs/routes.spec.ts",
+    "test:journey": "playwright test specs/journey.spec.ts",
+    "test:polish": "playwright test specs/polish.spec.ts",
+    "test:edge": "playwright test flows/edge-cases.spec.ts",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^24.3.0",
+    "typescript": "^5.9.2"
+  }
+}
