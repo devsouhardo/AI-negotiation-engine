@@ -35,3 +35,7 @@ Refs: loops/issue-runner/README.md (new), https://github.com/ledgercross-team/AP
 ## 2026-09-09 · issue #170 intake checklist docs shipped · #ops #docs
 What: Dispatched docs-lane issue #170 to a codex worker via Orca orchestration (supervised worker-start, new top-level worktree); coordinator verified the worker's two onboarding docs against all five of the issue's Verify commands plus `make check` before pushing, opening PR #296, waiting on CI, and squash-merging. Issue auto-closed; worktree and remote branch cleaned up.
 Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-team/APRON/pull/296 (merged).
+
+## 2026-09-09 · issue #173 shipped, #174 partially scaffolded (real steps stay human-only) · #ops #docs
+What: #173 (security package: subprocessor register, NDA/DPA templates, data flow, retention) dispatched to codex, verified against all Verify commands, PR #298 merged, issue closed. #174 (Gmail OAuth verification) requires real GCP/Google/Doppler actions no agent can legitimately perform; scoped a codex worker down to docs-only (gmail.md with every field TBD, unpublished privacy-policy.md text), fixed a stale cross-reference, merged PR #299 without closing the issue, and commented the remaining human checklist on #174.
+Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-team/APRON/pull/298 (merged), https://github.com/ledgercross-team/APRON/pull/299 (merged), https://github.com/ledgercross-team/APRON/issues/174 (comment, still open).
