@@ -55,23 +55,31 @@ async def test_healthz_200(client: httpx.AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_readyz_200_when_db_up(
-    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+    client: httpx.AsyncClient,
 ) -> None:
-    from app.routers import health  # noqa: PLC0415
+    from app.db.engine import get_engine  # noqa: PLC0415
 
     class FakeConnection:
-        async def execute(self, statement: str) -> None:
-            assert statement == "SELECT 1"
+        async def __aenter__(self) -> "FakeConnection":
+            return self
 
-        async def close(self) -> None:
+        async def __aexit__(self, *args: object) -> None:
             return None
 
-    async def fake_connect(dsn: str, **kwargs: object) -> FakeConnection:
-        assert dsn.startswith("postgresql://")
-        assert kwargs["timeout"] == 2
-        return FakeConnection()
+        async def execute(self, statement: object) -> None:
+            assert str(statement) == "SELECT 1"
 
-    monkeypatch.setattr(health.asyncpg, "connect", fake_connect)
+    class FakeEngine:
+        def connect(self) -> FakeConnection:
+            return FakeConnection()
+
+    fake_engine = FakeEngine()
+
+    def fake_get_engine() -> FakeEngine:
+        return fake_engine
+
+    application = cast("FastAPI", cast("httpx.ASGITransport", client._transport).app)
+    application.dependency_overrides[get_engine] = fake_get_engine
     response = await client.get("/readyz")
 
     assert response.status_code == 200
@@ -80,14 +88,21 @@ async def test_readyz_200_when_db_up(
 
 @pytest.mark.asyncio
 async def test_readyz_503_when_db_down(
-    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+    client: httpx.AsyncClient,
 ) -> None:
-    from app.routers import health  # noqa: PLC0415
+    from app.db.engine import get_engine  # noqa: PLC0415
 
-    async def fake_connect(*args: object, **kwargs: object) -> object:
-        raise ConnectionRefusedError("database is not listening")
+    class FakeEngine:
+        def connect(self) -> None:
+            raise ConnectionRefusedError("database is not listening")
 
-    monkeypatch.setattr(health.asyncpg, "connect", fake_connect)
+    fake_engine = FakeEngine()
+
+    def fake_get_engine() -> FakeEngine:
+        return fake_engine
+
+    application = cast("FastAPI", cast("httpx.ASGITransport", client._transport).app)
+    application.dependency_overrides[get_engine] = fake_get_engine
     response = await client.get("/readyz")
 
     assert response.status_code == 503

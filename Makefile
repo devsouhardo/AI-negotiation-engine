@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs test web e2e seed check check-api check-web fmt lint api-install web-install install
+.PHONY: dev dev-down dev-logs migrate migration test web e2e seed check check-api check-web fmt lint api-install web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -26,6 +26,13 @@ dev-down:
 
 dev-logs:
 	@docker compose -f infra/docker-compose.yml logs -f
+
+migrate:
+	cd apps/api && uv run alembic upgrade head
+
+migration:
+	@test -n "$(name)" || (echo "usage: make migration name=..." >&2; exit 1)
+	cd apps/api && uv run alembic revision --autogenerate -m "$(name)"
 
 test:
 	@pnpm -C apps/web run test
