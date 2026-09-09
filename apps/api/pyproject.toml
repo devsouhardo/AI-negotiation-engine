@@ -1,0 +1,27 @@
+[project]
+name = "apron-api"
+version = "0.1.0"
+description = "Ledgercross AI Procurement Negotiator API"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "alembic",
+  "asyncpg",
+  "fastapi",
+  "pydantic-settings",
+  "sqlalchemy[asyncio]",
+  "structlog",
+  "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+  "httpx",
+  "mypy",
+  "pytest",
+  "pytest-asyncio",
+  "ruff",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
