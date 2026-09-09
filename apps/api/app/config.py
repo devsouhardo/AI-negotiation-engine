@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     DATABASE_URL: PostgresDsn
     DATABASE_URL_POOLED: PostgresDsn
     DATABASE_URL_TEST: PostgresDsn | None = None
+    DATABASE_URL_TEST_POOLED: PostgresDsn | None = None
 
     CLERK_JWKS_URL: str
     CLERK_ISSUER: str

@@ -1,0 +1,71 @@
+services:
+  postgres:
+    # Digest pin (linux/amd64): sha256:eac621400b7b7ff52493883e41e930e3d104695fea5b68cc0c42370cf7880067
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: apron
+      POSTGRES_PASSWORD: apron
+      POSTGRES_DB: apron
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apron -d apron"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  pgbouncer:
+    # Digest pin (linux/amd64): sha256:d0c07e077a1dda16eb1f317e1a38bf6fc6446285f706fb63ec202a51fc6b5f5d
+    image: edoburu/pgbouncer:latest
+    ports:
+      - "6432:6432"
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U apron"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  minio:
+    # Digest pin (linux/amd64): sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: apron
+      MINIO_ROOT_PASSWORD: apronapron
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/minio/health/live"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  minio-init:
+    # Digest pin (linux/amd64): sha256:eb4ea9884b77704230e2423e9004d2fa738dc272876b9cc41a297d29443b8780
+    image: minio/mc:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mc alias set local http://minio:9000 apron apronapron &&
+        mc mb --ignore-existing local/apron &&
+        mc mb --ignore-existing local/apron-test
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  pgdata:
+  miniodata:

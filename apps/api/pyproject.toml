@@ -15,6 +15,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "boto3",
   "httpx",
   "mypy",
   "pytest",
