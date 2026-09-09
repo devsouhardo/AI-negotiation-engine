@@ -12,7 +12,7 @@ Consumes: open issues labeled `ready` in the active milestone (currently milesto
 Produces: one PR per run (title = issue title, body ends `Closes #n`), or a signal when a run gets blocked.
 
 ## Current focus
-Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 6 closed (#149, #170, #150, #173, #151; #174 partially done, stays open for the human-only GCP/Google/Doppler steps). #152, #154, #158 all ready but #152/#154 share Makefile targets and #152/#158 both append to pyproject.toml's dependencies list — landing #154 (lint/mypy tooling) first, then #152 and #158 in parallel once it merges.
+Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 7 closed (#149, #170, #150, #173, #151, #154; #174 partially done, stays open for the human-only GCP/Google/Doppler steps). #152 and #158 now dispatched in parallel on top of #154; only remaining overlap is one dependencies-list line in pyproject.toml, expected to need a manual merge fix on whichever PR lands second.
 
 ## Backlog
 - [x] #149 chore(infra): monorepo scaffold with apps/api, apps/web, infra and Makefile — PR #295 merged (d432dc0), issue closed
@@ -21,9 +21,9 @@ Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues
 - [x] #173 docs: NDA, DPA templates, subprocessor register and security package skeleton — PR #298 merged, issue closed, unblocks #289
 - [~] #174 ops: start Google OAuth app verification for Gmail scopes — docs-only scaffold merged in PR #299 (Refs #174, not Closes); GCP project, OAuth consent screen, Doppler secrets, screenshots and the actual Google submission remain human-only work, issue stays open
 - [x] #151 chore(infra): docker compose dev stack — PR #300 merged (f050166), issue closed
-- [x] #154 chore(infra): ruff, mypy strict, pre-commit and make check — PR #301 open, CI green, awaiting merge
-- [ ] #152 feat(api): SQLAlchemy async engine, session, Base model and Alembic bootstrap — queued, starts once #154 merges
-- [ ] #158 feat(api): structured logging with request id, tenant id and Sentry integration — queued, starts once #154 merges
+- [x] #154 chore(infra): ruff, mypy strict, pre-commit and make check — PR #301 merged (321e2bb), issue closed
+- [ ] #152 feat(api): SQLAlchemy async engine, session, Base model and Alembic bootstrap — dispatched to codex in parallel with #158, run 2026-09-09
+- [ ] #158 feat(api): structured logging with request id, tenant id and Sentry integration — dispatched to codex in parallel with #152, run 2026-09-09
 
 ## Evidence & analysis
 (none yet)
@@ -43,3 +43,4 @@ Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues
 2026-09-09 | run: user squash-merged PR #300 (f050166), issue #151 auto-closed.
 2026-09-09 | run: asked to run #152, #154, #158 in parallel; found #152/#154 share Makefile targets and #152/#158 both append to apps/api/pyproject.toml's dependencies list. User chose: land #154 first, then #152+#158 in parallel. Dispatched #154 to codex via orchestration (new top-level worktree), told it two more PRs will rebase on top of it.
 2026-09-09 | run: #154 worker_done landed clean — removed two pre-existing type: ignore comments in config.py/health.py by fixing real types (asyncpg/boto3 Protocol boundaries) instead of suppressing, opened PR #301, CI green, 4/4 lint-config tests plus pre-commit all green. Worker released, worktree removed. Awaiting merge before dispatching #152 and #158 in parallel.
+2026-09-09 | run: user squash-merged PR #301 (321e2bb), issue #154 auto-closed. Pulled main, dispatched #152 and #158 to two separate codex workers in parallel (separate top-level worktrees), each told about the other's expected pyproject.toml dependencies-list overlap and instructed not to try to coordinate directly.
