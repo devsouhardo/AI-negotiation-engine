@@ -21,7 +21,7 @@ Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues
 - [x] #173 docs: NDA, DPA templates, subprocessor register and security package skeleton — PR #298 merged, issue closed, unblocks #289
 - [~] #174 ops: start Google OAuth app verification for Gmail scopes — docs-only scaffold merged in PR #299 (Refs #174, not Closes); GCP project, OAuth consent screen, Doppler secrets, screenshots and the actual Google submission remain human-only work, issue stays open
 - [x] #151 chore(infra): docker compose dev stack — PR #300 merged (f050166), issue closed
-- [ ] #154 chore(infra): ruff, mypy strict, pre-commit and make check — dispatched to codex, run 2026-09-09
+- [x] #154 chore(infra): ruff, mypy strict, pre-commit and make check — PR #301 open, CI green, awaiting merge
 - [ ] #152 feat(api): SQLAlchemy async engine, session, Base model and Alembic bootstrap — queued, starts once #154 merges
 - [ ] #158 feat(api): structured logging with request id, tenant id and Sentry integration — queued, starts once #154 merges
 
@@ -42,3 +42,4 @@ Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues
 2026-09-09 | run: #151 worker hit two real questions (boto3 not in pyproject.toml scope; docker compose 5.5.1 exit-1 quirk on the expected minio-init one-shot exit) — answered both, opened PR #300. worker_done claimed 4/4 tests passing, but its MinIO bucket test was a hand-rolled ~90-line AWS SigV4 signer avoiding a pyproject.toml edit, contradicting the boto3 answer given. Caught this in review of the diff (not just the claim), fixed directly in the worktree (added boto3 as a dev dep, replaced the signer with a 9-line boto3.client call), then dispatched a follow-up to the same worker (had docker access this shell lacks) to re-verify the full Verify block and push. It came back green (15/15 full API suite), pushed as fea3a9c, PR #300 updated. Worker released, worktree removed.
 2026-09-09 | run: user squash-merged PR #300 (f050166), issue #151 auto-closed.
 2026-09-09 | run: asked to run #152, #154, #158 in parallel; found #152/#154 share Makefile targets and #152/#158 both append to apps/api/pyproject.toml's dependencies list. User chose: land #154 first, then #152+#158 in parallel. Dispatched #154 to codex via orchestration (new top-level worktree), told it two more PRs will rebase on top of it.
+2026-09-09 | run: #154 worker_done landed clean — removed two pre-existing type: ignore comments in config.py/health.py by fixing real types (asyncpg/boto3 Protocol boundaries) instead of suppressing, opened PR #301, CI green, 4/4 lint-config tests plus pre-commit all green. Worker released, worktree removed. Awaiting merge before dispatching #152 and #158 in parallel.
