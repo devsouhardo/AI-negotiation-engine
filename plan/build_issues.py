@@ -192,7 +192,8 @@ def link_sub_issue(epic: str, iid: str) -> None:
     q = "mutation($p:ID!,$c:ID!){ addSubIssue(input:{issueId:$p, subIssueId:$c, replaceParent:true}){ issue{ number } } }"
     p = subprocess.run(["gh", "api", "graphql", "-f", f"query={q}", "-f", f"p={MAP[epic]['node_id']}", "-f", f"c={MAP[iid]['node_id']}"], text=True, capture_output=True)
     time.sleep(0.8)
-    if p.returncode != 0 and "already" not in (p.stderr + p.stdout).lower():
+    err = (p.stderr + p.stdout).lower()
+    if p.returncode != 0 and "already" not in err and "duplicate" not in err:
         raise RuntimeError(f"sub-issue {epic}<-{iid}: {(p.stderr + p.stdout)[:300]}")
 
 
