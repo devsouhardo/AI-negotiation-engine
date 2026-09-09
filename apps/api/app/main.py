@@ -1,0 +1,43 @@
+from importlib.metadata import PackageNotFoundError, version
+
+from fastapi import FastAPI
+
+from app.config import Settings, get_settings
+from app.routers.health import router as health_router
+
+
+def register_middleware(app: FastAPI) -> None:
+    """Register application middleware in one place for later issues."""
+
+
+def register_handlers(app: FastAPI) -> None:
+    """Register application exception handlers in one place for later issues."""
+
+
+def register_routers(app: FastAPI) -> None:
+    app.include_router(health_router)
+
+
+def _package_version() -> str:
+    try:
+        return version("apron-api")
+    except PackageNotFoundError:
+        return "0.1.0"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved_settings = settings if settings is not None else get_settings()
+    application = FastAPI(
+        title="APRON API",
+        version=_package_version(),
+        openapi_url="/openapi.json",
+    )
+    if settings is not None:
+        application.dependency_overrides[get_settings] = lambda: resolved_settings
+    register_middleware(application)
+    register_handlers(application)
+    register_routers(application)
+    return application
+
+
+app = create_app()
