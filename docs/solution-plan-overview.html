@@ -726,19 +726,20 @@
 
 <!-- ============================================================ -->
 <h2 id="services">19 Services, subscriptions and plans</h2>
-<p>What the build runs on, decided in the engineering guide in the repo. Backend follows the plan (FastAPI and PostgreSQL); everything else was chosen to keep the number of vendors small and to avoid a broker, a mailbox aggregator and a separate inbound-mail provider. Prices are list prices as of September 2026 and are indicative; confirm on each vendor's pricing page when the account is created.</p>
+<p>What the build runs on, decided in the engineering guide in the repo. Backend follows the plan (FastAPI and PostgreSQL); hosting is self-managed on Dokploy to keep the monthly bill flat; the model and embeddings come from Google Gemini on Vertex AI so the AI vendor is one Google Cloud project with a pinned US region. Everything else was chosen to keep the number of vendors small and to avoid a broker, a mailbox aggregator and a separate inbound-mail provider. Prices are list prices as of September 2026 and are indicative; confirm on each vendor's pricing page when the account is created.</p>
 
 <div class="wrap">
 <table>
 <tr><th>Service</th><th>Used for</th><th>Plan for the pilot</th><th>Indicative cost</th><th>Notes</th></tr>
 <tr><td>GitHub</td><td>Repo, issues, milestones, Actions CI and deploy</td><td>Team</td><td>$4 per user per month</td><td>Branch protection and required checks on a private repo need Team. 3,000 Actions minutes included.</td></tr>
-<tr><td>Railway</td><td>API and worker containers, staging and production, us-east</td><td>Pro</td><td>$20 per seat per month plus usage, expect $30 to $80 usage</td><td>Two services from one image per environment. Log drain and private networking on Pro.</td></tr>
+<tr><td>Dokploy on a VPS</td><td>API and worker as a Docker Compose stack, Traefik with TLS, staging and production environments in one project</td><td>Dokploy open source (free), VPS from Hetzner Ashburn (4 vCPU, 8 GB)</td><td>About $20 to $40 per month for the VPS; Dokploy Cloud optional at $4.50 per month</td><td>Images built by CI and pushed to GitHub Container Registry. Host hardening and log rotation are part of the setup issue.</td></tr>
 <tr><td>Neon</td><td>PostgreSQL 16 with pgvector, pooled endpoint, point-in-time restore</td><td>Launch for staging, Scale for production</td><td>$19 plus $69 per month</td><td>Scale gives 30-day restore history for production; staging keeps 7 days on Launch.</td></tr>
 <tr><td>Cloudflare</td><td>R2 object storage (presigned uploads), Email Routing plus an Email Worker for inbound supplier mail, DNS for the ingest domain</td><td>Free plan, Workers Paid, R2 pay as you go</td><td>$5 per month plus about $0.015 per GB stored, no egress fees</td><td>Email Routing is free. One domain for <code>ingest.&lt;domain&gt;</code>, about $12 per year.</td></tr>
+<tr><td>Doppler</td><td>Secrets management: one project with dev, staging and production configs; containers start through the Doppler CLI, Vercel and GitHub Actions are synced by integrations</td><td>Developer plan for a small team, Team plan if seats exceed the free limit</td><td>$0 to about $21 per user per month</td><td>The repo and the Dokploy UI never hold secret values; rotation is a Doppler update plus a redeploy.</td></tr>
 <tr><td>Vercel</td><td>Web app hosting, preview deployment per pull request</td><td>Pro</td><td>$20 per seat per month</td><td>Hobby is non-commercial only.</td></tr>
 <tr><td>Clerk</td><td>Authentication, organizations as tenants, admin and buyer roles</td><td>Pro</td><td>$25 per month, 10,000 monthly active users included</td><td>Default org roles are enough; custom roles would need the B2B add-on, which the MVP does not use.</td></tr>
-<tr><td>Anthropic API</td><td>Extraction, classification, item matching, drafting, reply parsing; Opus-tier model configured by environment variable</td><td>Pay as you go, standard usage tier</td><td>$5 input and $25 output per million tokens; expect $50 to $300 per pilot per month depending on document volume</td><td>Nightly evals add a fixed cost; PR CI uses recorded responses and costs nothing. Customers needing zero data retention require a separate agreement with the vendor.</td></tr>
-<tr><td>Voyage AI</td><td>Embeddings for document chunks and item matching</td><td>Pay as you go</td><td>$0.06 per million tokens, first 200 million free</td><td>Negligible at pilot scale.</td></tr>
+<tr><td>Google Cloud Vertex AI (Gemini)</td><td>Extraction, classification, item matching, drafting, reply parsing; Pro-tier and Flash-tier model ids configured by environment variable; embeddings from the same project</td><td>Pay as you go, Vertex AI enabled on one project, one service account</td><td>Pro-tier about $1.25 input and $10 output per million tokens, Flash-tier about $0.30 and $2.50; embeddings about $0.15 per million tokens; expect $20 to $150 per pilot per month</td><td>Region pinned to a US location. Vertex AI does not train on customer prompts. Nightly evals add a fixed cost; PR CI uses recorded responses and costs nothing.</td></tr>
+
 <tr><td>Resend</td><td>Weekly buyer digest and test sends</td><td>Free, Pro if volume grows</td><td>$0, or $20 per month above 3,000 emails</td><td>Needs a verified sending domain.</td></tr>
 <tr><td>Sentry</td><td>Errors and traces for API, worker and web with release tagging</td><td>Team</td><td>$26 per month</td><td>Developer tier is single user and too small for a team.</td></tr>
 <tr><td>Better Stack (or Cloudflare health checks)</td><td>Uptime checks on health endpoints and web root, paging</td><td>Free</td><td>$0</td><td>Ten monitors on the free tier are enough.</td></tr>
@@ -748,7 +749,7 @@
 </table>
 </div>
 
-<p><strong>Fixed monthly total for a four-person team, staging and production:</strong> roughly $300 to $350 before usage. With Railway usage and model spend for three pilots, plan on $500 to $1,200 per month during the beta. Model spend is the only line that scales with customer volume, and it is capped per tenant by the pipeline's document limits.</p>
+<p><strong>Fixed monthly total for a four-person team, staging and production:</strong> roughly $250 to $320 before usage. With model spend for three pilots, plan on $350 to $800 per month during the beta. Model spend is the only line that scales with customer volume, and it is capped per tenant by the pipeline's document limits.</p>
 
 <h3>Deliberately not used</h3>
 <ul>
@@ -757,10 +758,11 @@
   <li><span class="m">A hosted vector database.</span> pgvector on Neon.</li>
   <li><span class="m">A product analytics or LLM observability suite.</span> The audit log and agent run tables are the observability the plan asks for; Sentry covers errors.</li>
   <li><span class="m">OCR.</span> Text-layer PDFs only in the MVP; scanned documents go to review.</li>
+  <li><span class="m">A managed container platform and a separate embeddings vendor.</span> Dokploy on one VPS and Vertex AI embeddings keep both costs inside services already in use.</li>
 </ul>
 
 <h3>Accounts to create in week 1</h3>
-<p>In the order the issues need them: GitHub Team on the organization, Cloudflare (domain, R2, email routing), Neon, Railway, Vercel, Clerk, Sentry, Anthropic and Voyage API keys, Microsoft Entra app registration and Partner Center, Google Cloud project, Resend. Every key goes into Railway, Vercel or GitHub environment secrets; none into the repository.</p>
+<p>In the order the issues need them: GitHub Team on the organization, Cloudflare (domain, R2, email routing), Neon, Doppler (project and three configs), a VPS with Dokploy installed, GitHub Container Registry access for Dokploy, Vercel, Clerk, Sentry, a Google Cloud project with Vertex AI enabled and a service account key, Microsoft Entra app registration and Partner Center, Resend. Every key goes into Doppler; Dokploy, Vercel and GitHub Actions receive it from there; none into the repository.</p>
 
 <div class="rule" style="margin-top:36px">If the system cannot reliably establish what the company bought, what the supplier quoted, what the comparable unit is, what the contract permits and what the customer is authorized to do, it must stop rather than guess.</div>
 <p class="m">The goal is not an AI that can negotiate. It is a system where every procurement action is traceable, policy-compliant, economically defensible and safe to execute. Autonomy is a reward the product earns from its own evidence.</p>

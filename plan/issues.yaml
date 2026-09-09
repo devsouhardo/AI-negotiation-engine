@@ -38,7 +38,7 @@ epics:
   E15: {title: "Epic: Web intelligence screens", lane: frontend, ms: P5, desc: "Quote comparison, opportunities with evidence chain, contracts, price history, email setup."}
   E16: {title: "Epic: Web negotiation and savings screens", lane: frontend, ms: P7, desc: "Negotiation workspace, approvals, policy, savings, digest preview, overview dashboard, AI activity."}
   E17: {title: "Epic: Security and adversarial testing", lane: security, ms: P8, desc: "Adversarial golden set, tool permission matrix, cross-tenant fuzz, retry and idempotency proofs, load tests, hardening, backup drill."}
-  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Railway, Neon, R2, Vercel, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
+  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Dokploy on a VPS, Doppler secrets, Neon, R2, Vercel, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
   E19: {title: "Epic: End-to-end and definition of done", lane: infra, ms: P8, desc: "Playwright journey, API contract fuzz, zero unhandled 4xx/5xx sweep, production gates checklist."}
 
 issues:
@@ -271,7 +271,7 @@ issues:
     p: P0
     blocked_by: []
     scope: >-
-      docs/security/ with subprocessor register (Railway, Neon, Cloudflare, Vercel, Clerk, Anthropic, Voyage, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
+      docs/security/ with subprocessor register (VPS provider running Dokploy, Doppler, Neon, Cloudflare, Vercel, Clerk, Google Cloud Vertex AI, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
   - id: "026"
     title: "ops: start Google OAuth app verification for Gmail scopes (non-blocking)"
     epic: E03
@@ -540,7 +540,7 @@ issues:
     p: P0
     blocked_by: ["039", "002"]
     scope: >-
-      ai/provider.py: complete_structured(prompt_name, version, system, user_blocks, schema: type[BaseModel]) using the anthropic SDK messages.parse with adaptive thinking; model from AI_MODEL; typed exception chain (rate limit and 5xx retried with backoff, 4xx not); every call writes agent_run with tokens and cost from a price table; external text passed as a labelled user block. Recorded-response cassette mechanism for tests. Unit tests with cassettes.
+      ai/provider.py: complete_structured(prompt_name, version, system, user_blocks, schema: type[BaseModel]) using the google-genai SDK against Vertex AI with a JSON response schema and thinking enabled; model from AI_MODEL; typed exception chain (rate limit and 5xx retried with backoff, 4xx not); every call writes agent_run with tokens and cost from a price table; external text passed as a labelled user block. Recorded-response cassette mechanism for tests. Unit tests with cassettes.
   - id: "055"
     title: "feat(ai): prompt files with versions and a prompt registry test"
     epic: E07
@@ -560,14 +560,14 @@ issues:
     scope: >-
       integrations/pdf.py extract(storage_key) -> pages[{page, text, words with bbox}] via pdfplumber; detect no-text-layer and mark document status review with reason "no text layer, OCR not in MVP". Unit tests with 4 fixture PDFs (quote, invoice, contract, scanned).
   - id: "057"
-    title: "feat(ai): chunking and Voyage embeddings into document_chunk"
+    title: "feat(ai): chunking and Vertex AI embeddings into document_chunk"
     epic: E07
     lane: ai
     ms: P3
     p: P0
     blocked_by: ["056", "037", "051"]
     scope: >-
-      chunker (by page then ~800 tokens with overlap, keeps page and char offsets), embeddings via voyageai with batching and retry, upsert chunks; job embed_document idempotent per document sha256. Tests with a fake embedder.
+      chunker (by page then ~800 tokens with overlap, keeps page and char offsets), embeddings via the google-genai SDK on Vertex AI at 1024 dimensions with batching and retry, upsert chunks; job embed_document idempotent per document sha256. Tests with a fake embedder.
   - id: "058"
     title: "feat(api): tenant-scoped retrieval endpoint and service (vector + keyword)"
     epic: E07
@@ -1260,14 +1260,14 @@ issues:
 
   # ---------------- E18 Hosting, release, operations ----------------
   - id: "133"
-    title: "chore(infra): Dockerfile and Railway services for api and worker with healthchecks and secrets"
+    title: "chore(infra): Dockerfile, GHCR image and Dokploy compose stack for api and worker"
     epic: E18
     lane: infra
     ms: P2
     p: P0
     blocked_by: ["002", "051"]
     scope: >-
-      multi-stage Dockerfile (uv), railway.json with two services from one image (start commands uvicorn and python -m app.worker), region us-east, healthcheck /readyz, env vars documented, staging and production environments.
+      multi-stage Dockerfile (uv) pushed to GHCR by CI, infra/dokploy/compose.yml with api and worker services from one image tag, Dokploy project with staging and production environments on a US VPS, secrets injected from Doppler via doppler run, Traefik routing with TLS, healthcheck /readyz, env vars documented.
   - id: "134"
     title: "chore(infra): Neon projects (staging, production) with pooled and direct URLs and migration step"
     epic: E18
@@ -1303,7 +1303,7 @@ issues:
     p: P0
     blocked_by: ["133", "134", "136", "009"]
     scope: >-
-      .github/workflows/deploy.yml: on push to main after CI green: run migrations against staging, deploy Railway services, Vercel deploy, then a smoke job hitting /readyz and one authenticated route with a staging service token; production promotion by tag with the same steps.
+      .github/workflows/deploy.yml: on push to main after CI green: run migrations against staging, trigger the Dokploy compose deploy for the new image tag, Vercel deploy, then a smoke job hitting /readyz and one authenticated route with a staging service token; production promotion by tag with the same steps.
   - id: "138"
     title: "chore(infra): staging environment seeded with the Harbor Fresh dataset and a shared test tenant"
     epic: E18
@@ -1321,7 +1321,7 @@ issues:
     p: P0
     blocked_by: ["010", "053", "133"]
     scope: >-
-      Sentry for api, worker, web with release tagging; uptime check on /healthz and web root; alert rules: 5xx rate > 1% over 5 min, any dead job, worker heartbeat missing 5 min; Railway log drain to a retention store; docs/runbooks/alerts.md.
+      Sentry for api, worker, web with release tagging; uptime check on /healthz and web root; alert rules: 5xx rate > 1% over 5 min, any dead job, worker heartbeat missing 5 min; container logs shipped from the Dokploy host to a retention store; docs/runbooks/alerts.md.
   - id: "140"
     title: "docs: runbooks: incident, rotate secrets, onboard tenant, offboard tenant, connect M365"
     epic: E18
@@ -1348,7 +1348,7 @@ issues:
     p: P1
     blocked_by: ["001"]
     scope: >-
-      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-direct-graph-not-nylas, 0004-cloudflare-email-inbound, 0005-railway-neon-vercel; README quickstart tested by a fresh clone.
+      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-direct-graph-not-nylas, 0004-cloudflare-email-inbound, 0005-dokploy-neon-vercel, 0008-vertex-ai-gemini; README quickstart tested by a fresh clone.
 
   # ---------------- E19 End-to-end and definition of done ----------------
   - id: "143"

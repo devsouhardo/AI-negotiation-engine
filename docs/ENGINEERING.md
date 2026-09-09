@@ -37,11 +37,12 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 | Inbound email | Cloudflare Email Routing + Email Worker posting raw MIME to the API with HMAC | tenant key is in the address local part, `in+<tenantkey>@ingest.<domain>` |
 | Mailbox integration | Microsoft Graph (M365) direct. Gmail OAuth scaffolded behind a flag, verification started week 1, never blocking | |
 | Outbound email | Supplier messages: Graph `sendMail` from the buyer's mailbox when M365 is connected, else a `mailto:` draft the buyer sends. Buyer digest: Resend | |
-| LLM | Anthropic Messages API via the `anthropic` Python SDK, only through `apps/api/app/ai/provider.py`. Model id from env `AI_MODEL` (required, no default; production uses the current Opus-tier model, evals may use a cheaper one). Structured outputs via `client.messages.parse()` with Pydantic models. Adaptive thinking on. Embeddings: Voyage `voyage-3` via `voyageai` | every call logs tokens, cost, model, prompt version to `agent_run` |
+| LLM | Google Gemini on Google Cloud Vertex AI via the `google-genai` Python SDK (`genai.Client(vertexai=True, project=..., location=...)`), only through `apps/api/app/ai/provider.py`. Model ids from env: `AI_MODEL` (Pro-tier, required, no default) and `AI_MODEL_FAST` (Flash-tier for classification and line typing). Structured output via `response_mime_type="application/json"` plus `response_schema` set to a Pydantic model; thinking enabled with a per-prompt budget. Embeddings: Vertex AI embedding model from `AI_EMBED_MODEL` at `AI_EMBED_DIMS=1024`. Region pinned by `GOOGLE_CLOUD_LOCATION` (US) | every call logs tokens, cost, model, prompt version to `agent_run` |
 | PDF/XLSX/CSV | `pdfplumber` for text-layer PDFs (no OCR in MVP), `openpyxl`, stdlib `csv` | |
 | FX | ECB daily reference rates fetched by a cron job into `fx_rate`; tenant manual override table; conversion is a pure function | |
 | Web | React 19, Vite, TypeScript strict, Tailwind v4, TanStack Router + Query, Clerk React, Vitest, Playwright | `apps/web`. Types generated from the API's OpenAPI with `openapi-typescript` |
-| Hosting | API + worker on Railway (one Dockerfile, two services, region us-east). Web on Vercel. Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments |
+| Hosting | API + worker as a Docker Compose stack on Dokploy (self-hosted PaaS on a US VPS, Hetzner Ashburn unless decided otherwise), one image built by CI and pushed to GHCR, Traefik with TLS. Web on Vercel. Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments in one Dokploy project |
+| Secrets | Doppler, project `apron`, configs `dev`, `stg`, `prd`. Containers start through `doppler run` with a config-scoped service token; Vercel and GitHub Actions are populated by Doppler's integrations; local dev uses `doppler run -- make dev` | the repo and Dokploy's UI never hold secret values |
 | Errors | RFC 9457 problem details on every non-2xx. No unhandled exceptions reach the client. 5xx rate is alerted | |
 
 ## Repository layout
@@ -78,7 +79,7 @@ apps/
     e2e/                 Playwright
 docs/                    this file, the plan, ADRs
 plan/                    issue spec and generated issue bodies
-infra/                   docker-compose.yml, Dockerfile, railway.json, scripts
+infra/                   docker-compose.yml (local), Dockerfile, dokploy/compose.yml, scripts
 ```
 
 ## Conventions
@@ -117,7 +118,7 @@ Test types and where they live:
 
 ## Environment variables
 
-All declared in `apps/api/app/config.py`. Missing required vars fail startup with a clear message.
+All declared in `apps/api/app/config.py`. Missing required vars fail startup with a clear message. Values live in Doppler; nothing is read from files in the repo.
 
 ```
 DATABASE_URL, DATABASE_URL_POOLED, DATABASE_URL_TEST
@@ -126,7 +127,7 @@ STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_ACCESS_KEY, STORAGE_SECRET_KEY
 INBOUND_EMAIL_HMAC_SECRET, INBOUND_EMAIL_DOMAIN
 MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET
 GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GMAIL_ENABLED
-ANTHROPIC_API_KEY, AI_MODEL, VOYAGE_API_KEY
+GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, GOOGLE_SERVICE_ACCOUNT_JSON (written to a file by the entrypoint), AI_MODEL, AI_MODEL_FAST, AI_EMBED_MODEL, AI_EMBED_DIMS, AI_PRICING_JSON
 RESEND_API_KEY, DIGEST_FROM
 SENTRY_DSN, ENV (local|staging|production), LOG_LEVEL
 APP_BASE_URL, WEB_BASE_URL
@@ -137,7 +138,7 @@ Web: `VITE_API_BASE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`.
 ## Local development
 
 ```
-make dev        # docker compose up (postgres, pgbouncer, minio) + api + worker + web
+make dev        # doppler run -- docker compose up (postgres, pgbouncer, minio) + api + worker + web
 make test       # api unit + api + rls tests, web vitest
 make e2e        # playwright against the dev stack with seed data
 make seed       # loads the Harbor Fresh Foods dummy dataset (mirrors the product mock)

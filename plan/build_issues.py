@@ -57,7 +57,7 @@ RULES = """
 - Python: ruff, mypy strict, Decimal for money, uuid v7, one Alembic revision per issue with the RLS policy in the same revision. TypeScript: strict, no `any`, generated API types only.
 - One PR per issue. Title equals the issue title. Body: problem, then fix, then Verify output, then `Closes #n`. Rebase on `main`. Real PR, not a draft. No attribution lines, no model names in commits or PRs.
 - UI: true black background, white text, dense, no decorative chrome, no em dashes, no continuously repainting animations.
-- Never commit secrets. Configuration lives in Railway, Vercel and GitHub environment secrets.
+- Never commit secrets. Secrets live in Doppler (project `apron`); containers start through `doppler run`, and Vercel and GitHub Actions are synced from Doppler.
 
 </details>
 """
@@ -174,13 +174,18 @@ def create(key: str, title: str, body: str, labels: list[str], milestone: int) -
     save_map()
 
 
-def patch_body(key: str, body: str) -> None:
+def patch_body(key: str, body: str, title: str | None = None) -> None:
     cur = gh(f"repos/{REPO}/issues/{MAP[key]['number']}")
-    if (cur.get("body") or "").strip() == body.strip():
+    payload: dict = {}
+    if (cur.get("body") or "").strip() != body.strip():
+        payload["body"] = body
+    if title and cur.get("title") != title:
+        payload["title"] = title
+    if not payload:
         return
-    print(f"patch body {key} -> #{MAP[key]['number']}")
+    print(f"patch {list(payload)} {key} -> #{MAP[key]['number']}")
     if not DRY:
-        gh("-X", "PATCH", f"repos/{REPO}/issues/{MAP[key]['number']}", input_json={"body": body})
+        gh("-X", "PATCH", f"repos/{REPO}/issues/{MAP[key]['number']}", input_json=payload)
 
 
 def link_sub_issue(epic: str, iid: str) -> None:
@@ -227,9 +232,9 @@ def main() -> None:
         return
     # pass 2: final bodies with all numbers, sub-issue links, blockers
     for ekey in SPEC["epics"]:
-        patch_body(ekey, render_epic(ekey))
+        patch_body(ekey, render_epic(ekey), SPEC["epics"][ekey]["title"])
     for i in SPEC["issues"]:
-        patch_body(i["id"], render_issue(i))
+        patch_body(i["id"], render_issue(i), i["title"])
         link_sub_issue(i["epic"], i["id"])
         for b in i["blocked_by"]:
             add_blocker(i["id"], b)
