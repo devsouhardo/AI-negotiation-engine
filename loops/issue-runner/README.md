@@ -12,7 +12,7 @@ Consumes: open issues labeled `ready` in the active milestone (currently milesto
 Produces: one PR per run (title = issue title, body ends `Closes #n`), or a signal when a run gets blocked.
 
 ## Current focus
-Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 5 closed (#149, #170, #150, #173; #174 partially done, stays open for the human-only GCP/Google/Doppler steps), PR #300 (#151) open and CI green, awaiting merge. Note: another session is also driving this same loop concurrently — expect to rebase loop README edits.
+Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 6 closed (#149, #170, #150, #173, #151; #174 partially done, stays open for the human-only GCP/Google/Doppler steps). Next up: #154 (ruff/mypy/pre-commit/make check), now unblocked. Note: another session is also driving this same loop concurrently — expect to rebase loop README edits.
 
 ## Backlog
 - [x] #149 chore(infra): monorepo scaffold with apps/api, apps/web, infra and Makefile — PR #295 merged (d432dc0), issue closed
@@ -20,7 +20,7 @@ Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues
 - [x] #150 feat(api): FastAPI app factory, settings and /healthz /readyz — PR #297 merged (3644666), issue closed
 - [x] #173 docs: NDA, DPA templates, subprocessor register and security package skeleton — PR #298 merged, issue closed, unblocks #289
 - [~] #174 ops: start Google OAuth app verification for Gmail scopes — docs-only scaffold merged in PR #299 (Refs #174, not Closes); GCP project, OAuth consent screen, Doppler secrets, screenshots and the actual Google submission remain human-only work, issue stays open
-- [x] #151 chore(infra): docker compose dev stack — PR #300 open, CI green, awaiting merge
+- [x] #151 chore(infra): docker compose dev stack — PR #300 merged (f050166), issue closed
 - [ ] #154 chore(infra): ruff, mypy strict, pre-commit and make check — blocked by #149 (merged)
 
 ## Evidence & analysis
@@ -38,3 +38,4 @@ Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues
 2026-09-09 | run: user squash-merged PR #297 (3644666), issue #150 auto-closed. Pulled main, dispatched #151 to a fresh codex worker via orchestration (new top-level worktree), instructed to extend config.py in place rather than recreate it.
 2026-09-09 | run: asked to do #173 and #174 together. Dispatched #173 (security package skeleton, docs-only) to codex via orchestration in a new top-level worktree; worker_done landed clean, coordinator re-ran all five Verify commands plus `make check` (all matched), pushed, opened PR #298 (Closes #173), CI green, squash-merged, issue auto-closed. For #174 (Gmail OAuth verification): the issue asks for real GCP projects, an actual Google verification submission, real Doppler secrets and live screenshots, none of which an agent can legitimately produce; asked the user how to handle it, they chose "scaffold docs only, no fake status." Dispatched a scoped-down task (docs/integrations/gmail.md with every field marked TBD and an empty status log, docs/legal/privacy-policy.md as unpublished source text) to a second codex worker in parallel; coordinator fixed one stale cross-reference (privacy policy linked docs/security/* as "once that documentation exists" after #173 had already merged and created them), pushed, opened PR #299 with "Refs #174" (not Closes), squash-merged, and left issue #174 open with a comment listing the remaining human-only steps.
 2026-09-09 | run: #151 worker hit two real questions (boto3 not in pyproject.toml scope; docker compose 5.5.1 exit-1 quirk on the expected minio-init one-shot exit) — answered both, opened PR #300. worker_done claimed 4/4 tests passing, but its MinIO bucket test was a hand-rolled ~90-line AWS SigV4 signer avoiding a pyproject.toml edit, contradicting the boto3 answer given. Caught this in review of the diff (not just the claim), fixed directly in the worktree (added boto3 as a dev dep, replaced the signer with a 9-line boto3.client call), then dispatched a follow-up to the same worker (had docker access this shell lacks) to re-verify the full Verify block and push. It came back green (15/15 full API suite), pushed as fea3a9c, PR #300 updated. Worker released, worktree removed.
+2026-09-09 | run: user squash-merged PR #300 (f050166), issue #151 auto-closed.
