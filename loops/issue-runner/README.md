@@ -12,14 +12,14 @@ Consumes: open issues labeled `ready` in the active milestone (currently milesto
 Produces: one PR per run (title = issue title, body ends `Closes #n`), or a signal when a run gets blocked.
 
 ## Current focus
-Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 10 closed (#149, #170, #150, #173, #151, #154, #155, #158, #152; #174 partially done, stays open for the human-only GCP/Google/Doppler steps). User asked to pause — do not dispatch any more issues until told to resume.
+Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 10 closed (#149, #170, #150, #173, #151, #154, #155, #158, #152; #174 rescoped and closed, console steps in #147). User asked to pause — do not dispatch any more issues until told to resume.
 
 ## Backlog
 - [x] #149 chore(infra): monorepo scaffold with apps/api, apps/web, infra and Makefile — PR #295 merged (d432dc0), issue closed
 - [x] #170 docs: customer intake checklist and tenant onboarding form — PR #296 merged, issue closed, unblocks #289
 - [x] #150 feat(api): FastAPI app factory, settings and /healthz /readyz — PR #297 merged (3644666), issue closed
 - [x] #173 docs: NDA, DPA templates, subprocessor register and security package skeleton — PR #298 merged, issue closed, unblocks #289
-- [~] #174 ops: start Google OAuth app verification for Gmail scopes — docs-only scaffold merged in PR #299 (Refs #174, not Closes); GCP project, OAuth consent screen, Doppler secrets, screenshots and the actual Google submission remain human-only work, issue stays open
+- [x] #174 ops: start Google OAuth app verification for Gmail scopes — docs scaffold in PR #299, rescoped by the issue-rescope loop (one project, one client, one test user, /privacy route, web image and Dokploy compose) and closed; console steps live in #147 (human)
 - [x] #151 chore(infra): docker compose dev stack — PR #300 merged (f050166), issue closed
 - [x] #154 chore(infra): ruff, mypy strict, pre-commit and make check — PR #301 merged (321e2bb), issue closed
 - [x] #155 chore(web): Vite React TypeScript Tailwind scaffold with TanStack Router and Query — PR #302 merged, issue closed, unblocks #156, #157, #169, #284

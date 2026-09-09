@@ -57,7 +57,7 @@ RULES = """
 - Python: ruff, mypy strict, Decimal for money, uuid v7, one Alembic revision per issue with the RLS policy in the same revision. TypeScript: strict, no `any`, generated API types only.
 - One PR per issue. Title equals the issue title. Body: problem, then fix, then Verify output, then `Closes #n`. Rebase on `main`. Real PR, not a draft. No attribution lines, no model names in commits or PRs.
 - UI: true black background, white text, dense, no decorative chrome, no em dashes, no continuously repainting animations.
-- Never commit secrets. Secrets live in Doppler (project `apron`); containers start through `doppler run`, and Vercel and GitHub Actions are synced from Doppler.
+- Never commit secrets. Secrets live in Doppler (project `apron`); containers start through `doppler run`, and GitHub Actions is synced from Doppler.
 
 </details>
 """

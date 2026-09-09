@@ -41,8 +41,8 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 | PDF/XLSX/CSV | `pdfplumber` for text-layer PDFs (no OCR in MVP), `openpyxl`, stdlib `csv` | |
 | FX | ECB daily reference rates fetched by a cron job into `fx_rate`; tenant manual override table; conversion is a pure function | |
 | Web | React 19, Vite, TypeScript strict, Tailwind v4, TanStack Router + Query, Clerk React, Vitest, Playwright | `apps/web`. Types generated from the API's OpenAPI with `openapi-typescript` |
-| Hosting | API + worker as a Docker Compose stack on Dokploy (self-hosted PaaS on a US VPS, Hetzner Ashburn unless decided otherwise), one image built by CI and pushed to GHCR, Traefik with TLS. Web on Vercel. Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments in one Dokploy project |
-| Secrets | Doppler, project `apron`, configs `dev`, `stg`, `prd`. Containers start through `doppler run` with a config-scoped service token; Vercel and GitHub Actions are populated by Doppler's integrations; local dev uses `doppler run -- make dev` | the repo and Dokploy's UI never hold secret values |
+| Hosting | API + worker as a Docker Compose stack on Dokploy (self-hosted PaaS on a US VPS, Hetzner Ashburn unless decided otherwise), one image built by CI and pushed to GHCR, Traefik with TLS. Web as a static nginx image on the same Dokploy (`infra/dokploy/web.compose.yml`, `apron.tuiber.com`). Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments in one Dokploy project |
+| Secrets | Doppler, project `apron`, configs `dev`, `stg`, `prd`. Containers start through `doppler run` with a config-scoped service token; GitHub Actions is populated by Doppler's integration; the web build receives only public `VITE_` values as build args; local dev uses `doppler run -- make dev` | the repo and Dokploy's UI never hold secret values |
 | Errors | RFC 9457 problem details on every non-2xx. No unhandled exceptions reach the client. 5xx rate is alerted | |
 
 ## Repository layout

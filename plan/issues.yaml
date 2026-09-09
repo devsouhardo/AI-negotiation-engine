@@ -38,7 +38,7 @@ epics:
   E15: {title: "Epic: Web intelligence screens", lane: frontend, ms: P5, desc: "Quote comparison, opportunities with evidence chain, contracts, price history, email setup."}
   E16: {title: "Epic: Web negotiation and savings screens", lane: frontend, ms: P7, desc: "Negotiation workspace, approvals, policy, savings, digest preview, overview dashboard, AI activity."}
   E17: {title: "Epic: Security and adversarial testing", lane: security, ms: P8, desc: "Adversarial golden set, tool permission matrix, cross-tenant fuzz, retry and idempotency proofs, load tests, hardening, backup drill."}
-  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Dokploy on a VPS, Doppler secrets, Neon, R2, Vercel, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
+  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Dokploy on a VPS, Doppler secrets, Neon, R2, web image, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
   E19: {title: "Epic: End-to-end and definition of done", lane: infra, ms: P8, desc: "Playwright journey, API contract fuzz, zero unhandled 4xx/5xx sweep, production gates checklist."}
 
 issues:
@@ -271,7 +271,7 @@ issues:
     p: P0
     blocked_by: []
     scope: >-
-      docs/security/ with subprocessor register (VPS provider running Dokploy, Doppler, Neon, Cloudflare, Vercel, Clerk, Google Cloud Vertex AI, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
+      docs/security/ with subprocessor register (VPS provider running Dokploy, Doppler, Neon, Cloudflare, Clerk, Google Cloud Vertex AI, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
   - id: "026"
     title: "ops: start Google OAuth app verification for Gmail scopes (non-blocking)"
     epic: E03
@@ -280,7 +280,7 @@ issues:
     p: P0
     blocked_by: []
     scope: >-
-      Create GCP project, consent screen, request gmail.readonly scope, submit verification with privacy policy and demo video, record status in docs/integrations/gmail.md. Does not block any pilot.
+      One GCP project (the Vertex one), one web OAuth client with both redirect URIs, gmail.readonly only, one test user, privacy policy as a static /privacy route in apps/web served from Dokploy, docs/integrations/gmail.md with console checklist and status log. Console steps tracked in 147. Does not block any pilot.
   - id: "027"
     title: "ops: Microsoft Entra app registration, publisher verification and IT admin-consent guide"
     epic: E03
@@ -1287,14 +1287,14 @@ issues:
     scope: >-
       buckets apron-staging and apron-prod, API tokens scoped per bucket, CORS allowing PUT from the web origins, lifecycle rule none (retention is app-driven), docs.
   - id: "136"
-    title: "chore(infra): Vercel project for apps/web with preview deployments and env"
+    title: "chore(infra): Dokploy web service for apps/web with staging and production domains and VITE_ env"
     epic: E18
     lane: infra
     ms: P1
     p: P0
     blocked_by: ["007"]
     scope: >-
-      monorepo root detection, build command, VITE_ envs per environment, preview per PR, production on main, custom domain placeholder.
+      Dokploy compose services from infra/dokploy/web.compose.yml for staging and production (apron.tuiber.com), VITE_ values as build args per environment, /version.json with the git sha, deploy on main after the API, runbook.
   - id: "137"
     title: "chore(infra): deploy pipeline: main -> migrate -> deploy api and worker -> deploy web -> smoke test"
     epic: E18
@@ -1303,7 +1303,7 @@ issues:
     p: P0
     blocked_by: ["133", "134", "136", "009"]
     scope: >-
-      .github/workflows/deploy.yml: on push to main after CI green: run migrations against staging, trigger the Dokploy compose deploy for the new image tag, Vercel deploy, then a smoke job hitting /readyz and one authenticated route with a staging service token; production promotion by tag with the same steps.
+      .github/workflows/deploy.yml: on push to main after CI green: run migrations against staging, trigger the Dokploy compose deploys for the new image tag (api, worker, web), then a smoke job hitting /readyz and one authenticated route with a staging service token; production promotion by tag with the same steps.
   - id: "138"
     title: "chore(infra): staging environment seeded with the Harbor Fresh dataset and a shared test tenant"
     epic: E18
@@ -1348,7 +1348,7 @@ issues:
     p: P1
     blocked_by: ["001"]
     scope: >-
-      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-direct-graph-not-nylas, 0004-cloudflare-email-inbound, 0005-dokploy-neon-vercel, 0008-vertex-ai-gemini; README quickstart tested by a fresh clone.
+      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-direct-graph-not-nylas, 0004-cloudflare-email-inbound, 0005-dokploy-neon, 0008-vertex-ai-gemini; README quickstart tested by a fresh clone.
 
   # ---------------- E19 End-to-end and definition of done ----------------
   - id: "143"
@@ -1387,3 +1387,12 @@ issues:
     blocked_by: ["126", "127", "128", "129", "131", "143", "144", "145", "116", "112"]
     scope: >-
       docs/GATES.md mapping each plan section 16 gate and section 21 item to the test file and CI job that proves it, with a command to run all gate tests; admin script sets GATES_PASSED when green. Closing this closes the project.
+  - id: "147"
+    title: "ops: Gmail OAuth console steps: project, consent screen, client, submit verification"
+    epic: E03
+    lane: ops
+    ms: P1
+    p: P0
+    blocked_by: []
+    scope: >-
+      Human-only console work from the checklist in docs/integrations/gmail.md: enable Gmail API on the one project, External consent screen with one test user, one web OAuth client, secrets to Doppler, demo video, submit verification, screenshots and status log row.

@@ -1,0 +1,23 @@
+# Dokploy compose service for the web app at https://apron.tuiber.com.
+# Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
+# No env vars and no secrets: the build is static. Add the domain in Dokploy's
+# Domains tab (service web, port 80) or keep the labels below; both work.
+# The api and worker stack is a separate file (issue 281).
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/web.Dockerfile
+    restart: unless-stopped
+    networks:
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.apron-web.rule=Host(`apron.tuiber.com`)
+      - traefik.http.routers.apron-web.entrypoints=websecure
+      - traefik.http.routers.apron-web.tls.certresolver=letsencrypt
+      - traefik.http.services.apron-web.loadbalancer.server.port=80
+
+networks:
+  dokploy-network:
+    external: true

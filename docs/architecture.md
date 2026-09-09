@@ -66,4 +66,4 @@ sequenceDiagram
 
 Every tenant table has `tenant_id`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, and a policy reading `current_setting('app.tenant_id', true)`. Context is set only by `with_tenant()` using `SET LOCAL` inside an explicit transaction, which is what survives pgbouncer and Neon's pooled endpoint. `scripts/check_rls.py` fails CI on any unprotected table.
 
-Issue 142 expands this file with ADRs and the deployment topology (Dokploy compose stack, Neon, R2, Vercel, Doppler).
+Issue 142 expands this file with ADRs and the deployment topology (Dokploy compose stack, Neon, R2, Doppler).

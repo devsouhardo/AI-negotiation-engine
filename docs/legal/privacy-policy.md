@@ -1,6 +1,6 @@
-Published at: not yet deployed. This text is the source of truth for the page that will be published at ${WEB_BASE_URL}/privacy.
-
 # APRON Privacy Policy
+
+Effective 2026-09-09. Published at https://apron.tuiber.com/privacy.
 
 APRON is a procurement negotiation service operated by Ledgercross. This privacy policy explains what information APRON processes, why it processes that information, how long it is retained, and the choices available to customers and users.
 

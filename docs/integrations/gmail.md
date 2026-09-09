@@ -1,32 +1,34 @@
 # Gmail OAuth verification tracking
 
-This page is a planning record for the Gmail OAuth verification work. No Google Cloud project, OAuth consent screen, OAuth client, credential, or verification submission has been created yet.
+Record of the Google OAuth app used for the Gmail read scope. Nothing on the Google side exists yet; the console steps are listed under Configuration and take about half an hour once. Everything in the repo (privacy page, docs, env names) is done.
+
+Cost: GCP projects, the Gmail API, the consent screen and OAuth clients are free. The only cost is the verification work itself and, for a restricted scope, the CASA security assessment. Both are per project, so APRON uses one Google project for everything (Vertex AI and OAuth) and one OAuth client that carries both redirect URIs. There is no staging project.
 
 ## Configuration
 
-The following configuration is planned for the production and staging environments. Every value that depends on a live Google Cloud or APRON deployment remains TBD and not yet created.
-
-| Field | Planned value | Current state |
+| Field | Value | State |
 | --- | --- | --- |
-| Production GCP project name | `apron-prod` | TBD, not yet created |
-| Production GCP project ID | TBD | Not yet created |
-| Staging GCP project name | `apron-staging` | TBD, not yet created |
-| Staging GCP project ID | TBD | Not yet created |
-| Gmail API | Enabled in both projects | TBD, not yet created |
-| OAuth consent screen user type | External | TBD, not yet created |
-| OAuth consent screen app name | APRON by Ledgercross | TBD, not yet created |
-| Support email | A shared mailbox, not a personal address | TBD, not yet created |
-| Developer contact email | A shared mailbox, not a personal address | TBD, not yet created |
-| Authorized domain | The APRON web domain | TBD, not yet created |
-| Homepage URL | The APRON homepage on the authorized domain | TBD, not yet created |
-| Privacy policy URL | The APRON privacy policy page on the authorized domain | TBD, not yet created |
-| Production redirect URI | `${APP_BASE_URL}/integrations/gmail/callback` for the production environment | TBD, not yet created |
-| Staging redirect URI | `${APP_BASE_URL}/integrations/gmail/callback` for the staging environment | TBD, not yet created |
-| OAuth client type | Web application | TBD, not yet created |
-| OAuth client ID | TBD | Not yet created |
-| Requested scope | `https://www.googleapis.com/auth/gmail.readonly` only | TBD, not yet created |
+| GCP project | the project in `GOOGLE_CLOUD_PROJECT` (Doppler `stg` and `prd`, same value); create it as `apron` if it does not exist yet | Not yet created |
+| Gmail API | enabled in that project | Not yet enabled |
+| Consent screen user type | External, publishing status Testing until Google approves | Not yet created |
+| App name | APRON by Ledgercross | |
+| Support email and developer contact | a shared Ledgercross mailbox, not a personal address | |
+| Authorized domain | `tuiber.com` | |
+| Homepage URL | `https://apron.tuiber.com` | Served by `apps/web` on Dokploy (`infra/dokploy/web.compose.yml`) |
+| Privacy policy URL | `https://apron.tuiber.com/privacy` | Static route `apps/web/src/routes/privacy.tsx`, text from `docs/legal/privacy-policy.md` |
+| OAuth client | one client, type Web application | Not yet created |
+| Redirect URIs | `${APP_BASE_URL}/integrations/gmail/callback` for staging and for production, both on the same client | |
+| Client id and secret | Doppler `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` in `stg` and `prd` (same values) | Names exist, values empty |
+| `GMAIL_ENABLED` | `false` everywhere until Google approves and the Gmail path ships | Set |
+| Scope | `https://www.googleapis.com/auth/gmail.readonly` only | |
 
-No project ID, client ID, client secret, homepage URL, privacy policy URL, authorized domain, or real redirect URL is recorded here. Any live values will be added only after the corresponding human-controlled setup is complete and secrets will remain outside the repository.
+### Console checklist (human, once)
+
+1. `gcloud auth login`, then `gcloud projects create apron` (skip if `GOOGLE_CLOUD_PROJECT` already names a project) and `gcloud services enable gmail.googleapis.com --project apron`. Put the project id into Doppler `GOOGLE_CLOUD_PROJECT` for `stg` and `prd`.
+2. Console, APIs and Services, OAuth consent screen: External, the fields above, scope `gmail.readonly`, one test user (see Test users). Screenshot to `docs/integrations/screenshots/gmail-consent-screen.png`.
+3. Credentials, Create OAuth client, Web application, both redirect URIs. `doppler secrets set GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET --project apron --config stg`, then the same for `prd`. Never paste the values anywhere else.
+4. Record an unlisted demo video: sign in, consent, folder choice, a supplier email in the documents list. Until the Gmail path exists, show the consent flow and the mock documents screen and say so in the submission.
+5. Submit for verification with the Justification below verbatim. Add a `submitted` row to the Status log with Google's case id (the id only, not the email). Screenshot to `docs/integrations/screenshots/gmail-verification-submitted.png`.
 
 ## Justification
 
@@ -34,26 +36,27 @@ APRON reads supplier quote emails from a folder the buyer chooses, extracts stru
 
 ## Test users
 
-Three team addresses will be added after the external consent screen exists and testing mode is enabled. The addresses are intentionally left as placeholders until the team confirms them:
+One test user is enough to exercise the consent flow in testing mode: the shared Ledgercross mailbox that is also the support email. Add a teammate's existing Google account by address when a second tester is needed. Do not create new Gmail accounts for this.
 
-- Team address 1: TBD
-- Team address 2: TBD
-- Team address 3: TBD
+Plus addresses do not help here. `name+tag@gmail.com` is the same Google account as `name@gmail.com`, so it cannot be listed as a separate test user and cannot sign in as one. Plus addressing is useful for the forwarding tier (one inbox, many forwarding addresses), not for OAuth.
+
+Automated tests never touch a real Google account: the Gmail scaffold in issue 222 runs against recorded responses.
+
+- Test user 1: the shared mailbox, address TBD
 
 ## Status log
 
 | Date | Status | Action | By |
 | --- | --- | --- | --- |
 
-No submission has been made yet; this table is filled in as real status changes happen.
+Filled in as real status changes happen. No submission has been made yet.
 
 ## Pilot guidance
 
 Tell a Gmail customer today:
 
 - Use the forwarding tier now. It is the available path while Gmail OAuth verification is pending.
-- Gmail sync will be available after the required approval and the live integration work are complete.
-- During testing mode, a customer who joins as a test user may see Google's unverified-app warning. This is expected before verification.
-- Google's testing mode permits up to 100 test users before verification, so a pilot can use the Gmail path with the warning while approval is pending.
+- Gmail sync arrives after Google approves the app and the Gmail path ships.
+- A customer added as a test user before approval sees Google's unverified-app warning. This is expected. Google allows up to 100 test users in testing mode.
 
-Gmail verification is non-blocking for the pilot. Do not describe the app as configured, verified, or submitted until a human completes those actions and records them in the status log.
+Gmail verification never blocks a pilot. Do not describe the app as configured, verified or submitted until the status log says so.
