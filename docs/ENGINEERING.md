@@ -1,0 +1,163 @@
+# APRON engineering guide
+
+APRON is the Ledgercross AI Procurement Negotiator. This file is the shared context every issue links to. Read it once, fully, before your first task. The product plan it implements is `docs/solution-plan-v1.0.txt` (Developer Solution & Risk Mitigation Plan v1.0, 8 Sep 2026). A visual explainer is at https://ss.iosrank.lol/procurement-negotiator-plan and a clickable mock of every screen with dummy data is at https://ss.iosrank.lol/procurement-negotiator-app.
+
+## What we are building
+
+A procurement execution system where AI operates inside a deterministic control plane.
+
+> AI proposes. The system verifies. Policy decides. Humans approve high-impact actions.
+
+The durable asset is the Procurement Ledger: suppliers, canonical items, price observations, quotes, contracts, POs, invoices, negotiations and savings events, every one evidence-backed. Autonomy is unlocked progressively (levels 0 to 4). The MVP runs at levels 1 and 2: the AI drafts, a human sends supplier messages.
+
+## Non-negotiables (apply to every issue)
+
+1. The LLM is never the system of record. The database is.
+2. Money, quantities, dates, thresholds, currencies and savings math are computed in Python or SQL. A model never produces a number that reaches a screen, an email or the ledger.
+3. Every autonomous action goes through a typed tool and a policy check. Tool permissions are fixed in code and do not depend on model output.
+4. Supplier emails, attachments and external documents are untrusted input. They are parsed into typed facts. Their text is never placed in a system prompt and never treated as an instruction.
+5. High-impact financial commitments require a human approval row.
+6. Every recommendation and every supplier-facing financial claim links to evidence rows.
+7. A false savings opportunity is worse than a missed one. Optimize for precision. When inputs are unresolved, refuse to compare. Never create an opportunity from an unresolved unit/pack relationship.
+8. Every tenant-scoped row has `tenant_id` and is protected by PostgreSQL row-level security. Never run a tenant query without tenant context set.
+9. External calls (storage, email, Graph, LLM) are idempotent and safe to retry. Every inbound message and every job has an idempotency key.
+10. Do not build autonomy ahead of data quality. Level 3 is gated behind production gates.
+11. Every agent run, tool call, decision, approval and external result is written to `audit_log`.
+12. Never resolve tenant identity from an email From header.
+
+## Stack (decided, do not relitigate inside an issue)
+
+| Layer | Choice | Notes |
+|---|---|---|
+| API | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), Alembic, `uv` | `apps/api` |
+| Worker | Same codebase, separate process (`python -m app.worker`) | Postgres-backed `job` table, `FOR UPDATE SKIP LOCKED`, no Redis |
+| Database | PostgreSQL 16 + pgvector. Local: Docker Compose (postgres + pgbouncer + minio). Prod: Neon (pooled endpoint for the app, direct endpoint for migrations) | RLS on every tenant table |
+| Auth | Clerk. Organization = tenant. Org role `admin` or `member` (member = buyer) | API verifies Clerk JWT (RS256, JWKS) |
+| Object storage | Cloudflare R2 (S3 API) in prod, MinIO locally. Presigned PUT from the browser | never proxy file bytes through the API |
+| Inbound email | Cloudflare Email Routing + Email Worker posting raw MIME to the API with HMAC | tenant key is in the address local part, `in+<tenantkey>@ingest.<domain>` |
+| Mailbox integration | Microsoft Graph (M365) direct. Gmail OAuth scaffolded behind a flag, verification started week 1, never blocking | |
+| Outbound email | Supplier messages: Graph `sendMail` from the buyer's mailbox when M365 is connected, else a `mailto:` draft the buyer sends. Buyer digest: Resend | |
+| LLM | Anthropic Messages API via the `anthropic` Python SDK, only through `apps/api/app/ai/provider.py`. Model id from env `AI_MODEL` (required, no default; production uses the current Opus-tier model, evals may use a cheaper one). Structured outputs via `client.messages.parse()` with Pydantic models. Adaptive thinking on. Embeddings: Voyage `voyage-3` via `voyageai` | every call logs tokens, cost, model, prompt version to `agent_run` |
+| PDF/XLSX/CSV | `pdfplumber` for text-layer PDFs (no OCR in MVP), `openpyxl`, stdlib `csv` | |
+| FX | ECB daily reference rates fetched by a cron job into `fx_rate`; tenant manual override table; conversion is a pure function | |
+| Web | React 19, Vite, TypeScript strict, Tailwind v4, TanStack Router + Query, Clerk React, Vitest, Playwright | `apps/web`. Types generated from the API's OpenAPI with `openapi-typescript` |
+| Hosting | API + worker on Railway (one Dockerfile, two services, region us-east). Web on Vercel. Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments |
+| Errors | RFC 9457 problem details on every non-2xx. No unhandled exceptions reach the client. 5xx rate is alerted | |
+
+## Repository layout
+
+```
+apps/
+  api/
+    app/
+      main.py            FastAPI app factory, middleware, routers
+      config.py          pydantic-settings, all env vars declared here
+      db/                engine, session, tenant context, base model
+      migrations/        Alembic (RLS policy is written in the same migration as the table)
+      auth/              Clerk JWT verification, current user, roles
+      models/            SQLAlchemy models, one file per aggregate
+      schemas/           Pydantic request/response models
+      routers/           one file per resource
+      services/          business logic
+      rules/             pure deterministic functions (normalize, compare, savings, policy, risk)
+      ai/                provider.py, prompts/, extractors, classifiers, evals
+      jobs/              job definitions and the worker loop
+      integrations/      storage, graph, email_inbound, resend, fx
+    tests/
+      unit/              pure functions, no DB
+      api/               FastAPI TestClient against a real test database
+      rls/               tenant isolation tests run through pgbouncer
+      golden/            JSON fixtures for extraction and classification evals
+      fixtures/          sample PDFs, CSVs, .eml files
+  web/
+    src/
+      routes/            TanStack file routes, one per screen
+      api/               generated types + fetch client
+      components/
+      lib/
+    e2e/                 Playwright
+docs/                    this file, the plan, ADRs
+plan/                    issue spec and generated issue bodies
+infra/                   docker-compose.yml, Dockerfile, railway.json, scripts
+```
+
+## Conventions
+
+- Python: `ruff` (lint + format), `mypy --strict` on `app/`, `pytest` with `pytest-asyncio`. Type everything. No `Any` unless it is a boundary with a comment saying why.
+- TypeScript: `strict`, no `any`, infer types, generated API types are the single source of truth.
+- Names: tables `snake_case` singular (`supplier`, `quote_line`), columns `snake_case`, JSON `snake_case`, TS `camelCase` at the fetch boundary only.
+- Money: `NUMERIC(18,6)` in Postgres, `Decimal` in Python, never `float`. Currency codes ISO 4217. Quantities `NUMERIC(18,6)`.
+- IDs: `uuid` v7 generated in the app. Every tenant table: `id`, `tenant_id`, `created_at`, `updated_at`.
+- Tenant context: `async with with_tenant(session, tenant_id):` opens an explicit transaction and runs `SET LOCAL app.tenant_id = :id`. RLS policies read `current_setting('app.tenant_id', true)::uuid`. There is no other way to query tenant data.
+- Migrations: one Alembic revision per issue. A table with `tenant_id` gets `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and a policy named `<table>_tenant_isolation` in the same revision. `scripts/check_rls.py` fails CI if any `tenant_id` table lacks a policy; exemptions live in `scripts/rls_exempt.txt` with a reason per line.
+- Errors: raise `AppError(status, type, title, detail)`; the handler renders problem details. Validation errors are 422 problem details. Unknown exceptions become a 500 problem detail with `instance` set to the request id, and go to Sentry.
+- Logging: structured JSON via `structlog`, fields `request_id`, `tenant_id`, `user_id`, `job_id` when present.
+- Jobs: `enqueue(name, payload, idempotency_key)` is a no-op if the key exists. Handlers are idempotent. Retries with exponential backoff, max 5, then `dead`.
+- AI calls: go through `provider.py` only. Structured output with a Pydantic model. Every call creates an `agent_run` row and each tool call an `agent_action` row. Prompts are files under `ai/prompts/` with a version string in the filename. External document text is passed as a user content block labelled as data, never in `system`.
+- Evidence: an `evidence` row points at exactly one source row (`price_observation`, `quote_line`, `invoice_line`, `contract_constraint`, `document_chunk`) plus a quoted span. Everything that shows a number to a user or a supplier carries evidence ids.
+- Commits: conventional commits, scope is the lane (`feat(api): ...`, `feat(web): ...`, `feat(ai): ...`, `feat(integrations): ...`, `chore(infra): ...`, `test(security): ...`, `docs: ...`, `ops: ...`). One PR per issue. PR title = issue title. Body: problem, then fix, then the pasted output of the issue's Verify steps. `Closes #n`. Rebase on `main` first. Open a real PR, not a draft.
+- No attribution lines and no model names in commits or PRs.
+- UI: dark, true black `#000` background, white text, dense, no decorative chrome, no em dashes in copy. No continuously repainting animations.
+
+## TDD rule
+
+Every issue lists its tests before its implementation. Work in this order:
+
+1. Write the test files named in the issue with the cases listed. Run them. They must fail for the right reason (missing module or assertion, not a syntax error).
+2. Implement the minimum that makes them pass.
+3. Run the issue's Verify commands and paste the output in the PR.
+
+Test types and where they live:
+
+- `tests/unit/`: pure functions. Fast, no I/O. Use `hypothesis` for property tests on money math.
+- `tests/api/`: `httpx.AsyncClient` against the app with a real Postgres (compose `db_test`), one transaction per test rolled back at the end. Auth is mocked by signing a JWT with a test key (`tests/conftest.py::auth_headers(tenant, role)`).
+- `tests/rls/`: same but through pgbouncer (`DATABASE_URL_POOLED`) and using two tenants. These are the isolation proofs.
+- `tests/golden/`: JSON input/expected pairs for extraction and classification. Run against the real model only in the nightly `evals` workflow; in PR CI they run against recorded responses (cassettes under `tests/golden/cassettes/`).
+- Web: Vitest for components and pure functions, Playwright under `apps/web/e2e/` against the seeded dev stack.
+
+## Environment variables
+
+All declared in `apps/api/app/config.py`. Missing required vars fail startup with a clear message.
+
+```
+DATABASE_URL, DATABASE_URL_POOLED, DATABASE_URL_TEST
+CLERK_JWKS_URL, CLERK_ISSUER, CLERK_SECRET_KEY
+STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_ACCESS_KEY, STORAGE_SECRET_KEY
+INBOUND_EMAIL_HMAC_SECRET, INBOUND_EMAIL_DOMAIN
+MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET
+GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GMAIL_ENABLED
+ANTHROPIC_API_KEY, AI_MODEL, VOYAGE_API_KEY
+RESEND_API_KEY, DIGEST_FROM
+SENTRY_DSN, ENV (local|staging|production), LOG_LEVEL
+APP_BASE_URL, WEB_BASE_URL
+```
+
+Web: `VITE_API_BASE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`.
+
+## Local development
+
+```
+make dev        # docker compose up (postgres, pgbouncer, minio) + api + worker + web
+make test       # api unit + api + rls tests, web vitest
+make e2e        # playwright against the dev stack with seed data
+make seed       # loads the Harbor Fresh Foods dummy dataset (mirrors the product mock)
+make check      # ruff, mypy, tsc, eslint, check_rls
+```
+
+## Definition of done for the whole project
+
+From the plan, section 21. Every item maps to at least one issue in `plan/issues.yaml` and to a test named there.
+
+- Purchase request to recommendation works on production-like data.
+- Quote extraction and normalization produce evidence-backed structured values.
+- All money, quantity, date and threshold calculations are deterministic.
+- No supplier-facing financial claim can bypass the evidence firewall.
+- All high-impact actions require the configured approval.
+- Supplier emails and documents are treated as untrusted input.
+- Tenant isolation is verified by automated tests.
+- External API retries are safe and idempotent.
+- Identified, asked, agreed and realized savings are distinct.
+- Audit logs capture agent run, tools, decision, approval status and external result.
+- Real-world edge cases are in automated tests.
+- The system operates through CSV and email fallbacks when ERP or OAuth access is unavailable.
+- No route returns an unhandled 5xx, and every 4xx is a deliberate problem-details response covered by a test.

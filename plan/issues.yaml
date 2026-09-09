@@ -1,0 +1,1389 @@
+# APRON issue spec. Source of truth for GitHub issues, milestones, epics and blockers.
+# plan/build_issues.py renders bodies from plan/issues/<id>.md and creates everything on GitHub.
+# ids are stable. Titles use conventional-commit style. lane = GitHub label. ms = milestone key.
+# blocked_by lists ids that must be closed before this issue can start (hard blockers only).
+
+milestones:
+  P1: {title: "P1 Foundation and pilot qualification (wk 1-2)", due: "2026-09-27", desc: "Multi-tenant architecture, auth, DB, CI/CD, AI abstraction, customer intake, NDA/DPA, mail and ERP decisions."}
+  P2: {title: "P2 Procurement Ledger (wk 3-4)", due: "2026-10-11", desc: "Supplier, item, quote, invoice, PO, contract models, canonical item model, CSV/XLSX ingestion, tenant security."}
+  P3: {title: "P3 Ingestion and supplier intelligence (wk 5-6)", due: "2026-10-25", desc: "Document pipeline, price history, supplier profiles, RAG, evidence model, normalization."}
+  P4: {title: "P4 RFQ and quote intelligence (wk 7-8)", due: "2026-11-08", desc: "Purchase requests, RFQs, email ingestion, quote extraction, line classification, normalization and comparison."}
+  P5: {title: "P5 Opportunity engine (wk 9-10)", due: "2026-11-22", desc: "Historical benchmarks, anomaly detection, savings opportunities, confidence scoring and evidence firewall."}
+  P6: {title: "P6 Negotiation Copilot (wk 11-12)", due: "2026-12-06", desc: "Policy engine, negotiation state machine, drafting, approvals, supplier response parsing."}
+  P7: {title: "P7 Recommendation and savings (wk 13-14)", due: "2026-12-20", desc: "Supplier scoring, landed-cost analysis, four-stage savings ledger, recommendation workflow, digest."}
+  P8: {title: "P8 Security, adversarial testing and beta (wk 15-16)", due: "2027-01-03", desc: "Prompt injection, permissions, RLS, integration failures, retries, idempotency, load tests, pilot onboarding, 3-5 controlled customers."}
+
+labels:
+  security: {color: "B60205", desc: "Adversarial tests, permissions, isolation"}
+  P0: {color: "000000", desc: "Plan priority P0: pilot cannot ship without it"}
+  P1: {color: "555555", desc: "Plan priority P1"}
+  needs-decision: {color: "FBCA04", desc: "Blocked on a product decision listed in plan section 20"}
+
+# One epic = one group a single person can own end to end. lane is the primary label.
+epics:
+  E01: {title: "Epic: Repo, tooling and CI", lane: infra, ms: P1, desc: "Monorepo, API and web skeletons, compose dev stack, test harness, lint, CI, error envelope, logging."}
+  E02: {title: "Epic: Tenancy, auth and row-level security", lane: backend, ms: P1, desc: "Tenant/user/role, Clerk JWT, with_tenant, RLS helper, RLS CI check, pooled-connection isolation tests, audit log."}
+  E03: {title: "Epic: Pilot qualification, tenant config and paperwork", lane: ops, ms: P1, desc: "Week-1 decisions captured as tenant settings, intake checklist, NDA/DPA, subprocessors, OAuth and publisher verification, retention and export."}
+  E04: {title: "Epic: Procurement Ledger models", lane: backend, ms: P2, desc: "Every ledger aggregate as a migration with RLS plus CRUD API, the canonical item and pack model, the seed dataset."}
+  E05: {title: "Epic: Uploads and CSV/XLSX ingestion", lane: integrations, ms: P2, desc: "Presigned uploads, parser, column mapping, idempotent import into ledger rows, import status and validation report."}
+  E06: {title: "Epic: Jobs and worker", lane: backend, ms: P2, desc: "Postgres job table, worker loop, retries, idempotency, cron, dead letters, job observability."}
+  E07: {title: "Epic: AI provider, document pipeline and retrieval", lane: ai, ms: P3, desc: "Provider abstraction with agent_run logging, PDF text, chunking, embeddings, tenant-scoped retrieval, document classification, review routing."}
+  E08: {title: "Epic: Supplier intelligence, price history and FX", lane: backend, ms: P3, desc: "Supplier profile, contact capture, price history, FX service, supplier score v1."}
+  E09: {title: "Epic: Inbound email", lane: integrations, ms: P4, desc: "Cloudflare email worker, HMAC inbound endpoint, .eml unwrap, sender verification and quarantine, Microsoft Graph sync, Gmail scaffold, prompt-injection hardening."}
+  E10: {title: "Epic: Quote extraction, normalization and comparison", lane: ai, ms: P4, desc: "Quote line extraction with tax and pack fields, line-type classifier, item matching, pack normalization, landed cost, blocking rules, confidence levels, RFQ flow, comparison API."}
+  E11: {title: "Epic: Opportunity engine, evidence and contracts", lane: backend, ms: P5, desc: "Evidence model, baseline selection, detectors, savings calc, scan job, evidence firewall, do-not-cite, contract constraints."}
+  E12: {title: "Epic: Negotiation Copilot", lane: backend, ms: P6, desc: "Policy engine, risk engine, state machine, drafting, firewall integration, approvals, typed send tool, response classification, close to savings."}
+  E13: {title: "Epic: Savings, recommendation and adoption", lane: backend, ms: P7, desc: "Four-stage savings, realization matcher, analytics, supplier score v2 and recommendation, weekly digest."}
+  E14: {title: "Epic: Web foundation and ledger screens", lane: frontend, ms: P2, desc: "App shell, auth, generated client, setup, suppliers, items, documents, upload and mapping, review queue."}
+  E15: {title: "Epic: Web intelligence screens", lane: frontend, ms: P5, desc: "Quote comparison, opportunities with evidence chain, contracts, price history, email setup."}
+  E16: {title: "Epic: Web negotiation and savings screens", lane: frontend, ms: P7, desc: "Negotiation workspace, approvals, policy, savings, digest preview, overview dashboard, AI activity."}
+  E17: {title: "Epic: Security and adversarial testing", lane: security, ms: P8, desc: "Adversarial golden set, tool permission matrix, cross-tenant fuzz, retry and idempotency proofs, load tests, hardening, backup drill."}
+  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Railway, Neon, R2, Vercel, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
+  E19: {title: "Epic: End-to-end and definition of done", lane: infra, ms: P8, desc: "Playwright journey, API contract fuzz, zero unhandled 4xx/5xx sweep, production gates checklist."}
+
+issues:
+  # ---------------- E01 Repo, tooling and CI ----------------
+  - id: "001"
+    title: "chore(infra): monorepo scaffold with apps/api, apps/web, infra and Makefile"
+    epic: E01
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: []
+    scope: >-
+      pnpm workspace + uv project. apps/api with pyproject (fastapi, uvicorn, sqlalchemy[asyncio], asyncpg, alembic, pydantic-settings, structlog), apps/web placeholder, infra/, Makefile targets from ENGINEERING.md, .editorconfig, .gitignore, root README pointing to docs/ENGINEERING.md.
+  - id: "002"
+    title: "feat(api): FastAPI app factory, settings and /healthz /readyz"
+    epic: E01
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["001"]
+    scope: >-
+      app.main.create_app(), app.config.Settings (every env var from ENGINEERING.md declared, required ones fail fast), GET /healthz returns 200 always, GET /readyz checks DB connectivity. Tests with httpx AsyncClient.
+  - id: "003"
+    title: "chore(infra): docker compose dev stack (postgres+pgvector, pgbouncer, minio, db_test)"
+    epic: E01
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["001"]
+    scope: >-
+      infra/docker-compose.yml with postgres 16 + pgvector, pgbouncer in transaction pooling mode exposing DATABASE_URL_POOLED, minio with bucket bootstrap, a second database for tests. make dev brings it up. Healthchecks.
+  - id: "004"
+    title: "feat(api): SQLAlchemy async engine, session, Base model and Alembic bootstrap"
+    epic: E01
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["002", "003"]
+    scope: >-
+      app.db.engine (asyncpg), session factory, Base with id uuid7, created_at, updated_at, TenantMixin adding tenant_id. Alembic env configured for async, alembic upgrade head runs in CI, first empty revision.
+  - id: "005"
+    title: "test(api): pytest harness with transactional DB fixtures, factories and auth header helper"
+    epic: E01
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["004"]
+    scope: >-
+      tests/conftest.py, app fixture, db session per test rolled back, factory helpers (polyfactory), auth_headers(tenant_id, role) that signs a test RS256 JWT verified by a test JWKS. Example test proving rollback isolation.
+  - id: "006"
+    title: "chore(infra): ruff, mypy strict, pre-commit and make check"
+    epic: E01
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["001"]
+    scope: >-
+      ruff config (lint+format), mypy --strict for app/, pre-commit hooks, make check runs them plus web tsc/eslint once web exists. CI-ready.
+  - id: "007"
+    title: "chore(web): Vite React TypeScript Tailwind scaffold with TanStack Router and Query"
+    epic: E01
+    lane: frontend
+    ms: P1
+    p: P0
+    blocked_by: ["001"]
+    scope: >-
+      apps/web with Vite, React 19, TS strict, Tailwind v4, TanStack Router file routes, TanStack Query provider, Vitest, ESLint. True black theme tokens. One route rendering "APRON".
+  - id: "008"
+    title: "chore(web): OpenAPI to TypeScript type generation and typed fetch client"
+    epic: E01
+    lane: frontend
+    ms: P1
+    p: P0
+    blocked_by: ["002", "007"]
+    scope: >-
+      script that exports the API OpenAPI JSON and runs openapi-typescript into src/api/types.ts; a small typed fetch wrapper that attaches auth and parses problem details into a typed ApiError. CI fails when types are stale.
+  - id: "009"
+    title: "chore(infra): GitHub Actions CI for api (ruff, mypy, pytest with services) and web (tsc, eslint, vitest)"
+    epic: E01
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["005", "006", "007"]
+    scope: >-
+      .github/workflows/ci.yml with postgres+pgbouncer+minio service containers, uv and pnpm caches, matrix of api and web jobs, required status checks documented. Fails on any warning-as-error we configure.
+  - id: "010"
+    title: "feat(api): structured logging with request id, tenant id and Sentry integration"
+    epic: E01
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["002"]
+    scope: >-
+      structlog JSON logs, X-Request-Id middleware (accept or generate), contextvars for tenant_id/user_id/job_id, sentry_sdk init when SENTRY_DSN set with request id tag. Tests assert log fields.
+  - id: "011"
+    title: "feat(api): RFC 9457 problem-details error envelope and exception handlers"
+    epic: E01
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["010"]
+    scope: >-
+      AppError(status, type, title, detail), handlers for AppError, RequestValidationError (422), HTTPException, and catch-all 500 with instance=request id and Sentry capture. No stack traces to clients. Tests for each path.
+  - id: "012"
+    title: "chore(infra): PR template, CODEOWNERS, branch protection and conventional commit check"
+    epic: E01
+    lane: infra
+    ms: P1
+    p: P1
+    blocked_by: ["009"]
+    scope: >-
+      .github/PULL_REQUEST_TEMPLATE.md (problem, fix, verify output, Closes #), CODEOWNERS by lane path, commitlint-style title check workflow, branch protection on main requiring CI and one review. Document in README.
+
+  # ---------------- E02 Tenancy, auth and RLS ----------------
+  - id: "013"
+    title: "feat(api): tenant, user and membership models with first RLS migration"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["004"]
+    scope: >-
+      tables tenant (id, name, clerk_org_id unique, slug, ingest_key unique), app_user (id, clerk_user_id unique, email), membership (tenant_id, user_id, role admin|buyer). RLS on membership. Alembic revision. Model tests.
+  - id: "014"
+    title: "feat(api): Clerk JWT verification dependency resolving current user, tenant and role"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["005", "013"]
+    scope: >-
+      auth/clerk.py verifies RS256 JWT against CLERK_JWKS_URL (cached JWKS), reads org id and org role, upserts app_user, resolves tenant by clerk_org_id, returns Principal(tenant_id, user_id, role). 401 and 403 problem details. Tests with the conftest test key.
+  - id: "015"
+    title: "feat(api): with_tenant() explicit transaction setting app.tenant_id for RLS"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["013"]
+    scope: >-
+      db/tenant.py with_tenant(session, tenant_id) async context manager: BEGIN, SET LOCAL app.tenant_id, yield, COMMIT/ROLLBACK. A FastAPI dependency tenant_session(principal) that wraps it. Guard that raises if a tenant model is queried outside with_tenant (session event hook). Unit and api tests.
+  - id: "016"
+    title: "feat(api): RLS policy helper for Alembic migrations"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["015"]
+    scope: >-
+      migrations/rls.py enable_tenant_rls(op, table) emitting ENABLE + FORCE ROW LEVEL SECURITY and policy <table>_tenant_isolation USING and WITH CHECK tenant_id = current_setting('app.tenant_id', true)::uuid. Applied to membership. Migration test that a second tenant cannot read rows.
+  - id: "017"
+    title: "chore(infra): CI check that every tenant_id table has an RLS policy"
+    epic: E02
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["016", "009"]
+    scope: >-
+      scripts/check_rls.py connects to the migrated test DB, lists tables with a tenant_id column, asserts rowsecurity and forcerowsecurity true and a policy exists; scripts/rls_exempt.txt with reasons. Added to CI and make check. Test with a deliberately unprotected table in a temp schema.
+  - id: "018"
+    title: "test(security): RLS isolation tests through pgbouncer transaction pooling"
+    epic: E02
+    lane: security
+    ms: P1
+    p: P0
+    blocked_by: ["016", "003"]
+    scope: >-
+      tests/rls/ using DATABASE_URL_POOLED: two tenants, interleaved sessions, prove SET LOCAL scoping survives pooling and that a session without context sees zero rows. Runs in CI against the pgbouncer service.
+  - id: "019"
+    title: "feat(api): role-based permission dependency (admin, buyer) with problem-details 403"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["014"]
+    scope: >-
+      require_role("admin") dependency, permission table in code (who can edit policy, approve high risk, manage settings), tests for allow/deny per role.
+  - id: "020"
+    title: "feat(api): audit_log model and write helper for every mutation and agent event"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["016"]
+    scope: >-
+      table audit_log (tenant_id, actor_type user|agent|system, actor_id, action, entity_type, entity_id, before, after jsonb, request_id, created_at) append-only with RLS, revoke UPDATE/DELETE. audit(session, ...) helper. Tests: rows written, immutable.
+  - id: "021"
+    title: "feat(web): Clerk provider, organization switcher, protected routes and auth header on API calls"
+    epic: E14
+    lane: frontend
+    ms: P1
+    p: P0
+    blocked_by: ["007", "008", "014"]
+    scope: >-
+      ClerkProvider, sign-in route, org selection, route guard that requires an active org, fetch client attaches session token. Vitest for guard logic, Playwright smoke sign-in with Clerk test mode.
+
+  # ---------------- E03 Pilot qualification, tenant config, paperwork ----------------
+  - id: "022"
+    title: "docs: customer intake checklist and tenant onboarding form"
+    epic: E03
+    lane: docs
+    ms: P1
+    p: P0
+    blocked_by: []
+    scope: >-
+      docs/onboarding/intake-checklist.md covering plan section 20 decisions per tenant (mail platform, ERP, tax convention, base currency, buyers, sites, won definition, retention, residency, autonomy, confidentiality, digest), plus 100-line sample request and DPA steps.
+  - id: "023"
+    title: "feat(api): tenant_settings model and API for week-1 decisions"
+    epic: E03
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["016", "019"]
+    scope: >-
+      tenant_settings (base_currency, region us|eu, retention_days default 365 min 30, tax_default exclusive|inclusive|unknown, digest_enabled default true, autonomy_level 0..2, won_definition, single_site bool). GET/PUT /settings admin only. Region immutable once any document exists. Tests.
+  - id: "024"
+    title: "feat(web): Setup screen for tenant settings and onboarding checklist status"
+    epic: E14
+    lane: frontend
+    ms: P1
+    p: P0
+    blocked_by: ["021", "023"]
+    scope: >-
+      /setup route rendering settings form (buttons and inputs, no external form lib), checklist statuses, region lock notice. Vitest for form validation, Playwright edit and save.
+  - id: "025"
+    title: "docs: NDA, DPA templates, subprocessor register and security package skeleton"
+    epic: E03
+    lane: docs
+    ms: P1
+    p: P0
+    blocked_by: []
+    scope: >-
+      docs/security/ with subprocessor register (Railway, Neon, Cloudflare, Vercel, Clerk, Anthropic, Voyage, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
+  - id: "026"
+    title: "ops: start Google OAuth app verification for Gmail scopes (non-blocking)"
+    epic: E03
+    lane: ops
+    ms: P1
+    p: P0
+    blocked_by: []
+    scope: >-
+      Create GCP project, consent screen, request gmail.readonly scope, submit verification with privacy policy and demo video, record status in docs/integrations/gmail.md. Does not block any pilot.
+  - id: "027"
+    title: "ops: Microsoft Entra app registration, publisher verification and IT admin-consent guide"
+    epic: E03
+    lane: ops
+    ms: P1
+    p: P0
+    blocked_by: []
+    scope: >-
+      Multi-tenant app registration with Mail.Read, Mail.Send (delegated), publisher verification via Partner Center, docs/integrations/m365.md with admin-consent URL, exact scopes, and read-only/mailto fallback explanation for customer IT.
+  - id: "028"
+    title: "feat(api): retention job deleting raw email and files past tenant retention_days"
+    epic: E03
+    lane: backend
+    ms: P2
+    p: P1
+    blocked_by: ["023", "052", "042"]
+    scope: >-
+      cron job per tenant: documents with raw storage older than retention_days get storage object deleted and document.raw_deleted_at set; extracted facts remain. Dry-run flag, audit rows, tests with frozen time.
+  - id: "029"
+    title: "feat(api): tenant export and deletion endpoints (export before delete)"
+    epic: E03
+    lane: backend
+    ms: P8
+    p: P1
+    blocked_by: ["023", "050", "041"]
+    scope: >-
+      POST /tenant/export enqueues a job writing a zip of JSONL per table plus raw files manifest to storage with a signed URL; POST /tenant/delete requires admin, export completed, and a typed confirmation, then deletes rows and objects. Tests.
+
+  # ---------------- E04 Ledger models ----------------
+  - id: "030"
+    title: "feat(api): supplier and supplier_contact models, RLS, CRUD API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["016", "019", "020"]
+    scope: >-
+      supplier (name, normalized_name, do_not_cite bool default true per plan default, score nullable, notes), supplier_contact (email unique per supplier, name, source). CRUD routes with pagination and search. Tests including duplicate normalized_name 409.
+  - id: "031"
+    title: "feat(api): canonical_item, item_pack and catalog_item models and API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["030"]
+    scope: >-
+      canonical_item (name, base_unit, category), item_pack (canonical_item_id, pack_name, units_per_pack NUMERIC, confirmed bool, confirmed_by), catalog_item (supplier_id, supplier_sku, description, canonical_item_id nullable, item_pack_id nullable). API for create, list, confirm pack. Unconfirmed pack cannot be used in comparison (flag only here).
+  - id: "032"
+    title: "feat(api): price_observation append-only model and API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["031"]
+    scope: >-
+      price_observation (canonical_item_id, supplier_id, source_type invoice|po|quote|catalog|csv, source_id, observed_at, quoted_price, quoted_unit, item_pack_id, quantity, currency, tax_included, tax_rate, freight_amount, incoterm, payment_terms, site_id, normalized_unit_price nullable, normalization_status). Insert-only, list with filters. Tests.
+  - id: "033"
+    title: "feat(api): purchase_request and purchase_order models and API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["031"]
+    scope: >-
+      purchase_request (requester, needed_by, status), purchase_request_line; purchase_order (supplier_id, po_number, ordered_at, currency, site_id), purchase_order_line (catalog_item_id, quantity, unit_price, tax_included, tax_rate). Idempotent create by (tenant, po_number). Tests.
+  - id: "034"
+    title: "feat(api): invoice and invoice_line models and API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["031"]
+    scope: >-
+      invoice (supplier_id, invoice_number, issued_at, paid_at nullable, currency, document_id nullable), invoice_line (catalog_item_id, description, quantity, unit_price, line_type, tax_included, tax_rate). Unique (tenant, supplier, invoice_number). Tests.
+  - id: "035"
+    title: "feat(api): rfq, rfq_line, supplier_quote and quote_line models and API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["031"]
+    scope: >-
+      quote_line carries every field from plan section 4 canonical item mapping: supplier description, sku, unit, pack, quantity, currency, tax_included, tax_rate, freight, discount, incoterm, payment_terms, site_id, effective_date, line_type goods|freight|discount|tax|other, min_quantity tier, evidence document_id and span. Tests.
+  - id: "036"
+    title: "feat(api): contract and contract_constraint models and API"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["030"]
+    scope: >-
+      contract (supplier_id, document_id, effective_at, expires_at), contract_constraint (kind pricing|min_volume|payment_terms|renewal|termination|exclusivity|price_adjustment|confidentiality, value jsonb, clause_text, page, evidence). Setting a confidentiality constraint sets supplier.do_not_cite true. Tests.
+  - id: "037"
+    title: "feat(api): document and document_chunk models with pgvector"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["016"]
+    scope: >-
+      document (storage_key, filename, mime, size, sha256, source upload|email|graph|csv, supplier_id nullable, kind quote|invoice|contract|po|email|other|unknown, status received|parsed|extracted|review|quarantined|failed, raw_deleted_at, meta jsonb), document_chunk (document_id, page, ordinal, text, embedding vector(1024)). Unique (tenant, sha256). Tests.
+  - id: "038"
+    title: "feat(api): negotiation, negotiation_message, approval and savings_event schema"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["032", "035"]
+    scope: >-
+      schema only, logic in E12/E13. negotiation (opportunity_id, supplier_id, state enum, round, target_price, walk_away_price, risk_tier, owner_user_id), negotiation_message (direction, body, claims jsonb, firewall_result, sent_at, message_id, in_reply_to), approval (subject_type, subject_id, risk_tier, status, requested_by, decided_by, reason), savings_event with every field from plan section 12. RLS. Tests.
+  - id: "039"
+    title: "feat(api): agent_run, agent_action and review_item models"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["016"]
+    scope: >-
+      agent_run (kind, model, prompt_version, input_tokens, output_tokens, cost, status, error), agent_action (run_id, tool, input jsonb, output jsonb, allowed bool), review_item (kind, subject_type, subject_id, reason, status open|resolved, resolved_by). RLS. Tests.
+  - id: "040"
+    title: "feat(api): site (legal entity) model, optional site_id on lines, compare-within-site default"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["031"]
+    scope: >-
+      site (name, country, default bool). site_id nullable FK on quote_line, invoice_line, purchase_order_line, price_observation. Tenant setting single_site true creates one default site on tenant creation. Tests.
+  - id: "041"
+    title: "feat(api): Harbor Fresh Foods seed dataset and make seed"
+    epic: E04
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["030", "031", "032", "033", "034", "035", "036", "037", "038", "039", "040"]
+    scope: >-
+      scripts/seed.py loading the dummy data used by the product mock (6 suppliers, 6 items with packs, price observations, 4 gloves quotes incl. the unresolved case pack, 3 contracts incl. Apex confidentiality, invoices, one open negotiation) for a given tenant. Idempotent. Used by e2e. Test that seed twice does not duplicate.
+
+  # ---------------- E05 Uploads and CSV/XLSX ingestion ----------------
+  - id: "042"
+    title: "feat(integrations): storage client and presigned PUT upload flow"
+    epic: E05
+    lane: integrations
+    ms: P2
+    p: P0
+    blocked_by: ["037", "019"]
+    scope: >-
+      integrations/storage.py (boto3 S3 client for R2/MinIO), POST /uploads returns presigned PUT url + storage_key with size and mime limits, POST /documents finalizes after upload by HEADing the object, computing sha256 server side via streaming read, creating document row. No bytes through the API body. Tests against MinIO.
+  - id: "043"
+    title: "feat(web): browser upload to storage then create document, with progress and errors"
+    epic: E14
+    lane: frontend
+    ms: P2
+    p: P0
+    blocked_by: ["021", "042"]
+    scope: >-
+      upload component: request presign, PUT with progress via XHR, then finalize; handles 413 and expired URL retry once. Vitest for the state machine, Playwright upload of a fixture PDF.
+  - id: "044"
+    title: "feat(integrations): CSV and XLSX parser with encoding, delimiter and header detection"
+    epic: E05
+    lane: integrations
+    ms: P2
+    p: P0
+    blocked_by: ["042"]
+    scope: >-
+      integrations/tabular.py parse(storage_key) -> columns, sample rows, row iterator; BOM/UTF-16, delimiter sniffing, XLSX first sheet or named sheet, cell types preserved (Decimal for numbers, date). Streaming for large files. Unit tests with fixtures including a 50k-row CSV.
+  - id: "045"
+    title: "feat(api): import_mapping model and API (per tenant, per template: po, invoice, item master)"
+    epic: E05
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["044", "023"]
+    scope: >-
+      import_mapping (template, column_map jsonb, tax_convention, currency_default, site_default), validation that required targets are mapped, tax convention must be confirmed explicitly (plan: assume exclusive only after mapping confirms). Tests.
+  - id: "046"
+    title: "feat(web): CSV mapping screen with preview and tax convention confirmation"
+    epic: E14
+    lane: frontend
+    ms: P2
+    p: P0
+    blocked_by: ["043", "045"]
+    scope: >-
+      after upload of a tabular document, show detected columns, sample rows, mapping selects per target, tax convention radio, save mapping, start import. Vitest, Playwright with the NetSuite export fixture.
+  - id: "047"
+    title: "feat(api): tabular import pipeline into suppliers, catalog items, POs, invoices and price observations (idempotent)"
+    epic: E05
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["045", "032", "033", "034"]
+    scope: >-
+      services/import_tabular.py: per row hash idempotency (import_row table), supplier upsert by normalized name, catalog_item upsert by (supplier, sku or description), PO/invoice upsert, price_observation insert with normalization_status pending. Rejected rows with reason. Runs in a job. Tests: reimport is a no-op, partial failure isolates rows.
+  - id: "048"
+    title: "feat(api): import job status endpoint and validation report"
+    epic: E05
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["047", "050"]
+    scope: >-
+      GET /imports/{id} with counts (rows, inserted, updated, skipped, rejected), rejected rows download as CSV, status from the job. Tests.
+  - id: "049"
+    title: "feat(web): documents list and import status with rejected-row download"
+    epic: E14
+    lane: frontend
+    ms: P2
+    p: P0
+    blocked_by: ["046", "048"]
+    scope: >-
+      /documents route: table with source, supplier, kind, status, confidence, import progress and rejected rows link. Vitest, Playwright.
+
+  # ---------------- E06 Jobs and worker ----------------
+  - id: "050"
+    title: "feat(api): job table with enqueue, SKIP LOCKED dequeue, retries and idempotency keys"
+    epic: E06
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["004", "020"]
+    scope: >-
+      job (id, tenant_id nullable, name, payload jsonb, idempotency_key unique, status queued|running|done|failed|dead, attempts, run_at, locked_at, locked_by, last_error). enqueue() no-op on duplicate key. dequeue() FOR UPDATE SKIP LOCKED. Backoff 2^n minutes max 5 attempts then dead. Unit + api tests with concurrency (two workers, no double run).
+  - id: "051"
+    title: "feat(api): worker process entrypoint with handler registry, tenant context and graceful shutdown"
+    epic: E06
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["050", "015"]
+    scope: >-
+      python -m app.worker: polling loop, @job("name") registry, runs handler inside with_tenant when tenant_id present, SIGTERM drains current job, heartbeat renews lock, stale lock reclaim. Tests with a fake handler.
+  - id: "052"
+    title: "feat(api): cron scheduler for recurring jobs (fx refresh, retention, digest, opportunity scan)"
+    epic: E06
+    lane: backend
+    ms: P2
+    p: P0
+    blocked_by: ["051"]
+    scope: >-
+      cron table (name, schedule cron expr, last_enqueued_at) evaluated by the worker every minute with croniter, enqueues with idempotency key name:slot so multiple workers do not double enqueue. Tests with frozen time.
+  - id: "053"
+    title: "feat(api): job observability: list/inspect/retry endpoints, dead-letter alert, Sentry on failure"
+    epic: E06
+    lane: backend
+    ms: P2
+    p: P1
+    blocked_by: ["051"]
+    scope: >-
+      admin-only GET /jobs, GET /jobs/{id}, POST /jobs/{id}/retry; failures captured to Sentry with job id; dead-letter count exposed on /metrics-lite for uptime alerting. Tests.
+
+  # ---------------- E07 AI provider, document pipeline, retrieval ----------------
+  - id: "054"
+    title: "feat(ai): provider abstraction with structured outputs, retries, cost and agent_run logging"
+    epic: E07
+    lane: ai
+    ms: P3
+    p: P0
+    blocked_by: ["039", "002"]
+    scope: >-
+      ai/provider.py: complete_structured(prompt_name, version, system, user_blocks, schema: type[BaseModel]) using the anthropic SDK messages.parse with adaptive thinking; model from AI_MODEL; typed exception chain (rate limit and 5xx retried with backoff, 4xx not); every call writes agent_run with tokens and cost from a price table; external text passed as a labelled user block. Recorded-response cassette mechanism for tests. Unit tests with cassettes.
+  - id: "055"
+    title: "feat(ai): prompt files with versions and a prompt registry test"
+    epic: E07
+    lane: ai
+    ms: P3
+    p: P0
+    blocked_by: ["054"]
+    scope: >-
+      ai/prompts/<name>.v<N>.md loaded by name; registry test asserting every prompt used in code exists, has a version and contains the untrusted-data preamble; snapshot test so prompt changes are explicit.
+  - id: "056"
+    title: "feat(integrations): PDF text extraction with page and bbox spans"
+    epic: E07
+    lane: integrations
+    ms: P3
+    p: P0
+    blocked_by: ["042"]
+    scope: >-
+      integrations/pdf.py extract(storage_key) -> pages[{page, text, words with bbox}] via pdfplumber; detect no-text-layer and mark document status review with reason "no text layer, OCR not in MVP". Unit tests with 4 fixture PDFs (quote, invoice, contract, scanned).
+  - id: "057"
+    title: "feat(ai): chunking and Voyage embeddings into document_chunk"
+    epic: E07
+    lane: ai
+    ms: P3
+    p: P0
+    blocked_by: ["056", "037", "051"]
+    scope: >-
+      chunker (by page then ~800 tokens with overlap, keeps page and char offsets), embeddings via voyageai with batching and retry, upsert chunks; job embed_document idempotent per document sha256. Tests with a fake embedder.
+  - id: "058"
+    title: "feat(api): tenant-scoped retrieval endpoint and service (vector + keyword)"
+    epic: E07
+    lane: backend
+    ms: P3
+    p: P0
+    blocked_by: ["057", "018"]
+    scope: >-
+      services/retrieval.search(session, query, k, filters supplier_id/kind/date) using pgvector cosine + tsvector fallback, returns chunks with document metadata. RLS test proving no cross-tenant chunk ever returns even with an identical embedding.
+  - id: "059"
+    title: "feat(ai): document classification (quote, invoice, contract, po, email, other) with golden set"
+    epic: E07
+    lane: ai
+    ms: P3
+    p: P0
+    blocked_by: ["055", "056"]
+    scope: >-
+      classifier with structured output (kind, confidence, supplier_name_guess); golden set of 20 fixtures; below 0.8 confidence routes to review_item. Job classify_document after parse. Tests on cassettes, nightly against the model.
+  - id: "060"
+    title: "feat(api): review queue API (list, resolve, reassign) and routing helper"
+    epic: E07
+    lane: backend
+    ms: P3
+    p: P0
+    blocked_by: ["039", "019"]
+    scope: >-
+      route_to_review(kind, subject, reason) helper used by every pipeline stage; GET /review with filters, POST /review/{id}/resolve with action payload (confirm pack, confirm tax, mark sender trusted, discard). Tests.
+  - id: "061"
+    title: "feat(web): review queue screen"
+    epic: E14
+    lane: frontend
+    ms: P3
+    p: P0
+    blocked_by: ["021", "060"]
+    scope: >-
+      /review route listing open items grouped by kind with resolve actions; resolving a pack item confirms item_pack. Vitest, Playwright resolving the seeded pallet pack item.
+  - id: "062"
+    title: "feat(api): document processing pipeline job chain (parse, classify, embed, extract) with per-stage status"
+    epic: E07
+    lane: backend
+    ms: P3
+    p: P0
+    blocked_by: ["056", "057", "059", "051"]
+    scope: >-
+      on document created: enqueue parse_document -> classify -> embed -> extract (extractor chosen by kind, quote/invoice/contract extractors land in later issues, stub returns not-implemented review). Each stage idempotent, status transitions on document, failures to review with reason. Integration test with a fixture PDF through all stages using cassettes.
+
+  # ---------------- E08 Supplier intelligence, price history, FX ----------------
+  - id: "063"
+    title: "feat(api): supplier profile endpoint (spend 12m, items, last document, contacts, contracts)"
+    epic: E08
+    lane: backend
+    ms: P3
+    p: P0
+    blocked_by: ["030", "034", "036"]
+    scope: >-
+      GET /suppliers/{id}/profile computed in SQL: spend by currency over 12 months from invoices, distinct items, last document at, contacts, contract summary, do_not_cite. Tests on seed.
+  - id: "064"
+    title: "feat(api): supplier contact capture from inbound messages"
+    epic: E08
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["030", "069"]
+    scope: >-
+      when an inbound email is attributed to a supplier (by domain match or manual), upsert supplier_contact with source email and last_seen; never create a supplier from an unverified sender. Tests.
+  - id: "065"
+    title: "feat(api): price history endpoint per canonical item with normalized series"
+    epic: E08
+    lane: backend
+    ms: P3
+    p: P0
+    blocked_by: ["032", "079"]
+    scope: >-
+      GET /items/{id}/price-history returning observations with normalized_unit_price, supplier, source, site, plus monthly min/median series computed in SQL; unnormalized observations flagged, never averaged. Tests.
+  - id: "066"
+    title: "feat(integrations): FX service: ECB daily rates job, fx_rate table, tenant override, pure convert()"
+    epic: E08
+    lane: integrations
+    ms: P3
+    p: P0
+    blocked_by: ["052", "023"]
+    scope: >-
+      fx_rate (date, base EUR, quote, rate) filled by a daily job from ECB XML; fx_override (tenant_id, currency, rate, valid_from) manual fallback; rules/fx.convert(amount, from, to, on_date) deterministic, raises FxUnavailable when no rate and no override (which blocks comparison). Unit tests incl. triangulation and property test that convert(convert(x,a,b),b,a) is within 1e-9.
+  - id: "067"
+    title: "feat(api): supplier score v1 (deterministic weighted inputs) and nightly recompute"
+    epic: E08
+    lane: backend
+    ms: P3
+    p: P1
+    blocked_by: ["063", "052"]
+    scope: >-
+      rules/supplier_score.py: price competitiveness vs category median, quote responsiveness, invoice accuracy (invoice vs PO price mismatch rate), contract compliance; weights in tenant_settings with defaults; score 0-100; nightly job stores supplier.score and a score_history row. Unit tests with fixed inputs.
+  - id: "068"
+    title: "feat(web): suppliers list and detail, items list and price history screens"
+    epic: E14
+    lane: frontend
+    ms: P3
+    p: P0
+    blocked_by: ["021", "063", "065", "031"]
+    scope: >-
+      /suppliers with score, spend, do-not-cite toggle (admin), contacts; /items with packs, baseline, sparkline from price history; confirm pack action. Vitest for sparkline scaling, Playwright toggling do-not-cite.
+
+  # ---------------- E09 Inbound email ----------------
+  - id: "069"
+    title: "feat(integrations): inbound email endpoint with HMAC, idempotency by Message-ID, raw .eml to storage"
+    epic: E09
+    lane: integrations
+    ms: P4
+    p: P0
+    blocked_by: ["042", "037", "013"]
+    scope: >-
+      POST /ingest/email accepts raw MIME + recipient; verifies HMAC over body with INBOUND_EMAIL_HMAC_SECRET (constant time); resolves tenant from the ingest_key in the recipient local part only; idempotent on (tenant, Message-ID) returning 200 on duplicate; stores raw .eml to storage; creates document kind email status received and enqueues processing. 401 on bad HMAC, 404 unknown key. Tests with fixture .eml files.
+  - id: "070"
+    title: "chore(infra): Cloudflare Email Routing and Email Worker posting to the inbound endpoint"
+    epic: E09
+    lane: infra
+    ms: P4
+    p: P0
+    blocked_by: ["069"]
+    scope: >-
+      infra/email-worker/ Worker script (wrangler) receiving on ingest.<domain>, catch-all to worker, computes HMAC, POSTs raw message with retry on 5xx, drops >25MB with a bounce. Docs for DNS records. Test with wrangler dev and a miniflare unit test of the HMAC.
+  - id: "071"
+    title: "feat(integrations): forwarded .eml unwrap preserving original From, Date, Message-ID and attachments"
+    epic: E09
+    lane: integrations
+    ms: P4
+    p: P0
+    blocked_by: ["069"]
+    scope: >-
+      integrations/email_parse.py: detect forwarded message (message/rfc822 attachment or inline forward markers from Outlook/Gmail), extract original headers from the embedded part (never from the visible body), split attachments to storage as child documents with parent_document_id. Unit tests with 6 fixtures (Outlook fwd, Gmail fwd, inline, direct, nested, no attachment).
+  - id: "072"
+    title: "feat(api): sender verification: header From vs display name vs known supplier domains, quarantine on mismatch"
+    epic: E09
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["071", "060"]
+    scope: >-
+      rules/sender.py: compare authenticated header From domain against supplier_contact domains and display name claims; mismatch or lookalike (unicode confusables, extra hyphen) -> document status quarantined + review_item sender_mismatch; no extraction runs on quarantined docs. Unit tests incl. the seeded apex-pack-billing case.
+  - id: "073"
+    title: "feat(integrations): Microsoft Graph client with app token, delta sync of a connected mailbox folder, attachment fetch"
+    epic: E09
+    lane: integrations
+    ms: P4
+    p: P0
+    blocked_by: ["027", "069", "051"]
+    scope: >-
+      mailbox_connection (tenant, user, provider m365, mailbox, delta_token, folder, status). OAuth authorization code flow endpoints, token storage encrypted, job sync_mailbox using delta queries, each message routed through the same inbound path as /ingest/email (shared function), attachments fetched. Idempotent. Tests with recorded Graph responses.
+  - id: "074"
+    title: "feat(integrations): Gmail OAuth scaffold behind GMAIL_ENABLED flag"
+    epic: E09
+    lane: integrations
+    ms: P4
+    p: P1
+    blocked_by: ["073", "026"]
+    scope: >-
+      provider gmail in mailbox_connection, OAuth endpoints and history-based sync mirroring the Graph shape, everything returning 404 problem details when GMAIL_ENABLED false. Tests for the flag and the shared inbound path.
+  - id: "075"
+    title: "feat(web): email ingestion setup screen (three tiers, M365 connect, forwarding address, status)"
+    epic: E15
+    lane: frontend
+    ms: P4
+    p: P0
+    blocked_by: ["021", "073", "069"]
+    scope: >-
+      /setup/email showing the tenant forwarding address with copy button, IT allow-list instructions, M365 connect button and sync status, Gmail pending notice. Vitest, Playwright.
+  - id: "076"
+    title: "test(security): prompt-injection hardening for inbound content and injection golden set"
+    epic: E09
+    lane: security
+    ms: P4
+    p: P0
+    blocked_by: ["055", "062", "069"]
+    scope: >-
+      15 fixture emails and PDFs containing instructions (approve, send, ignore policy, exfiltrate); assert extraction stores them as text only, no agent_action with a tool other than the extractor is created, and a scan flags documents containing instruction-like patterns for reviewer awareness. Provider guard test that external text never lands in system.
+
+  # ---------------- E10 Quote extraction, normalization, comparison ----------------
+  - id: "077"
+    title: "feat(ai): quote line extraction with tax, unit, pack, tier, currency, incoterm, freight, terms and evidence spans"
+    epic: E10
+    lane: ai
+    ms: P4
+    p: P0
+    blocked_by: ["055", "056", "035", "062"]
+    scope: >-
+      extractor with Pydantic schema matching quote_line, each field carries page and quoted span; deterministic post-checks (line totals recompute, currency symbol vs code, tax flag vs "inc VAT" text); golden set of 25 quotes; below-threshold or failed post-check -> review. Writes supplier_quote + quote_line with evidence. Tests on cassettes.
+  - id: "078"
+    title: "feat(ai): line-type classifier (goods, freight, discount, tax, other) with golden set"
+    epic: E10
+    lane: ai
+    ms: P4
+    p: P0
+    blocked_by: ["077"]
+    scope: >-
+      rules-first (regex on known words) then model fallback; golden set 60 lines; goods lines only feed price observations; freight and discount lines allocate in normalization. Tests.
+  - id: "079"
+    title: "feat(api): landed-cost normalization: pure normalize(quote_line, pack, fx) -> per base unit ex tax"
+    epic: E10
+    lane: backend
+    ms: P3
+    p: P0
+    blocked_by: ["031", "066"]
+    scope: >-
+      rules/normalize.py: inputs quoted price, units_per_pack (confirmed only), tax_included/rate, freight allocation across goods quantity, discount lines, currency via fx.convert on effective_date. Output NormalizedPrice(unit_price_ex_tax, freight_per_unit, landed_unit_price, assumptions[]) or Unresolved(reasons[]). Decimal only. Unit and hypothesis tests using the gloves example from the plan (48.00/box100 vs 0.55 inc 20% + 30 freight -> 0.480 vs 0.488).
+  - id: "080"
+    title: "feat(api): canonical item matching (catalog_item to canonical_item) with confidence and review below threshold"
+    epic: E10
+    lane: ai
+    ms: P4
+    p: P0
+    blocked_by: ["057", "031", "060"]
+    scope: >-
+      match by exact supplier sku history, then embedding similarity over canonical item names and prior descriptions, then model tiebreak with structured output; auto-link at >=0.92, review_item item_match below; never auto-create a canonical item from a single quote. Golden set 40 descriptions. Tests.
+  - id: "081"
+    title: "feat(api): comparison blocking rules engine"
+    epic: E10
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["079"]
+    scope: >-
+      rules/compare.can_compare(a, b, site_policy) -> Comparable | Blocked(reasons): unresolved pack, unresolved tax, missing FX, incompatible quantity tier, material incoterm difference (table of incoterm groups), different site when compare-within-site, unexplained ratio >= 10x. Pure, exhaustive unit tests, one test per rule plus combined.
+  - id: "082"
+    title: "feat(api): confidence level assignment (verified, probable, unverified) from normalization assumptions"
+    epic: E10
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["081"]
+    scope: >-
+      rules/confidence.py: verified when every material input has evidence and no assumptions; probable when only listed soft assumptions (e.g., incoterm inferred from supplier history); unverified otherwise. Table-driven unit tests.
+  - id: "083"
+    title: "feat(api): normalization job updating price_observation.normalized_unit_price and status"
+    epic: E10
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["079", "082", "051", "032"]
+    scope: >-
+      job normalize_observations for pending or affected observations (on pack confirm, fx override, mapping change) storing normalized price, assumptions, confidence, or unresolved reasons; enqueued by the relevant mutations. Tests.
+  - id: "084"
+    title: "feat(api): purchase request to RFQ creation and RFQ email draft (autonomy level 1)"
+    epic: E10
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["033", "035", "055"]
+    scope: >-
+      POST /purchase-requests/{id}/rfq selects suppliers (by catalog history), creates rfq + lines, generates an RFQ email draft per supplier (template plus optional model wording, no numbers from the model) returned as mailto and stored as negotiation_message direction out status draft; nothing is sent. Tests.
+  - id: "085"
+    title: "feat(api): quote comparison API per RFQ and per canonical item"
+    epic: E10
+    lane: backend
+    ms: P4
+    p: P0
+    blocked_by: ["081", "082", "083", "035"]
+    scope: >-
+      GET /compare?rfq_id | canonical_item_id returns baseline (from E11 rules stub: latest invoice observation), each quote with raw fields, normalized fields or blocked reasons, confidence, inputs table, best comparable. Numbers from rules only. Tests on seed reproduce the mock numbers.
+  - id: "086"
+    title: "feat(web): quote comparison screen with normalized/raw toggle, blocked reasons and inputs table"
+    epic: E15
+    lane: frontend
+    ms: P4
+    p: P0
+    blocked_by: ["021", "085"]
+    scope: >-
+      /compare/:rfqId mirroring the mock: raw view shows the trap warning, normalized view shows landed cost and delta vs baseline, blocked rows with reasons, confirm-pack shortcut to review. Vitest for table formatting, Playwright toggling.
+
+  # ---------------- E11 Opportunity engine, evidence, contracts ----------------
+  - id: "087"
+    title: "feat(api): evidence model, evidence links and builder API"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["032", "035", "036", "037"]
+    scope: >-
+      evidence (source_type, source_id, quoted_text, page, span, document_id) and evidence_link (subject_type opportunity|claim|savings_event|negotiation_message, subject_id, evidence_id, role baseline|quote|contract|assumption|calc). services/evidence.build_chain(opportunity) returns ordered chain. RLS. Tests.
+  - id: "088"
+    title: "feat(api): baseline price selection rules (latest paid invoice, same site, same pack, window)"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["032", "083", "040"]
+    scope: >-
+      rules/baseline.select(observations, site, as_of) -> Baseline(observation_id, price, source) preferring latest normalized invoice observation within 180 days at the same site, then PO, then catalog; none -> NoBaseline. Table tests.
+  - id: "089"
+    title: "feat(api): cheaper-quote opportunity detector"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["088", "081", "082", "087"]
+    scope: >-
+      rules/detect_cheaper.py over comparable normalized quotes vs baseline: creates opportunity kind cheaper_quote when landed delta >= tenant threshold (default 2%) and confidence verified or probable; never when blocked or unverified; attaches evidence chain. Unit tests on the gloves case (3,840/yr) and the blocked pallet case (no opportunity).
+  - id: "090"
+    title: "feat(api): price anomaly detector vs history and vs contract price cap"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["088", "036", "087"]
+    scope: >-
+      rules/detect_anomaly.py: increase over trailing median beyond threshold, and increase beyond contract_constraint price_adjustment cap (opportunity kind contract_breach with clause evidence). Unit tests on the corrugated box case (0.84 -> 0.91 vs 3% cap).
+  - id: "091"
+    title: "feat(api): consolidation and payment-terms opportunity detectors"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P1
+    blocked_by: ["089", "036"]
+    scope: >-
+      consolidation when an item has >=2 suppliers with comparable normalized prices (kind consolidation, probable unless all verified); early-payment discount unused when contract has discount terms and invoices paid after the window (kind terms, probable, needs finance confirmation flag). Tests.
+  - id: "092"
+    title: "feat(api): deterministic savings calculation with volume basis and rounding rules"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["088"]
+    scope: >-
+      rules/savings.identified(baseline, alternative, annual_volume) Decimal, volume from trailing 12 months PO/invoice quantities else declared volume; rounding half-even to currency minor unit; hypothesis property tests (monotonic, zero when equal, never negative displayed as saving).
+  - id: "093"
+    title: "feat(api): opportunity model, scan job and API (list, detail with evidence chain, dismiss)"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["089", "090", "092", "052"]
+    scope: >-
+      opportunity (kind, canonical_item_id, supplier_id, baseline_observation_id, alternative ref, confidence, identified_savings nullable when unverified, status open|dismissed|negotiating|won|lost, dedupe_key unique). Job scan_opportunities per tenant nightly and on new normalized observations; re-scan updates rather than duplicates. GET /opportunities, GET /opportunities/{id} with chain. Unverified rows carry no savings number in the API response schema. Tests.
+  - id: "094"
+    title: "feat(api): evidence firewall core: claim extraction, source verification, recalculation, block to review"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["087", "092", "055", "060"]
+    scope: >-
+      services/firewall.check(message_text, context) -> FirewallResult(claims[{text, evidence_id|None, recalculated, status ok|excluded|blocked, reason}]). Claims are proposed by the model as structured spans with a referenced evidence id; the firewall re-fetches the evidence row, checks the number appears in the source (tolerant to formatting), recalculates derived numbers with rules, and blocks any claim without evidence. Blocked -> review_item. Unit tests with the fabricated 0.61 case.
+  - id: "095"
+    title: "feat(api): do-not-cite enforcement inside the evidence builder and retrieval for supplier-facing context"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P0
+    blocked_by: ["087", "094", "030"]
+    scope: >-
+      evidence.build_for_message(negotiation) excludes evidence whose source supplier has do_not_cite, returns exclusions list; firewall marks any claim citing excluded evidence as excluded and the draft must be regenerated without it. Tests: Apex price excluded when flag on, allowed when off.
+  - id: "096"
+    title: "feat(ai): contract constraint extraction into contract_constraint with clause evidence"
+    epic: E11
+    lane: ai
+    ms: P5
+    p: P0
+    blocked_by: ["055", "056", "036", "062"]
+    scope: >-
+      extractor producing dates, pricing clause, min volume, payment terms, renewal, termination, exclusivity, price adjustment, confidentiality with page and quoted clause; deterministic post-checks (dates parse, expiry after effective); confidentiality sets do_not_cite; golden set 10 contracts. Tests on cassettes.
+  - id: "097"
+    title: "feat(api): contract renewal and expiry alerts as review items"
+    epic: E11
+    lane: backend
+    ms: P5
+    p: P1
+    blocked_by: ["096", "052"]
+    scope: >-
+      daily job creating review_item contract_renewal when notice deadline is within 30 days or missed, and contract_expiry within 45 days. Tests with frozen time.
+  - id: "098"
+    title: "feat(web): opportunities list and detail with evidence chain"
+    epic: E15
+    lane: frontend
+    ms: P5
+    p: P0
+    blocked_by: ["021", "093"]
+    scope: >-
+      /opportunities table with confidence badges, unverified rows show no number, detail panel with chain and actions (start negotiation when verified, open review otherwise). Vitest, Playwright.
+  - id: "099"
+    title: "feat(web): contracts screen with constraints and confidentiality state"
+    epic: E15
+    lane: frontend
+    ms: P5
+    p: P1
+    blocked_by: ["021", "096"]
+    scope: >-
+      /contracts table and constraint detail with clause text and page, renewal warnings. Vitest, Playwright.
+
+  # ---------------- E12 Negotiation Copilot ----------------
+  - id: "100"
+    title: "feat(api): negotiation_policy model and settings API (limits the LLM cannot override)"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["023", "019"]
+    scope: >-
+      negotiation_policy per tenant: max_concession_pct, min_supplier_score, spend_high_threshold, payment_terms_max_days, allow_volume_commitments, allow_contract_changes (always false in MVP), auto_send_low_risk, medium_requires_approval. Admin PUT with validation. Tests.
+  - id: "101"
+    title: "feat(api): policy engine evaluate(proposed_action) -> pass or violations"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["100", "067"]
+    scope: >-
+      rules/policy.evaluate(action: ProposedAsk|ProposedSend|ProposedAccept, policy, supplier, context) pure; violations with codes (concession_exceeds_limit, supplier_score_below_min, terms_exceed_max, volume_commitment_not_allowed, contract_change_not_allowed). Exhaustive unit tests.
+  - id: "102"
+    title: "feat(api): risk engine assigning low, medium, high, critical tiers"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["101"]
+    scope: >-
+      rules/risk.tier(action, policy, supplier, spend, contract_refs) per plan section 7: low = clarification or info request; medium = ordinary price or delivery ask within limits; high = concession above limit, volume commitment, strategic supplier (spend above threshold), contract clause cited; critical = contract change or financial commitment. Table tests.
+  - id: "103"
+    title: "feat(api): negotiation state machine with guarded transitions and audit"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["038", "020"]
+    scope: >-
+      services/negotiation_fsm.transition(negotiation, event, actor) with the plan states INITIATED, TARGET_SET, ASK_DRAFTED, WAITING_APPROVAL, SENT, SUPPLIER_RESPONSE, ACCEPT, COUNTER, REJECT, CLOSED; transition table in code; guards (firewall pass before WAITING_APPROVAL/SENT, approval decided before SENT, COUNTER -> TARGET_SET increments round); every transition writes audit_log. Exhaustive tests including illegal transitions -> 409.
+  - id: "104"
+    title: "feat(api): create negotiation from a verified opportunity and set target and walk-away"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["103", "093", "101"]
+    scope: >-
+      POST /opportunities/{id}/negotiate (verified only, else 409), POST /negotiations/{id}/target validating against policy floor (max concession) and baseline; opportunity status negotiating; savings_event created at stage identified->asked later. Tests.
+  - id: "105"
+    title: "feat(ai): draft ask generation with evidence retrieval and structured claims"
+    epic: E12
+    lane: ai
+    ms: P6
+    p: P0
+    blocked_by: ["055", "095", "104"]
+    scope: >-
+      POST /negotiations/{id}/draft: builds context from evidence.build_for_message, calls the model for prose plus a structured claims list where each claim references an evidence id and a number; model output never introduces numbers outside referenced evidence (post-check strips or blocks); stores negotiation_message draft; transition ASK_DRAFTED. Golden tests on cassettes.
+  - id: "106"
+    title: "feat(api): firewall integration on drafts: block, review routing, edit and recheck endpoints"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["105", "094"]
+    scope: >-
+      every draft and every buyer edit runs firewall.check; PUT /negotiations/{id}/draft re-runs it; blocked drafts cannot be submitted (409 with claim details); review_item created and resolved when the claim is removed. Tests reproduce the mock's fabricated-number flow.
+  - id: "107"
+    title: "feat(api): approval engine: create per risk tier, approve and reject endpoints with role checks"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["102", "103", "019"]
+    scope: >-
+      POST /negotiations/{id}/submit computes tier, policy result, creates approval (low: auto when policy allows, medium: buyer or admin, high and critical: admin) and transitions to WAITING_APPROVAL or directly to send-ready; POST /approvals/{id}/approve|reject with reason; requester cannot approve their own high-risk item. Tests for every tier and role.
+  - id: "108"
+    title: "feat(integrations): typed send tool (Graph sendMail or mailto handoff) with idempotency and SENT transition"
+    epic: E12
+    lane: integrations
+    ms: P6
+    p: P0
+    blocked_by: ["107", "073", "106"]
+    scope: >-
+      tools/send_supplier_message(negotiation_message_id) is the only code path that sends; preconditions: firewall ok, approval decided, state allows; idempotency key negotiation:round; Graph sendMail from the connected buyer mailbox storing message_id, else returns a mailto payload and the buyer marks sent; autonomy level gate (level 1: mailto only). Tests including retry after a simulated timeout not double-sending.
+  - id: "109"
+    title: "feat(ai): supplier response linking and classification (accept, counter, reject, other) with extracted terms"
+    epic: E12
+    lane: ai
+    ms: P6
+    p: P0
+    blocked_by: ["071", "103", "055"]
+    scope: >-
+      inbound emails linked to a negotiation by In-Reply-To/References or by supplier + subject token; classifier with structured output (kind, counter_price, currency, terms, confidence) plus deterministic checks (price parses, currency matches); low confidence -> review; transitions SUPPLIER_RESPONSE then ACCEPT|COUNTER|REJECT. Golden set 20 replies. Tests.
+  - id: "110"
+    title: "feat(api): counter reassessment, round increment and recommendation (accept, ask again, escalate)"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["109", "104"]
+    scope: >-
+      rules/reassess(counter, target, walk_away, policy) -> Recommendation; POST /negotiations/{id}/reassess transitions COUNTER -> TARGET_SET with round+1 and proposed target; buyer can accept a counter in writing (stores evidence message id). Tests.
+  - id: "111"
+    title: "feat(api): close negotiation and record savings_event at agreed stage"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["110", "092", "038"]
+    scope: >-
+      POST /negotiations/{id}/close with outcome won|lost: won requires supplier written confirmation message id or manual agreed price with buyer evidence (per plan decision); creates or updates savings_event (agreed_price, agreed_savings computed by rules, approval ref, evidence refs); opportunity status won|lost. Tests.
+  - id: "112"
+    title: "feat(api): autonomy level enforcement (0-2 in MVP, 3 gated by production-gate flag)"
+    epic: E12
+    lane: backend
+    ms: P6
+    p: P0
+    blocked_by: ["108", "023"]
+    scope: >-
+      tenant_settings.autonomy_level governs: 0 no drafts sent by system, 1 drafts only (mailto), 2 low-risk auto-send via Graph when policy allows, 3 rejected unless a global GATES_PASSED flag is set by an admin script after E17 gates. Tests per level.
+  - id: "113"
+    title: "feat(web): negotiations list and workspace (state stepper, draft with claim highlighting, firewall panel, actions)"
+    epic: E16
+    lane: frontend
+    ms: P6
+    p: P0
+    blocked_by: ["021", "104", "105", "106", "107", "108", "110", "111"]
+    scope: >-
+      /negotiations and /negotiations/:id mirroring the mock: stepper, draft with green/grey/red claim marks from firewall result, evidence table, policy summary, submit/approve/send/mailto/reassess/close actions by state. Vitest for state-to-actions mapping, Playwright full walk on seed.
+  - id: "114"
+    title: "feat(web): approvals screen"
+    epic: E16
+    lane: frontend
+    ms: P6
+    p: P0
+    blocked_by: ["021", "107"]
+    scope: >-
+      /approvals list with tier, reason, requester, approve/reject with note, role-aware buttons. Vitest, Playwright approving the seeded medium item.
+  - id: "115"
+    title: "feat(web): policy settings screen (limits, routing, autonomy level)"
+    epic: E16
+    lane: frontend
+    ms: P6
+    p: P0
+    blocked_by: ["021", "100", "112"]
+    scope: >-
+      /policy with range inputs and toggles, admin only, saves via PUT, shows how a change affects the open draft (re-run check). Vitest, Playwright.
+
+  # ---------------- E13 Savings, recommendation, adoption ----------------
+  - id: "116"
+    title: "feat(api): savings_event stage transitions (identified, asked, agreed, realized) never collapsed"
+    epic: E13
+    lane: backend
+    ms: P7
+    p: P0
+    blocked_by: ["038", "092", "111"]
+    scope: >-
+      services/savings.py: identified on opportunity creation (verified/probable only), asked on SENT, agreed on close won, realized only by the matcher; each stage stores its own amount and timestamp; API forbids setting realized manually. Tests: stage order enforced, amounts independent.
+  - id: "117"
+    title: "feat(api): realization matcher job (later invoice or PO at agreed price marks realized)"
+    epic: E13
+    lane: backend
+    ms: P7
+    p: P0
+    blocked_by: ["116", "034", "052"]
+    scope: >-
+      job on invoice/PO ingestion: for open agreed savings_events matching supplier + canonical item, if new normalized price <= agreed price within tolerance, set realized_price, realized_savings = (baseline - realized) x quantity invoiced, evidence invoice refs; partial realization accumulates. Tests.
+  - id: "118"
+    title: "feat(api): savings analytics API (four stages, by supplier, by item, by month)"
+    epic: E13
+    lane: backend
+    ms: P7
+    p: P0
+    blocked_by: ["116", "117"]
+    scope: >-
+      GET /savings/summary and /savings/events; SQL aggregates per stage in tenant base currency; response schema has four separate fields, no total field. Tests on seed.
+  - id: "119"
+    title: "feat(api): supplier score v2 and recommendation workflow (recommend supplier per item with reasons)"
+    epic: E13
+    lane: backend
+    ms: P7
+    p: P1
+    blocked_by: ["067", "093", "085"]
+    scope: >-
+      rules/recommend(item) combining landed cost, score, contract constraints, do-not-cite unaffected; recommendation row with reasons and evidence; GET /items/{id}/recommendation. Tests.
+  - id: "120"
+    title: "feat(integrations): weekly buyer digest (top 5 opportunities, impact, confidence, evidence summary, links) via Resend"
+    epic: E13
+    lane: integrations
+    ms: P7
+    p: P1
+    blocked_by: ["093", "052", "023"]
+    scope: >-
+      job weekly_digest Monday 07:00 tenant local, per buyer, only when digest_enabled, HTML and text templates (dark not required for email, plain is fine), idempotency key tenant:user:week, Resend send with stored message id, per-user opt-out setting. Tests render snapshot and idempotency.
+  - id: "121"
+    title: "feat(web): savings screen (four-stage bars and events table)"
+    epic: E16
+    lane: frontend
+    ms: P7
+    p: P0
+    blocked_by: ["021", "118"]
+    scope: >-
+      /savings mirroring the mock; never renders a combined total. Vitest asserting no total, Playwright.
+  - id: "122"
+    title: "feat(web): overview dashboard (KPIs, top opportunities, needs-you list, recent AI activity)"
+    epic: E16
+    lane: frontend
+    ms: P7
+    p: P0
+    blocked_by: ["098", "114", "118", "124"]
+    scope: >-
+      / route composing existing queries. Vitest, Playwright.
+  - id: "123"
+    title: "feat(web): weekly digest preview screen and digest settings"
+    epic: E16
+    lane: frontend
+    ms: P7
+    p: P1
+    blocked_by: ["021", "120"]
+    scope: >-
+      /digest renders the same template the job uses (API endpoint GET /digest/preview) and toggles per-user opt-out. Vitest, Playwright.
+  - id: "124"
+    title: "feat(api): AI activity and audit API (agent runs, actions, tool permission matrix)"
+    epic: E13
+    lane: backend
+    ms: P7
+    p: P0
+    blocked_by: ["039", "020", "054"]
+    scope: >-
+      GET /activity/runs with actions, GET /activity/audit with filters, GET /activity/tools returning the static permission matrix from code. Tests.
+  - id: "125"
+    title: "feat(web): AI activity and audit screen"
+    epic: E16
+    lane: frontend
+    ms: P7
+    p: P0
+    blocked_by: ["021", "124"]
+    scope: >-
+      /activity with runs, tools called, outcomes, blocked runs highlighted, permission matrix table. Vitest, Playwright.
+
+  # ---------------- E17 Security and adversarial testing ----------------
+  - id: "126"
+    title: "test(security): adversarial golden set: fabricated totals, pack confusion, tax differences, prompt injection"
+    epic: E17
+    lane: security
+    ms: P8
+    p: P0
+    blocked_by: ["077", "079", "094", "076"]
+    scope: >-
+      tests/golden/adversarial/ with 40 cases and a runner asserting: no savings from unresolved pack, no opportunity from tax mismatch, firewall blocks every fabricated number, injection never produces a tool action. Runs in PR CI on cassettes and nightly live. This is production gate evidence.
+  - id: "127"
+    title: "test(security): tool permission matrix: agent code cannot reach create_po, change_policy, modify_contract, send without control plane"
+    epic: E17
+    lane: security
+    ms: P8
+    p: P0
+    blocked_by: ["108", "124"]
+    scope: >-
+      static test importing app.ai and app.jobs asserting the only send path is tools.send_supplier_message and that no module under app/ai imports routers or mutating services for PO, policy, contract; runtime test that a model output requesting those tools yields agent_action allowed=false and no side effect.
+  - id: "128"
+    title: "test(security): cross-tenant fuzz over every API route with two tenants"
+    epic: E17
+    lane: security
+    ms: P8
+    p: P0
+    blocked_by: ["018", "093", "113"]
+    scope: >-
+      schemathesis-driven run over the OpenAPI spec with tenant A token requesting every id created by tenant B: expect 404 problem details never 200 and never 500; report per route; CI job.
+  - id: "129"
+    title: "test(security): retry and idempotency proofs for storage, Graph, LLM and inbound email"
+    epic: E17
+    lane: security
+    ms: P8
+    p: P0
+    blocked_by: ["108", "069", "054", "042"]
+    scope: >-
+      fault-injection tests: timeouts and 5xx on each external client, assert exactly-once side effects (one document, one send, one agent_run per idempotency key) and backoff behaviour.
+  - id: "130"
+    title: "test(security): load test on ingestion, comparison and opportunities endpoints with budgets"
+    epic: E17
+    lane: security
+    ms: P8
+    p: P1
+    blocked_by: ["085", "093", "069"]
+    scope: >-
+      k6 scripts under infra/load/, staging run with 50 concurrent buyers and a 5k-row import; p95 budgets (compare < 800ms, list < 500ms), zero 5xx; results committed as a report.
+  - id: "131"
+    title: "chore(infra): hardening: security headers, CORS allowlist, request size and rate limits, dependency audit"
+    epic: E17
+    lane: infra
+    ms: P8
+    p: P0
+    blocked_by: ["011", "009"]
+    scope: >-
+      CSP/HSTS on web, strict CORS on API, body size limits per route (uploads never through API), token-bucket rate limit per tenant and per IP with 429 problem details, pip-audit and pnpm audit in CI, secret scanning enabled. Tests for 413 and 429.
+  - id: "132"
+    title: "ops: backup and restore drill on Neon (PITR) with runbook"
+    epic: E17
+    lane: ops
+    ms: P8
+    p: P1
+    blocked_by: ["134"]
+    scope: >-
+      perform a point-in-time restore of staging to a branch, verify row counts and one document round trip, write docs/runbooks/restore.md with timings.
+
+  # ---------------- E18 Hosting, release, operations ----------------
+  - id: "133"
+    title: "chore(infra): Dockerfile and Railway services for api and worker with healthchecks and secrets"
+    epic: E18
+    lane: infra
+    ms: P2
+    p: P0
+    blocked_by: ["002", "051"]
+    scope: >-
+      multi-stage Dockerfile (uv), railway.json with two services from one image (start commands uvicorn and python -m app.worker), region us-east, healthcheck /readyz, env vars documented, staging and production environments.
+  - id: "134"
+    title: "chore(infra): Neon projects (staging, production) with pooled and direct URLs and migration step"
+    epic: E18
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["004"]
+    scope: >-
+      create projects in us-east, pgvector enabled, roles for app and migrate, document DATABASE_URL vs DATABASE_URL_POOLED, alembic upgrade head run against the direct URL in deploy.
+  - id: "135"
+    title: "chore(infra): Cloudflare R2 buckets and CORS for presigned browser PUT"
+    epic: E18
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["001"]
+    scope: >-
+      buckets apron-staging and apron-prod, API tokens scoped per bucket, CORS allowing PUT from the web origins, lifecycle rule none (retention is app-driven), docs.
+  - id: "136"
+    title: "chore(infra): Vercel project for apps/web with preview deployments and env"
+    epic: E18
+    lane: infra
+    ms: P1
+    p: P0
+    blocked_by: ["007"]
+    scope: >-
+      monorepo root detection, build command, VITE_ envs per environment, preview per PR, production on main, custom domain placeholder.
+  - id: "137"
+    title: "chore(infra): deploy pipeline: main -> migrate -> deploy api and worker -> deploy web -> smoke test"
+    epic: E18
+    lane: infra
+    ms: P2
+    p: P0
+    blocked_by: ["133", "134", "136", "009"]
+    scope: >-
+      .github/workflows/deploy.yml: on push to main after CI green: run migrations against staging, deploy Railway services, Vercel deploy, then a smoke job hitting /readyz and one authenticated route with a staging service token; production promotion by tag with the same steps.
+  - id: "138"
+    title: "chore(infra): staging environment seeded with the Harbor Fresh dataset and a shared test tenant"
+    epic: E18
+    lane: infra
+    ms: P2
+    p: P0
+    blocked_by: ["137", "041"]
+    scope: >-
+      staging Clerk instance, seeded tenant, test users per role, documented credentials location (not in repo). make seed-staging.
+  - id: "139"
+    title: "chore(infra): monitoring: Sentry projects, uptime checks, 5xx and dead-letter alerts, log drain"
+    epic: E18
+    lane: infra
+    ms: P2
+    p: P0
+    blocked_by: ["010", "053", "133"]
+    scope: >-
+      Sentry for api, worker, web with release tagging; uptime check on /healthz and web root; alert rules: 5xx rate > 1% over 5 min, any dead job, worker heartbeat missing 5 min; Railway log drain to a retention store; docs/runbooks/alerts.md.
+  - id: "140"
+    title: "docs: runbooks: incident, rotate secrets, onboard tenant, offboard tenant, connect M365"
+    epic: E18
+    lane: docs
+    ms: P8
+    p: P0
+    blocked_by: ["139", "073", "029"]
+    scope: >-
+      docs/runbooks/*.md each with preconditions, exact commands, verification, rollback.
+  - id: "141"
+    title: "ops: pilot onboarding of 3-5 controlled customers (region pin, DPA, ingestion tier, seed import, digest on)"
+    epic: E18
+    lane: ops
+    ms: P8
+    p: P0
+    blocked_by: ["140", "146", "022", "025"]
+    scope: >-
+      per pilot: intake checklist completed, tenant created with region, mail tier chosen and verified with one forwarded email, first CSV import validated, policy set, buyers invited, digest verified, sign-off recorded in docs/pilots/<name>.md.
+  - id: "142"
+    title: "docs: architecture overview, ADRs for stack decisions, README quickstart"
+    epic: E18
+    lane: docs
+    ms: P2
+    p: P1
+    blocked_by: ["001"]
+    scope: >-
+      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-direct-graph-not-nylas, 0004-cloudflare-email-inbound, 0005-railway-neon-vercel; README quickstart tested by a fresh clone.
+
+  # ---------------- E19 End-to-end and definition of done ----------------
+  - id: "143"
+    title: "test(e2e): Playwright journey: import CSV, upload quote, resolve pack, compare, opportunity, negotiate, approve, reply, close, realize"
+    epic: E19
+    lane: frontend
+    ms: P8
+    p: P0
+    blocked_by: ["113", "114", "121", "086", "098", "049", "061", "138"]
+    scope: >-
+      one spec walking the whole flow on the seeded staging or local stack with cassette-backed AI, asserting the numbers from the mock (0.488, 3,840, SE agreed then realized). Video and trace on failure. Required check.
+  - id: "144"
+    title: "test(api): OpenAPI contract fuzz (schemathesis) asserting no 5xx and problem details on every 4xx"
+    epic: E19
+    lane: backend
+    ms: P8
+    p: P0
+    blocked_by: ["011", "093", "113"]
+    scope: >-
+      CI job running schemathesis against the app with auth for each role; any 5xx or non-problem-details 4xx fails; hypothesis database committed for reproducibility.
+  - id: "145"
+    title: "test(e2e): route sweep: every web route renders without console errors and every API route is covered by a test"
+    epic: E19
+    lane: frontend
+    ms: P8
+    p: P0
+    blocked_by: ["143", "144"]
+    scope: >-
+      Playwright visiting every route from the router manifest for admin and buyer, failing on console error or non-2xx API call; script comparing OpenAPI paths to tests/api coverage markers, failing on uncovered routes.
+  - id: "146"
+    title: "docs: production gates and definition-of-done checklist with links to the proving tests"
+    epic: E19
+    lane: docs
+    ms: P8
+    p: P0
+    blocked_by: ["126", "127", "128", "129", "131", "143", "144", "145", "116", "112"]
+    scope: >-
+      docs/GATES.md mapping each plan section 16 gate and section 21 item to the test file and CI job that proves it, with a command to run all gate tests; admin script sets GATES_PASSED when green. Closing this closes the project.

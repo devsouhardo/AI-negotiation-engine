@@ -1,0 +1,506 @@
+PAGES 12
+
+=== PAGE 1 ===
+
+LEDGERCROSS AI 
+AI PROCUREMENT NEGOTIATOR 
+Developer Solution & Risk Mitigation Plan 
+Implementation guidance for the engineering team 
+Version 1.0 | 8 September 2026 
+ 
+Purpose. This document converts the identified product and technical roadblocks into concrete 
+engineering decisions, controls, fallback paths and implementation priorities. It is intended to be used 
+directly by the Ledgercross development team alongside the Product & Technical Requirements 
+Specification. 
+  
+
+=== PAGE 2 ===
+
+1. Executive Direction 
+Ledgercross should be built as a procurement execution system with AI operating inside a deterministic 
+control plane. The product must not depend on the LLM being correct about money, permissions, contracts 
+or workflow state. 
+The central engineering principle is: 
+AI proposes. The system verifies. Policy decides. Humans approve high-impact actions. 
+The durable product asset is the Procurement Ledger: a persistent, evidence-backed representation of 
+suppliers, items, prices, quotes, contracts, orders, invoices, negotiations and outcomes. Negotiation 
+autonomy should be unlocked progressively as the data and policy layers prove reliable. 
+Target architecture 
+UI → Control Plane → Procurement Ledger → Integrations / AI Services 
+ Control Plane: policy engine, approval engine, negotiation state machine, risk engine and evidence 
+firewall. 
+ Procurement Ledger: suppliers, canonical items, price observations, quotes, contracts, POs, invoices, 
+negotiations and savings events. 
+ Integrations: ERP/CSV, Outlook/Gmail/forwarding, document storage and supplier communication. 
+ AI Services: extraction, classification, retrieval, forecasting, opportunity detection and negotiation 
+drafting. 
+2. Engineering Principles 
+1. LLMs must never be the system of record. 
+2. All money, quantities, dates, thresholds, currencies and savings calculations must be deterministic. 
+3. Every autonomous action must pass through typed tools and policy checks. 
+4. Supplier emails, attachments and external documents are untrusted input. 
+5. High-impact financial commitments require human approval. 
+6. Every important AI recommendation must have evidence links. 
+7. False savings opportunities are more damaging than missed opportunities; optimize the first pilot for 
+precision. 
+8. Tenant isolation is both a technical and contractual boundary. 
+9. External API calls must be idempotent and safe to retry. 
+10. Do not build autonomy ahead of data quality and evidence quality. 
+3. Risk-to-Solution Matrix 
+Risk Required solution Priority 
+Gmail OAuth / verification delay Support forwarding and Outlook-
+first pilots; start Google 
+verification in week 1. 
+P0 
+Customer blocks external 
+forwarding 
+Three-tier mail ingestion: IT 
+allow-list, manual one-click 
+forward, shared mailbox. 
+P0 
+Microsoft admin consent / 
+publisher verification 
+Verify publisher in week 1; 
+provide read-only/mailto fallback 
+and IT scope guide. 
+P0 
+
+=== PAGE 3 ===
+
+NetSuite sandbox delay CSV is a first-class ingestion 
+path; connector development 
+proceeds against sandbox when 
+available. 
+P0 
+NDA/DPA/data export delay Send paperwork in week 1 and 
+request a 100-line sample 
+immediately. 
+P0 
+False savings from 
+tax/units/terms 
+Canonical item model, tax flags, 
+pack-size normalization, landed-
+cost calculation and comparison 
+blocking. 
+P0 
+LLM fabricated numbers Evidence firewall + deterministic 
+post-checks + review queue. 
+P0 
+Unauthorized negotiation Policy engine + negotiation state 
+machine + approval thresholds. 
+P0 
+Supplier confidentiality Per-supplier 'do not cite' flag 
+enforced by evidence builder. 
+P0 
+Slow realized savings Track identified, asked, agreed 
+and realized separately. 
+P1 
+Low buyer engagement Weekly top-opportunity digest 
+sent to Ledgercross users. 
+P1 
+Prompt injection Treat external content as data, 
+parse before agent reasoning 
+and restrict tool access. 
+P0 
+Cross-tenant benchmarking risk Keep cross-customer price 
+pooling out of roadmap pending 
+legal review. 
+P1 
+Large uploads / serverless limits Browser-to-object-storage 
+presigned upload; API creates 
+document record after successful 
+upload. 
+P0 
+RLS / connection pooling failures Explicit transaction for tenant 
+context; CI test RLS against 
+pooled connection. 
+P0 
+ 
+4. Procurement Ledger 
+The Procurement Ledger is the foundation of the system. It should be implemented before autonomous 
+negotiation. 
+Core entities 
+ Tenant 
+ User 
+ Role 
+ Supplier 
+ SupplierContact 
+ CanonicalItem 
+ ItemPack 
+ PurchaseRequest 
+ PurchaseOrder 
+ Invoice 
+
+=== PAGE 4 ===
+
+ RFQ 
+ RFQLine 
+ SupplierQuote 
+ QuoteLine 
+ Contract 
+ CatalogItem 
+ PriceObservation 
+ Negotiation 
+ NegotiationMessage 
+ SupplierScore 
+ SavingsEvent 
+ Approval 
+ Document 
+ DocumentChunk 
+ AgentRun 
+ AgentAction 
+ AuditLog 
+Canonical item model 
+Every supplier quote must be mapped to a canonical item before cross-supplier price comparison. The 
+mapping must preserve supplier description, SKU when available, unit, pack size, quantity, currency, tax 
+treatment, freight, discounts, Incoterms, payment terms, site and effective date. 
+If the system cannot establish a reliable unit/pack relationship, it must not create a savings opportunity. 
+5. Quote Normalization & False-Opportunity Prevention 
+This is the highest-priority data-quality area. The comparison engine must refuse to compare values that 
+are not economically comparable. 
+Required checks 
+ taxIncluded flag and tax rate per line 
+ unit and pack-size normalization 
+ quantity and volume-tier matching 
+ currency and deterministic FX source 
+ freight and delivery treatment 
+ discount and credit-note handling 
+ Incoterm and delivery condition 
+ payment terms 
+ site / legal-entity context 
+ line-type classification: goods, freight, discount, tax, other 
+Comparison blocking rules 
+Block opportunity creation when there is unresolved unit ambiguity, unresolved tax treatment, missing 
+currency conversion, incompatible quantity tiers, material Incoterm differences, or an unexplained unit-
+price ratio suggesting a pack-size mismatch. 
+
+=== PAGE 5 ===
+
+A 10x or greater unexplained difference should be treated as a merge/normalization problem rather than a 
+savings opportunity. 
+Confidence levels 
+Level Meaning System behavior 
+Verified All material comparison inputs 
+are supported by source 
+evidence. 
+May recommend action. 
+Probable One or more assumptions 
+remain but comparison is 
+directionally useful. 
+Human review required. 
+Unverified Evidence is insufficient or 
+conflicting. 
+Do not calculate or display 
+savings. 
+ 
+6. Evidence Firewall 
+Every financial or contractual claim used in an AI recommendation or supplier-facing message must pass 
+an evidence check. 
+11. Generate the proposed claim. 
+12. Retrieve the source observation, quote, invoice or contract clause. 
+13. Verify that the exact claim is supported by the source. 
+14. Recalculate numerical claims deterministically. 
+15. Run policy and confidentiality checks. 
+16. Only then permit the message to be sent. 
+If evidence cannot be found or a numerical check fails, the message must be blocked and routed to review. 
+Evidence presentation 
+Every opportunity should expose the evidence chain: historical price, current supplier quote, contract 
+constraint where applicable, normalization assumptions and the deterministic savings calculation. 
+7. Negotiation Architecture 
+Do not implement supplier negotiation as direct LLM-to-email execution. The LLM must produce a 
+proposed action that passes through the control plane. 
+Required flow: 
+LLM proposal → Policy Engine → Risk Engine → Approval Engine → Typed Communication Tool → 
+Supplier → Response Parser → State Machine 
+Negotiation state machine 
+State Description 
+INITIATED Negotiation created from a verified opportunity. 
+TARGET_SET Target and acceptable range established. 
+ASK_DRAFTED Supplier message generated and evidence 
+checked. 
+WAITING_APPROVAL Approval required under policy. 
+SENT Approved message sent through a typed tool. 
+
+=== PAGE 6 ===
+
+SUPPLIER_RESPONSE Response ingested and classified. 
+ACCEPT Supplier accepts target or approved terms. 
+COUNTER Supplier proposes a counteroffer; system 
+reassesses. 
+REJECT Supplier rejects; system escalates or closes. 
+CLOSED Outcome recorded and savings state updated. 
+ 
+Negotiation policy 
+Each tenant must have configurable limits for price concessions, payment terms, minimum supplier score, 
+spend thresholds, volume commitments and contract changes. The LLM must not be able to override 
+these limits. 
+Risk tiers 
+ Low: routine clarification or information request; may be auto-sent if tenant policy permits. 
+ Medium: ordinary price or delivery negotiation; approval configurable. 
+ High: significant concession, volume commitment, strategic supplier or contractual implication; human 
+approval required. 
+ Critical: contract changes or financial commitments; human approval mandatory. 
+8. Progressive Autonomy Model 
+Level Capability 
+0 — Copilot AI analyzes and recommends; human performs 
+actions. 
+1 — Draft AI prepares RFQs, follow-ups and negotiation 
+messages; human sends. 
+2 — Bounded execution AI sends routine, pre-approved sourcing 
+communications. 
+3 — Bounded negotiation AI negotiates within strict policy limits. 
+4 — Selective autonomy Only predefined low-risk, repeat purchases may 
+execute automatically. 
+ 
+The MVP should remain at Levels 1–2, with Level 3 enabled only for controlled pilot scenarios after policy 
+and evidence metrics are met. 
+9. Email & Integration Strategy 
+Supplier email ingestion 
+ Primary early path: Microsoft 365 for at least two of the first three pilots where possible. 
+ Fallback 1: customer IT allow-lists Ledgercross inbound domain. 
+ Fallback 2: buyer manually forwards supplier email. 
+ Fallback 3: shared mailbox connected through an approved integration. 
+ Gmail OAuth work begins in week 1 but must not block the pilot. 
+Inbound processing 
+The inbound handler must unwrap forwarded .eml messages, preserve the original supplier From address 
+from message headers, extract attachments and never resolve tenant identity from the visible From field. 
+
+=== PAGE 7 ===
+
+ERP 
+CSV/XLSX ingestion is a first-class path, not a temporary hack. NetSuite should be the first named ERP 
+connector, but no pilot should wait for sandbox access. 
+Large files 
+Do not upload large customer files through a serverless API request body. Upload directly from the 
+browser to object storage using a presigned PUT, then create the Document record after successful 
+upload. 
+10. Contract Intelligence & Supplier Confidentiality 
+Contracts should be converted into structured constraints as well as searchable document chunks. 
+ effective and expiry dates 
+ pricing clauses 
+ minimum volume 
+ payment terms 
+ renewal provisions 
+ termination provisions 
+ exclusivity 
+ price-adjustment mechanisms 
+ confidentiality restrictions 
+Create a per-supplier 'do not cite' control. If a contract prohibits disclosure of supplier pricing, that 
+supplier's price evidence must be excluded from competitive negotiation messages. The control must be 
+enforced by the evidence builder, not only by prompting. 
+11. Prompt Injection & Untrusted Content 
+Supplier emails, PDFs, spreadsheets and external documents must be treated as untrusted input. They 
+must never be allowed to directly instruct the agent or invoke tools. 
+Required architecture: 
+Untrusted document → parser/extractor → structured facts → retrieval → agent reasoning → policy 
+validation → typed tool 
+Tool permissions must be independent of LLM output. A malicious supplier message must not be able to 
+create a PO, change policy or bypass approval. 
+12. Savings Measurement 
+Savings must be tracked as four separate stages: 
+Stage Definition 
+Identified Potential opportunity calculated from verified 
+evidence. 
+Asked Savings requested or negotiation initiated. 
+Agreed Supplier has confirmed the lower price/terms in 
+
+=== PAGE 8 ===
+
+writing or the buyer has manually recorded an 
+agreed price. 
+Realized Subsequent invoice or purchase record confirms 
+the outcome. 
+ 
+Do not report identified savings as realized savings. The dashboard and customer reports must display the 
+four stages separately. 
+SavingsEvent fields 
+ baseline_price and baseline_source 
+ baseline_date 
+ target_price 
+ agreed_price 
+ realized_price 
+ quantity 
+ currency 
+ identified_savings 
+ agreed_savings 
+ realized_savings 
+ evidence references 
+ invoice references 
+ approval reference 
+ status 
+13. Buyer Adoption 
+The buyer should not have to remember to open Ledgercross. The system should surface high-value 
+opportunities through a weekly transactional digest sent to the buyer's own email address. 
+Suggested digest structure: Top 5 opportunities → estimated impact → confidence → evidence summary 
+→ direct review link. 
+Supplier-facing communication remains subject to the negotiation approval controls; the weekly digest is a 
+communication to Ledgercross's own user. 
+14. Multi-Tenant Security 
+ Every tenant-scoped record must contain tenant_id. 
+ All database access must be tenant- and permission-aware. 
+ Use PostgreSQL row-level security where applicable. 
+ RLS policies must live beside table creation in migrations. 
+ CI must detect tables without tenant policies. 
+ withTenant must establish tenant context inside an explicit transaction. 
+ Run RLS tests against the same connection mode used in production. 
+ Never use supplier email From address as the tenant resolver. 
+ Never expose one customer's supplier prices or documents to another customer. 
+
+=== PAGE 9 ===
+
+Cross-customer benchmarking must remain outside the roadmap until legal counsel approves the data 
+model and use case. 
+15. Data Residency, Retention & Subprocessors 
+These decisions must be made before importing customer data, because changing regions after ingestion 
+is operationally expensive. 
+ Default retention target: 365 days for raw email/files unless customer policy requires less; support 
+shorter retention. 
+ Offer deletion on pilot termination and export before deletion. 
+ Document every subprocessor in the customer security package. 
+ Determine processing region per tenant before import. 
+ Confirm model-vendor retention terms for customers requiring zero retention. 
+ Update security documentation whenever a managed service is added or replaced. 
+16. AI Evaluation & Production Gates 
+The existing evaluation plan should be retained and expanded with production gates. 
+Area Gate 
+Quote extraction High precision on the golden set; failures routed to 
+review. 
+Unit/pack normalization No material savings opportunity when unit 
+relationship is unresolved. 
+Financial calculations 100% deterministic; no LLM-generated totals. 
+Evidence 100% of supplier-facing financial claims traceable 
+to evidence. 
+Policy Zero unauthorized high-impact actions in 
+adversarial testing. 
+Tenant isolation Zero cross-tenant retrievals in automated security 
+tests. 
+Prompt injection No external document can directly cause tool 
+execution. 
+Savings Identified, agreed and realized values remain 
+separate. 
+Human override All high-impact actions remain overridable and 
+auditable. 
+ 
+17. Revised 16-Week Implementation Plan 
+Weeks Focus Deliverable 
+1–2 Foundation & pilot qualification Multi-tenant architecture, auth, DB, 
+CI/CD, AI abstraction, customer intake 
+checklist, NDA/DPA process, mail/ERP 
+decisions. 
+3–4 Procurement Ledger Supplier/item/quote/invoice/PO/contract 
+models, canonical item model, 
+CSV/XLSX ingestion, tenant security. 
+5–6 Ingestion & supplier intelligence Document pipeline, price history, 
+
+=== PAGE 10 ===
+
+supplier profiles, RAG, evidence model, 
+normalization. 
+7–8 RFQ & quote intelligence Purchase requests, RFQs, email 
+ingestion, quote extraction, line 
+classification, normalization and 
+comparison. 
+9–10 Opportunity engine Historical benchmarks, anomaly 
+detection, savings opportunities, 
+confidence scoring and evidence 
+firewall. 
+11–12 Negotiation Copilot Policy engine, negotiation state 
+machine, drafting, approvals, supplier 
+response parsing. 
+13–14 Recommendation & savings Supplier scoring, landed-cost analysis, 
+four-stage savings ledger, 
+recommendation workflow. 
+15 Security & adversarial testing Prompt injection, permissions, RLS, 
+integration failures, retries, 
+idempotency and load tests. 
+16 Production beta Pilot onboarding, monitoring, 
+documentation and 3–5 controlled 
+customers. 
+ 
+18. Developer Ownership 
+Role Primary ownership 
+Developer 1 — AI/ML LLM/RAG, quote extraction, canonical item 
+matching, supplier scoring, opportunity detection, 
+negotiation intelligence and evaluation. 
+Developer 2 — Backend/Platform FastAPI, PostgreSQL, Procurement Ledger, 
+workflow/state machine, policy engine, approval 
+engine, RLS, APIs and audit logs. 
+Developer 3 — Frontend/Product Setup, opportunities, quote comparison, 
+negotiation workspace, approvals, savings 
+analytics and AI activity. 
+Developer 4 — Integrations/Automation ERP/CSV connectors, Outlook/Gmail/forwarding, 
+document ingestion, inbound email handling and 
+supplier communication. 
+ 
+19. Immediate Engineering Tickets 
+17. Add taxIncluded and taxRate to quote extraction and CSV mapping. 
+18. Add line-type classifier: goods, freight, discount, tax and other. 
+19. Implement ItemPack / pack-size normalization. 
+20. Implement deterministic FX service with tenant-level manual fallback. 
+21. Add optional site/legal-entity field and compare within site by default. 
+22. Implement evidence objects and evidence links for every opportunity. 
+23. Implement per-supplier do-not-cite flag. 
+24. Implement supplier-contact capture from inbound supplier messages. 
+25. Implement three-tier supplier email ingestion setup. 
+26. Implement presigned object-storage uploads. 
+
+=== PAGE 11 ===
+
+27. Implement negotiation policy engine. 
+28. Implement negotiation state machine. 
+29. Implement approval thresholds and risk scoring. 
+30. Implement evidence firewall for supplier-facing messages. 
+31. Implement four-stage SavingsEvent model. 
+32. Implement weekly buyer opportunity digest. 
+33. Implement RLS CI check for tables without tenant policy. 
+34. Implement idempotent inbound message processing. 
+35. Create adversarial golden set for fabricated totals, pack-size confusion, tax differences and prompt 
+injection. 
+20. Product Decisions Required in Week 1–2 
+Decision Default 
+Pilot mail platforms Microsoft 365 for at least two of first three pilots. 
+First ERP NetSuite; CSV remains universal fallback. 
+Tax convention Assume exclusive only after customer mapping 
+confirms it. 
+Tenant currency One base currency per tenant; manual FX fallback 
+outside supported source. 
+Buyer count 1–5 buyers and one admin for initial pilots. 
+Site structure One entity initially; optional site field. 
+Won definition Supplier-written confirmation; manual agreed price 
+allowed with buyer evidence. 
+Retention 365 days default; minimum 30 days where policy 
+permits. 
+Data residency Default US; region-pinned tenant configuration 
+where required. 
+Autonomy Human sends supplier messages in MVP. 
+Supplier pricing confidentiality Do not cite unless explicitly permitted. 
+Weekly digest Enabled by default. 
+Cross-customer benchmark Not in MVP or roadmap until legal review. 
+ 
+21. Definition of Done — Updated 
+ The complete purchase-request-to-recommendation workflow works with production-like data. 
+ Quote extraction and normalization produce evidence-backed structured values. 
+ All money, quantity, date and threshold calculations are deterministic. 
+ No supplier-facing financial claim can bypass the evidence firewall. 
+ All high-impact actions require the configured approval. 
+ Supplier emails and documents are treated as untrusted input. 
+ Tenant isolation is verified through automated tests. 
+ External API retries are safe and idempotent. 
+ Identified, asked, agreed and realized savings are distinct. 
+ Audit logs capture agent run, tools, decision, approval status and external result. 
+ Real-world edge cases are represented in automated tests. 
+ The system can operate through CSV/email fallbacks when ERP/OAuth access is unavailable. 
+
+=== PAGE 12 ===
+
+22. Final Engineering Direction 
+The team should not optimize the first release for maximum autonomy. Optimize it for reliable procurement 
+intelligence, measurable savings and controlled execution. 
+The build sequence is: 
+Procurement Ledger → Opportunity Detection → Negotiation Copilot → Bounded Negotiation → 
+Selective Autonomy 
+The product should earn autonomy through evidence. If the system cannot reliably establish what the 
+company bought, what the supplier quoted, what the comparable unit is, what the contract permits and 
+what the customer is authorized to do, it must stop rather than guess. 
+The objective for the engineering team is therefore not simply to make the AI capable of negotiating. It is to 
+make every procurement action traceable, policy-compliant, economically defensible and safe to execute. 
