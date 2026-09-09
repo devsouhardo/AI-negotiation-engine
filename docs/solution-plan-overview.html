@@ -65,6 +65,7 @@
   <div><span class="num">16</span><a href="#team">Team &amp; tickets</a></div>
   <div><span class="num">17</span><a href="#decisions">Week-1 decisions</a></div>
   <div><span class="num">18</span><a href="#done">Definition of done</a></div>
+  <div><span class="num">19</span><a href="#services">Services and plans</a></div>
 </nav>
 
 <!-- ============================================================ -->
@@ -721,6 +722,45 @@
 </div>
 </div>
 </div>
+
+
+<!-- ============================================================ -->
+<h2 id="services">19 Services, subscriptions and plans</h2>
+<p>What the build runs on, decided in the engineering guide in the repo. Backend follows the plan (FastAPI and PostgreSQL); everything else was chosen to keep the number of vendors small and to avoid a broker, a mailbox aggregator and a separate inbound-mail provider. Prices are list prices as of September 2026 and are indicative; confirm on each vendor's pricing page when the account is created.</p>
+
+<div class="wrap">
+<table>
+<tr><th>Service</th><th>Used for</th><th>Plan for the pilot</th><th>Indicative cost</th><th>Notes</th></tr>
+<tr><td>GitHub</td><td>Repo, issues, milestones, Actions CI and deploy</td><td>Team</td><td>$4 per user per month</td><td>Branch protection and required checks on a private repo need Team. 3,000 Actions minutes included.</td></tr>
+<tr><td>Railway</td><td>API and worker containers, staging and production, us-east</td><td>Pro</td><td>$20 per seat per month plus usage, expect $30 to $80 usage</td><td>Two services from one image per environment. Log drain and private networking on Pro.</td></tr>
+<tr><td>Neon</td><td>PostgreSQL 16 with pgvector, pooled endpoint, point-in-time restore</td><td>Launch for staging, Scale for production</td><td>$19 plus $69 per month</td><td>Scale gives 30-day restore history for production; staging keeps 7 days on Launch.</td></tr>
+<tr><td>Cloudflare</td><td>R2 object storage (presigned uploads), Email Routing plus an Email Worker for inbound supplier mail, DNS for the ingest domain</td><td>Free plan, Workers Paid, R2 pay as you go</td><td>$5 per month plus about $0.015 per GB stored, no egress fees</td><td>Email Routing is free. One domain for <code>ingest.&lt;domain&gt;</code>, about $12 per year.</td></tr>
+<tr><td>Vercel</td><td>Web app hosting, preview deployment per pull request</td><td>Pro</td><td>$20 per seat per month</td><td>Hobby is non-commercial only.</td></tr>
+<tr><td>Clerk</td><td>Authentication, organizations as tenants, admin and buyer roles</td><td>Pro</td><td>$25 per month, 10,000 monthly active users included</td><td>Default org roles are enough; custom roles would need the B2B add-on, which the MVP does not use.</td></tr>
+<tr><td>Anthropic API</td><td>Extraction, classification, item matching, drafting, reply parsing; Opus-tier model configured by environment variable</td><td>Pay as you go, standard usage tier</td><td>$5 input and $25 output per million tokens; expect $50 to $300 per pilot per month depending on document volume</td><td>Nightly evals add a fixed cost; PR CI uses recorded responses and costs nothing. Customers needing zero data retention require a separate agreement with the vendor.</td></tr>
+<tr><td>Voyage AI</td><td>Embeddings for document chunks and item matching</td><td>Pay as you go</td><td>$0.06 per million tokens, first 200 million free</td><td>Negligible at pilot scale.</td></tr>
+<tr><td>Resend</td><td>Weekly buyer digest and test sends</td><td>Free, Pro if volume grows</td><td>$0, or $20 per month above 3,000 emails</td><td>Needs a verified sending domain.</td></tr>
+<tr><td>Sentry</td><td>Errors and traces for API, worker and web with release tagging</td><td>Team</td><td>$26 per month</td><td>Developer tier is single user and too small for a team.</td></tr>
+<tr><td>Better Stack (or Cloudflare health checks)</td><td>Uptime checks on health endpoints and web root, paging</td><td>Free</td><td>$0</td><td>Ten monitors on the free tier are enough.</td></tr>
+<tr><td>Microsoft Entra and Partner Center</td><td>Multi-tenant app registration for Graph mail access, publisher verification, admin-consent flow</td><td>Free</td><td>$0, plus a test tenant</td><td>Publisher verification needs a Partner Center account (free). A test Microsoft 365 tenant costs about $6 per user per month if the developer program is unavailable.</td></tr>
+<tr><td>Google Cloud</td><td>OAuth client for Gmail (behind a flag, not blocking)</td><td>Free</td><td>$0, verification may cost $500 or more</td><td>The gmail.readonly scope is restricted and needs an annual security assessment once verification is pursued.</td></tr>
+<tr><td>Domain registrar</td><td>Product and ingest domains</td><td>Standard</td><td>About $12 per domain per year</td><td>Registered on Cloudflare to keep DNS and email routing in one place.</td></tr>
+</table>
+</div>
+
+<p><strong>Fixed monthly total for a four-person team, staging and production:</strong> roughly $300 to $350 before usage. With Railway usage and model spend for three pilots, plan on $500 to $1,200 per month during the beta. Model spend is the only line that scales with customer volume, and it is capped per tenant by the pipeline's document limits.</p>
+
+<h3>Deliberately not used</h3>
+<ul>
+  <li><span class="m">Redis, Celery, a message broker.</span> Jobs live in a Postgres table with <code>SKIP LOCKED</code>.</li>
+  <li><span class="m">A mailbox aggregator (Nylas) and a separate inbound-mail service (Postmark).</span> Microsoft Graph directly plus Cloudflare Email Routing cover the three ingestion tiers.</li>
+  <li><span class="m">A hosted vector database.</span> pgvector on Neon.</li>
+  <li><span class="m">A product analytics or LLM observability suite.</span> The audit log and agent run tables are the observability the plan asks for; Sentry covers errors.</li>
+  <li><span class="m">OCR.</span> Text-layer PDFs only in the MVP; scanned documents go to review.</li>
+</ul>
+
+<h3>Accounts to create in week 1</h3>
+<p>In the order the issues need them: GitHub Team on the organization, Cloudflare (domain, R2, email routing), Neon, Railway, Vercel, Clerk, Sentry, Anthropic and Voyage API keys, Microsoft Entra app registration and Partner Center, Google Cloud project, Resend. Every key goes into Railway, Vercel or GitHub environment secrets; none into the repository.</p>
 
 <div class="rule" style="margin-top:36px">If the system cannot reliably establish what the company bought, what the supplier quoted, what the comparable unit is, what the contract permits and what the customer is authorized to do, it must stop rather than guess.</div>
 <p class="m">The goal is not an AI that can negotiate. It is a system where every procurement action is traceable, policy-compliant, economically defensible and safe to execute. Autonomy is a reward the product earns from its own evidence.</p>
