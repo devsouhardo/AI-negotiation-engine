@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Repo-level checks that need no secrets. Issue 009 extends this workflow with the api and web jobs
+  # (postgres, pgbouncer and minio service containers, ruff, mypy, pytest, tsc, eslint, vitest).
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: golden-rule lints
+        run: make lint
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: e2e package typecheck
+        run: pnpm install --frozen-lockfile --filter @apron/e2e && pnpm --filter @apron/e2e typecheck
+
+  # Proves the Doppler wiring: the staging service token in the GitHub environment fetches the stg config.
+  # Secrets are masked by the action; only names and the ENV value are echoed.
+  doppler-wiring:
+    runs-on: ubuntu-latest
+    environment: staging
+    if: github.event_name == 'push'
+    env:
+      DOPPLER_PRESENT: ${{ secrets.DOPPLER_TOKEN != '' }}
+    steps:
+      - name: skipped until the staging environment has a DOPPLER_TOKEN secret (docs/integrations/doppler.md)
+        if: env.DOPPLER_PRESENT != 'true'
+        run: echo "no DOPPLER_TOKEN in the staging environment yet"
+      - uses: dopplerhq/secrets-fetch-action@v1.3.0
+        if: env.DOPPLER_PRESENT == 'true'
+        id: doppler
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+      - name: assert staging config
+        if: env.DOPPLER_PRESENT == 'true'
+        run: |
+          test "$ENV" = "staging"
+          echo "doppler stg config loaded, ENV=$ENV, $(env | grep -c -E '^(DATABASE_URL|STORAGE_|CLERK_|GOOGLE_|INBOUND_EMAIL_)') apron variables present"

@@ -1,0 +1,7 @@
+# Doppler project mapping. `doppler setup` in the repo root selects project apron, config dev.
+# Run everything through it: `doppler run -- make dev`, `doppler run -- make e2e`.
+# Staging and production use service tokens (Dokploy holds one per environment; GitHub Actions gets one per environment).
+setup:
+  - project: apron
+    config: dev
+    path: .
