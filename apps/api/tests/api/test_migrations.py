@@ -25,8 +25,8 @@ def alembic_config(monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
 
     monkeypatch.setenv("DATABASE_URL", database_url)
     monkeypatch.setenv("DATABASE_URL_POOLED", database_url)
-    monkeypatch.setenv("CLERK_JWKS_URL", "https://clerk.example.test/jwks.json")
-    monkeypatch.setenv("CLERK_ISSUER", "https://clerk.example.test")
+    monkeypatch.setenv("AUTH_JWKS_URL", "http://auth.example.test/jwks.json")
+    monkeypatch.setenv("AUTH_ISSUER", "http://auth.example.test")
     monkeypatch.setenv("AI_MODEL", "migration-test-model")
     monkeypatch.setenv("ENV", "local")
     monkeypatch.setenv("APP_BASE_URL", "http://localhost:8000")

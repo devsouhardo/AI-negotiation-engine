@@ -6,7 +6,7 @@ APRON keeps the database as the system of record. External documents and message
 
 The authenticated browser requests a presigned PUT URL from the API, then uploads the file directly to object storage. The file bytes do not pass through the API. The API records the object reference after upload and applies tenant authorization before the object is used.
 
-Storage location: the tenant-scoped Cloudflare R2 bucket. Subprocessors touched: Clerk, Hetzner VPS running Dokploy for the API, and Cloudflare R2.
+Storage location: the tenant-scoped Cloudflare R2 bucket. Subprocessors touched: Hetzner VPS running Dokploy for the API, and Cloudflare R2.
 
 ## Inbound email
 

@@ -32,7 +32,7 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 | API | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), Alembic, `uv` | `apps/api` |
 | Worker | Same codebase, separate process (`python -m app.worker`) | Postgres-backed `job` table, `FOR UPDATE SKIP LOCKED`, no Redis |
 | Database | PostgreSQL 16 + pgvector. Local: Docker Compose (postgres + pgbouncer + minio). Prod: Neon (pooled endpoint for the app, direct endpoint for migrations) | RLS on every tenant table |
-| Auth | Clerk. Organization = tenant. Org role `admin` or `member` (member = buyer) | API verifies Clerk JWT (RS256, JWKS) |
+| Auth | Better Auth, self-hosted as `apps/auth` (Node 22, Hono, `pg`) on the same Neon database in schema `auth`, mounted at `${WEB_BASE_URL}/api/auth` (same origin as the web app, first-party cookies). Plugins: `organization` (organization = tenant; org role `owner` or `admin` = our `admin`, `member` = our `buyer`), `jwt` (EdDSA, 15 min, claims `sub`, `email`, `name`, `org_id`, `org_role`, `is_operator`). Email and password with verification and reset through Resend. `user.additionalFields.is_operator` | API verifies the JWT against `AUTH_JWKS_URL` (`${WEB_BASE_URL}/api/auth/jwks`), issuer `AUTH_ISSUER`, audience `AUTH_AUDIENCE`. Web gets a token from `authClient.token()` per request. The `auth` schema is owned by Better Auth's CLI migrations and excluded from `check_rls` |
 | Object storage | Cloudflare R2 (S3 API) in prod, MinIO locally. Presigned PUT from the browser | never proxy file bytes through the API |
 | Inbound email | Cloudflare Email Routing + Email Worker posting raw MIME to the API with HMAC | tenant key is in the address local part, `in+<tenantkey>@ingest.<domain>` |
 | Mailbox integration | Microsoft Graph (M365) direct. Gmail OAuth scaffolded behind a flag, verification started week 1, never blocking | |
@@ -40,9 +40,9 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 | LLM | Google Gemini on Google Cloud Vertex AI via the `google-genai` Python SDK (`genai.Client(vertexai=True, project=..., location=...)`), only through `apps/api/app/ai/provider.py`. Model ids from env: `AI_MODEL` (Pro-tier, required, no default) and `AI_MODEL_FAST` (Flash-tier for classification and line typing). Structured output via `response_mime_type="application/json"` plus `response_schema` set to a Pydantic model; thinking enabled with a per-prompt budget. Embeddings: Vertex AI embedding model from `AI_EMBED_MODEL` at `AI_EMBED_DIMS=1024`. Region pinned by `GOOGLE_CLOUD_LOCATION` (US) | every call logs tokens, cost, model, prompt version to `agent_run` |
 | PDF/XLSX/CSV | `pdfplumber` for text-layer PDFs (no OCR in MVP), `openpyxl`, stdlib `csv` | |
 | FX | ECB daily reference rates fetched by a cron job into `fx_rate`; tenant manual override table; conversion is a pure function | |
-| Web | React 19, Vite, TypeScript strict, Tailwind v4, TanStack Router + Query, Clerk React, Vitest, Playwright | `apps/web`. Types generated from the API's OpenAPI with `openapi-typescript` |
+| Web | React 19, Vite, TypeScript strict, Tailwind v4, TanStack Router + Query, Better Auth React client, Vitest, Playwright | `apps/web`. Types generated from the API's OpenAPI with `openapi-typescript` |
 | Hosting | API + worker as a Docker Compose stack on Dokploy (self-hosted PaaS on a US VPS, Hetzner Ashburn unless decided otherwise), one image built by CI and pushed to GHCR, Traefik with TLS. Web as a static nginx image on the same Dokploy (`infra/dokploy/web.compose.yml`, `apron.tuiber.com`). Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments in one Dokploy project |
-| Secrets | Doppler, project `apron`, configs `dev`, `stg`, `prd`. Containers start through `doppler run` with a config-scoped service token; GitHub Actions is populated by Doppler's integration; the web build receives only public `VITE_` values as build args; local dev uses `doppler run -- make dev` | the repo and Dokploy's UI never hold secret values |
+| Secrets | Doppler, project `apron`, configs `dev`, `stg`, `prd`. Doppler's Dokploy integration syncs `stg` and `prd` into the Dokploy environments, so containers read plain env vars; GitHub Actions is populated by Doppler's integration; the web build receives only public `VITE_` values as build args; local dev uses `doppler run -- make dev` | the repo and Dokploy's UI never hold secret values |
 | Errors | RFC 9457 problem details on every non-2xx. No unhandled exceptions reach the client. 5xx rate is alerted | |
 
 ## Repository layout
@@ -55,7 +55,7 @@ apps/
       config.py          pydantic-settings, all env vars declared here
       db/                engine, session, tenant context, base model
       migrations/        Alembic (RLS policy is written in the same migration as the table)
-      auth/              Clerk JWT verification, current user, roles
+      auth/              JWT verification against the auth service JWKS, current user, roles
       models/            SQLAlchemy models, one file per aggregate
       schemas/           Pydantic request/response models
       routers/           one file per resource
@@ -115,7 +115,7 @@ Test types and where they live:
 - `tests/api/`: `httpx.AsyncClient` against the app with a real Postgres (compose `db_test`), one transaction per test rolled back at the end. Auth is mocked by signing a JWT with a test key (`tests/conftest.py::auth_headers(tenant, role)`).
 - `tests/rls/`: same but through pgbouncer (`DATABASE_URL_POOLED`) and using two tenants. These are the isolation proofs.
 - `tests/golden/`: JSON input/expected pairs for extraction and classification. Run against the real model only in the nightly `evals` workflow; in PR CI they run against recorded responses (cassettes under `tests/golden/cassettes/`).
-- Web: Vitest for components and pure functions. System e2e is the top-level `e2e/` package (Playwright) with real Clerk accounts for every role, run against the seeded dev stack or staging; see `e2e/README.md` and `docs/e2e-flows.md`.
+- Web: Vitest for components and pure functions. System e2e is the top-level `e2e/` package (Playwright) with real Better Auth accounts for every role, seeded by `apps/auth/scripts/seed.ts`, run against the seeded dev stack or staging; see `e2e/README.md` and `docs/e2e-flows.md`.
 
 ## Environment variables
 
@@ -123,7 +123,7 @@ All declared in `apps/api/app/config.py`. Missing required vars fail startup wit
 
 ```
 DATABASE_URL, DATABASE_URL_POOLED, DATABASE_URL_TEST
-CLERK_JWKS_URL, CLERK_ISSUER, CLERK_SECRET_KEY
+AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE
 STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_ACCESS_KEY, STORAGE_SECRET_KEY
 INBOUND_EMAIL_HMAC_SECRET, INBOUND_EMAIL_DOMAIN
 MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET
@@ -134,7 +134,8 @@ SENTRY_DSN, ENV (local|staging|production), LOG_LEVEL
 APP_BASE_URL, WEB_BASE_URL
 ```
 
-Web: `VITE_API_BASE_URL`, `VITE_CLERK_PUBLISHABLE_KEY`.
+Web: `VITE_API_BASE_URL` only; the auth service is same-origin at `/api/auth` (Vite proxies it to `localhost:3001` in dev).
+Auth service (`apps/auth`): `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `WEB_BASE_URL`), `AUTH_DATABASE_URL` (Neon URL with `?options=-c search_path=auth`), `AUTH_JWT_TTL` (seconds, default 900, 60 locally), `APP_BASE_URL` (JWT audience), `ENV`, `RESEND_API_KEY`, `AUTH_FROM`.
 
 ## Local development
 

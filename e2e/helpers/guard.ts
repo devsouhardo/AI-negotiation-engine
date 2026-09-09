@@ -4,7 +4,6 @@ import { env } from "./env";
 // Refuse to run against anything that looks like production. This runs once in global setup.
 export async function refuseProduction(): Promise<void> {
   const reasons: string[] = [];
-  if (env.clerkPublishableKey.startsWith("pk_live_")) reasons.push("Clerk publishable key is a live key");
   if (/(^|\.)ledgercross\.(com|ai)$/.test(new URL(env.webUrl).hostname) && !/staging/.test(env.webUrl)) reasons.push(`web URL looks like production: ${env.webUrl}`);
   if (process.env.ENV === "production" || process.env.DOPPLER_CONFIG === "prd") reasons.push("environment is production");
   // The testing router exists only on local and staging (issue 143). Its absence means production or a broken stack.

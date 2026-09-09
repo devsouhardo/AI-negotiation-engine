@@ -13,9 +13,9 @@ class Settings(BaseSettings):
     DATABASE_URL_TEST: PostgresDsn | None = None
     DATABASE_URL_TEST_POOLED: PostgresDsn | None = None
 
-    CLERK_JWKS_URL: str
-    CLERK_ISSUER: str
-    CLERK_SECRET_KEY: SecretStr | None = None
+    AUTH_JWKS_URL: str
+    AUTH_ISSUER: str
+    AUTH_AUDIENCE: str | None = None
 
     STORAGE_ENDPOINT: str | None = None
     STORAGE_BUCKET: str | None = None

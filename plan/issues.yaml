@@ -22,7 +22,7 @@ labels:
 # One epic = one group a single person can own end to end. lane is the primary label.
 epics:
   E01: {title: "Epic: Repo, tooling and CI", lane: infra, ms: P1, desc: "Monorepo, API and web skeletons, compose dev stack, test harness, lint, CI, error envelope, logging."}
-  E02: {title: "Epic: Tenancy, auth and row-level security", lane: backend, ms: P1, desc: "Tenant/user/role, Clerk JWT, with_tenant, RLS helper, RLS CI check, pooled-connection isolation tests, audit log."}
+  E02: {title: "Epic: Tenancy, auth and row-level security", lane: backend, ms: P1, desc: "Tenant/user/role, self-hosted Better Auth service, JWT verification, with_tenant, RLS helper, RLS CI check, pooled-connection isolation tests, audit log."}
   E03: {title: "Epic: Pilot qualification, tenant config and paperwork", lane: ops, ms: P1, desc: "Week-1 decisions captured as tenant settings, intake checklist, NDA/DPA, subprocessors, OAuth and publisher verification, retention and export."}
   E04: {title: "Epic: Procurement Ledger models", lane: backend, ms: P2, desc: "Every ledger aggregate as a migration with RLS plus CRUD API, the canonical item and pack model, the seed dataset."}
   E05: {title: "Epic: Uploads and CSV/XLSX ingestion", lane: integrations, ms: P2, desc: "Presigned uploads, parser, column mapping, idempotent import into ledger rows, import status and validation report."}
@@ -161,16 +161,16 @@ issues:
     p: P0
     blocked_by: ["004"]
     scope: >-
-      tables tenant (id, name, clerk_org_id unique, slug, ingest_key unique), app_user (id, clerk_user_id unique, email), membership (tenant_id, user_id, role admin|buyer). RLS on membership. Alembic revision. Model tests.
+      tables tenant (id, name, auth_org_id unique, slug, ingest_key unique), app_user (id, auth_user_id unique, email), membership (tenant_id, user_id, role admin|buyer). RLS on membership. Alembic revision. Model tests.
   - id: "014"
-    title: "feat(api): Clerk JWT verification dependency resolving current user, tenant and role"
+    title: "feat(api): JWT verification dependency against the auth service JWKS resolving current user, tenant and role"
     epic: E02
     lane: backend
     ms: P1
     p: P0
-    blocked_by: ["005", "013"]
+    blocked_by: ["005", "013", "148"]
     scope: >-
-      auth/clerk.py verifies RS256 JWT against CLERK_JWKS_URL (cached JWKS), reads org id and org role, upserts app_user, resolves tenant by clerk_org_id, returns Principal(tenant_id, user_id, role). 401 and 403 problem details. Tests with the conftest test key.
+      auth/jwt.py verifies the EdDSA JWT against AUTH_JWKS_URL (cached JWKS), issuer and audience, reads org_id and org_role, upserts app_user, resolves tenant by auth_org_id, returns Principal(tenant_id, user_id, role). 401 and 403 problem details. Tests with the conftest test key.
   - id: "015"
     title: "feat(api): with_tenant() explicit transaction setting app.tenant_id for RLS"
     epic: E02
@@ -226,14 +226,14 @@ issues:
     scope: >-
       table audit_log (tenant_id, actor_type user|agent|system, actor_id, action, entity_type, entity_id, before, after jsonb, request_id, created_at) append-only with RLS, revoke UPDATE/DELETE. audit(session, ...) helper. Tests: rows written, immutable.
   - id: "021"
-    title: "feat(web): Clerk provider, organization switcher, protected routes and auth header on API calls"
+    title: "feat(web): Better Auth client, sign-in and sign-up screens, organization switcher, protected routes and auth header on API calls"
     epic: E14
     lane: frontend
     ms: P1
     p: P0
-    blocked_by: ["007", "008", "014"]
+    blocked_by: ["007", "008", "014", "148"]
     scope: >-
-      ClerkProvider, sign-in route, org selection, route guard that requires an active org, fetch client attaches session token. Vitest for guard logic, Playwright smoke sign-in with Clerk test mode.
+      better-auth/react client with organization and jwt plugins, own sign-in, sign-up, verify and accept-invitation screens, org switcher, route guard that requires an active org, fetch client attaches authClient.token(). Vitest for guard logic, Playwright sign-in against the local auth service.
 
   # ---------------- E03 Pilot qualification, tenant config, paperwork ----------------
   - id: "022"
@@ -271,7 +271,7 @@ issues:
     p: P0
     blocked_by: []
     scope: >-
-      docs/security/ with subprocessor register (VPS provider running Dokploy, Doppler, Neon, Cloudflare, Clerk, Google Cloud Vertex AI, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
+      docs/security/ with subprocessor register (VPS provider running Dokploy, Doppler, Neon, Cloudflare, Google Cloud Vertex AI, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
   - id: "026"
     title: "ops: start Google OAuth app verification for Gmail scopes (non-blocking)"
     epic: E03
@@ -1312,7 +1312,7 @@ issues:
     p: P0
     blocked_by: ["137", "041"]
     scope: >-
-      staging Clerk instance, seeded tenant, test users per role, documented credentials location (not in repo). make seed-staging.
+      staging auth service seeded by apps/auth/scripts/seed.ts, seeded tenant, test users per role, documented credentials location (not in repo). make seed-staging.
   - id: "139"
     title: "chore(infra): monitoring: Sentry projects, uptime checks, 5xx and dead-letter alerts, log drain"
     epic: E18
@@ -1396,3 +1396,12 @@ issues:
     blocked_by: []
     scope: >-
       Human-only console work from the checklist in docs/integrations/gmail.md: enable Gmail API on the one project, External consent screen with one test user, one web OAuth client, secrets to Doppler, demo video, submit verification, screenshots and status log row.
+  - id: "148"
+    title: "feat(auth): Better Auth service with organization and JWT plugins on Postgres, seed script, image and compose"
+    epic: E02
+    lane: backend
+    ms: P1
+    p: P0
+    blocked_by: ["001"]
+    scope: >-
+      apps/auth: Node 22 Hono service running Better Auth on the Neon database (schema auth) with the organization plugin (organization = tenant, roles owner/admin/member), jwt plugin (EdDSA, JWKS, claims org_id and org_role), email and password with verification and reset through Resend, is_operator user field, local-only /testing outbox and user deletion routes, seed script for the e2e accounts, infra/auth.Dockerfile and the auth service in infra/dokploy/web.compose.yml under /api/auth on the web domain.

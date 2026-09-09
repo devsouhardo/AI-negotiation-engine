@@ -51,4 +51,4 @@ jobs:
         if: env.DOPPLER_PRESENT == 'true'
         run: |
           test "$ENV" = "staging"
-          echo "doppler stg config loaded, ENV=$ENV, $(env | grep -c -E '^(DATABASE_URL|STORAGE_|CLERK_|GOOGLE_|INBOUND_EMAIL_)') apron variables present"
+          echo "doppler stg config loaded, ENV=$ENV, $(env | grep -c -E '^(DATABASE_URL|STORAGE_|AUTH_|GOOGLE_|INBOUND_EMAIL_)') apron variables present"

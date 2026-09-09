@@ -12,7 +12,7 @@ Consumes: open issues labeled `ready` in the active milestone (currently milesto
 Produces: one PR per run (title = issue title, body ends `Closes #n`), or a signal when a run gets blocked.
 
 ## Current focus
-Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 10 closed (#149, #170, #150, #173, #151, #154, #155, #158, #152; #174 rescoped and closed, console steps in #147). User asked to pause — do not dispatch any more issues until told to resume.
+Milestone 6 (`P1 Foundation and pilot qualification`, due 2026-09-27): 34 issues, 10 closed (#149, #170, #150, #173, #151, #154, #155, #158, #152; #174 rescoped and closed, console steps in #147). User asked to pause — do not dispatch any more issues until told to resume. When resumed: the auth service issue (spec id 148, created by the issue-rescope loop) now blocks #014 and #021; Clerk is gone from every spec.
 
 ## Backlog
 - [x] #149 chore(infra): monorepo scaffold with apps/api, apps/web, infra and Makefile — PR #295 merged (d432dc0), issue closed

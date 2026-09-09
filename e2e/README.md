@@ -1,6 +1,6 @@
 # APRON end-to-end suite
 
-System tests through the real app: real Clerk accounts for every user type, real data seeded from the product mock, real endpoints, no bypass. This suite is the per-PR gate and the definition of "the project works".
+System tests through the real app: real accounts in the self-hosted auth service for every user type, real data seeded from the product mock, real endpoints, no bypass. This suite is the per-PR gate and the definition of "the project works".
 
 ## What "e2e pass" means
 
@@ -19,7 +19,7 @@ While a screen is not built yet its flow spec is `test.fixme` and reports as suc
 
 ## Accounts
 
-All accounts are real users in the Clerk development instance (local) or staging instance (staging). Passwords and keys live in Doppler (`dev` and `stg` configs), never in the repo.
+All accounts are real users in the self-hosted Better Auth service (`apps/auth`), created by `apps/auth/scripts/seed.ts` as part of `make seed` locally and of the staging seed. Passwords live in Doppler (`dev` and `stg` configs), never in the repo.
 
 | Role | Email | Org | Used for |
 |---|---|---|---|
@@ -28,11 +28,11 @@ All accounts are real users in the Clerk development instance (local) or staging
 | otherAdmin | admin@nordictest.test | Nordic Test Co | isolation through UI and API |
 | operator | operator@harborfresh.test | Harbor Fresh Foods Ltd, `is_operator` | cross-tenant job list |
 | noOrg | noorg@harborfresh.test | none | not-provisioned page, 403 everywhere |
-| invitee, owner | created per run with `+clerk_test` addresses, deleted afterwards | | invitation and tenant provisioning |
+| invitee, owner | created per run with `+e2e` addresses, deleted afterwards through the local-only testing route | | invitation and tenant provisioning |
 
 Sessions are minted once per role in `helpers/global-setup.ts` by signing in through the UI and saving storage state under `.auth/` (gitignored, refreshed every 6 hours). Only `specs/auth.spec.ts` and the onboarding flow sign in during a test.
 
-`+clerk_test` addresses with code `424242` are Clerk's sanctioned way to run the real sign-up on development instances; they do not exist on production instances, which is one of the reasons the suite refuses production.
+The auth service mounts `/api/auth/testing/*` (outbox of the links it would have emailed, throwaway user deletion) only when `ENV` is local or staging, so the real sign-up and invitation flows run without an inbox. Its absence is one of the reasons the suite refuses production.
 
 ## Environment
 
@@ -42,7 +42,6 @@ E2E_BUYER_EMAIL, E2E_BUYER_PASSWORD, E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_OR
 E2E_OTHER_ADMIN_EMAIL, E2E_OTHER_ADMIN_PASSWORD, E2E_OTHER_ORG_NAME      (optional; isolation flows skip without them)
 E2E_OPERATOR_EMAIL, E2E_OPERATOR_PASSWORD                                (optional)
 E2E_NOORG_EMAIL, E2E_NOORG_PASSWORD                                      (optional)
-E2E_CLERK_PUBLISHABLE_KEY, E2E_CLERK_SECRET_KEY                          (dev or staging instance; live keys are refused)
 E2E_INGEST_HMAC_SECRET, E2E_INGEST_ADDRESS                               (for email flows)
 ```
 
@@ -56,7 +55,7 @@ pnpm --filter @apron/e2e test flows/negotiation.spec.ts
 pnpm --filter @apron/e2e report             # open the HTML report with traces and videos
 ```
 
-The suite never boots the app. It refuses to run when the API has no `/testing` router (production), when a Clerk key is a live key, or when the stack is not seeded.
+The suite never boots the app. It refuses to run when the API has no `/testing` router (production), or when the stack is not seeded.
 
 ## Adding a spec with a feature PR
 
@@ -68,4 +67,4 @@ Classify first: a real bug (fix the code), a stale test (the contract changed, c
 
 ## External services
 
-Clerk: development or staging instance only. Email inbound: signed posts to `/ingest/email`, never a real mailbox. Microsoft Graph: a test tenant mailbox on staging only, driven by its own flow in issue 073. Model calls: recorded cassettes; a live call in e2e is a failure.
+Auth: the local or staging auth service only, never production. Email inbound: signed posts to `/ingest/email`, never a real mailbox. Microsoft Graph: a test tenant mailbox on staging only, driven by its own flow in issue 073. Model calls: recorded cassettes; a live call in e2e is a failure.

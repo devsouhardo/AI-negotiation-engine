@@ -3,10 +3,10 @@ import { account, env } from "../helpers/env";
 import { signIn } from "../helpers/session";
 import { watchPage } from "../helpers/guard";
 
-// The one spec that pays the login tax on purpose: it proves the real Clerk sign-in, org selection and
+// The one spec that pays the login tax on purpose: it proves the real Better Auth sign-in, org selection and
 // sign-out work. Every other spec loads the saved session state instead.
 base.describe("authentication", () => {
-  base("buyer signs in through Clerk, lands in the app shell, signs out", async ({ browser }) => {
+  base("buyer signs in through the sign-in screen, lands in the app shell, signs out", async ({ browser }) => {
     const context = await browser.newContext({ baseURL: env.webUrl });
     const page = await context.newPage();
     const watch = watchPage(page, [{ status: 401, path: /\/me$/ }]); // the first /me before the session exists
@@ -23,7 +23,7 @@ base.describe("authentication", () => {
   base("wrong password is rejected without a server error", async ({ browser }) => {
     const context = await browser.newContext({ baseURL: env.webUrl });
     const page = await context.newPage();
-    const watch = watchPage(page, [{ status: 422, path: /clerk/ }, { status: 400, path: /clerk/ }]);
+    const watch = watchPage(page, [{ status: 401, path: /\/api\/auth\/sign-in/ }]);
     await page.goto("/sign-in");
     await page.getByLabel(/email|identifier/i).fill(account("buyer").email);
     await page.getByRole("button", { name: /continue/i }).click();

@@ -4,7 +4,7 @@ The meaning the code uses. When a word here and a variable name disagree, fix th
 
 | Term | Meaning |
 |---|---|
-| Tenant | One customer. A Clerk organization. Every scoped row carries `tenant_id`. |
+| Tenant | One customer. A Better Auth organization. Every scoped row carries `tenant_id`. |
 | Buyer, Admin | The two roles. Buyers review, draft, send and approve medium risk; admins also edit policy and settings and approve high risk. |
 | Supplier | A vendor row. `do_not_cite` (default true) excludes its prices from messages to other suppliers. |
 | Canonical item | Our internal item, with a base unit. Every supplier line maps to one before any comparison. |

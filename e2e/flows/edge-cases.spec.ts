@@ -99,7 +99,7 @@ test.describe("edge cases", () => {
 
     test("an expired session token is refreshed transparently, no logout, no error", async ({ buyer }) => {
       await buyer.goto("/opportunities");
-      await buyer.evaluate(() => new Promise((r) => setTimeout(r, 65_000))); // Clerk session tokens rotate every 60 seconds
+      await buyer.evaluate(() => new Promise((r) => setTimeout(r, 65_000))); // AUTH_JWT_TTL is 60 seconds locally, so the JWT has expired and must be re-minted
       await buyer.getByRole("row").nth(1).click();
       await expect(buyer.getByTestId("evidence-chain")).toBeVisible();
     });

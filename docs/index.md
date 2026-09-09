@@ -14,7 +14,7 @@ The root `CLAUDE.md` is the map. These are the system of record, one topic per f
 | `product-mock.html` | Clickable mock of every screen with the Harbor Fresh Foods dataset, published at https://ss.iosrank.lol/procurement-negotiator-app | reference |
 | `runbooks/` | Operational procedures, each executed once by someone other than its author | issue 140 |
 | `security/` | Subprocessor register, data flows, retention, DPA and NDA templates | issue 025 |
-| `integrations/` | Clerk, Microsoft 365, Gmail, Doppler setup notes and verification status logs | issues 014, 026, 027 |
+| `integrations/` | Better Auth, Microsoft 365, Gmail, Doppler setup notes and verification status logs | issues 014, 026, 027 |
 | `onboarding/` | Customer intake checklist | issue 022 |
 | `adr/` | Architecture decision records | issue 142 |
 | `GATES.md` | Production gates mapped to proving tests | issue 146 |

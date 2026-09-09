@@ -9,7 +9,7 @@ function opt(name: string): string | undefined {
   return v === "" ? undefined : v;
 }
 
-// Every account is a real user in the Clerk development or staging instance. Passwords live in Doppler.
+// Every account is a real user in the self-hosted auth service, created by apps/auth/scripts/seed.ts. Passwords live in Doppler.
 // buyer, admin: members of the seeded tenant (Harbor Fresh Foods Ltd).
 // otherAdmin: admin of a second tenant (Nordic Test Co) used to prove isolation through the UI and API.
 // operator: a Harbor Fresh admin whose app_user has is_operator, may see cross-tenant job lists.
@@ -31,9 +31,6 @@ export const env = {
   accounts,
   orgName: req("E2E_ORG_NAME", "Harbor Fresh Foods Ltd"),
   otherOrgName: req("E2E_OTHER_ORG_NAME", "Nordic Test Co"),
-  clerkPublishableKey: opt("E2E_CLERK_PUBLISHABLE_KEY") ?? "",
-  // Clerk backend key of the development or staging instance, used only for invitations and cleanup of users the suite creates.
-  clerkSecretKey: opt("E2E_CLERK_SECRET_KEY") ?? "",
   // Shared with the inbound email endpoint so specs can post supplier replies as the Cloudflare worker would.
   ingestHmacSecret: opt("E2E_INGEST_HMAC_SECRET") ?? "",
   ingestAddress: opt("E2E_INGEST_ADDRESS") ?? "",

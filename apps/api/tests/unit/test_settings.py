@@ -16,8 +16,8 @@ def _valid_settings(**overrides: object) -> dict[str, object]:
         "DATABASE_URL": "postgresql://apron:apron@localhost:5432/apron",
         "DATABASE_URL_POOLED": "postgresql://apron:apron@localhost:6432/apron",
         "DATABASE_URL_TEST": "postgresql://apron:apron@localhost:5432/apron_test",
-        "CLERK_JWKS_URL": "https://clerk.example.test/.well-known/jwks.json",
-        "CLERK_ISSUER": "https://clerk.example.test",
+        "AUTH_JWKS_URL": "http://auth.example.test/.well-known/jwks.json",
+        "AUTH_ISSUER": "http://auth.example.test",
         "AI_MODEL": "model-from-environment",
         "ENV": "local",
         "APP_BASE_URL": "http://localhost:8000",
@@ -34,8 +34,8 @@ def test_missing_required_lists_every_missing_name(
         "DATABASE_URL",
         "DATABASE_URL_POOLED",
         "DATABASE_URL_TEST",
-        "CLERK_JWKS_URL",
-        "CLERK_ISSUER",
+        "AUTH_JWKS_URL",
+        "AUTH_ISSUER",
         "AI_MODEL",
         "ENV",
         "APP_BASE_URL",
@@ -51,7 +51,7 @@ def test_missing_required_lists_every_missing_name(
 
     message = str(exc_info.value)
     assert "DATABASE_URL" in message
-    assert "CLERK_JWKS_URL" in message
+    assert "AUTH_JWKS_URL" in message
     assert "AI_MODEL" in message
 
 

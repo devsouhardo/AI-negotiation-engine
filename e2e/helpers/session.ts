@@ -3,7 +3,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { account, env, hasRole, type Role } from "./env";
 
-// Real sign-in through the Clerk UI, once per role, saved as storage state. Every other spec loads the state.
+// Real sign-in through the app's sign-in screen (Better Auth), once per role, saved as storage state. Every other spec loads the state.
 // A dedicated spec (specs/auth.spec.ts) proves the sign-in flow itself; this helper only pays the cost once.
 const AUTH_DIR = path.resolve(import.meta.dirname, "..", ".auth");
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -35,11 +35,14 @@ export async function signIn(page: Page, role: Role): Promise<void> {
 }
 
 export async function sessionToken(page: Page): Promise<string> {
+  // The jwt plugin's /token endpoint mints a short-lived JWT for the session cookie, same as authClient.token().
   const token = await page.evaluate(async () => {
-    const clerk = (window as unknown as { Clerk?: { session?: { getToken: () => Promise<string | null> } } }).Clerk;
-    return clerk?.session?.getToken() ?? null;
+    const res = await fetch("/api/auth/token", { credentials: "include" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { token?: string };
+    return body.token ?? null;
   });
-  if (!token) throw new Error("e2e: no Clerk session token on the page");
+  if (!token) throw new Error("e2e: no session token from /api/auth/token");
   return token;
 }
 
