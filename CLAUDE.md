@@ -65,3 +65,12 @@ make seed    # Harbor Fresh Foods dataset
 ```
 
 Parts that do not exist yet are skipped with a notice; the commands are the contract the issues fill in.
+
+## Knowledge base (model: `loops/ARCHITECTURE.md`)
+Artifacts are global, foldered by kind: `signals/` (feedback, ideas, friction, observations; deduped, frequency-counted) and `docs/` (durable knowledge with `kind: doc` frontmatter beside the engineering docs). Committed work starts as a backlog line in the owning loop's README; promote to a `task` kind only once that outgrows the README. `domain:` is a frontmatter field (a list), never a folder. Loops (`loops/*/`) are agent workstreams whose README holds the loop's state: goal, current focus, backlog, a `## Timeline`, and links to its artifacts. Each folder's README is its schema.
+
+Reuse before creating: start with `signal` and `doc`; add a kind only when it has its own status machine, queryable fields and body shape. Add a loop only for a separable workstream with its own cadence (run `/new-loop`); otherwise tag an existing one.
+
+`LOG.md`: global feed; append one entry right before the commit or PR that ships a run (`## YYYY-MM-DD · title · #tags`, then `What:` and `Refs:`). Detail goes in each artifact's `## Timeline`.
+
+Kinds (now): signal, doc. Loops (now): none yet; run `/new-loop` to create the first.

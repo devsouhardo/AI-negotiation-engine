@@ -18,6 +18,7 @@ The root `CLAUDE.md` is the map. These are the system of record, one topic per f
 | `onboarding/` | Customer intake checklist | issue 022 |
 | `adr/` | Architecture decision records | issue 142 |
 | `GATES.md` | Production gates mapped to proving tests | issue 146 |
+| `kind: doc` files | Analyses, decisions and learnings produced by loops, frontmatter per `loops/ARCHITECTURE.md` | loops |
 | `../plan/README.md` | How the issue spec and GitHub sync work | living |
 
 ## Doc hygiene
