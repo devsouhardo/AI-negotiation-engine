@@ -1,0 +1,16 @@
+.env
+.env.*
+*.pem
+*.key
+gcp*.json
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+test-results/
+playwright-report/
+verification/
+.DS_Store

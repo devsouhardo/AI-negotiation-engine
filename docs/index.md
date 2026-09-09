@@ -1,0 +1,26 @@
+# APRON documentation index
+
+The root `CLAUDE.md` is the map. These are the system of record, one topic per file. Keep them current in the same PR that changes the behaviour they describe.
+
+| Document | What it holds | Owner issue |
+|---|---|---|
+| `ENGINEERING.md` | Stack, repository layout, conventions, env vars, TDD rule, definition of done | living |
+| `architecture.md` | The four layers, request paths, where the model is and is not allowed | expanded by issue 142 |
+| `testing.md` | Test types and locations, fixtures, cassettes, golden sets, gate marker, how CI runs them | living |
+| `glossary.md` | Domain vocabulary with the exact meaning the code uses | living |
+| `solution-plan-v1.0.txt` | The product plan this repository implements (8 Sep 2026) | fixed |
+| `solution-plan-overview.html` | Visual explainer of the plan, published at https://ss.iosrank.lol/procurement-negotiator-plan | living |
+| `product-mock.html` | Clickable mock of every screen with the Harbor Fresh Foods dataset, published at https://ss.iosrank.lol/procurement-negotiator-app | reference |
+| `runbooks/` | Operational procedures, each executed once by someone other than its author | issue 140 |
+| `security/` | Subprocessor register, data flows, retention, DPA and NDA templates | issue 025 |
+| `integrations/` | Clerk, Microsoft 365, Gmail, Doppler setup notes and verification status logs | issues 014, 026, 027 |
+| `onboarding/` | Customer intake checklist | issue 022 |
+| `adr/` | Architecture decision records | issue 142 |
+| `GATES.md` | Production gates mapped to proving tests | issue 146 |
+| `../plan/README.md` | How the issue spec and GitHub sync work | living |
+
+## Doc hygiene
+
+- A doc that describes code must change in the PR that changes the code. Reviewers check this.
+- Prefer a table or a list over prose. No em dashes.
+- When code exists, index it with `codebase-memory-mcp` so agents trace callers and data flow from a graph instead of grepping; add the setup note here when it is done.
