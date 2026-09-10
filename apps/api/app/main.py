@@ -3,6 +3,7 @@ from importlib.metadata import PackageNotFoundError, version
 from fastapi import FastAPI
 
 from app.config import Settings, get_settings
+from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
 from app.middleware import RequestIdMiddleware
 from app.observability.sentry import init_sentry
@@ -14,7 +15,9 @@ def register_middleware(app: FastAPI) -> None:
 
 
 def register_handlers(app: FastAPI) -> None:
-    """Register application exception handlers in one place for later issues."""
+    """Register application exception handlers in one place."""
+
+    install_handlers(app)
 
 
 def register_routers(app: FastAPI) -> None:
