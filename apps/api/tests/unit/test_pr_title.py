@@ -21,6 +21,7 @@ from scripts.check_pr_title import validate  # type: ignore[import-not-found]  #
         "test(security): rls isolation through pgbouncer",
         "fix(web)!: drop legacy route",
         "feat(web): Better Auth client, sign-in and sign-up screens",
+        "chore(infra): Cloudflare R2 buckets and CORS for presigned browser PUT",
     ],
 )
 def test_valid_titles(title: str) -> None:

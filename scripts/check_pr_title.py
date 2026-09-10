@@ -54,6 +54,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "OAuth",
     "SDK",
     "Better",
+    "Cloudflare",
 }
 
 
