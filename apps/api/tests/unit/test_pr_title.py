@@ -20,6 +20,7 @@ from scripts.check_pr_title import validate  # type: ignore[import-not-found]  #
         "ops: start google oauth verification",
         "test(security): rls isolation through pgbouncer",
         "fix(web)!: drop legacy route",
+        "feat(web): Better Auth client, sign-in and sign-up screens",
     ],
 )
 def test_valid_titles(title: str) -> None:
@@ -68,3 +69,14 @@ def test_too_short_rejected() -> None:
     problems = validate("feat(api): x")
 
     assert problems
+
+
+def test_long_descriptive_title_accepted() -> None:
+    # This repo's issue titles are intentionally long and descriptive; a PR titled
+    # exactly like its issue must not be rejected for length alone.
+    title = (
+        "test(security): tool permission matrix: agent code cannot reach create_po, "
+        "change_policy, modify_contract, send without control plane"
+    )
+
+    assert validate(title) == []

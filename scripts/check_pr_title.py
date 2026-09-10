@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 TITLE_PATTERN = (
     r"^(feat|fix|chore|test|docs|ops|refactor|perf)"
     r"(\((api|web|ai|integrations|infra|security)\))?"
-    r"(!)?: [a-z0-9].{9,98}$"
+    r"(!)?: [a-z0-9].{9,}$"
 )
 TITLE_RE = re.compile(TITLE_PATTERN)
 ALLOWED_TYPES = ("feat", "fix", "chore", "test", "docs", "ops", "refactor", "perf")
@@ -53,6 +53,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "GitHub",
     "OAuth",
     "SDK",
+    "Better",
 }
 
 
