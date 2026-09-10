@@ -6,6 +6,50 @@
  */
 
 export interface paths {
+  "/documents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Documents
+     * @description List document metadata using RLS for tenant isolation.
+     */
+    get: operations["list_documents_documents_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/documents/{document_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Document
+     * @description Return document metadata, chunk count, and child documents.
+     */
+    get: operations["get_document_documents__document_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Document
+     * @description Delete a raw document only after quarantine or processing failure.
+     */
+    delete: operations["delete_document_documents__document_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me": {
     parameters: {
       query?: never;
@@ -115,6 +159,152 @@ export interface components {
      * @enum {string}
      */
     ChecklistStatus: "done" | "pending";
+    /**
+     * DocumentDetail
+     * @description Document metadata with the number of chunks and child documents.
+     */
+    DocumentDetail: {
+      /** Children */
+      children: components["schemas"]["DocumentRead"][];
+      /** Chunks Count */
+      chunks_count: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Filename */
+      filename: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components["schemas"]["DocumentKind"];
+      /** Message Id */
+      message_id: string | null;
+      /** Meta */
+      meta: {
+        [key: string]: unknown;
+      };
+      /** Mime */
+      mime: string | null;
+      /** Parent Document Id */
+      parent_document_id: string | null;
+      /** Raw Deleted At */
+      raw_deleted_at: string | null;
+      /** Sha256 */
+      sha256: string;
+      /** Size */
+      size: number | null;
+      source: components["schemas"]["DocumentSource"];
+      status: components["schemas"]["DocumentStatus"];
+      /** Storage Key */
+      storage_key: string;
+      /** Supplier Id */
+      supplier_id: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * DocumentKind
+     * @description Business classification assigned to a document.
+     * @enum {string}
+     */
+    DocumentKind:
+      "quote" | "invoice" | "contract" | "po" | "email" | "other" | "unknown";
+    /**
+     * DocumentPage
+     * @description A bounded document listing.
+     */
+    DocumentPage: {
+      /** Items */
+      items: components["schemas"]["DocumentRead"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * DocumentRead
+     * @description Public metadata for one stored document.
+     */
+    DocumentRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Filename */
+      filename: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components["schemas"]["DocumentKind"];
+      /** Message Id */
+      message_id: string | null;
+      /** Meta */
+      meta: {
+        [key: string]: unknown;
+      };
+      /** Mime */
+      mime: string | null;
+      /** Parent Document Id */
+      parent_document_id: string | null;
+      /** Raw Deleted At */
+      raw_deleted_at: string | null;
+      /** Sha256 */
+      sha256: string;
+      /** Size */
+      size: number | null;
+      source: components["schemas"]["DocumentSource"];
+      status: components["schemas"]["DocumentStatus"];
+      /** Storage Key */
+      storage_key: string;
+      /** Supplier Id */
+      supplier_id: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * DocumentSource
+     * @description System that first received a document.
+     * @enum {string}
+     */
+    DocumentSource: "upload" | "email" | "graph" | "gmail" | "csv";
+    /**
+     * DocumentStatus
+     * @description Pipeline state for a document.
+     * @enum {string}
+     */
+    DocumentStatus:
+      | "received"
+      | "parsed"
+      | "classified"
+      | "extracted"
+      | "review"
+      | "quarantined"
+      | "failed";
     /**
      * FieldError
      * @description A safe, structured validation error for one request field.
@@ -324,6 +514,156 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  list_documents_documents_get: {
+    parameters: {
+      query?: {
+        kind?: components["schemas"]["DocumentKind"] | null;
+        status?: components["schemas"]["DocumentStatus"] | null;
+        supplier_id?: string | null;
+        source?: components["schemas"]["DocumentSource"] | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_document_documents__document_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  delete_document_documents__document_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   me_me_get: {
     parameters: {
       query?: never;

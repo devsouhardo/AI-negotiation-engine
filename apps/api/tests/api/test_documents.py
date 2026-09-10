@@ -1,0 +1,261 @@
+"""Document and document chunk persistence, API, and RLS tests."""
+
+from collections.abc import AsyncIterator, Callable
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+import pytest_asyncio
+from app.config import Settings
+from app.db.tenant import with_tenant
+from app.models.document import (
+    Document,
+    DocumentChunk,
+    DocumentKind,
+    DocumentSource,
+    DocumentStatus,
+    set_status,
+)
+from app.models.tenant import Tenant
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, StatementError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from tests.rls.probe import create_probe_role, drop_probe_role, probe_url
+
+
+async def _tenant(db: AsyncSession, label: str) -> Tenant:
+    suffix = uuid4().hex[:8]
+    tenant = Tenant.new(
+        name=f"Documents {label} {suffix}",
+        auth_org_id=f"documents-{label}-{suffix}",
+        slug=f"documents-{label}-{suffix}",
+    )
+    db.add(tenant)
+    await db.flush()
+    await db.commit()
+    return tenant
+
+
+def _document(
+    tenant_id: UUID,
+    *,
+    sha256: str = "a" * 64,
+    source: DocumentSource = DocumentSource.UPLOAD,
+    kind: DocumentKind = DocumentKind.UNKNOWN,
+    status: DocumentStatus = DocumentStatus.RECEIVED,
+) -> Document:
+    return Document(
+        tenant_id=tenant_id,
+        storage_key=f"documents/{uuid4()}",
+        filename="quote.pdf",
+        mime="application/pdf",
+        size=128,
+        sha256=sha256,
+        source=source,
+        kind=kind,
+        status=status,
+    )
+
+
+@pytest_asyncio.fixture(scope="module")
+async def probe_engine(settings: Settings, engine: AsyncEngine) -> AsyncIterator[AsyncEngine]:
+    """Use a real NOSUPERUSER/NOBYPASSRLS role for the isolation proof."""
+
+    database_url = settings.DATABASE_URL_TEST
+    if database_url is None:
+        pytest.skip("DATABASE_URL_TEST is required for document RLS tests")
+    await create_probe_role(str(database_url))
+    probe = create_async_engine(probe_url(str(database_url)), poolclass=NullPool)
+    try:
+        yield probe
+    finally:
+        await probe.dispose()
+        await drop_probe_role(str(database_url))
+
+
+@pytest.mark.asyncio
+async def test_create_row_and_unique_sha_per_tenant(db: AsyncSession) -> None:
+    tenant_a = await _tenant(db, "unique-a")
+    tenant_b = await _tenant(db, "unique-b")
+
+    async with with_tenant(db, tenant_a.id):
+        db.add(_document(tenant_a.id))
+        await db.flush()
+    async with with_tenant(db, tenant_b.id):
+        db.add(_document(tenant_b.id))
+        await db.flush()
+
+    with pytest.raises(IntegrityError):
+        async with with_tenant(db, tenant_a.id):
+            db.add(_document(tenant_a.id))
+            await db.flush()
+
+
+def test_status_helper_rejects_backwards_transition() -> None:
+    document = _document(uuid4(), status=DocumentStatus.EXTRACTED)
+
+    with pytest.raises(ValueError, match="backwards"):
+        set_status(document, DocumentStatus.PARSED)
+
+
+def test_status_helper_allows_review_from_any_state() -> None:
+    for state in DocumentStatus:
+        document = _document(uuid4(), status=state)
+        set_status(document, DocumentStatus.REVIEW)
+        assert document.status == DocumentStatus.REVIEW
+
+
+@pytest.mark.asyncio
+async def test_chunk_cascade_on_document_delete(db: AsyncSession) -> None:
+    tenant = await _tenant(db, "cascade")
+    async with with_tenant(db, tenant.id):
+        document = _document(tenant.id)
+        db.add(document)
+        await db.flush()
+        chunk = DocumentChunk(
+            tenant_id=tenant.id,
+            document_id=document.id,
+            page=1,
+            ordinal=0,
+            char_start=0,
+            char_end=5,
+            text="hello",
+        )
+        db.add(chunk)
+        await db.flush()
+        await db.delete(document)
+        await db.flush()
+        assert await db.scalar(select(DocumentChunk.id).where(DocumentChunk.id == chunk.id)) is None
+
+
+@pytest.mark.asyncio
+async def test_list_filters_and_pagination(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "list")
+    async with with_tenant(db, tenant.id):
+        db.add_all(
+            [
+                _document(tenant.id, sha256="1" * 64, kind=DocumentKind.QUOTE),
+                _document(tenant.id, sha256="2" * 64, kind=DocumentKind.INVOICE),
+                _document(
+                    tenant.id,
+                    sha256="3" * 64,
+                    source=DocumentSource.EMAIL,
+                    kind=DocumentKind.QUOTE,
+                ),
+            ]
+        )
+        await db.flush()
+
+    response = await client.get(
+        "/documents",
+        params={"kind": DocumentKind.QUOTE.value, "limit": 1, "offset": 1},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2
+    assert body["limit"] == 1
+    assert body["offset"] == 1
+    assert len(body["items"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_delete_only_quarantined_or_failed_by_admin(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "delete")
+    async with with_tenant(db, tenant.id):
+        received = _document(tenant.id, sha256="4" * 64)
+        failed = _document(tenant.id, sha256="5" * 64, status=DocumentStatus.FAILED)
+        db.add_all([received, failed])
+        await db.flush()
+
+    admin = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+    buyer = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    failed_id = failed.id
+
+    conflict = await client.delete(f"/documents/{received.id}", headers=admin)
+    assert conflict.status_code == 409
+    forbidden = await client.delete(f"/documents/{failed_id}", headers=buyer)
+    assert forbidden.status_code == 403
+    deleted = await client.delete(f"/documents/{failed_id}", headers=admin)
+    assert deleted.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_rls_hides_other_tenant_documents_and_chunks(
+    engine: AsyncEngine, probe_engine: AsyncEngine
+) -> None:
+    async with AsyncSession(bind=engine, expire_on_commit=False) as owner:
+        tenant_a = await _tenant(owner, "rls-a")
+        tenant_b = await _tenant(owner, "rls-b")
+        async with with_tenant(owner, tenant_a.id):
+            document_a = _document(tenant_a.id, sha256="6" * 64)
+            owner.add(document_a)
+            await owner.flush()
+            owner.add(
+                DocumentChunk(
+                    tenant_id=tenant_a.id,
+                    document_id=document_a.id,
+                    ordinal=0,
+                    char_start=0,
+                    char_end=5,
+                    text="alpha",
+                )
+            )
+        async with with_tenant(owner, tenant_b.id):
+            document_b = _document(tenant_b.id, sha256="7" * 64)
+            owner.add(document_b)
+            await owner.flush()
+        await owner.commit()
+
+    async with AsyncSession(bind=probe_engine, expire_on_commit=False) as probe:
+        async with with_tenant(probe, tenant_a.id):
+            documents = (await probe.scalars(select(Document))).all()
+            chunks = (await probe.scalars(select(DocumentChunk))).all()
+        assert [row.id for row in documents] == [document_a.id]
+        assert [row.document_id for row in chunks] == [document_a.id]
+
+
+@pytest.mark.asyncio
+async def test_vector_column_accepts_1024_dims_and_rejects_others(db: AsyncSession) -> None:
+    tenant = await _tenant(db, "vector")
+    async with with_tenant(db, tenant.id):
+        document = _document(tenant.id, sha256="8" * 64)
+        db.add(document)
+        await db.flush()
+        db.add(
+            DocumentChunk(
+                tenant_id=tenant.id,
+                document_id=document.id,
+                ordinal=0,
+                char_start=0,
+                char_end=5,
+                text="vector",
+                embedding=[0.0] * 1024,
+            )
+        )
+        await db.flush()
+
+        db.add(
+            DocumentChunk(
+                tenant_id=tenant.id,
+                document_id=document.id,
+                ordinal=1,
+                char_start=5,
+                char_end=6,
+                text="bad",
+                embedding=[0.0] * 3,
+            )
+        )
+        with pytest.raises(StatementError, match="1024"):
+            await db.flush()
