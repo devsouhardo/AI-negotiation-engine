@@ -35,6 +35,7 @@ migration:
 	cd apps/api && uv run alembic revision --autogenerate -m "$(name)"
 
 test:
+	@cd apps/api && uv run pytest -q
 	@pnpm -C apps/web run test
 	@test -f apps/auth/package.json && pnpm -C apps/auth run test || echo "auth: skipped"
 

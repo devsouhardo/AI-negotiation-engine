@@ -18,9 +18,12 @@ dependencies = [
 dev = [
   "boto3",
   "httpx",
+  "hypothesis",
   "mypy",
+  "polyfactory",
   "pytest",
   "pytest-asyncio",
+  "pyjwt[crypto]",
   "ruff",
 ]
 
