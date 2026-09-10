@@ -1,0 +1,211 @@
+"""Typed contract and contract-constraint API schemas."""
+
+import re
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.models.contract import ConstraintKind
+
+
+class _Value(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PricingValue(_Value):
+    basis: Literal["fixed_list", "quote_based", "rate_card"]
+
+
+class MinVolumeValue(_Value):
+    amount: Decimal = Field(ge=0)
+    currency: str = Field(min_length=3, max_length=3)
+    period: Literal["year", "month"]
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def normalize_currency(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.upper()
+            if not re.fullmatch(r"[A-Z]{3}", normalized):
+                raise ValueError("currency must contain exactly three letters")
+            return normalized
+        return value
+
+
+class PaymentTermsValue(_Value):
+    net_days: int = Field(ge=0)
+    discount_pct: Decimal | None = Field(default=None, ge=0, le=1)
+    discount_days: int | None = Field(default=None, ge=0)
+
+
+class RenewalValue(_Value):
+    auto: bool
+    term_months: int | None = Field(default=None, ge=1)
+    notice_days: int | None = Field(default=None, ge=0)
+
+
+class TerminationValue(_Value):
+    notice_days: int = Field(ge=0)
+    for_convenience: bool
+
+
+class ExclusivityValue(_Value):
+    exclusive: bool
+
+
+class PriceAdjustmentValue(_Value):
+    index: str | None = None
+    cap_pct: Decimal | None = Field(default=None, ge=0, le=1)
+
+
+class ConfidentialityValue(_Value):
+    pricing_confidential: bool
+
+
+class _ConstraintBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    clause_text: str = Field(min_length=1)
+    clause_ref: str | None = None
+    page: int | None = Field(default=None, gt=0)
+    extraction_confidence: Decimal | None = Field(default=None, ge=0, le=1)
+
+
+class PricingConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.PRICING]
+    value: PricingValue
+
+
+class MinVolumeConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.MIN_VOLUME]
+    value: MinVolumeValue
+
+
+class PaymentTermsConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.PAYMENT_TERMS]
+    value: PaymentTermsValue
+
+
+class RenewalConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.RENEWAL]
+    value: RenewalValue
+
+
+class TerminationConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.TERMINATION]
+    value: TerminationValue
+
+
+class ExclusivityConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.EXCLUSIVITY]
+    value: ExclusivityValue
+
+
+class PriceAdjustmentConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.PRICE_ADJUSTMENT]
+    value: PriceAdjustmentValue
+
+
+class ConfidentialityConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.CONFIDENTIALITY]
+    value: ConfidentialityValue
+
+
+ConstraintValue = Annotated[
+    PricingConstraint
+    | MinVolumeConstraint
+    | PaymentTermsConstraint
+    | RenewalConstraint
+    | TerminationConstraint
+    | ExclusivityConstraint
+    | PriceAdjustmentConstraint
+    | ConfidentialityConstraint,
+    Field(discriminator="kind"),
+]
+ConstraintCreate = ConstraintValue
+
+
+class ContractCreate(BaseModel):
+    """Fields accepted when creating a contract."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_id: UUID
+    document_id: UUID | None = None
+    reference: str | None = None
+    effective_at: date
+    expires_at: date | None = None
+    constraints: list[ConstraintValue] = Field(default_factory=list)
+
+
+class ContractConstraintOut(BaseModel):
+    """A persisted structured constraint."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    contract_id: UUID
+    kind: ConstraintKind
+    value: dict[str, object]
+    clause_text: str
+    clause_ref: str | None
+    page: int | None
+    extraction_confidence: Decimal | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ContractOut(BaseModel):
+    """A persisted contract with all of its constraints."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    supplier_id: UUID
+    document_id: UUID | None
+    reference: str | None
+    effective_at: date
+    expires_at: date | None
+    constraints: list[ContractConstraintOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ContractPage(BaseModel):
+    """A bounded contract listing."""
+
+    items: list[ContractOut]
+    total: int
+    limit: int
+    offset: int
+
+
+__all__ = [
+    "ConfidentialityConstraint",
+    "ConfidentialityValue",
+    "ConstraintCreate",
+    "ConstraintValue",
+    "ContractConstraintOut",
+    "ContractCreate",
+    "ContractOut",
+    "ContractPage",
+    "ExclusivityConstraint",
+    "ExclusivityValue",
+    "MinVolumeConstraint",
+    "MinVolumeValue",
+    "PaymentTermsConstraint",
+    "PaymentTermsValue",
+    "PriceAdjustmentConstraint",
+    "PriceAdjustmentValue",
+    "PricingConstraint",
+    "PricingValue",
+    "RenewalConstraint",
+    "RenewalValue",
+    "TerminationConstraint",
+    "TerminationValue",
+]

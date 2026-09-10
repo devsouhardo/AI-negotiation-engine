@@ -2,6 +2,7 @@
 
 from app.models.agent import AgentAction, AgentRun
 from app.models.audit import AuditLog
+from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.document import (
     Document,
     DocumentChunk,
@@ -24,7 +25,10 @@ __all__ = [
     "AuditLog",
     "CanonicalItem",
     "CatalogItem",
+    "ConstraintKind",
     "ContactSource",
+    "Contract",
+    "ContractConstraint",
     "Document",
     "DocumentChunk",
     "DocumentKind",

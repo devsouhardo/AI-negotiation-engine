@@ -9,6 +9,7 @@ from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
 from app.middleware import RequestIdMiddleware
 from app.observability.sentry import init_sentry
+from app.routers.contracts import router as contracts_router
 from app.routers.documents import router as documents_router
 from app.routers.health import router as health_router
 from app.routers.items import router as items_router
@@ -35,6 +36,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(documents_router)
     app.include_router(items_router)
     app.include_router(suppliers_router)
+    app.include_router(contracts_router)
 
 
 def _package_version() -> str:

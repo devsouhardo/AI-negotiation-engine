@@ -50,6 +50,90 @@ export interface paths {
     patch: operations["patch_catalog_item_catalog_items__catalog_item_id__patch"];
     trace?: never;
   };
+  "/contracts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Contracts
+     * @description List contracts, optionally restricted to active date ranges or one supplier.
+     */
+    get: operations["list_contracts_contracts_get"];
+    put?: never;
+    /**
+     * Create Contract
+     * @description Create a contract and any inline structured constraints.
+     */
+    post: operations["create_contract_contracts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/contracts/{contract_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Contract
+     * @description Return a contract and all tenant-visible constraints.
+     */
+    get: operations["get_contract_contracts__contract_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/contracts/{contract_id}/constraints": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Constraint
+     * @description Add a typed clause constraint to a contract.
+     */
+    post: operations["create_constraint_contracts__contract_id__constraints_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/contracts/{contract_id}/constraints/{constraint_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete Constraint
+     * @description Delete a constraint without changing supplier confidentiality state.
+     */
+    delete: operations["delete_constraint_contracts__contract_id__constraints__constraint_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/documents": {
     parameters: {
       query?: never;
@@ -487,6 +571,42 @@ export interface components {
      * @enum {string}
      */
     ChecklistStatus: "done" | "pending";
+    /** ConfidentialityConstraint */
+    ConfidentialityConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "confidentiality";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["ConfidentialityValue"];
+    };
+    /** ConfidentialityValue */
+    ConfidentialityValue: {
+      /** Pricing Confidential */
+      pricing_confidential: boolean;
+    };
+    /**
+     * ConstraintKind
+     * @description The supported contract clause categories.
+     * @enum {string}
+     */
+    ConstraintKind:
+      | "pricing"
+      | "min_volume"
+      | "payment_terms"
+      | "renewal"
+      | "termination"
+      | "exclusivity"
+      | "price_adjustment"
+      | "confidentiality";
     /**
      * ContactCreate
      * @description Fields accepted when creating a supplier contact.
@@ -543,6 +663,141 @@ export interface components {
      * @enum {string}
      */
     ContactSource: "manual" | "email" | "csv" | "graph";
+    /**
+     * ContractConstraintOut
+     * @description A persisted structured constraint.
+     */
+    ContractConstraintOut: {
+      /** Clause Ref */
+      clause_ref: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /**
+       * Contract Id
+       * Format: uuid
+       */
+      contract_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Extraction Confidence */
+      extraction_confidence: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components["schemas"]["ConstraintKind"];
+      /** Page */
+      page: number | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Value */
+      value: {
+        [key: string]: unknown;
+      };
+    };
+    /**
+     * ContractCreate
+     * @description Fields accepted when creating a contract.
+     */
+    ContractCreate: {
+      /** Constraints */
+      constraints?: (
+        | components["schemas"]["PricingConstraint"]
+        | components["schemas"]["MinVolumeConstraint"]
+        | components["schemas"]["PaymentTermsConstraint"]
+        | components["schemas"]["RenewalConstraint"]
+        | components["schemas"]["TerminationConstraint"]
+        | components["schemas"]["ExclusivityConstraint"]
+        | components["schemas"]["PriceAdjustmentConstraint"]
+        | components["schemas"]["ConfidentialityConstraint"]
+      )[];
+      /** Document Id */
+      document_id?: string | null;
+      /**
+       * Effective At
+       * Format: date
+       */
+      effective_at: string;
+      /** Expires At */
+      expires_at?: string | null;
+      /** Reference */
+      reference?: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+    };
+    /**
+     * ContractOut
+     * @description A persisted contract with all of its constraints.
+     */
+    ContractOut: {
+      /** Constraints */
+      constraints: components["schemas"]["ContractConstraintOut"][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Document Id */
+      document_id: string | null;
+      /**
+       * Effective At
+       * Format: date
+       */
+      effective_at: string;
+      /** Expires At */
+      expires_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Reference */
+      reference: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * ContractPage
+     * @description A bounded contract listing.
+     */
+    ContractPage: {
+      /** Items */
+      items: components["schemas"]["ContractOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
     /**
      * DocumentDetail
      * @description Document metadata with the number of chunks and child documents.
@@ -689,6 +944,28 @@ export interface components {
       | "review"
       | "quarantined"
       | "failed";
+    /** ExclusivityConstraint */
+    ExclusivityConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "exclusivity";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["ExclusivityValue"];
+    };
+    /** ExclusivityValue */
+    ExclusivityValue: {
+      /** Exclusive */
+      exclusive: boolean;
+    };
     /**
      * FieldError
      * @description A safe, structured validation error for one request field.
@@ -757,6 +1034,35 @@ export interface components {
        */
       updated_at: string;
     };
+    /** MinVolumeConstraint */
+    MinVolumeConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "min_volume";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["MinVolumeValue"];
+    };
+    /** MinVolumeValue */
+    MinVolumeValue: {
+      /** Amount */
+      amount: number | string;
+      /** Currency */
+      currency: string;
+      /**
+       * Period
+       * @enum {string}
+       */
+      period: "year" | "month";
+    };
     /**
      * PackConfirm
      * @description Optional replacement quantity supplied when confirming a pack.
@@ -775,6 +1081,32 @@ export interface components {
       offset: number;
       /** Total */
       total: number;
+    };
+    /** PaymentTermsConstraint */
+    PaymentTermsConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "payment_terms";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["PaymentTermsValue"];
+    };
+    /** PaymentTermsValue */
+    PaymentTermsValue: {
+      /** Discount Days */
+      discount_days?: number | null;
+      /** Discount Pct */
+      discount_pct?: number | string | null;
+      /** Net Days */
+      net_days: number;
     };
     /**
      * Permission
@@ -801,6 +1133,55 @@ export interface components {
     PermissionsResponse: {
       /** Permissions */
       permissions: components["schemas"]["Permission"][];
+    };
+    /** PriceAdjustmentConstraint */
+    PriceAdjustmentConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "price_adjustment";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["PriceAdjustmentValue"];
+    };
+    /** PriceAdjustmentValue */
+    PriceAdjustmentValue: {
+      /** Cap Pct */
+      cap_pct?: number | string | null;
+      /** Index */
+      index?: string | null;
+    };
+    /** PricingConstraint */
+    PricingConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "pricing";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["PricingValue"];
+    };
+    /** PricingValue */
+    PricingValue: {
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: "fixed_list" | "quote_based" | "rate_card";
     };
     /**
      * Principal
@@ -852,6 +1233,32 @@ export interface components {
      * @enum {string}
      */
     Region: "us" | "eu";
+    /** RenewalConstraint */
+    RenewalConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "renewal";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["RenewalValue"];
+    };
+    /** RenewalValue */
+    RenewalValue: {
+      /** Auto */
+      auto: boolean;
+      /** Notice Days */
+      notice_days?: number | null;
+      /** Term Months */
+      term_months?: number | null;
+    };
     /**
      * Role
      * @enum {string}
@@ -1009,6 +1416,30 @@ export interface components {
       /** Won Definition */
       won_definition?: string | null;
     };
+    /** TerminationConstraint */
+    TerminationConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "termination";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["TerminationValue"];
+    };
+    /** TerminationValue */
+    TerminationValue: {
+      /** For Convenience */
+      for_convenience: boolean;
+      /** Notice Days */
+      notice_days: number;
+    };
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -1160,6 +1591,267 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["CatalogItemOut"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_contracts_contracts_get: {
+    parameters: {
+      query?: {
+        supplier_id?: string | null;
+        active?: boolean | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContractPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_contract_contracts_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ContractCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContractOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_contract_contracts__contract_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        contract_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContractOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_constraint_contracts__contract_id__constraints_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        contract_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | components["schemas"]["PricingConstraint"]
+          | components["schemas"]["MinVolumeConstraint"]
+          | components["schemas"]["PaymentTermsConstraint"]
+          | components["schemas"]["RenewalConstraint"]
+          | components["schemas"]["TerminationConstraint"]
+          | components["schemas"]["ExclusivityConstraint"]
+          | components["schemas"]["PriceAdjustmentConstraint"]
+          | components["schemas"]["ConfidentialityConstraint"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContractConstraintOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  delete_constraint_contracts__contract_id__constraints__constraint_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        contract_id: string;
+        constraint_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {
