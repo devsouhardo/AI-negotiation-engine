@@ -26,6 +26,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/me/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Me Permissions
+     * @description Return the authenticated principal's role permissions.
+     */
+    get: operations["me_permissions_me_permissions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/version": {
     parameters: {
       query?: never;
@@ -58,6 +78,32 @@ export interface components {
       msg: string;
       /** Type */
       type: string;
+    };
+    /**
+     * Permission
+     * @description Actions controlled by the two supported organization roles.
+     * @enum {string}
+     */
+    Permission:
+      | "settings.write"
+      | "policy.write"
+      | "approval.decide.medium"
+      | "approval.decide.high"
+      | "approval.decide.critical"
+      | "supplier.do_not_cite.write"
+      | "tenant.export"
+      | "tenant.delete"
+      | "jobs.admin"
+      | "review.resolve"
+      | "negotiation.write"
+      | "document.write";
+    /**
+     * PermissionsResponse
+     * @description Permissions granted to the authenticated principal's role.
+     */
+    PermissionsResponse: {
+      /** Permissions */
+      permissions: components["schemas"]["Permission"][];
     };
     /**
      * Principal
@@ -138,6 +184,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Principal"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  me_permissions_me_permissions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PermissionsResponse"];
         };
       };
       /** @description Client error */

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import Claims, TokenVerificationError, verify_token
+from app.auth.permissions import ROLE_PERMISSIONS, Permission
 from app.config import Settings, get_settings
 from app.db.session import get_session
 from app.errors import Forbidden, Unauthenticated
@@ -28,6 +29,12 @@ class Principal(BaseModel):
     role: Role
 
 
+class PermissionsResponse(BaseModel):
+    """Permissions granted to the authenticated principal's role."""
+
+    permissions: list[Permission]
+
+
 def _unauthenticated() -> Unauthenticated:
     return Unauthenticated("A valid bearer token is required")
 
@@ -42,6 +49,7 @@ def _role_from_claims(claims: Claims) -> Role:
 
 async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal:
     if claims.org_id is None:
+        # TODO(#168): audit auth.denied via audit_log write helper once it exists
         raise Forbidden(
             "The token has no active organization",
             type="no_organization",
@@ -50,6 +58,7 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
     role = _role_from_claims(claims)
     tenant = await session.scalar(select(Tenant).where(Tenant.auth_org_id == claims.org_id))
     if tenant is None:
+        # TODO(#168): audit auth.denied via audit_log write helper once it exists
         raise Forbidden(
             "The organization is not provisioned",
             type="tenant_not_provisioned",
@@ -136,4 +145,22 @@ async def me(
     return principal
 
 
-__all__ = ["Principal", "Role", "current_principal", "me", "router"]
+@router.get("/me/permissions", response_model=PermissionsResponse)
+async def me_permissions(
+    principal: Annotated[Principal, Depends(current_principal)],
+) -> PermissionsResponse:
+    """Return the authenticated principal's role permissions."""
+
+    permissions = sorted(ROLE_PERMISSIONS[principal.role], key=lambda permission: permission.value)
+    return PermissionsResponse(permissions=permissions)
+
+
+__all__ = [
+    "PermissionsResponse",
+    "Principal",
+    "Role",
+    "current_principal",
+    "me",
+    "me_permissions",
+    "router",
+]
