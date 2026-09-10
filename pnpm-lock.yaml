@@ -50,6 +50,9 @@ importers:
       '@tanstack/react-router':
         specifier: ^1.147.3
         version: 1.170.33(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      better-auth:
+        specifier: ^1.7.3
+        version: 1.7.3(pg@8.23.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vitest@3.2.7(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))(lightningcss@1.32.0)(tsx@4.23.13))
       openapi-fetch:
         specifier: ^0.14.0
         version: 0.14.1

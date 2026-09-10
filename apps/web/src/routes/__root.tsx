@@ -1,16 +1,134 @@
-import { QueryClientProvider } from "@tanstack/react-query"
-import { createRootRoute, Outlet } from "@tanstack/react-router"
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  createRootRoute,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
+import { useEffect } from "react";
+import type { ReactNode } from "react";
 
-import { queryClient } from "@/lib/query"
+import { AppShell } from "@/components/AppShell";
+import { authClient, guardState } from "@/lib/auth";
+import { queryClient } from "@/lib/query";
 
 export const Route = createRootRoute({
   component: RootComponent,
-})
+  notFoundComponent: RootNotFound,
+});
 
 function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <SessionGate>
+        <Outlet />
+      </SessionGate>
     </QueryClientProvider>
-  )
+  );
+}
+
+function RootNotFound() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <SessionGate>
+        <NotFound />
+      </SessionGate>
+    </QueryClientProvider>
+  );
+}
+
+const PUBLIC_PATHS = new Set([
+  "/sign-in",
+  "/sign-up",
+  "/verify",
+  "/forgot-password",
+  "/reset-password",
+  "/accept-invitation",
+]);
+
+function SessionGate({ children }: { children: ReactNode }) {
+  const session = authClient.useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const isPublic = PUBLIC_PATHS.has(location.pathname);
+
+  useEffect(() => {
+    if (!session.isPending && session.data === null && !isPublic) {
+      void navigate({ to: "/sign-in", replace: true });
+    }
+  }, [isPublic, navigate, session.data, session.isPending]);
+
+  if (session.isPending) return <Loading />;
+  if (session.data === null) return isPublic ? <>{children}</> : null;
+
+  return (
+    <OrganizationGate sessionData={session.data}>{children}</OrganizationGate>
+  );
+}
+
+function OrganizationGate({
+  sessionData,
+  children,
+}: {
+  sessionData: object;
+  children: ReactNode;
+}) {
+  const organization = authClient.useActiveOrganization();
+  const location = useLocation();
+  const state = guardState(
+    { data: sessionData, isPending: false },
+    organization,
+  );
+
+  if (state === "loading") return <Loading />;
+  if (state === "signed-out") return null;
+  if (PUBLIC_PATHS.has(location.pathname)) return <>{children}</>;
+  if (
+    state === "no-organization" &&
+    location.pathname !== "/create-organization"
+  ) {
+    return <NotProvisioned />;
+  }
+  if (location.pathname === "/create-organization") return <>{children}</>;
+  return <AppShell>{children}</AppShell>;
+}
+
+function Loading() {
+  return (
+    <div role="status" className="p-4 text-xs text-mut">
+      Loading
+    </div>
+  );
+}
+
+function NotProvisioned() {
+  return (
+    <main
+      data-testid="not-provisioned"
+      className="min-h-screen bg-bg p-6 text-sm text-fg"
+    >
+      <h1 className="text-base font-semibold">Organization required</h1>
+      <p className="mt-2 text-xs text-mut">
+        Your account is not provisioned for an organization yet.
+      </p>
+      <a
+        className="mt-5 inline-block border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg"
+        href="/create-organization"
+      >
+        Create organization
+      </a>
+    </main>
+  );
+}
+
+function NotFound() {
+  return (
+    <main className="p-6 text-sm">
+      <h1 className="text-base font-semibold">Page not found</h1>
+      <p className="mt-2 text-xs text-mut">
+        The requested page does not exist.
+      </p>
+    </main>
+  );
 }
