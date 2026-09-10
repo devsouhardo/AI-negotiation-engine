@@ -2,6 +2,8 @@ from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import FastAPI
 
+from app.auth.jwt import JwksCache
+from app.auth.principal import router as auth_router
 from app.config import Settings, get_settings
 from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
@@ -22,6 +24,7 @@ def register_handlers(app: FastAPI) -> None:
 
 def register_routers(app: FastAPI) -> None:
     app.include_router(health_router)
+    app.include_router(auth_router)
 
 
 def _package_version() -> str:
@@ -40,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=_package_version(),
         openapi_url="/openapi.json",
     )
+    application.state.jwks_cache = JwksCache(resolved_settings.AUTH_JWKS_URL)
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: resolved_settings
     register_middleware(application)

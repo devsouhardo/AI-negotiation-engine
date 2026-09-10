@@ -1,0 +1,135 @@
+"""Current-user dependency and principal endpoint."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.jwt import Claims, TokenVerificationError, verify_token
+from app.config import Settings, get_settings
+from app.db.session import get_session
+from app.errors import Forbidden, Unauthenticated
+from app.logging import bind_tenant, bind_user
+from app.models.tenant import AppUser, Membership, Role, Tenant
+
+router = APIRouter(tags=["auth"])
+
+
+class Principal(BaseModel):
+    """The verified local identity attached to an API request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tenant_id: UUID
+    user_id: UUID
+    role: Role
+
+
+def _unauthenticated() -> Unauthenticated:
+    return Unauthenticated("A valid bearer token is required")
+
+
+def _role_from_claims(claims: Claims) -> Role:
+    if claims.org_role in {"owner", "admin"}:
+        return Role.ADMIN
+    if claims.org_role == "member":
+        return Role.BUYER
+    raise TokenVerificationError("JWT organization role is invalid")
+
+
+async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal:
+    if claims.org_id is None:
+        raise Forbidden(
+            "The token has no active organization",
+            type="no_organization",
+            title="Organization required",
+        )
+    role = _role_from_claims(claims)
+    tenant = await session.scalar(select(Tenant).where(Tenant.auth_org_id == claims.org_id))
+    if tenant is None:
+        raise Forbidden(
+            "The organization is not provisioned",
+            type="tenant_not_provisioned",
+            title="Tenant not provisioned",
+        )
+
+    user = await session.scalar(select(AppUser).where(AppUser.auth_user_id == claims.sub))
+    if user is None:
+        user = AppUser(
+            auth_user_id=claims.sub,
+            email=claims.email,
+            name=claims.name,
+            is_operator=claims.is_operator,
+        )
+        session.add(user)
+        await session.flush()
+    else:
+        user.email = claims.email
+        user.name = claims.name
+        user.is_operator = claims.is_operator
+
+    # TODO(#163): run this membership upsert inside with_tenant(session, tenant.id).
+    membership = await session.scalar(
+        select(Membership).where(
+            Membership.tenant_id == tenant.id,
+            Membership.user_id == user.id,
+        )
+    )
+    if membership is None:
+        membership = Membership(tenant_id=tenant.id, user_id=user.id, role=role)
+        session.add(membership)
+    else:
+        membership.role = role
+    await session.commit()
+
+    bind_tenant(str(tenant.id))
+    bind_user(str(user.id))
+    return Principal(tenant_id=tenant.id, user_id=user.id, role=role)
+
+
+async def current_principal(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Principal:
+    """Authenticate the request and resolve its local tenant membership."""
+
+    authorization = request.headers.get("authorization")
+    if authorization is None:
+        raise _unauthenticated()
+    scheme, separator, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not separator or not token or " " in token:
+        raise _unauthenticated()
+
+    cache = getattr(request.app.state, "jwks_cache", None)
+    if cache is None:
+        from app.auth.jwt import JwksCache  # noqa: PLC0415
+
+        cache = JwksCache(settings.AUTH_JWKS_URL)
+        request.app.state.jwks_cache = cache
+    transport = getattr(request.app.state, "jwks_transport", None)
+    try:
+        claims = await verify_token(
+            token,
+            settings=settings,
+            cache=cache,
+            transport=transport,
+        )
+        return await _resolve_principal(session, claims)
+    except TokenVerificationError as exc:
+        raise _unauthenticated() from exc
+
+
+@router.get("/me", response_model=Principal)
+async def me(
+    principal: Annotated[Principal, Depends(current_principal)],
+) -> Principal:
+    """Return the caller's verified tenant-scoped identity."""
+
+    return principal
+
+
+__all__ = ["Principal", "Role", "current_principal", "me", "router"]
