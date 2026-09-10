@@ -46,6 +46,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Settings
+     * @description Return the current tenant's settings, creating defaults on first read.
+     */
+    get: operations["get_settings_settings_get"];
+    /**
+     * Put Settings
+     * @description Apply an admin settings patch and return the resulting row.
+     */
+    put: operations["put_settings_settings_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/version": {
     parameters: {
       query?: never;
@@ -68,6 +92,30 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * ChecklistItem
+     * @description The twelve onboarding decisions tracked by setup.
+     * @enum {string}
+     */
+    ChecklistItem:
+      | "nda_dpa_signed"
+      | "sample_received"
+      | "region_retention_decided"
+      | "m365_admin_consent"
+      | "ms_publisher_verified"
+      | "google_oauth_verified"
+      | "netsuite_sandbox"
+      | "item_master_imported"
+      | "contracts_uploaded"
+      | "do_not_cite_reviewed"
+      | "policy_limits_set"
+      | "subprocessor_list_sent";
+    /**
+     * ChecklistStatus
+     * @description The two states of an onboarding checklist item.
+     * @enum {string}
+     */
+    ChecklistStatus: "done" | "pending";
+    /**
      * FieldError
      * @description A safe, structured validation error for one request field.
      */
@@ -78,6 +126,11 @@ export interface components {
       msg: string;
       /** Type */
       type: string;
+    };
+    /** HTTPValidationError */
+    HTTPValidationError: {
+      /** Detail */
+      detail?: components["schemas"]["ValidationError"][];
     };
     /**
      * Permission
@@ -150,10 +203,113 @@ export interface components {
       type: string;
     };
     /**
+     * Region
+     * @description Supported processing regions.
+     * @enum {string}
+     */
+    Region: "us" | "eu";
+    /**
      * Role
      * @enum {string}
      */
     Role: "admin" | "buyer";
+    /**
+     * TaxDefault
+     * @description How supplier prices treat tax by default.
+     * @enum {string}
+     */
+    TaxDefault: "exclusive" | "inclusive" | "unknown";
+    /**
+     * TenantSettingsRead
+     * @description Settings returned by the API, including derived lock and full checklist.
+     */
+    TenantSettingsRead: {
+      /** Autonomy Level */
+      autonomy_level: number;
+      /** Base Currency */
+      base_currency: string;
+      /** Checklist */
+      checklist: {
+        [key: string]: components["schemas"]["ChecklistStatus"];
+      };
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Digest Enabled */
+      digest_enabled: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      region: components["schemas"]["Region"];
+      /**
+       * Region Locked
+       * @default false
+       */
+      region_locked: boolean;
+      /** Region Locked At */
+      region_locked_at: string | null;
+      /** Retention Days */
+      retention_days: number;
+      /** Single Site */
+      single_site: boolean;
+      tax_default: components["schemas"]["TaxDefault"];
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Won Definition
+       * @default Supplier-written confirmation; manual agreed price allowed with buyer evidence
+       */
+      won_definition: string;
+    };
+    /**
+     * TenantSettingsUpdate
+     * @description Optional admin patch for tenant settings.
+     */
+    TenantSettingsUpdate: {
+      /** Autonomy Level */
+      autonomy_level?: number | null;
+      /** Base Currency */
+      base_currency?: string | null;
+      /** Checklist */
+      checklist?: {
+        [key: string]: components["schemas"]["ChecklistStatus"];
+      } | null;
+      /** Digest Enabled */
+      digest_enabled?: boolean | null;
+      region?: components["schemas"]["Region"] | null;
+      /** Retention Days */
+      retention_days?: number | null;
+      /** Single Site */
+      single_site?: boolean | null;
+      tax_default?: components["schemas"]["TaxDefault"] | null;
+      /** Won Definition */
+      won_definition?: string | null;
+    };
+    /** ValidationError */
+    ValidationError: {
+      /** Context */
+      ctx?: Record<string, never>;
+      /** Input */
+      input?: unknown;
+      /** Location */
+      loc: (string | number)[];
+      /** Message */
+      msg: string;
+      /** Error Type */
+      type: string;
+    };
     /** VersionResponse */
     VersionResponse: {
       /** Version */
@@ -222,6 +378,95 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PermissionsResponse"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_settings_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantSettingsRead"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  put_settings_settings_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TenantSettingsUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantSettingsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Client error */

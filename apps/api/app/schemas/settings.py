@@ -1,0 +1,143 @@
+"""Typed request and response schemas for tenant settings."""
+
+import re
+from collections.abc import Mapping
+from datetime import datetime
+from enum import StrEnum
+from typing import ClassVar, Self, cast
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.models.tenant_settings import DEFAULT_WON_DEFINITION
+
+
+class Region(StrEnum):
+    """Supported processing regions."""
+
+    US = "us"
+    EU = "eu"
+
+
+class TaxDefault(StrEnum):
+    """How supplier prices treat tax by default."""
+
+    EXCLUSIVE = "exclusive"
+    INCLUSIVE = "inclusive"
+    UNKNOWN = "unknown"
+
+
+class ChecklistItem(StrEnum):
+    """The twelve onboarding decisions tracked by setup."""
+
+    NDA_DPA_SIGNED = "nda_dpa_signed"
+    SAMPLE_RECEIVED = "sample_received"
+    REGION_RETENTION_DECIDED = "region_retention_decided"
+    M365_ADMIN_CONSENT = "m365_admin_consent"
+    MS_PUBLISHER_VERIFIED = "ms_publisher_verified"
+    GOOGLE_OAUTH_VERIFIED = "google_oauth_verified"
+    NETSUITE_SANDBOX = "netsuite_sandbox"
+    ITEM_MASTER_IMPORTED = "item_master_imported"
+    CONTRACTS_UPLOADED = "contracts_uploaded"
+    DO_NOT_CITE_REVIEWED = "do_not_cite_reviewed"
+    POLICY_LIMITS_SET = "policy_limits_set"
+    SUBPROCESSOR_LIST_SENT = "subprocessor_list_sent"
+
+
+class ChecklistStatus(StrEnum):
+    """The two states of an onboarding checklist item."""
+
+    DONE = "done"
+    PENDING = "pending"
+
+
+def default_checklist() -> dict[ChecklistItem, ChecklistStatus]:
+    """Return all checklist items in their initial pending state."""
+
+    return {item: ChecklistStatus.PENDING for item in ChecklistItem}
+
+
+def _complete_checklist(value: object) -> dict[object, object]:
+    if not isinstance(value, Mapping):
+        raise ValueError("checklist must be an object")
+    complete: dict[object, object] = {item: ChecklistStatus.PENDING for item in ChecklistItem}
+    complete.update(cast("Mapping[object, object]", value))
+    return complete
+
+
+class TenantSettingsRead(BaseModel):
+    """Settings returned by the API, including derived lock and full checklist."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    base_currency: str
+    region: Region
+    region_locked_at: datetime | None
+    retention_days: int
+    tax_default: TaxDefault
+    digest_enabled: bool
+    autonomy_level: int
+    won_definition: str = DEFAULT_WON_DEFINITION
+    single_site: bool
+    checklist: dict[ChecklistItem, ChecklistStatus]
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("checklist", mode="before")
+    @classmethod
+    def fill_checklist(cls, value: object) -> dict[object, object]:
+        """Render omitted stored items as pending without changing the row."""
+
+        return _complete_checklist(value)
+
+    region_locked: bool = False
+
+    @model_validator(mode="after")
+    def derive_region_locked(self) -> Self:
+        """Derive the response flag from the persisted lock timestamp."""
+
+        self.region_locked = self.region_locked_at is not None
+        return self
+
+
+class TenantSettingsUpdate(BaseModel):
+    """Optional admin patch for tenant settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_currency: str | None = None
+    region: Region | None = None
+    retention_days: int | None = Field(default=None, ge=30)
+    tax_default: TaxDefault | None = None
+    digest_enabled: bool | None = None
+    autonomy_level: int | None = Field(default=None, ge=0, le=2)
+    won_definition: str | None = None
+    single_site: bool | None = None
+    checklist: dict[ChecklistItem, ChecklistStatus] | None = None
+
+    _CURRENCY_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Z]{3}$")
+
+    @field_validator("base_currency", mode="before")
+    @classmethod
+    def validate_currency(cls, value: object) -> object:
+        """Normalise ISO currency codes while enforcing the three-letter shape."""
+
+        if not isinstance(value, str):
+            return value
+        normalized = value.upper()
+        if not cls._CURRENCY_PATTERN.fullmatch(normalized):
+            raise ValueError("base_currency must contain exactly three letters")
+        return normalized
+
+
+__all__ = [
+    "ChecklistItem",
+    "ChecklistStatus",
+    "Region",
+    "TaxDefault",
+    "TenantSettingsRead",
+    "TenantSettingsUpdate",
+    "default_checklist",
+]

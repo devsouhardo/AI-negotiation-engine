@@ -1,0 +1,65 @@
+"""Validation and response-shaping tests for tenant settings schemas."""
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from uuid import UUID
+
+import pytest
+from app.schemas.settings import (
+    ChecklistItem,
+    ChecklistStatus,
+    TenantSettingsRead,
+    TenantSettingsUpdate,
+)
+from pydantic import ValidationError
+
+
+def _row(*, checklist: dict[str, str]) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=UUID("11111111-1111-1111-1111-111111111111"),
+        tenant_id=UUID("22222222-2222-2222-2222-222222222222"),
+        base_currency="USD",
+        region="us",
+        region_locked_at=None,
+        retention_days=365,
+        tax_default="unknown",
+        digest_enabled=True,
+        autonomy_level=1,
+        won_definition=(
+            "Supplier-written confirmation; manual agreed price allowed with buyer evidence"
+        ),
+        single_site=True,
+        checklist=checklist,
+        created_at=datetime(2026, 9, 10, tzinfo=UTC),
+        updated_at=datetime(2026, 9, 10, tzinfo=UTC),
+    )
+
+
+def test_update_rejects_retention_below_30() -> None:
+    with pytest.raises(ValidationError):
+        TenantSettingsUpdate(retention_days=29)
+
+
+def test_update_rejects_autonomy_above_2() -> None:
+    with pytest.raises(ValidationError):
+        TenantSettingsUpdate(autonomy_level=3)
+
+
+def test_update_rejects_unknown_checklist_key() -> None:
+    with pytest.raises(ValidationError):
+        TenantSettingsUpdate(checklist={"foo": "done"})
+
+
+def test_read_fills_missing_checklist_keys_as_pending() -> None:
+    result = TenantSettingsRead.model_validate(_row(checklist={}))
+
+    assert len(result.checklist) == 12
+    assert set(result.checklist) == set(ChecklistItem)
+    assert set(result.checklist.values()) == {ChecklistStatus.PENDING}
+
+
+def test_currency_uppercased_and_three_letters() -> None:
+    assert TenantSettingsUpdate(base_currency="eur").base_currency == "EUR"
+
+    with pytest.raises(ValidationError):
+        TenantSettingsUpdate(base_currency="euro")

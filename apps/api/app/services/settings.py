@@ -1,0 +1,125 @@
+"""Tenant settings persistence and the ingestion region lock contract.
+
+The document finalize step (#190) and inbound email endpoint (#217) call
+``lock_region`` after their first successful ingestion.  The lock is a flag on
+``tenant_settings`` because the document table does not exist yet.
+"""
+
+from typing import cast
+from uuid import UUID
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.principal import Principal
+from app.errors import AppError
+from app.models.tenant_settings import DEFAULT_WON_DEFINITION, TenantSettings
+from app.schemas.settings import TenantSettingsUpdate
+from app.services.audit import audit, snapshot
+
+
+async def get_or_create_settings(session: AsyncSession, tenant_id: UUID) -> TenantSettings:
+    """Insert defaults once, then return the tenant's settings row."""
+
+    statement = (
+        insert(TenantSettings)
+        .values(
+            id=TenantSettings.new(tenant_id).id,
+            tenant_id=tenant_id,
+            base_currency="USD",
+            region="us",
+            retention_days=365,
+            tax_default="unknown",
+            digest_enabled=True,
+            autonomy_level=1,
+            won_definition=DEFAULT_WON_DEFINITION,
+            single_site=True,
+            checklist={},
+        )
+        .on_conflict_do_nothing(index_elements=[TenantSettings.tenant_id])
+    )
+    await session.execute(statement)
+    settings = await session.scalar(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+    )
+    if settings is None:
+        raise RuntimeError("tenant settings row could not be created or selected")
+    return settings
+
+
+async def update_settings(
+    session: AsyncSession,
+    tenant_id: UUID,
+    patch: TenantSettingsUpdate,
+    actor: Principal,
+) -> TenantSettings:
+    """Apply an admin patch and record its before/after audit snapshots."""
+
+    settings = await get_or_create_settings(session, tenant_id)
+    if (
+        patch.region is not None
+        and patch.region.value != settings.region
+        and settings.region_locked_at is not None
+    ):
+        raise AppError(
+            "Region cannot change after ingestion",
+            status=409,
+            type="region_locked",
+            title="Region cannot change after ingestion",
+        )
+
+    before = snapshot(settings)
+    if patch.base_currency is not None:
+        settings.base_currency = patch.base_currency
+    if patch.region is not None:
+        settings.region = patch.region.value
+    if patch.retention_days is not None:
+        settings.retention_days = patch.retention_days
+    if patch.tax_default is not None:
+        settings.tax_default = patch.tax_default.value
+    if patch.digest_enabled is not None:
+        settings.digest_enabled = patch.digest_enabled
+    if patch.autonomy_level is not None:
+        settings.autonomy_level = patch.autonomy_level
+    if patch.won_definition is not None:
+        settings.won_definition = patch.won_definition
+    if patch.single_site is not None:
+        settings.single_site = patch.single_site
+    if patch.checklist is not None:
+        checklist = dict(settings.checklist)
+        checklist.update({item.value: status.value for item, status in patch.checklist.items()})
+        settings.checklist = checklist
+
+    await session.flush()
+    # ``updated_at`` is a server-generated value and SQLAlchemy expires it
+    # after the UPDATE. Refresh while still in the async session before taking
+    # the response/audit snapshot, avoiding an implicit async lazy load.
+    await session.refresh(settings)
+    await audit(
+        session,
+        action="tenant_settings.update",
+        entity_type="tenant_settings",
+        entity_id=settings.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(settings)),
+        actor=actor,
+    )
+    await session.flush()
+    return settings
+
+
+async def lock_region(session: AsyncSession, tenant_id: UUID) -> None:
+    """Lock the region once after ingestion; repeated calls are harmless."""
+
+    await session.execute(
+        update(TenantSettings)
+        .where(
+            TenantSettings.tenant_id == tenant_id,
+            TenantSettings.region_locked_at.is_(None),
+        )
+        .values(region_locked_at=func.now())
+    )
+
+
+__all__ = ["get_or_create_settings", "lock_region", "update_settings"]
