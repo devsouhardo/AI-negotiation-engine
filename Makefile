@@ -63,6 +63,7 @@ check:
 	@$(MAKE) check-web
 	@$(MAKE) check-auth
 	@cd apps/api && uv run python ../../scripts/check_rls.py
+	@$(MAKE) lint
 
 check-api:
 	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests
@@ -77,7 +78,7 @@ fmt:
 	cd apps/api && uv run ruff format . && uv run ruff check --fix .
 
 lint:
-	@echo "lint: not wired yet, see plan/issues"
+	@python3 scripts/lint/boundaries.py
 
 api-install:
 	@cd apps/api && uv sync

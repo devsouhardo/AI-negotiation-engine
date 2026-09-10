@@ -61,7 +61,7 @@ The consent screen's app name and support address come from the sign-in page's `
 
 ## Why Gmail direct was dropped
 
-Not because it did not work. The direct path is cheap and keeps APRON's name on the consent screen. It was dropped by a product decision on 2026-09-10 in favour of one client for Gmail, Outlook and IMAP, accepting Nylas branding on the Google consent screen in exchange for never running a CASA assessment. `docs/integrations/nylas.md` records the trade-off and the facts that cut against it.
+Not because it did not work. The direct path is cheap and keeps APRON's name on the consent screen. It was dropped by a product decision on 2026-09-10 in favour of one client for Gmail, Outlook and IMAP, accepting Nylas branding on the Google consent screen in exchange for never running a CASA assessment. The Outlook half of that rationale lapsed the same day: Microsoft was dropped, so Nylas serves Google only. `docs/integrations/nylas.md` records the trade-off and the facts that cut against it.
 
 ## Status log
 

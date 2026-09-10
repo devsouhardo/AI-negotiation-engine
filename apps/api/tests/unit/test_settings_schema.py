@@ -53,9 +53,30 @@ def test_update_rejects_unknown_checklist_key() -> None:
 def test_read_fills_missing_checklist_keys_as_pending() -> None:
     result = TenantSettingsRead.model_validate(_row(checklist={}))
 
-    assert len(result.checklist) == 12
+    assert len(result.checklist) == 10
     assert set(result.checklist) == set(ChecklistItem)
     assert set(result.checklist.values()) == {ChecklistStatus.PENDING}
+
+
+def test_read_drops_checklist_keys_that_no_longer_exist() -> None:
+    # m365_admin_consent, ms_publisher_verified and google_oauth_verified were
+    # removed when Microsoft was dropped and Nylas took over Google
+    # verification. Rows written before that still carry them, and a stored
+    # row must stay readable rather than failing validation.
+    row = _row(
+        checklist={
+            "m365_admin_consent": "done",
+            "ms_publisher_verified": "pending",
+            "google_oauth_verified": "done",
+            "nda_dpa_signed": "done",
+        }
+    )
+
+    result = TenantSettingsRead.model_validate(row)
+
+    assert set(result.checklist) == set(ChecklistItem)
+    assert result.checklist[ChecklistItem.NDA_DPA_SIGNED] == ChecklistStatus.DONE
+    assert result.checklist[ChecklistItem.MAILBOX_CONNECTED] == ChecklistStatus.PENDING
 
 
 def test_currency_uppercased_and_three_letters() -> None:

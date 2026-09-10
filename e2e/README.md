@@ -67,4 +67,4 @@ Classify first: a real bug (fix the code), a stale test (the contract changed, c
 
 ## External services
 
-Auth: the local or staging auth service only, never production. Email inbound: signed posts to `/ingest/email`, never a real mailbox. Microsoft Graph: a test tenant mailbox on staging only, driven by its own flow in issue 073. Model calls: recorded cassettes; a live call in e2e is a failure.
+Auth: the local or staging auth service only, never production. Email inbound: signed posts to `/ingest/email`, never a real mailbox. Nylas: a test mailbox on staging only and only while `NYLAS_ENABLED` is true there, driven by its own flow in issue 073. Model calls: recorded cassettes; a live call in e2e is a failure.

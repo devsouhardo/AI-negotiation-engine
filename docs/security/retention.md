@@ -4,7 +4,7 @@ APRON retains raw email and files for a default of 365 days. Each tenant can con
 
 ## What is deleted
 
-At the end of the configured period, the daily job deletes raw objects such as uploaded files, raw `.eml` messages, and stored attachments from object storage. Deletion is scoped to the tenant and records the result for operational review. Provider backups and logs are subject to the provider terms recorded in the subprocessor register and must be confirmed for a customer-specific commitment.
+At the end of the configured period, the daily job deletes raw objects such as uploaded files, raw `.eml` messages, and stored attachments from object storage. Deletion is scoped to the tenant and records the result for operational review. Database backups are operated by APRON, not by a managed database provider: PostgreSQL runs as a container on the Hetzner VPS, so backup schedule, storage and recovery objectives are APRON's own and are stated in the restore runbook. Object storage and provider logs remain subject to the provider terms recorded in the subprocessor register and must be confirmed for a customer-specific commitment.
 
 ## What remains
 

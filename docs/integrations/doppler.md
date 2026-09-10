@@ -17,10 +17,10 @@ Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in ever
 | Variable group | Filled by | Issue |
 |---|---|---|
 | `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE` (api), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `AUTH_DATABASE_URL`, `AUTH_JWT_TTL`, `AUTH_FROM` (auth service), `E2E_*_PASSWORD` | Better Auth service and seeded test users | 148, 014, 021, 138 |
-| `DATABASE_URL*` | Neon projects (stg, prd); local compose values are already in dev | 134 |
+| `DATABASE_URL*` | the `postgres` service in `infra/dokploy/web.compose.yml` (stg, prd, already set); local compose values are already in dev. `POSTGRES_PASSWORD` lives in the same configs | 134 |
 | `STORAGE_*` (stg, prd) | R2 buckets and tokens | 135 |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `AI_MODEL`, `AI_MODEL_FAST`, `AI_EMBED_MODEL` | Google Cloud project with Vertex AI enabled; model ids chosen by the AI lane | 054, 057 |
-| `MS_GRAPH_*`, `GOOGLE_OAUTH_*` | Entra app registration, Google OAuth client | 027, 026 |
+| `NYLAS_CLIENT_ID`, `NYLAS_API_KEY` | Nylas application and API key, see `docs/integrations/nylas.md` | 342 |
 | `RESEND_API_KEY`, `DIGEST_FROM` | Resend | 120 |
 | `SENTRY_DSN` | Sentry projects | 139 |
 | `INBOUND_EMAIL_DOMAIN`, `APP_BASE_URL`, `WEB_BASE_URL`, `VITE_API_BASE_URL`, `E2E_*_URL` (stg, prd) | domains once the Dokploy hosts exist (web: `apron.tuiber.com`) | 133, 136 |

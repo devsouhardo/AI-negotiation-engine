@@ -22,7 +22,7 @@ test.describe("email-ingestion", () => {
     // post with a wrong signature and assert 401 application/problem+json
   });
 
-  test("setup screen shows the forwarding address and M365 status", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
+  test("setup screen shows the forwarding address and mailbox status", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
     await admin.goto('/setup/email'); await expect(admin.getByTestId('ingest-address')).toContainText('@'); await expect(admin.getByText(/Gmail/)).toContainText(/pending/i);
   });
 

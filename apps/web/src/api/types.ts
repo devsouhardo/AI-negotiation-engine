@@ -653,16 +653,14 @@ export interface components {
     };
     /**
      * ChecklistItem
-     * @description The twelve onboarding decisions tracked by setup.
+     * @description The ten onboarding decisions tracked by setup.
      * @enum {string}
      */
     ChecklistItem:
       | "nda_dpa_signed"
       | "sample_received"
       | "region_retention_decided"
-      | "m365_admin_consent"
-      | "ms_publisher_verified"
-      | "google_oauth_verified"
+      | "mailbox_connected"
       | "netsuite_sandbox"
       | "item_master_imported"
       | "contracts_uploaded"

@@ -31,8 +31,23 @@ FORBIDDEN_IMPORTS: list[tuple[str, str, str]] = [
 
 # Modules allowed to import the model SDK at all.
 SDK_ALLOWED = {"ai/provider.py"}
-# Modules allowed to import the Graph send function.
-SEND_ALLOWED = {"tools/send.py", "integrations/graph.py"}
+# Modules allowed to import a mail send function.
+SEND_ALLOWED = {"tools/send.py"}
+
+# Google Gemini is the only model provider, on Vertex AI or AI Studio. Any other
+# model SDK is a finding everywhere, provider.py included: this is a ban, not an
+# allowlist with an exemption like SDK_ALLOWED above.
+BANNED_SDKS = (
+    "openai",
+    "anthropic",
+    "litellm",
+    "langchain",
+    "cohere",
+    "mistralai",
+    "ollama",
+    "boto3.bedrock",
+    "transformers",
+)
 
 FLOAT_PATTERN = re.compile(r"\bfloat\(|:\s*float\b|->\s*float\b")
 EMDASH = "—"
@@ -71,6 +86,9 @@ def lint_api() -> list[str]:
                 findings.append(f"{r}: imports {forbidden}, which is not allowed under {prefix}. {fix}")
         if any(i.startswith("google.genai") or i == "google" for i in imps) and r not in SDK_ALLOWED:
             findings.append(f"{r}: imports the model SDK. Only ai/provider.py may; call Provider.complete_structured or the provider's embedder instead.")
+        banned = sorted({b for b in BANNED_SDKS for i in imps if i == b or i.startswith(b + ".")})
+        if banned:
+            findings.append(f"{r}: imports {', '.join(banned)}. Google Gemini is the only model provider; route model calls through ai/provider.py.")
         if any(i.endswith("send_mail") for i in imps) and r not in SEND_ALLOWED:
             findings.append(f"{r}: imports send_mail. The only send path is tools/send.py (tools.send_supplier_message); route through it.")
         if r.startswith("rules/") and FLOAT_PATTERN.search(path.read_text()):

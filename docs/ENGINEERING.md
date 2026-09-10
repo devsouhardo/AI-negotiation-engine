@@ -20,7 +20,7 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 6. Every recommendation and every supplier-facing financial claim links to evidence rows.
 7. A false savings opportunity is worse than a missed one. Optimize for precision. When inputs are unresolved, refuse to compare. Never create an opportunity from an unresolved unit/pack relationship.
 8. Every tenant-scoped row has `tenant_id` and is protected by PostgreSQL row-level security. Never run a tenant query without tenant context set.
-9. External calls (storage, email, Graph, LLM) are idempotent and safe to retry. Every inbound message and every job has an idempotency key.
+9. External calls (storage, email, Nylas, LLM) are idempotent and safe to retry. Every inbound message and every job has an idempotency key.
 10. Do not build autonomy ahead of data quality. Level 3 is gated behind production gates.
 11. Every agent run, tool call, decision, approval and external result is written to `audit_log`.
 12. Never resolve tenant identity from an email From header.
@@ -35,13 +35,13 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 | Auth | Better Auth, self-hosted as `apps/auth` (Node 22, Hono, `pg`) on the same Postgres in schema `auth`, mounted at `${WEB_BASE_URL}/api/auth` (same origin as the web app, first-party cookies). Plugins: `organization` (organization = tenant; org role `owner` or `admin` = our `admin`, `member` = our `buyer`), `jwt` (EdDSA, 15 min, claims `sub`, `email`, `name`, `org_id`, `org_role`, `is_operator`). Email and password with verification and reset through Resend. `user.additionalFields.is_operator` | API verifies the JWT against `AUTH_JWKS_URL` (`${WEB_BASE_URL}/api/auth/jwks`), issuer `AUTH_ISSUER`, audience `AUTH_AUDIENCE`. Web gets a token from `authClient.token()` per request. The `auth` schema is owned by Better Auth's CLI migrations and excluded from `check_rls` |
 | Object storage | Cloudflare R2 (S3 API) in prod, MinIO locally. Presigned PUT from the browser | never proxy file bytes through the API |
 | Inbound email | Cloudflare Email Routing + Email Worker posting raw MIME to the API with HMAC | tenant key is in the address local part, `in+<tenantkey>@ingest.<domain>` |
-| Mailbox integration | Nylas v3 for every provider, behind `NYLAS_ENABLED`. Google runs on Nylas's Shared Google App, so APRON holds no Google OAuth client and never runs a CASA assessment; the buyer's consent screen names Nylas. Microsoft still needs APRON's own Entra app (#175): there is no shared Azure app. See `docs/integrations/nylas.md` | APRON stores only the Nylas `grant_id`, never a provider token |
-| Outbound email | Supplier messages: Graph `sendMail` from the buyer's mailbox when M365 is connected, else a `mailto:` draft the buyer sends. Buyer digest: Resend | |
-| LLM | Google Gemini on Google Cloud Vertex AI via the `google-genai` Python SDK (`genai.Client(vertexai=True, project=..., location=...)`), only through `apps/api/app/ai/provider.py`. Model ids from env: `AI_MODEL` (Pro-tier, required, no default) and `AI_MODEL_FAST` (Flash-tier for classification and line typing). Structured output via `response_mime_type="application/json"` plus `response_schema` set to a Pydantic model; thinking enabled with a per-prompt budget. Embeddings: Vertex AI embedding model from `AI_EMBED_MODEL` at `AI_EMBED_DIMS=1024`. Region pinned by `GOOGLE_CLOUD_LOCATION` (US) | every call logs tokens, cost, model, prompt version to `agent_run` |
+| Mailbox integration | Nylas v3, behind `NYLAS_ENABLED`. Google only: Nylas's Shared Google App owns the OAuth client, its Google verification and its CASA assessment, so APRON holds no Google OAuth client and the buyer's consent screen names Nylas. Microsoft is not offered. APRON registers no Entra app, and there is no shared Azure app, so M365 and Outlook customers use the forwarding tier. See `docs/integrations/nylas.md` | APRON stores only the Nylas `grant_id`, never a provider token |
+| Outbound email | Supplier messages: a `mailto:` draft the buyer sends from their own mail client. APRON has no send transport at all: the Nylas grant is `gmail.readonly` and there is no Microsoft app, so nothing can send as the buyer. Autonomy level 1 (draft only) is therefore the ceiling until a send scope is bought and the privacy policy changes to match. Buyer digest: Resend, never supplier mail | |
+| LLM | Google Gemini is the only model provider: no OpenAI, no Anthropic, no other model SDK anywhere in the repo, enforced by `scripts/lint/boundaries.py`. Google Gemini on Google Cloud Vertex AI via the `google-genai` Python SDK (`genai.Client(vertexai=True, project=..., location=...)`), only through `apps/api/app/ai/provider.py`. Model ids from env: `AI_MODEL` (Pro-tier, required, no default) and `AI_MODEL_FAST` (Flash-tier for classification and line typing). Structured output via `response_mime_type="application/json"` plus `response_schema` set to a Pydantic model; thinking enabled with a per-prompt budget. Embeddings: Vertex AI embedding model from `AI_EMBED_MODEL` at `AI_EMBED_DIMS=1024`. Region pinned by `GOOGLE_CLOUD_LOCATION` (US). The same SDK's AI Studio API-key mode is the permitted alternative for local work | every call logs tokens, cost, model, prompt version to `agent_run` |
 | PDF/XLSX/CSV | `pdfplumber` for text-layer PDFs (no OCR in MVP), `openpyxl`, stdlib `csv` | |
 | FX | ECB daily reference rates fetched by a cron job into `fx_rate`; tenant manual override table; conversion is a pure function | |
 | Web | React 19, Vite, TypeScript strict, Tailwind v4, TanStack Router + Query, Better Auth React client, Vitest, Playwright | `apps/web`. Types generated from the API's OpenAPI with `openapi-typescript` |
-| Hosting | API + worker as a Docker Compose stack on Dokploy (self-hosted PaaS on a US VPS, Hetzner Ashburn unless decided otherwise), one image built by CI and pushed to GHCR, Traefik with TLS. Web as a static nginx image on the same Dokploy (`infra/dokploy/web.compose.yml`, `apron.tuiber.com`). Neon Postgres us-east. R2. Sentry. GitHub Actions | staging and production environments in one Dokploy project |
+| Hosting | API + worker as a Docker Compose stack on Dokploy (self-hosted PaaS on a US VPS, Hetzner Ashburn unless decided otherwise), one image built by CI and pushed to GHCR, Traefik with TLS. Web as a static nginx image on the same Dokploy (`infra/dokploy/web.compose.yml`, `apron.tuiber.com`). Postgres as the `postgres` service in the same compose file, see the Database row. Managed Postgres such as Neon is a supported alternative and is what to reach for if managed backups and point-in-time recovery are wanted. R2. Sentry. GitHub Actions | staging and production environments in one Dokploy project |
 | Secrets | Doppler, project `apron`, configs `dev`, `stg`, `prd`. Doppler's Dokploy integration syncs `stg` and `prd` into the Dokploy environments, so containers read plain env vars; GitHub Actions is populated by Doppler's integration; the web build receives only public `VITE_` values as build args; local dev uses `doppler run -- make dev` | the repo and Dokploy's UI never hold secret values |
 | Errors | RFC 9457 problem details on every non-2xx. No unhandled exceptions reach the client. 5xx rate is alerted | |
 
@@ -63,7 +63,7 @@ apps/
       rules/             pure deterministic functions (normalize, compare, savings, policy, risk)
       ai/                provider.py, prompts/, extractors, classifiers, evals
       jobs/              job definitions and the worker loop
-      integrations/      storage, graph, email_inbound, resend, fx
+      integrations/      storage, nylas, email_inbound, resend, fx
     tests/
       unit/              pure functions, no DB
       api/               FastAPI TestClient against a real test database
@@ -127,7 +127,6 @@ DATABASE_URL, DATABASE_URL_POOLED, DATABASE_URL_TEST
 AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE
 STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_ACCESS_KEY, STORAGE_SECRET_KEY
 INBOUND_EMAIL_HMAC_SECRET, INBOUND_EMAIL_DOMAIN
-MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET
 NYLAS_API_URI, NYLAS_CLIENT_ID, NYLAS_API_KEY, NYLAS_ENABLED
 GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, GOOGLE_SERVICE_ACCOUNT_JSON (written to a file by the entrypoint), AI_MODEL, AI_MODEL_FAST, AI_EMBED_MODEL, AI_EMBED_DIMS, AI_PRICING_JSON
 RESEND_API_KEY, DIGEST_FROM

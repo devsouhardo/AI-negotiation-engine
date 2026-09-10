@@ -29,7 +29,7 @@ epics:
   E06: {title: "Epic: Jobs and worker", lane: backend, ms: P2, desc: "Postgres job table, worker loop, retries, idempotency, cron, dead letters, job observability."}
   E07: {title: "Epic: AI provider, document pipeline and retrieval", lane: ai, ms: P3, desc: "Provider abstraction with agent_run logging, PDF text, chunking, embeddings, tenant-scoped retrieval, document classification, review routing."}
   E08: {title: "Epic: Supplier intelligence, price history and FX", lane: backend, ms: P3, desc: "Supplier profile, contact capture, price history, FX service, supplier score v1."}
-  E09: {title: "Epic: Inbound email", lane: integrations, ms: P4, desc: "Cloudflare email worker, HMAC inbound endpoint, .eml unwrap, sender verification and quarantine, Microsoft Graph sync, Gmail scaffold, prompt-injection hardening."}
+  E09: {title: "Epic: Inbound email", lane: integrations, ms: P4, desc: "Cloudflare email worker, HMAC inbound endpoint, .eml unwrap, sender verification and quarantine, Nylas mailbox sync, prompt-injection hardening."}
   E10: {title: "Epic: Quote extraction, normalization and comparison", lane: ai, ms: P4, desc: "Quote line extraction with tax and pack fields, line-type classifier, item matching, pack normalization, landed cost, blocking rules, confidence levels, RFQ flow, comparison API."}
   E11: {title: "Epic: Opportunity engine, evidence and contracts", lane: backend, ms: P5, desc: "Evidence model, baseline selection, detectors, savings calc, scan job, evidence firewall, do-not-cite, contract constraints."}
   E12: {title: "Epic: Negotiation Copilot", lane: backend, ms: P6, desc: "Policy engine, risk engine, state machine, drafting, firewall integration, approvals, typed send tool, response classification, close to savings."}
@@ -38,7 +38,7 @@ epics:
   E15: {title: "Epic: Web intelligence screens", lane: frontend, ms: P5, desc: "Quote comparison, opportunities with evidence chain, contracts, price history, email setup."}
   E16: {title: "Epic: Web negotiation and savings screens", lane: frontend, ms: P7, desc: "Negotiation workspace, approvals, policy, savings, digest preview, overview dashboard, AI activity."}
   E17: {title: "Epic: Security and adversarial testing", lane: security, ms: P8, desc: "Adversarial golden set, tool permission matrix, cross-tenant fuzz, retry and idempotency proofs, load tests, hardening, backup drill."}
-  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Dokploy on a VPS, Doppler secrets, Neon, R2, web image, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
+  E18: {title: "Epic: Hosting, release and operations", lane: infra, ms: P1, desc: "Dokploy on a VPS, Doppler secrets, self-hosted Postgres, R2, web image, Cloudflare email, deploy pipeline, staging, monitoring, runbooks, pilot onboarding."}
   E19: {title: "Epic: End-to-end and definition of done", lane: infra, ms: P8, desc: "Playwright journey, API contract fuzz, zero unhandled 4xx/5xx sweep, production gates checklist."}
 
 issues:
@@ -271,7 +271,7 @@ issues:
     p: P0
     blocked_by: []
     scope: >-
-      docs/security/ with subprocessor register (VPS provider running Dokploy, Doppler, Neon, Cloudflare, Google Cloud Vertex AI, Resend, Sentry, Microsoft Graph), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
+      docs/security/ with subprocessor register (VPS provider running Dokploy and the Postgres container, Doppler, Cloudflare, Google Cloud Vertex AI, Resend, Sentry, Nylas), data flow description, retention statement, DPA and NDA templates placeholders with fill-in fields, checklist to update on any managed service change.
   - id: "026"
     title: "ops: start Google OAuth app verification for Gmail scopes (non-blocking)"
     epic: E03
@@ -282,14 +282,14 @@ issues:
     scope: >-
       One GCP project (the Vertex one), one web OAuth client with both redirect URIs, gmail.readonly only, one test user, privacy policy as a static /privacy route in apps/web served from Dokploy, docs/integrations/gmail.md with console checklist and status log. Console steps tracked in 147. Does not block any pilot.
   - id: "027"
-    title: "ops: Microsoft Entra app registration, publisher verification and IT admin-consent guide"
+    title: "ops: Microsoft Entra app registration (dropped 2026-09-10)"
     epic: E03
     lane: ops
     ms: P1
     p: P0
     blocked_by: []
     scope: >-
-      Multi-tenant app registration with Mail.Read, Mail.Send (delegated), publisher verification via Partner Center, docs/integrations/m365.md with admin-consent URL, exact scopes, and read-only/mailto fallback explanation for customer IT.
+      Dropped by product decision on 2026-09-10. APRON registers no Entra app, so Microsoft 365 and Outlook mailboxes cannot be connected and those customers use the forwarding tier. Nylas publishes no shared Azure app, so this work has no substitute. See docs/integrations/nylas.md.
   - id: "028"
     title: "feat(api): retention job deleting raw email and files past tenant retention_days"
     epic: E03
@@ -708,32 +708,32 @@ issues:
     scope: >-
       rules/sender.py: compare authenticated header From domain against supplier_contact domains and display name claims; mismatch or lookalike (unicode confusables, extra hyphen) -> document status quarantined + review_item sender_mismatch; no extraction runs on quarantined docs. Unit tests incl. the seeded apex-pack-billing case.
   - id: "073"
-    title: "feat(integrations): Microsoft Graph client with app token, delta sync of a connected mailbox folder, attachment fetch"
+    title: "feat(integrations): Microsoft Graph client (superseded by Nylas 2026-09-10)"
     epic: E09
     lane: integrations
     ms: P4
     p: P0
     blocked_by: ["027", "069", "051"]
     scope: >-
-      mailbox_connection (tenant, user, provider m365, mailbox, delta_token, folder, status). OAuth authorization code flow endpoints, token storage encrypted, job sync_mailbox using delta queries, each message routed through the same inbound path as /ingest/email (shared function), attachments fetched. Idempotent. Tests with recorded Graph responses.
+      Superseded on 2026-09-10 by the Nylas path: mailbox_connection with RLS, the /mailboxes routes and the sync_mailbox job shipped in PR #341 against Nylas rather than Graph. No Entra app exists, so there is no Graph client to build.
   - id: "074"
-    title: "feat(integrations): Gmail OAuth scaffold behind GMAIL_ENABLED flag"
+    title: "feat(integrations): Gmail OAuth scaffold (superseded by Nylas 2026-09-10)"
     epic: E09
     lane: integrations
     ms: P4
     p: P1
     blocked_by: ["073", "026"]
     scope: >-
-      provider gmail in mailbox_connection, OAuth endpoints and history-based sync mirroring the Graph shape, everything returning 404 problem details when GMAIL_ENABLED false. Tests for the flag and the shared inbound path.
+      Superseded on 2026-09-10: Gmail is reached through Nylas on its Shared Google App, so there is no separate Gmail client and no GMAIL_ENABLED flag. The flag is NYLAS_ENABLED. See docs/integrations/gmail.md.
   - id: "075"
-    title: "feat(web): email ingestion setup screen (three tiers, M365 connect, forwarding address, status)"
+    title: "feat(web): email ingestion setup screen (forwarding address, mailbox connect, status)"
     epic: E15
     lane: frontend
     ms: P4
     p: P0
     blocked_by: ["021", "073", "069"]
     scope: >-
-      /setup/email showing the tenant forwarding address with copy button, IT allow-list instructions, M365 connect button and sync status, Gmail pending notice. Vitest, Playwright.
+      /setup/email showing the tenant forwarding address with copy button, IT allow-list instructions, and the Google mailbox connect button and sync status from /setup/mailboxes. Microsoft is not offered, so those customers see forwarding only. Vitest, Playwright.
   - id: "076"
     title: "test(security): prompt-injection hardening for inbound content and injection golden set"
     epic: E09
@@ -1029,14 +1029,14 @@ issues:
     scope: >-
       POST /negotiations/{id}/submit computes tier, policy result, creates approval (low: auto when policy allows, medium: buyer or admin, high and critical: admin) and transitions to WAITING_APPROVAL or directly to send-ready; POST /approvals/{id}/approve|reject with reason; requester cannot approve their own high-risk item. Tests for every tier and role.
   - id: "108"
-    title: "feat(integrations): typed send tool (Graph sendMail or mailto handoff) with idempotency and SENT transition"
+    title: "feat(integrations): typed send tool (mailto handoff) with idempotency and SENT transition"
     epic: E12
     lane: integrations
     ms: P6
     p: P0
     blocked_by: ["107", "073", "106"]
     scope: >-
-      tools/send_supplier_message(negotiation_message_id) is the only code path that sends; preconditions: firewall ok, approval decided, state allows; idempotency key negotiation:round; Graph sendMail from the connected buyer mailbox storing message_id, else returns a mailto payload and the buyer marks sent; autonomy level gate (level 1: mailto only). Tests including retry after a simulated timeout not double-sending.
+      tools/send_supplier_message(negotiation_message_id) is the only code path that sends; preconditions: firewall ok, approval decided, state allows; idempotency key negotiation:round; returns a mailto payload and the buyer marks sent. There is no send transport: the Nylas grant is read only and there is no Microsoft app, so mailto is the only path and autonomy level 1 is the ceiling. Tests including retry after a simulated timeout not double-sending.
   - id: "109"
     title: "feat(ai): supplier response linking and classification (accept, counter, reject, other) with extracted terms"
     epic: E12
@@ -1072,7 +1072,7 @@ issues:
     p: P0
     blocked_by: ["108", "023"]
     scope: >-
-      tenant_settings.autonomy_level governs: 0 no drafts sent by system, 1 drafts only (mailto), 2 low-risk auto-send via Graph when policy allows, 3 rejected unless a global GATES_PASSED flag is set by an admin script after E17 gates. Tests per level.
+      tenant_settings.autonomy_level governs: 0 no drafts sent by system, 1 drafts only (mailto), 2 low-risk auto-send when policy allows, which has no transport today and cannot be enabled, 3 rejected unless a global GATES_PASSED flag is set by an admin script after E17 gates. Tests per level.
   - id: "113"
     title: "feat(web): negotiations list and workspace (state stepper, draft with claim highlighting, firewall panel, actions)"
     epic: E16
@@ -1222,7 +1222,7 @@ issues:
     scope: >-
       schemathesis-driven run over the OpenAPI spec with tenant A token requesting every id created by tenant B: expect 404 problem details never 200 and never 500; report per route; CI job.
   - id: "129"
-    title: "test(security): retry and idempotency proofs for storage, Graph, LLM and inbound email"
+    title: "test(security): retry and idempotency proofs for storage, Nylas, LLM and inbound email"
     epic: E17
     lane: security
     ms: P8
@@ -1249,7 +1249,7 @@ issues:
     scope: >-
       CSP/HSTS on web, strict CORS on API, body size limits per route (uploads never through API), token-bucket rate limit per tenant and per IP with 429 problem details, pip-audit and pnpm audit in CI, secret scanning enabled. Tests for 413 and 429.
   - id: "132"
-    title: "ops: backup and restore drill on Neon (PITR) with runbook"
+    title: "ops: backup and restore drill on the self-hosted Postgres with runbook"
     epic: E17
     lane: ops
     ms: P8
@@ -1269,7 +1269,7 @@ issues:
     scope: >-
       multi-stage Dockerfile (uv) pushed to GHCR by CI, infra/dokploy/compose.yml with api and worker services from one image tag, Dokploy project with staging and production environments on a US VPS, secrets injected from Doppler via doppler run, Traefik routing with TLS, healthcheck /readyz, env vars documented.
   - id: "134"
-    title: "chore(infra): Neon projects (staging, production) with pooled and direct URLs and migration step"
+    title: "chore(infra): production Postgres service on Dokploy with app and migrate roles, URLs and migration step"
     epic: E18
     lane: infra
     ms: P1
@@ -1323,7 +1323,7 @@ issues:
     scope: >-
       Sentry for api, worker, web with release tagging; uptime check on /healthz and web root; alert rules: 5xx rate > 1% over 5 min, any dead job, worker heartbeat missing 5 min; container logs shipped from the Dokploy host to a retention store; docs/runbooks/alerts.md.
   - id: "140"
-    title: "docs: runbooks: incident, rotate secrets, onboard tenant, offboard tenant, connect M365"
+    title: "docs: runbooks: incident, rotate secrets, onboard tenant, offboard tenant, connect a mailbox"
     epic: E18
     lane: docs
     ms: P8
@@ -1348,7 +1348,7 @@ issues:
     p: P1
     blocked_by: ["001"]
     scope: >-
-      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-direct-graph-not-nylas, 0004-cloudflare-email-inbound, 0005-dokploy-neon, 0008-vertex-ai-gemini; README quickstart tested by a fresh clone.
+      docs/adr/0001-stack.md (FastAPI+Postgres per plan, React web), 0002-jobs-in-postgres, 0003-nylas-not-direct-graph, 0004-cloudflare-email-inbound, 0005-dokploy-self-hosted-postgres, 0008-vertex-ai-gemini; README quickstart tested by a fresh clone.
 
   # ---------------- E19 End-to-end and definition of done ----------------
   - id: "143"
@@ -1388,14 +1388,14 @@ issues:
     scope: >-
       docs/GATES.md mapping each plan section 16 gate and section 21 item to the test file and CI job that proves it, with a command to run all gate tests; admin script sets GATES_PASSED when green. Closing this closes the project.
   - id: "147"
-    title: "ops: Gmail OAuth console steps: project, consent screen, client, submit verification"
+    title: "ops: Gmail OAuth console steps (superseded by Nylas 2026-09-10)"
     epic: E03
     lane: ops
     ms: P1
     p: P0
     blocked_by: []
     scope: >-
-      Human-only console work from the checklist in docs/integrations/gmail.md: enable Gmail API on the one project, External consent screen with one test user, one web OAuth client, secrets to Doppler, demo video, submit verification, screenshots and status log row.
+      Superseded on 2026-09-10. Mailbox access goes through Nylas on its Shared Google App, which owns the Google project, the OAuth client, the verification and the CASA assessment, so APRON runs no Google console work and must not submit verification. The remaining human work is the Nylas account setup tracked outside this spec. See docs/integrations/nylas.md and docs/integrations/gmail.md.
   - id: "148"
     title: "feat(auth): Better Auth service with organization and JWT plugins on Postgres, seed script, image and compose"
     epic: E02
@@ -1404,4 +1404,4 @@ issues:
     p: P0
     blocked_by: ["001"]
     scope: >-
-      apps/auth: Node 22 Hono service running Better Auth on the Neon database (schema auth) with the organization plugin (organization = tenant, roles owner/admin/member), jwt plugin (EdDSA, JWKS, claims org_id and org_role), email and password with verification and reset through Resend, is_operator user field, local-only /testing outbox and user deletion routes, seed script for the e2e accounts, infra/auth.Dockerfile and the auth service in infra/dokploy/web.compose.yml under /api/auth on the web domain.
+      apps/auth: Node 22 Hono service running Better Auth on the Postgres service in infra/dokploy/web.compose.yml (schema auth) with the organization plugin (organization = tenant, roles owner/admin/member), jwt plugin (EdDSA, JWKS, claims org_id and org_role), email and password with verification and reset through Resend, is_operator user field, local-only /testing outbox and user deletion routes, seed script for the e2e accounts, infra/auth.Dockerfile and the auth service in infra/dokploy/web.compose.yml under /api/auth on the web domain.

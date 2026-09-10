@@ -2,7 +2,7 @@
 
 Runtime connections use ``DATABASE_URL_POOLED``.  Local development keeps a
 small SQLAlchemy pool, while staging and production use ``NullPool`` because
-Neon's transaction pooler owns connection pooling.  The asyncpg statement
+the production database's transaction pooler owns connection pooling.  The asyncpg statement
 caches are disabled because pgbouncer transaction pooling can move a logical
 connection between backend sessions.
 """

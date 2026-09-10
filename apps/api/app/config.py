@@ -25,9 +25,6 @@ class Settings(BaseSettings):
     INBOUND_EMAIL_HMAC_SECRET: SecretStr | None = None
     INBOUND_EMAIL_DOMAIN: str | None = None
 
-    MS_GRAPH_CLIENT_ID: str | None = None
-    MS_GRAPH_CLIENT_SECRET: SecretStr | None = None
-
     # Mailbox access goes through Nylas on its Shared Google App, so APRON holds
     # no Google or Microsoft OAuth client of its own for reading mail. See
     # docs/integrations/nylas.md.

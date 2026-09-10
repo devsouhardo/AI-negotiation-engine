@@ -10,7 +10,7 @@ On the Shared Google App, Nylas owns the Google Cloud project, the OAuth client,
 
 The decision was made on 2026-09-10 with the trade-off stated. Three facts are worth carrying because they are easy to misremember:
 
-- **Nylas does not remove the Microsoft work.** There is no shared Azure app. Microsoft connectors still take APRON's own `client_id` and `client_secret`, so the Entra app registration and publisher verification in #175 survive intact. Nylas removes the Google console work only.
+- **Microsoft is not offered.** There is no shared Azure app, so a Nylas Microsoft connector would need APRON's own Entra app registration plus Microsoft publisher verification, which itself needs a verified Microsoft AI Cloud Partner Program account. That work was dropped by product decision on 2026-09-10, which makes Nylas Google only for APRON. IMAP is not a way round it either: Microsoft disabled basic authentication in Exchange Online, so an app password cannot reach an M365 or Outlook.com mailbox. M365 and Outlook customers use the forwarding tier.
 - **CASA is cheaper than the old docs implied.** Lab-verified AL1 runs roughly 675 to 3,000 USD per app per year (TAC Security, Leviathan published rates), not the 15k to 75k figure Google published in 2019 and vendors still quote. The self-scan tier is deprecated. This is what the Shared Google App is being bought instead of.
 - **Nylas is a subprocessor, not plumbing.** It holds the provider OAuth tokens for every connected mailbox, and its own subprocessor list carries about 45 entries including several model vendors. Its EU region is physically in London. See `docs/security/subprocessors.md`.
 
@@ -22,7 +22,7 @@ The decision was made on 2026-09-10 with the trade-off stated. Three facts are w
 | Plan | annual Pro, which the Shared Google App add-on requires | Not yet bought |
 | Shared Google App add-on | enabled on the Google connector | Not yet enabled |
 | Google connector | scope `https://www.googleapis.com/auth/gmail.readonly` only, selected in the Nylas dashboard | Not yet created |
-| Microsoft connector | APRON's own Azure app registration, tracked in #175 | Not started |
+| Microsoft connector | Not offered. Needs APRON's own Entra app, dropped 2026-09-10 | Will not be created |
 | Hosted auth redirect URI | `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment | Not yet registered |
 | `NYLAS_CLIENT_ID` | Doppler `stg` and `prd` | Name not yet created |
 | `NYLAS_API_KEY` | Doppler `stg` and `prd` | Name not yet created |
@@ -49,7 +49,7 @@ Only the Nylas `grant_id`, the buyer's mailbox address, the chosen folder, a pag
 ## Open questions
 
 - Gmail real-time push through Pub/Sub is documented as requiring a topic in the Google auth app you own. The Shared Google App docs do not mention Pub/Sub, and a topic cannot be created inside Nylas's project. Confirm with Nylas before relying on push; the sync job polls today, so nothing depends on it yet.
-- The Shared Google App is Google only. If a pilot needs Outlook before #175 lands, that pilot uses the forwarding tier.
+- The Shared Google App is Google only, and Microsoft is not offered at all, so every Outlook or M365 pilot uses the forwarding tier. This is settled, not open.
 - The Nylas EU region is hosted in London, which does not satisfy a contract that names EU or EEA storage literally. Relevant only if a pilot asks for it.
 
 ## Status log
@@ -57,6 +57,7 @@ Only the Nylas `grant_id`, the buyer's mailbox address, the chosen folder, a pag
 | Date | Status | Action | By |
 | --- | --- | --- | --- |
 | 2026-09-10 | decided | Chose Nylas with the Shared Google App over direct Gmail OAuth. Code, model, migration and sync job merged behind `NYLAS_ENABLED=false` | Siam |
+| 2026-09-10 | narrowed | Microsoft dropped: no Entra app, so Nylas is Google only and Outlook customers use forwarding. Outbound supplier mail is a `mailto:` draft with no send transport | Siam |
 
 Filled in as real status changes happen. No Nylas account has been created yet.
 
@@ -66,6 +67,6 @@ Tell a customer today:
 
 - Use the forwarding tier now. Mailbox sync is off in every environment until the checklist above is done.
 - When mailbox sync arrives, the Google consent screen will name Nylas, the service APRON uses to read the folder you choose. Access is read only and limited to that folder.
-- Outlook arrives separately and needs an IT admin to consent to APRON's own Microsoft app.
+- Outlook and Microsoft 365 mailboxes are not supported. Those customers use the forwarding tier.
 
 Do not describe mailbox sync as available until the status log says a mailbox has been connected end to end.

@@ -7,7 +7,7 @@ flowchart TB
   UI[Web app: setup, documents, review, compare, opportunities, negotiations, approvals, savings]
   CP[Control plane: policy engine, risk engine, negotiation state machine, approval engine, evidence firewall]
   L[(Procurement Ledger: PostgreSQL with RLS, every row tenant scoped)]
-  INT[Integrations: CSV and XLSX import, Cloudflare email inbound, Microsoft Graph, R2 storage, Resend, ECB FX]
+  INT[Integrations: CSV and XLSX import, Cloudflare email inbound, Nylas mailbox sync, R2 storage, Resend, ECB FX]
   AI[AI services: extraction, classification, item matching, retrieval, drafting, reply parsing, all through app/ai/provider.py]
   UI --> CP --> L
   L --> INT
@@ -64,6 +64,6 @@ sequenceDiagram
 
 ## Tenant isolation
 
-Every tenant table has `tenant_id`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, and a policy reading `current_setting('app.tenant_id', true)`. Context is set only by `with_tenant()` using `SET LOCAL` inside an explicit transaction, which is what survives pgbouncer and Neon's pooled endpoint. `scripts/check_rls.py` fails CI on any unprotected table.
+Every tenant table has `tenant_id`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, and a policy reading `current_setting('app.tenant_id', true)`. Context is set only by `with_tenant()` using `SET LOCAL` inside an explicit transaction, which is what survives transaction-mode connection pooling: pgbouncer locally, and any pooler placed in front of production Postgres. `scripts/check_rls.py` fails CI on any unprotected table.
 
-Issue 142 expands this file with ADRs and the deployment topology (Dokploy compose stack, Neon, R2, Doppler).
+Issue 142 expands this file with ADRs and the deployment topology (Dokploy compose stack with its `postgres` service, R2, Doppler).

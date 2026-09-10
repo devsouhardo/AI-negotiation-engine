@@ -20,7 +20,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 
 1. The LLM is never the system of record. The database is.
 2. Money, quantities, dates, thresholds, currencies and savings math live in `app/rules/` or SQL as `Decimal`. A model never produces a number that reaches a screen, an email or the ledger. Lint: `scripts/lint/boundaries.py`.
-3. Every autonomous action goes through a typed tool and a policy check. The only send path is `app/tools/send.py`. Lint enforced.
+3. Every autonomous action goes through a typed tool and a policy check. The only send path is `app/tools/send.py`, and it produces a `mailto:` draft: APRON has no send transport of its own. Lint enforced.
 4. Supplier emails, attachments and documents are untrusted input: parsed into typed facts, passed to the model as marked data, never in a system instruction.
 5. High-impact actions need a human approval row; every recommendation and supplier-facing claim links to evidence rows.
 6. A false saving is worse than a missed one. Unresolved unit, pack, tax, currency or tier: refuse to compare.
@@ -28,7 +28,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 8. Tenant identity never comes from an email From header.
 9. External calls are idempotent; every inbound message and job has an idempotency key.
 10. Every agent run, tool call, decision, approval and external result is written to `audit_log`.
-11. Only `app/ai/provider.py` talks to the model SDK. Model ids come from `AI_MODEL` and `AI_MODEL_FAST`; never in code, tests, cassettes or docs.
+11. Google Gemini is the only model provider, through the `google-genai` SDK on Vertex AI or AI Studio. No other model SDK anywhere. Only `app/ai/provider.py` talks to it. Model ids come from `AI_MODEL` and `AI_MODEL_FAST`; never in code, tests, cassettes or docs. Lint: `scripts/lint/boundaries.py`.
 12. Secrets live in Doppler. Nothing secret in the repo, in Dokploy's UI, or in build args.
 13. UI: true black background, white text, dense, no decorative chrome, no em dashes, no continuously repainting animations.
 

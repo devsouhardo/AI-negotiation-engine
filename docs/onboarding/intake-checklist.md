@@ -4,7 +4,7 @@
 
 | Decision | Default | Options | Lands in | Owner | Status |
 | --- | --- | --- | --- | --- | --- |
-| Pilot mail platform | Microsoft 365 for at least two of first three pilots. | Microsoft 365, IT allow-list, manual forward, shared mailbox | not stored (mailbox connection) | Account owner | Confirm at intake |
+| Pilot mail platform | Forwarding for every pilot. Google mailbox sync only once `NYLAS_ENABLED` is true for the environment. | Manual forward, IT allow-list of the inbound domain, shared mailbox, Google mailbox sync | not stored (mailbox connection) | Account owner | Confirm at intake |
 | First ERP | NetSuite; CSV remains universal fallback. | NetSuite, CSV, XLSX | not stored (import mapping) | Account owner | Pending, not blocking |
 | Tax convention | Assume exclusive only after customer mapping confirms it. | Exclusive after mapping confirmation, inclusive after mapping confirmation | tax_default | Customer admin | Confirm during mapping |
 | Tenant currency | One base currency per tenant; manual FX fallback outside supported source. | ISO 4217 base currency, manual FX fallback | base_currency | Customer admin | Confirm at intake |
@@ -28,7 +28,7 @@
 
 ## Mail ingestion tier
 
-- **M365 direct:** Connect the customer's Microsoft 365 mailbox. Choose this when the pilot can grant Microsoft admin consent and direct mailbox access is acceptable.
+- **Google mailbox sync:** Connect the customer's Google mailbox through Nylas, read only, one folder. Choose this only when `NYLAS_ENABLED` is true for the environment and the customer accepts that the Google consent screen names Nylas. Microsoft 365 and Outlook mailboxes cannot be connected: those customers use forwarding.
 - **IT allow-list of inbound domain:** Ask IT to allow-list the inbound domain. Choose this when direct mailbox access is restricted but inbound routing is approved.
 - **Manual forward:** Have a buyer forward supplier messages. Choose this when the customer needs the fastest fallback with no integration approval.
 - **Shared mailbox:** Route supplier messages to a shared mailbox. Choose this when the procurement team already manages supplier mail centrally.
@@ -52,9 +52,7 @@ Use the [sample request](sample-request.md) to ask for the initial export. Impor
 | `nda_dpa_signed` | NDA / DPA signed | Yes |
 | `sample_received` | 100-line PO sample received | Yes |
 | `region_retention_decided` | Region and retention decided | Yes |
-| `m365_admin_consent` | M365 admin consent | Yes |
-| `ms_publisher_verified` | Microsoft publisher verification | Yes |
-| `google_oauth_verified` | Google OAuth verification | No |
+| `mailbox_connected` | Mailbox connected or forwarding confirmed | Yes |
 | `netsuite_sandbox` | NetSuite sandbox | No |
 | `item_master_imported` | Item master imported (CSV) | Yes |
 | `contracts_uploaded` | Contracts uploaded | Yes |

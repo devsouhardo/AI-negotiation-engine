@@ -28,14 +28,12 @@ class TaxDefault(StrEnum):
 
 
 class ChecklistItem(StrEnum):
-    """The twelve onboarding decisions tracked by setup."""
+    """The ten onboarding decisions tracked by setup."""
 
     NDA_DPA_SIGNED = "nda_dpa_signed"
     SAMPLE_RECEIVED = "sample_received"
     REGION_RETENTION_DECIDED = "region_retention_decided"
-    M365_ADMIN_CONSENT = "m365_admin_consent"
-    MS_PUBLISHER_VERIFIED = "ms_publisher_verified"
-    GOOGLE_OAUTH_VERIFIED = "google_oauth_verified"
+    MAILBOX_CONNECTED = "mailbox_connected"
     NETSUITE_SANDBOX = "netsuite_sandbox"
     ITEM_MASTER_IMPORTED = "item_master_imported"
     CONTRACTS_UPLOADED = "contracts_uploaded"
@@ -61,7 +59,12 @@ def _complete_checklist(value: object) -> dict[object, object]:
     if not isinstance(value, Mapping):
         raise ValueError("checklist must be an object")
     complete: dict[object, object] = {item: ChecklistStatus.PENDING for item in ChecklistItem}
-    complete.update(cast("Mapping[object, object]", value))
+    known = {item.value for item in ChecklistItem}
+    # Rows written before an item was renamed still carry the old key. Dropping
+    # unknown keys here keeps a stored row readable instead of failing
+    # validation, which is what a data migration would otherwise be for.
+    stored = cast("Mapping[object, object]", value)
+    complete.update({k: v for k, v in stored.items() if str(k) in known})
     return complete
 
 
