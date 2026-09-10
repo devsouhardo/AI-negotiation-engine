@@ -16,6 +16,7 @@ import os
 import re
 from contextvars import ContextVar
 from functools import lru_cache
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import event
@@ -33,6 +34,9 @@ __all__ = [
 ]
 
 current_tenant_id: ContextVar[UUID | None] = ContextVar("current_tenant_id", default=None)
+
+_EXEMPTIONS_PATH = Path(__file__).resolve().parents[4] / "scripts" / "rls_exempt.txt"
+_EXEMPTION_FIELDS = 2
 
 # The keywords Postgres puts in front of a table name in DML. Matching on these
 # rather than on the bare name keeps DDL ("ALTER TABLE membership ...",
@@ -59,12 +63,29 @@ def tenant_tables() -> frozenset[str]:
     return _tenant_tables(len(Base.metadata.tables))
 
 
+@lru_cache(maxsize=1)
+def exempt_tenant_tables() -> frozenset[str]:
+    """Return tenant-column tables intentionally usable without tenant context."""
+
+    if not _EXEMPTIONS_PATH.exists():
+        return frozenset()
+    tables: set[str] = set()
+    for raw_line in _EXEMPTIONS_PATH.read_text().splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split(maxsplit=1)
+        if len(fields) == _EXEMPTION_FIELDS and fields[1].strip():
+            tables.add(fields[0])
+    return frozenset(tables)
+
+
 def assert_tenant_context(statement: str) -> None:
     """Raise when ``statement`` reads or writes a tenant table with no context set."""
 
     if current_tenant_id.get() is not None or os.environ.get("ALLOW_UNSCOPED") == "1":
         return
-    protected = tenant_tables()
+    protected = tenant_tables() - exempt_tenant_tables()
     for referenced in _TABLE_REFERENCE.findall(statement):
         if referenced.lower() in protected:
             raise TenantContextMissing(

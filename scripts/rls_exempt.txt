@@ -3,3 +3,4 @@
 # table_name  reason
 tenant  global table
 app_user  global table
+job  worker dequeues across tenants; handlers open with_tenant themselves

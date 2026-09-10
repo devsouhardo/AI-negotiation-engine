@@ -1,0 +1,168 @@
+"""Transactional primitives for the Postgres-backed job queue."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import ARRAY, Text, any_, bindparam, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.guard import current_tenant_id
+from app.logging import job_id_var, tenant_id_var
+from app.models.job import Job
+from app.services.audit import audit
+
+_MAX_ERROR_LENGTH = 4_096
+_MAX_ATTEMPTS = 5
+_TENANT_SETTING = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
+
+
+async def enqueue(  # noqa: PLR0913, PLR0917 -- public queue contract
+    session: AsyncSession,
+    name: str,
+    payload: dict[str, object],
+    idempotency_key: str,
+    tenant_id: UUID | None = None,
+    run_at: datetime | None = None,
+) -> Job | None:
+    """Insert one queued job, returning ``None`` when its key already exists."""
+
+    values: dict[str, object] = {
+        "id": Job.new(
+            name=name,
+            payload=payload,
+            idempotency_key=idempotency_key,
+            tenant_id=tenant_id,
+            run_at=run_at,
+        ).id,
+        "name": name,
+        "payload": payload,
+        "idempotency_key": idempotency_key,
+        "tenant_id": tenant_id,
+    }
+    if run_at is not None:
+        values["run_at"] = run_at
+
+    statement = (
+        insert(Job)
+        .values(values)
+        .on_conflict_do_nothing(index_elements=[Job.idempotency_key])
+        .returning(Job)
+    )
+    result = await session.execute(statement)
+    return result.scalar_one_or_none()
+
+
+async def dequeue(
+    session: AsyncSession,
+    worker_id: str,
+    names: Sequence[str],
+) -> Job | None:
+    """Claim the earliest due matching job without waiting on another worker."""
+
+    names_parameter = bindparam("job_names", type_=ARRAY(Text))
+    candidate = (
+        select(Job.id)
+        .where(
+            or_(
+                Job.status == "queued",
+                (Job.status == "running")
+                & (Job.locked_at < func.now() - text("INTERVAL '15 minutes'")),
+            ),
+            Job.run_at <= func.now(),
+            Job.name == any_(names_parameter),
+        )
+        .order_by(Job.run_at, Job.id)
+        .with_for_update(skip_locked=True)
+        .limit(1)
+        .scalar_subquery()
+    )
+    statement = (
+        update(Job)
+        .where(Job.id == candidate)
+        .values(
+            status="running",
+            locked_at=func.now(),
+            locked_by=worker_id,
+            attempts=Job.attempts + 1,
+        )
+        .returning(Job)
+    )
+    result = await session.execute(statement, {"job_names": list(names)})
+    job = result.scalar_one_or_none()
+    if job is not None:
+        await session.refresh(job)
+    return job
+
+
+async def complete(session: AsyncSession, job: Job) -> None:
+    """Mark a claimed job done and release its worker lock."""
+
+    job.status = "done"
+    job.locked_at = None
+    job.locked_by = None
+    await session.flush()
+
+
+async def _audit_failure(session: AsyncSession, job: Job, action: str, attempts: int) -> None:
+    """Write a failure audit row while preserving any caller tenant context."""
+
+    audit_tenant = job.tenant_id or current_tenant_id.get()
+    if audit_tenant is None:
+        tenant_value = tenant_id_var.get()
+        if tenant_value is None:
+            # A global job has no tenant to attach to and audit_log is tenant scoped.
+            return
+        audit_tenant = UUID(tenant_value)
+
+    open_tenant = current_tenant_id.get()
+    if open_tenant is not None and open_tenant != audit_tenant:
+        raise RuntimeError("job audit tenant does not match the open tenant context")
+
+    tenant_token = tenant_id_var.set(str(audit_tenant))
+    context_token = current_tenant_id.set(audit_tenant)
+    job_token = job_id_var.set(str(job.id))
+    try:
+        if open_tenant is None:
+            await session.execute(_TENANT_SETTING, {"tenant_id": str(audit_tenant)})
+        await audit(
+            session,
+            action=action,
+            entity_type="job",
+            entity_id=job.id,
+            before={"status": "running", "attempts": attempts},
+            after={"status": job.status, "attempts": job.attempts},
+        )
+        await session.flush()
+    finally:
+        job_id_var.reset(job_token)
+        current_tenant_id.reset(context_token)
+        tenant_id_var.reset(tenant_token)
+
+
+async def fail(session: AsyncSession, job: Job, error: str) -> None:
+    """Retry a failed job with fixed exponential backoff, or dead-letter it."""
+
+    attempts = job.attempts
+    values: dict[str, object] = {
+        "last_error": error[:_MAX_ERROR_LENGTH],
+        "locked_at": None,
+        "locked_by": None,
+    }
+    if attempts < _MAX_ATTEMPTS:
+        values["status"] = "queued"
+        values["run_at"] = func.now() + text("make_interval(mins => :backoff_minutes)")
+        action = "job.failed"
+    else:
+        values["status"] = "dead"
+        action = "job.dead"
+
+    statement = update(Job).where(Job.id == job.id).values(values)
+    parameters = {"backoff_minutes": 2**attempts}
+    await session.execute(statement, parameters)
+    await session.refresh(job)
+    await _audit_failure(session, job, action, attempts)
+
+
+__all__ = ["complete", "dequeue", "enqueue", "fail"]
