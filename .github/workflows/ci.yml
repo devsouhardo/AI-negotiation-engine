@@ -230,3 +230,16 @@ jobs:
         run: pnpm -C apps/web run --if-present check:api-types
       - name: test web
         run: make test-web
+
+  # Proves infra/web.Dockerfile still builds with the Dokploy build args. No image is pushed anywhere.
+  web-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: build web image
+        run: |
+          docker build -f infra/web.Dockerfile \
+            --build-arg GIT_SHA=test \
+            --build-arg VITE_API_BASE_URL=http://localhost:8000 \
+            .

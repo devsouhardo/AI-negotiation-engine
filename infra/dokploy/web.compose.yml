@@ -1,19 +1,24 @@
-# Dokploy compose stack for the web domain (https://apron.tuiber.com): the static web image, the Better Auth
+# Dokploy compose stack for the web domain: the static web image, the Better Auth
 # service under /api/auth on the same origin, and Postgres for both auth (schema auth) and, later, the API.
 # Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
-# Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills from the prd config.
+# Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills per environment.
+# This same file runs in two Dokploy environments (staging, production); each environment sets WEB_DOMAIN,
+# VITE_API_BASE_URL and GIT_SHA to its own values. See docs/runbooks/web-deploy.md.
 # The api and worker stack is a separate file (issue 133) and reaches postgres through this compose's network.
 services:
   web:
     build:
       context: ../..
       dockerfile: infra/web.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        GIT_SHA: ${GIT_SHA}
     restart: unless-stopped
     networks:
       - dokploy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.apron-web.rule=Host(`apron.tuiber.com`)
+      - traefik.http.routers.apron-web.rule=Host(`${WEB_DOMAIN}`)
       - traefik.http.routers.apron-web.entrypoints=websecure
       - traefik.http.routers.apron-web.tls.certresolver=letsencrypt
       - traefik.http.routers.apron-web.priority=1
