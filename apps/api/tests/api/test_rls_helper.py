@@ -189,7 +189,9 @@ def test_helper_rejects_bad_identifier() -> None:
 
 
 async def test_downgrade_removes_policy(database_url: str, alembic_config: Config) -> None:
-    await asyncio.to_thread(command.downgrade, alembic_config, "-1")
+    # Use the explicit predecessor: later revisions must not change which
+    # migration this helper test is proving.
+    await asyncio.to_thread(command.downgrade, alembic_config, "0002")
     connection = await admin_connection(database_url)
     try:
         after_downgrade = await _policies(connection, "membership")
