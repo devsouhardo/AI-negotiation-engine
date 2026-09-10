@@ -88,6 +88,10 @@ async def _teardown_probe_role(database_url: str) -> None:
 
 
 def _configure_test_env(monkeypatch: pytest.MonkeyPatch, database_url: str) -> None:
+    # This module probes the tables and the policy directly, one layer below the
+    # application guard that requires with_tenant(); that guard is proven in
+    # tests/unit/test_tenant_guard.py and tests/api/test_tenant_context.py.
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
     monkeypatch.setenv("DATABASE_URL", database_url)
     monkeypatch.setenv("DATABASE_URL_POOLED", database_url)
     monkeypatch.setenv("AUTH_JWKS_URL", "http://auth.example.test/jwks.json")

@@ -71,19 +71,23 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
         user.name = claims.name
         user.is_operator = claims.is_operator
 
-    # TODO(#163): run this membership upsert inside with_tenant(session, tenant.id).
-    membership = await session.scalar(
-        select(Membership).where(
-            Membership.tenant_id == tenant.id,
-            Membership.user_id == user.id,
-        )
-    )
-    if membership is None:
-        membership = Membership(tenant_id=tenant.id, user_id=user.id, role=role)
-        session.add(membership)
-    else:
-        membership.role = role
+    # Tenant and app_user are not tenant-scoped. The membership row is, so it is
+    # written inside the tenant context its RLS policy checks against, which
+    # needs a transaction of its own: with_tenant opens one.
+    from app.db.tenant import with_tenant  # noqa: PLC0415 -- with_tenant imports this module
+
     await session.commit()
+    async with with_tenant(session, tenant.id):
+        membership = await session.scalar(
+            select(Membership).where(
+                Membership.tenant_id == tenant.id,
+                Membership.user_id == user.id,
+            )
+        )
+        if membership is None:
+            session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=role))
+        else:
+            membership.role = role
 
     bind_tenant(str(tenant.id))
     bind_user(str(user.id))

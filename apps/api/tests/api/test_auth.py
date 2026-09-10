@@ -9,6 +9,7 @@ import httpx
 import jwt
 import pytest
 from app.config import Settings
+from app.db.tenant import with_tenant
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -234,12 +235,14 @@ async def test_app_user_and_membership_upserted(
     assert user.email == "updated@example.test"
     assert user.name == "Updated Name"
     assert user.is_operator is True
-    membership = await db.scalar(
-        select(Membership).where(
-            Membership.tenant_id == tenant.id,
-            Membership.user_id == user.id,
+    await db.commit()
+    async with with_tenant(db, tenant.id):
+        membership = await db.scalar(
+            select(Membership).where(
+                Membership.tenant_id == tenant.id,
+                Membership.user_id == user.id,
+            )
         )
-    )
     assert membership is not None
     assert membership.role == Role.ADMIN
 
