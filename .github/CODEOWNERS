@@ -1,0 +1,25 @@
+# Default owner for every path.
+* @EhsanulHaqueSiam
+
+# API, backend and AI lane.
+apps/api/ @EhsanulHaqueSiam
+
+# Web lane.
+apps/web/ @EhsanulHaqueSiam
+
+# Integrations and automation lane.
+apps/api/app/integrations/ @EhsanulHaqueSiam
+infra/email-worker/ @EhsanulHaqueSiam
+
+# Infrastructure lane.
+infra/ @EhsanulHaqueSiam
+.github/ @EhsanulHaqueSiam
+Makefile @EhsanulHaqueSiam
+
+# Security lane.
+apps/api/tests/rls/ @EhsanulHaqueSiam
+apps/api/tests/security/ @EhsanulHaqueSiam
+
+# Documentation lane.
+docs/ @EhsanulHaqueSiam
+plan/ @EhsanulHaqueSiam

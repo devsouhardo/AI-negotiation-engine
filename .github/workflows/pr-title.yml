@@ -1,0 +1,28 @@
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  title:
+    name: title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: latest
+      - name: reject draft pull requests
+        if: github.event.pull_request.draft == true
+        run: |
+          echo "Open a real PR, not a draft (review bots skip drafts)" >&2
+          exit 1
+      - name: validate pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: uv run scripts/check_pr_title.py "$PR_TITLE"
