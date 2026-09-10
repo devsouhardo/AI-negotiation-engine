@@ -134,6 +134,9 @@ jobs:
       - name: upgrade API database
         working-directory: apps/api
         run: uv run alembic upgrade head
+      - name: check tenant RLS policies
+        working-directory: apps/api
+        run: uv run python ../../scripts/check_rls.py
       - name: test API
         env:
           PYTHONWARNINGS: error::DeprecationWarning

@@ -1,2 +1,5 @@
-tenant: global table
-app_user: global table
+# Explicit exemptions for tables with tenant_id that intentionally run without
+# row-level security. Use one exact table name and a non-empty reason per line:
+# table_name  reason
+tenant  global table
+app_user  global table

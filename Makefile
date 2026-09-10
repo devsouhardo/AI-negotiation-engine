@@ -62,10 +62,10 @@ check:
 	@$(MAKE) check-api
 	@$(MAKE) check-web
 	@$(MAKE) check-auth
+	@cd apps/api && uv run python ../../scripts/check_rls.py
 
 check-api:
 	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests
-	# check_rls added by issue 017
 
 check-web:
 	@if [ -f apps/web/tsconfig.json ]; then pnpm -C apps/web run check && pnpm -C apps/web run check:api-types; else echo "web: skipped, no tsconfig yet"; fi
