@@ -114,6 +114,78 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/suppliers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Suppliers
+     * @description List suppliers ordered by name, optionally matching a contact email.
+     */
+    get: operations["list_suppliers_suppliers_get"];
+    put?: never;
+    /**
+     * Create Supplier
+     * @description Create a supplier and record the mutation in the audit log.
+     */
+    post: operations["create_supplier_suppliers_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/suppliers/{supplier_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Supplier
+     * @description Return a supplier and its tenant-visible contacts.
+     */
+    get: operations["get_supplier_suppliers__supplier_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Patch Supplier
+     * @description Update editable supplier fields and record before/after snapshots.
+     */
+    patch: operations["patch_supplier_suppliers__supplier_id__patch"];
+    trace?: never;
+  };
+  "/suppliers/{supplier_id}/contacts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Contacts
+     * @description Return contacts belonging to a tenant-visible supplier.
+     */
+    get: operations["list_contacts_suppliers__supplier_id__contacts_get"];
+    put?: never;
+    /**
+     * Create Contact
+     * @description Create a normalized supplier contact and audit the mutation.
+     */
+    post: operations["create_contact_suppliers__supplier_id__contacts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/version": {
     parameters: {
       query?: never;
@@ -159,6 +231,62 @@ export interface components {
      * @enum {string}
      */
     ChecklistStatus: "done" | "pending";
+    /**
+     * ContactCreate
+     * @description Fields accepted when creating a supplier contact.
+     */
+    ContactCreate: {
+      /** Email */
+      email: string;
+      /** Name */
+      name?: string | null;
+      /** @default manual */
+      source: components["schemas"]["ContactSource"];
+    };
+    /**
+     * ContactOut
+     * @description Supplier contact returned by the API.
+     */
+    ContactOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Email */
+      email: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Seen At */
+      last_seen_at: string | null;
+      /** Name */
+      name: string | null;
+      source: components["schemas"]["ContactSource"];
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * ContactSource
+     * @description The source from which a supplier contact was learned.
+     * @enum {string}
+     */
+    ContactSource: "manual" | "email" | "csv" | "graph";
     /**
      * DocumentDetail
      * @description Document metadata with the number of chunks and child documents.
@@ -322,6 +450,17 @@ export interface components {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /** Page[SupplierOut] */
+    Page_SupplierOut_: {
+      /** Items */
+      items: components["schemas"]["SupplierOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
     /**
      * Permission
      * @description Actions controlled by the two supported organization roles.
@@ -403,6 +542,74 @@ export interface components {
      * @enum {string}
      */
     Role: "admin" | "buyer";
+    /**
+     * SupplierCreate
+     * @description Fields accepted when creating a supplier.
+     */
+    SupplierCreate: {
+      /**
+       * Do Not Cite
+       * @default true
+       */
+      do_not_cite: boolean;
+      /** Name */
+      name: string;
+      /** Notes */
+      notes?: string | null;
+    };
+    /**
+     * SupplierOut
+     * @description Supplier returned by the API, including its contacts.
+     */
+    SupplierOut: {
+      /**
+       * Contacts
+       * @default []
+       */
+      contacts: components["schemas"]["ContactOut"][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Do Not Cite */
+      do_not_cite: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Normalized Name */
+      normalized_name: string;
+      /** Notes */
+      notes: string | null;
+      /** Score */
+      score: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * SupplierPatch
+     * @description Fields accepted when updating a supplier.
+     */
+    SupplierPatch: {
+      /** Do Not Cite */
+      do_not_cite?: boolean | null;
+      /** Name */
+      name?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
     /**
      * TaxDefault
      * @description How supplier prices treat tax by default.
@@ -798,6 +1005,312 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TenantSettingsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_suppliers_suppliers_get: {
+    parameters: {
+      query?: {
+        q?: string;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_SupplierOut_"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_supplier_suppliers_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SupplierCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_supplier_suppliers__supplier_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  patch_supplier_suppliers__supplier_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SupplierPatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_contacts_suppliers__supplier_id__contacts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContactOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_contact_suppliers__supplier_id__contacts_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ContactCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ContactOut"];
         };
       };
       /** @description Validation Error */
