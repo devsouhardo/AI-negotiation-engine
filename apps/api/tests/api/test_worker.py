@@ -1,0 +1,250 @@
+"""Prove the worker dispatches jobs, opens tenant context, and drains on shutdown."""
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from app.db.engine import get_engine
+from app.jobs.queue import dequeue, enqueue
+from app.jobs.registry import _handlers, job
+from app.jobs.worker import Worker
+from app.models.job import Job
+from app.models.tenant import Tenant
+from app.models.worker_heartbeat import WorkerHeartbeat
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+
+@pytest.fixture(autouse=True)
+def _isolated_registry() -> Iterator[None]:
+    """Each test registers its own handlers; never leak them across tests."""
+
+    saved = dict(_handlers)
+    _handlers.clear()
+    try:
+        yield
+    finally:
+        _handlers.clear()
+        _handlers.update(saved)
+
+
+@pytest.fixture(autouse=True)
+async def _fresh_worker_engine() -> AsyncIterator[None]:
+    """``Worker`` uses the process-wide cached ``get_engine()``.
+
+    pytest-asyncio gives each test its own event loop, but that cache
+    persists across tests, so a pooled connection opened under one test's
+    loop would get reused (and ping-checked) under a later test's different
+    loop. Force a fresh engine, bound to this test's loop, each time.
+    """
+
+    get_engine.cache_clear()
+    try:
+        yield
+    finally:
+        await get_engine().dispose()
+        get_engine.cache_clear()
+
+
+@pytest.fixture
+async def committed_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """A session on its own connection whose writes are really committed.
+
+    ``Worker`` opens its own sessions against the shared engine, so setup data
+    for loop-driven tests must be visible across connections, unlike the
+    savepoint-scoped ``db`` fixture.
+    """
+
+    async with AsyncSession(bind=engine, expire_on_commit=False) as session:
+        yield session
+
+
+async def test_runs_registered_handler_and_completes(db: AsyncSession) -> None:
+    calls: list[dict[str, object]] = []
+
+    @job("test.simple")
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del session
+        calls.append(payload)
+
+    enqueued = await enqueue(db, "test.simple", {"x": 1}, f"simple:{uuid4()}")
+    assert enqueued is not None
+    claimed = await dequeue(db, "worker-simple", ["test.simple"])
+    assert claimed is enqueued
+
+    await Worker().process_job(db, claimed)
+
+    assert calls == [{"x": 1}]
+    assert claimed.status == "done"
+    assert claimed.locked_at is None
+    assert claimed.locked_by is None
+
+
+async def test_handler_exception_marks_failed_with_backoff(db: AsyncSession) -> None:
+    @job("test.boom")
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del session, payload
+        raise ValueError("boom")
+
+    enqueued = await enqueue(db, "test.boom", {}, f"boom:{uuid4()}")
+    assert enqueued is not None
+    claimed = await dequeue(db, "worker-boom", ["test.boom"])
+    assert claimed is not None
+
+    await Worker().process_job(db, claimed)
+
+    assert claimed.status == "queued"
+    assert claimed.attempts == 1
+    assert claimed.last_error is not None
+    assert "boom" in claimed.last_error
+    assert claimed.run_at > datetime.now(UTC)
+
+
+async def test_tenant_context_opened_for_tenant_job(db: AsyncSession) -> None:
+    tenant = Tenant.new(name="Worker Tenant", auth_org_id=f"org-worker-{uuid4()}")
+    db.add(tenant)
+    await db.flush()
+
+    seen: dict[str, str | None] = {}
+
+    @job("test.tenant")
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del payload
+        seen["tenant_id"] = await session.scalar(
+            text("SELECT current_setting('app.tenant_id', true)")
+        )
+
+    enqueued = await enqueue(db, "test.tenant", {}, f"tenant:{uuid4()}", tenant_id=tenant.id)
+    assert enqueued is not None
+    claimed = await dequeue(db, "worker-tenant", ["test.tenant"])
+    assert claimed is not None
+    await db.commit()
+
+    await Worker().process_job(db, claimed)
+
+    assert seen["tenant_id"] == str(tenant.id)
+    assert claimed.status == "done"
+
+
+async def test_unknown_job_name_marked_dead(db: AsyncSession) -> None:
+    enqueued = await enqueue(db, "test.missing", {}, f"missing:{uuid4()}")
+    assert enqueued is not None
+    claimed = await dequeue(db, "worker-missing", ["test.missing"])
+    assert claimed is not None
+
+    await Worker().process_job(db, claimed)
+
+    assert claimed.status == "dead"
+    assert claimed.last_error == "no handler"
+
+
+async def test_shutdown_drains_running_job_then_exits(
+    committed_session: AsyncSession, engine: AsyncEngine
+) -> None:
+    name = f"test.drain.{uuid4()}"
+    started = asyncio.Event()
+
+    @job(name)
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del session, payload
+        started.set()
+        await asyncio.sleep(2)
+
+    enqueued = await enqueue(committed_session, name, {}, f"drain-key:{uuid4()}")
+    assert enqueued is not None
+    await committed_session.commit()
+    job_id = enqueued.id
+
+    worker = Worker(concurrency=1, poll_interval=0.05, shutdown_timeout=5)
+    run_task = asyncio.create_task(worker.run())
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2)
+        await worker.shutdown()
+        await asyncio.wait_for(run_task, timeout=1)
+
+        async with AsyncSession(bind=engine, expire_on_commit=False) as check:
+            row = await check.get(Job, job_id)
+            assert row is not None
+            assert row.status == "done"
+    finally:
+        if not run_task.done():
+            run_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await run_task
+        async with AsyncSession(bind=engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(delete(Job).where(Job.id == job_id))
+            await cleanup.commit()
+
+
+async def test_shutdown_timeout_requeues_job(
+    committed_session: AsyncSession, engine: AsyncEngine
+) -> None:
+    name = f"test.stuck.{uuid4()}"
+    started = asyncio.Event()
+
+    @job(name)
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del session, payload
+        started.set()
+        await asyncio.sleep(60)
+
+    enqueued = await enqueue(committed_session, name, {}, f"stuck-key:{uuid4()}")
+    assert enqueued is not None
+    await committed_session.commit()
+    job_id = enqueued.id
+
+    worker = Worker(concurrency=1, poll_interval=0.05, shutdown_timeout=0.2)
+    run_task = asyncio.create_task(worker.run())
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2)
+        await worker.shutdown()
+        await asyncio.wait_for(run_task, timeout=1)
+
+        async with AsyncSession(bind=engine, expire_on_commit=False) as check:
+            row = await check.get(Job, job_id)
+            assert row is not None
+            assert row.status == "queued"
+            assert row.last_error == "shutdown"
+    finally:
+        if not run_task.done():
+            run_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await run_task
+        async with AsyncSession(bind=engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(delete(Job).where(Job.id == job_id))
+            await cleanup.commit()
+
+
+async def test_heartbeat_row_written(engine: AsyncEngine) -> None:
+    worker = Worker(
+        worker_id=f"test-heartbeat-{uuid4()}", poll_interval=0.05, heartbeat_interval=0.05
+    )
+    run_task = asyncio.create_task(worker.run())
+    row: WorkerHeartbeat | None = None
+    try:
+        async with AsyncSession(bind=engine, expire_on_commit=False) as check:
+            for _ in range(20):
+                row = await check.scalar(
+                    select(WorkerHeartbeat).where(WorkerHeartbeat.worker_id == worker.worker_id)
+                )
+                if row is not None:
+                    break
+                await asyncio.sleep(0.05)
+        assert row is not None
+        assert row.last_seen_at is not None
+    finally:
+        await worker.shutdown()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(run_task, timeout=6)
+        if not run_task.done():
+            run_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await run_task
+        async with AsyncSession(bind=engine, expire_on_commit=False) as cleanup:
+            await cleanup.execute(
+                delete(WorkerHeartbeat).where(WorkerHeartbeat.worker_id == worker.worker_id)
+            )
+            await cleanup.commit()

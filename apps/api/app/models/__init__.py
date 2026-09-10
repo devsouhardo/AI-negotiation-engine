@@ -14,6 +14,7 @@ from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from app.models.tenant_settings import TenantSettings
+from app.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
     "AgentAction",
@@ -36,4 +37,5 @@ __all__ = [
     "SupplierContact",
     "Tenant",
     "TenantSettings",
+    "WorkerHeartbeat",
 ]

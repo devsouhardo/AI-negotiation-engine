@@ -1,0 +1,43 @@
+"""Worker process entrypoint: ``python -m app.worker``.
+
+Drains cleanly on SIGTERM/SIGINT so a container restart on the Dokploy host
+never loses a job: the signal stops new dequeues and waits for running jobs
+to finish before the process exits.
+"""
+
+import asyncio
+import signal
+
+import app.jobs.handlers  # noqa: F401 -- side-effect import registers built-in handlers
+from app.config import get_settings
+from app.jobs.worker import Worker
+from app.logging import configure_logging, get_logger
+from app.observability.sentry import init_sentry
+
+
+async def _run() -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    init_sentry(settings)
+    logger = get_logger()
+
+    worker = Worker()
+    stop_requested = asyncio.Event()
+
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop_requested.set)
+
+    run_task = asyncio.create_task(worker.run())
+    await stop_requested.wait()
+    logger.info("worker shutdown requested", worker_id=worker.worker_id)
+    await worker.shutdown()
+    await run_task
+
+
+def main() -> None:
+    asyncio.run(_run())
+
+
+if __name__ == "__main__":
+    main()
