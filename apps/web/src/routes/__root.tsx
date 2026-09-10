@@ -37,7 +37,12 @@ function RootNotFound() {
   );
 }
 
+// Paths a signed-out visitor may read. `/` and `/privacy` are here because
+// Google's OAuth verification reviewer opens the registered homepage and
+// privacy policy URLs without an account; a redirect to /sign-in fails review.
 const PUBLIC_PATHS = new Set([
+  "/",
+  "/privacy",
   "/sign-in",
   "/sign-up",
   "/verify",
@@ -46,7 +51,19 @@ const PUBLIC_PATHS = new Set([
   "/accept-invitation",
 ]);
 
-function SessionGate({ children }: { children: ReactNode }) {
+// The subset that never gets the signed-in app chrome or the organization
+// gate. `/` is not in it: a signed-in user still lands in the app there.
+const CHROMELESS_PATHS = new Set([
+  "/privacy",
+  "/sign-in",
+  "/sign-up",
+  "/verify",
+  "/forgot-password",
+  "/reset-password",
+  "/accept-invitation",
+]);
+
+export function SessionGate({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const location = useLocation();
   const navigate = useNavigate();
@@ -83,7 +100,7 @@ function OrganizationGate({
 
   if (state === "loading") return <Loading />;
   if (state === "signed-out") return null;
-  if (PUBLIC_PATHS.has(location.pathname)) return <>{children}</>;
+  if (CHROMELESS_PATHS.has(location.pathname)) return <>{children}</>;
   if (
     state === "no-organization" &&
     location.pathname !== "/create-organization"

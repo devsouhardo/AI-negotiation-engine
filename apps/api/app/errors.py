@@ -9,6 +9,7 @@ from app.schemas.problem import FieldError, ProblemDetails
 __all__ = [
     "AppError",
     "Conflict",
+    "FeatureDisabled",
     "FieldError",
     "Forbidden",
     "NotFound",
@@ -57,6 +58,14 @@ class NotFound(AppError):  # noqa: N818
     status = 404
     type = "not_found"
     title = "Not found"
+
+
+class FeatureDisabled(AppError):  # noqa: N818
+    """An endpoint exists but its feature flag is off in this deployment."""
+
+    status = 404
+    type = "feature_disabled"
+    title = "Feature disabled"
 
 
 class Unauthenticated(AppError):  # noqa: N818

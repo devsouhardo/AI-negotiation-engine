@@ -14,6 +14,18 @@ describe("home route", () => {
     expect(screen.getByRole("heading", { name: "APRON" })).toBeInTheDocument()
   })
 
+  // Google's OAuth verification requires the registered homepage to describe
+  // the app and link its privacy policy.
+  it("describes the app and links the privacy policy", () => {
+    render(<Index />)
+
+    expect(screen.getByRole("link", { name: "Privacy policy" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    )
+    expect(document.body.textContent).toContain("procurement negotiation service")
+  })
+
   it("body uses black background token", () => {
     const backgroundColor = getComputedStyle(document.body).backgroundColor
 

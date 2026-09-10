@@ -35,7 +35,7 @@ The durable asset is the Procurement Ledger: suppliers, canonical items, price o
 | Auth | Better Auth, self-hosted as `apps/auth` (Node 22, Hono, `pg`) on the same Postgres in schema `auth`, mounted at `${WEB_BASE_URL}/api/auth` (same origin as the web app, first-party cookies). Plugins: `organization` (organization = tenant; org role `owner` or `admin` = our `admin`, `member` = our `buyer`), `jwt` (EdDSA, 15 min, claims `sub`, `email`, `name`, `org_id`, `org_role`, `is_operator`). Email and password with verification and reset through Resend. `user.additionalFields.is_operator` | API verifies the JWT against `AUTH_JWKS_URL` (`${WEB_BASE_URL}/api/auth/jwks`), issuer `AUTH_ISSUER`, audience `AUTH_AUDIENCE`. Web gets a token from `authClient.token()` per request. The `auth` schema is owned by Better Auth's CLI migrations and excluded from `check_rls` |
 | Object storage | Cloudflare R2 (S3 API) in prod, MinIO locally. Presigned PUT from the browser | never proxy file bytes through the API |
 | Inbound email | Cloudflare Email Routing + Email Worker posting raw MIME to the API with HMAC | tenant key is in the address local part, `in+<tenantkey>@ingest.<domain>` |
-| Mailbox integration | Microsoft Graph (M365) direct. Gmail OAuth scaffolded behind a flag, verification started week 1, never blocking | |
+| Mailbox integration | Nylas v3 for every provider, behind `NYLAS_ENABLED`. Google runs on Nylas's Shared Google App, so APRON holds no Google OAuth client and never runs a CASA assessment; the buyer's consent screen names Nylas. Microsoft still needs APRON's own Entra app (#175): there is no shared Azure app. See `docs/integrations/nylas.md` | APRON stores only the Nylas `grant_id`, never a provider token |
 | Outbound email | Supplier messages: Graph `sendMail` from the buyer's mailbox when M365 is connected, else a `mailto:` draft the buyer sends. Buyer digest: Resend | |
 | LLM | Google Gemini on Google Cloud Vertex AI via the `google-genai` Python SDK (`genai.Client(vertexai=True, project=..., location=...)`), only through `apps/api/app/ai/provider.py`. Model ids from env: `AI_MODEL` (Pro-tier, required, no default) and `AI_MODEL_FAST` (Flash-tier for classification and line typing). Structured output via `response_mime_type="application/json"` plus `response_schema` set to a Pydantic model; thinking enabled with a per-prompt budget. Embeddings: Vertex AI embedding model from `AI_EMBED_MODEL` at `AI_EMBED_DIMS=1024`. Region pinned by `GOOGLE_CLOUD_LOCATION` (US) | every call logs tokens, cost, model, prompt version to `agent_run` |
 | PDF/XLSX/CSV | `pdfplumber` for text-layer PDFs (no OCR in MVP), `openpyxl`, stdlib `csv` | |
@@ -128,7 +128,7 @@ AUTH_JWKS_URL, AUTH_ISSUER, AUTH_AUDIENCE
 STORAGE_ENDPOINT, STORAGE_BUCKET, STORAGE_ACCESS_KEY, STORAGE_SECRET_KEY
 INBOUND_EMAIL_HMAC_SECRET, INBOUND_EMAIL_DOMAIN
 MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET
-GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GMAIL_ENABLED
+NYLAS_API_URI, NYLAS_CLIENT_ID, NYLAS_API_KEY, NYLAS_ENABLED
 GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, GOOGLE_SERVICE_ACCOUNT_JSON (written to a file by the entrypoint), AI_MODEL, AI_MODEL_FAST, AI_EMBED_MODEL, AI_EMBED_DIMS, AI_PRICING_JSON
 RESEND_API_KEY, DIGEST_FROM
 SENTRY_DSN, ENV (local|staging|production), LOG_LEVEL

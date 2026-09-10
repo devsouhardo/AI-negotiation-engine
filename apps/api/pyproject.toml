@@ -7,6 +7,7 @@ dependencies = [
   "alembic",
   "asyncpg",
   "fastapi",
+  "httpx",
   "pydantic-settings",
   "sentry-sdk[fastapi]",
   "sqlalchemy[asyncio]",
@@ -17,7 +18,6 @@ dependencies = [
 [dependency-groups]
 dev = [
   "boto3",
-  "httpx",
   "hypothesis",
   "mypy",
   "polyfactory",

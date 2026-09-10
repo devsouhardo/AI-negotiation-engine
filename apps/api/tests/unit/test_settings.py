@@ -65,7 +65,7 @@ def test_env_must_be_known_value() -> None:
 def test_defaults() -> None:
     settings = _settings({"_env_file": None, **_valid_settings()})
 
-    assert settings.GMAIL_ENABLED is False
+    assert settings.NYLAS_ENABLED is False
     assert settings.LOG_LEVEL == "INFO"
     assert settings.SENTRY_DSN is None
 

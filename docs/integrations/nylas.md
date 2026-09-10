@@ -1,0 +1,71 @@
+# Nylas mailbox integration
+
+APRON reads buyer mailboxes through Nylas v3 instead of talking to Gmail and Microsoft Graph directly. This file is the record of that decision, the configuration it needs, and the human steps that only a Nylas account owner can do.
+
+## Decision
+
+Use Nylas with the **Shared Google App** add-on for Google mailboxes.
+
+On the Shared Google App, Nylas owns the Google Cloud project, the OAuth client, the Google verification and the annual CASA security assessment. APRON holds no Google OAuth credentials for reading mail, and there is no CASA assessment on APRON's side. The price is that the buyer's consent screen says **Nylas**, not APRON, and the flow cannot be whitelabelled onto an APRON hostname.
+
+The decision was made on 2026-09-10 with the trade-off stated. Three facts are worth carrying because they are easy to misremember:
+
+- **Nylas does not remove the Microsoft work.** There is no shared Azure app. Microsoft connectors still take APRON's own `client_id` and `client_secret`, so the Entra app registration and publisher verification in #175 survive intact. Nylas removes the Google console work only.
+- **CASA is cheaper than the old docs implied.** Lab-verified AL1 runs roughly 675 to 3,000 USD per app per year (TAC Security, Leviathan published rates), not the 15k to 75k figure Google published in 2019 and vendors still quote. The self-scan tier is deprecated. This is what the Shared Google App is being bought instead of.
+- **Nylas is a subprocessor, not plumbing.** It holds the provider OAuth tokens for every connected mailbox, and its own subprocessor list carries about 45 entries including several model vendors. Its EU region is physically in London. See `docs/security/subprocessors.md`.
+
+## Configuration
+
+| Field | Value | State |
+| --- | --- | --- |
+| Nylas application | one application for APRON, US region (`https://api.us.nylas.com`) | Not yet created |
+| Plan | annual Pro, which the Shared Google App add-on requires | Not yet bought |
+| Shared Google App add-on | enabled on the Google connector | Not yet enabled |
+| Google connector | scope `https://www.googleapis.com/auth/gmail.readonly` only, selected in the Nylas dashboard | Not yet created |
+| Microsoft connector | APRON's own Azure app registration, tracked in #175 | Not started |
+| Hosted auth redirect URI | `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment | Not yet registered |
+| `NYLAS_CLIENT_ID` | Doppler `stg` and `prd` | Name not yet created |
+| `NYLAS_API_KEY` | Doppler `stg` and `prd` | Name not yet created |
+| `NYLAS_API_URI` | `https://api.us.nylas.com`, the code default | Set in code |
+| `NYLAS_ENABLED` | `false` everywhere until a connector exists and a mailbox has been connected end to end | Default in code |
+
+### Console checklist (human, once)
+
+1. Create the Nylas application in the US region. Record its client id.
+2. Buy the annual Pro plan and add the Shared Google App add-on. Both are required; the add-on is not available on Free or on monthly Pro.
+3. Create the Google connector, toggle **Use Nylas Google OAuth Credentials**, and select only `gmail.readonly`. Screenshot to `docs/integrations/screenshots/nylas-google-connector.png`.
+4. Register the hosted-auth redirect URI for each environment: `https://apron.tuiber.com/integrations/mailbox/callback` for production, and the staging equivalent once `WEB_BASE_URL` exists in Doppler `stg`.
+5. Create the API key. `doppler secrets set NYLAS_CLIENT_ID NYLAS_API_KEY --project apron --config prd`, then the same for `stg`. Never paste the key anywhere else.
+6. Connect one real mailbox end to end against staging, confirm the folder list and one message, then set `NYLAS_ENABLED=true` for that environment only. Add a row to the Status log.
+
+## Redirect and tenant safety
+
+Nylas redirects the buyer's browser to `${WEB_BASE_URL}/integrations/mailbox/callback`. The web app forwards the code to `POST /mailboxes/callback` with the caller's own bearer token, and the API takes the tenant from that token. The tenant is never read from the callback payload, so a code obtained elsewhere cannot attach a mailbox to another tenant. The `state` value round-trips for the web app's own CSRF check.
+
+## What APRON stores
+
+Only the Nylas `grant_id`, the buyer's mailbox address, the chosen folder, a page cursor and the sync status. No provider access or refresh tokens: on this design they live with Nylas. `grant_id` is a capability handle for the whole mailbox, so it is never returned by the API.
+
+## Open questions
+
+- Gmail real-time push through Pub/Sub is documented as requiring a topic in the Google auth app you own. The Shared Google App docs do not mention Pub/Sub, and a topic cannot be created inside Nylas's project. Confirm with Nylas before relying on push; the sync job polls today, so nothing depends on it yet.
+- The Shared Google App is Google only. If a pilot needs Outlook before #175 lands, that pilot uses the forwarding tier.
+- The Nylas EU region is hosted in London, which does not satisfy a contract that names EU or EEA storage literally. Relevant only if a pilot asks for it.
+
+## Status log
+
+| Date | Status | Action | By |
+| --- | --- | --- | --- |
+| 2026-09-10 | decided | Chose Nylas with the Shared Google App over direct Gmail OAuth. Code, model, migration and sync job merged behind `NYLAS_ENABLED=false` | Siam |
+
+Filled in as real status changes happen. No Nylas account has been created yet.
+
+## Pilot guidance
+
+Tell a customer today:
+
+- Use the forwarding tier now. Mailbox sync is off in every environment until the checklist above is done.
+- When mailbox sync arrives, the Google consent screen will name Nylas, the service APRON uses to read the folder you choose. Access is read only and limited to that folder.
+- Outlook arrives separately and needs an IT admin to consent to APRON's own Microsoft app.
+
+Do not describe mailbox sync as available until the status log says a mailbox has been connected end to end.

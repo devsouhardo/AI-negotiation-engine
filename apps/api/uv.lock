@@ -55,6 +55,7 @@ dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pydantic-settings" },
     { name = "sentry-sdk", extra = ["fastapi"] },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -65,7 +66,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "boto3" },
-    { name = "httpx" },
     { name = "hypothesis" },
     { name = "mypy" },
     { name = "polyfactory" },
@@ -80,6 +80,7 @@ requires-dist = [
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pydantic-settings" },
     { name = "sentry-sdk", extras = ["fastapi"] },
     { name = "sqlalchemy", extras = ["asyncio"] },
@@ -90,7 +91,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "boto3" },
-    { name = "httpx" },
     { name = "hypothesis" },
     { name = "mypy" },
     { name = "polyfactory" },

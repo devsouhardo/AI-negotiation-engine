@@ -27,6 +27,20 @@ APRON processes information to provide the procurement negotiation service, incl
 
 APRON does not send mail through a customer's Gmail account as part of the Gmail integration. Supplier-facing messages use the channels and approval controls configured for the customer's workflow.
 
+## Google user data
+
+This section applies when a customer connects a Google account to APRON.
+
+APRON requests one Google scope, `https://www.googleapis.com/auth/gmail.readonly`. It grants read-only access to Gmail messages and their metadata. APRON never requests permission to send, modify or delete mail, and never requests access to Google Drive, Contacts or Calendar.
+
+APRON reads only the mailbox folder or label the connecting user selects. It uses what it reads to identify supplier quote messages, extract structured pricing facts from them, and store those facts and the original message as evidence in that customer's own tenant records. Google user data is not used for advertising, is not sold, and is not used to train generalized artificial intelligence or machine learning models.
+
+Google user data is stored encrypted in APRON's production database and object storage, is isolated per tenant, and is deleted according to the customer's configured retention period described below. A customer may disconnect a Google account at any time, which revokes APRON's access token and stops further reading.
+
+Google user data is disclosed only to the subprocessors listed in the [subprocessors documentation](../security/subprocessors.md), which process it solely to operate APRON on the customer's behalf, and to the customer's own authorized users. It is not transferred to any other party except where required by law or where necessary to investigate a security incident.
+
+APRON's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
 ## Retention
 
 Retention is tenant-configurable. The planned default retention period is 365 days, with a minimum of 30 days. The retention behavior and configuration are described in the [retention documentation](../security/retention.md).
@@ -53,4 +67,4 @@ APRON may update this policy as the service, legal requirements, or processing p
 
 ## Contact
 
-For privacy questions or requests, contact the APRON privacy support team at: [privacy support email TBD].
+For privacy questions or requests, including questions about Google user data, contact the APRON privacy support team at ledgercross.team@gmail.com.

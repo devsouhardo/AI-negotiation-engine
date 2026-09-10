@@ -28,9 +28,13 @@ class Settings(BaseSettings):
     MS_GRAPH_CLIENT_ID: str | None = None
     MS_GRAPH_CLIENT_SECRET: SecretStr | None = None
 
-    GOOGLE_OAUTH_CLIENT_ID: str | None = None
-    GOOGLE_OAUTH_CLIENT_SECRET: SecretStr | None = None
-    GMAIL_ENABLED: bool = False
+    # Mailbox access goes through Nylas on its Shared Google App, so APRON holds
+    # no Google or Microsoft OAuth client of its own for reading mail. See
+    # docs/integrations/nylas.md.
+    NYLAS_API_URI: str = "https://api.us.nylas.com"
+    NYLAS_CLIENT_ID: str | None = None
+    NYLAS_API_KEY: SecretStr | None = None
+    NYLAS_ENABLED: bool = False
 
     GOOGLE_CLOUD_PROJECT: str | None = None
     GOOGLE_CLOUD_LOCATION: str | None = None
@@ -50,6 +54,15 @@ class Settings(BaseSettings):
 
     APP_BASE_URL: str
     WEB_BASE_URL: str
+
+    @model_validator(mode="after")
+    def require_nylas_credentials_when_enabled(self) -> "Settings":
+        if self.NYLAS_ENABLED and (self.NYLAS_CLIENT_ID is None or self.NYLAS_API_KEY is None):
+            raise ValueError(
+                "Missing required setting: NYLAS_CLIENT_ID and NYLAS_API_KEY are "
+                "required when NYLAS_ENABLED is true"
+            )
+        return self
 
     @model_validator(mode="after")
     def require_local_test_database(self) -> "Settings":

@@ -1,62 +1,70 @@
-# Gmail OAuth verification tracking
+# Gmail OAuth: superseded by Nylas
 
-Record of the Google OAuth app used for the Gmail read scope. Nothing on the Google side exists yet; the console steps are listed under Configuration and take about half an hour once. Everything in the repo (privacy page, docs, env names) is done.
+APRON no longer plans to hold its own Google OAuth client for reading mail. Mailbox access goes through Nylas on its Shared Google App, where the Google project, the OAuth client, the verification and the annual CASA assessment all belong to Nylas. See `docs/integrations/nylas.md`.
 
-Cost: GCP projects, the Gmail API, the consent screen and OAuth clients are free. The only cost is the verification work itself and, for a restricted scope, the CASA security assessment. Both are per project, so APRON uses one Google project for everything (Vertex AI and OAuth) and one OAuth client that carries both redirect URIs. There is no staging project.
+This file stays because a real Google project and a real OAuth client already exist, and someone will find them. It records what exists, how that was verified, and what to do with it.
 
-## Configuration
+## What exists on Google today
+
+Verified on 2026-09-10 against Google's live endpoints, without console access. The commands are in [How this was verified](#how-this-was-verified) so anyone can re-check.
 
 | Field | Value | State |
 | --- | --- | --- |
-| GCP project | the project in `GOOGLE_CLOUD_PROJECT` (Doppler `stg` and `prd`, same value); create it as `apron` if it does not exist yet | Not yet created |
-| Gmail API | enabled in that project | Not yet enabled |
-| Consent screen user type | External, publishing status Testing until Google approves | Not yet created |
-| App name | APRON by Ledgercross | |
-| Support email and developer contact | a shared Ledgercross mailbox, not a personal address | |
-| Authorized domain | `tuiber.com` | |
-| Homepage URL | `https://apron.tuiber.com` | Live, returns 200 (`apps/web` on Dokploy, `infra/dokploy/web.compose.yml`) |
-| Privacy policy URL | `https://apron.tuiber.com/privacy` | Live, returns 200. Static route `apps/web/src/routes/privacy.tsx`, text from `docs/legal/privacy-policy.md` |
-| OAuth client | one client, type Web application | Not yet created |
-| Redirect URIs | `${APP_BASE_URL}/integrations/gmail/callback` for staging and for production, both on the same client | |
-| Client id and secret | Doppler `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` in `stg` and `prd` (same values) | Names exist, values empty |
-| `GMAIL_ENABLED` | `false` everywhere until Google approves and the Gmail path ships | Set |
-| Scope | `https://www.googleapis.com/auth/gmail.readonly` only | |
+| GCP project | `apron-508204` (`GOOGLE_CLOUD_PROJECT` in Doppler `stg` and `prd`) | Exists |
+| OAuth client | one Web application client, id `521471776383-...apps.googleusercontent.com` | Exists and is live |
+| Client secret | Doppler `GOOGLE_OAUTH_CLIENT_SECRET` in `dev`, `stg` and `prd` | Set, and accepted by Google's token endpoint |
+| Consent screen | External, requesting `https://www.googleapis.com/auth/gmail.readonly` | Exists |
+| App name shown to users | `tuiber.com` | Wrong. The plan called for "APRON by Ledgercross" |
+| Support and developer contact | `ledgercross.team@gmail.com` | A gmail.com address, not a mailbox on `tuiber.com` |
+| Redirect URI, production | `https://api.apron.tuiber.com/integrations/gmail/callback` | Registered |
+| Redirect URI, staging | none | Not registered, and `APP_BASE_URL` is unset in Doppler `stg` |
+| Verification | never submitted | Not submitted |
+| `GMAIL_ENABLED` | removed from `apps/api/app/config.py`; the Doppler key is now unused | Superseded by `NYLAS_ENABLED` |
 
-### Console checklist (human, once)
+The previous version of this file said none of this existed. It was written before the console work happened and was never updated.
 
-1. `gcloud auth login`, then `gcloud projects create apron` (skip if `GOOGLE_CLOUD_PROJECT` already names a project) and `gcloud services enable gmail.googleapis.com --project apron`. Put the project id into Doppler `GOOGLE_CLOUD_PROJECT` for `stg` and `prd`.
-2. Console, APIs and Services, OAuth consent screen: External, the fields above, scope `gmail.readonly`, one test user (see Test users). Screenshot to `docs/integrations/screenshots/gmail-consent-screen.png`.
-3. Credentials, Create OAuth client, Web application, both redirect URIs. `doppler secrets set GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET --project apron --config stg`, then the same for `prd`. Never paste the values anywhere else.
-4. Record an unlisted demo video: sign in, consent, folder choice, a supplier email in the documents list. Until the Gmail path exists, show the consent flow and the mock documents screen and say so in the submission.
-5. Submit for verification with the Justification below verbatim. Add a `submitted` row to the Status log with Google's case id (the id only, not the email). Screenshot to `docs/integrations/screenshots/gmail-verification-submitted.png`.
+## What to do with it
 
-## Justification
+Nothing urgent, and specifically **do not submit verification**. The project stays because `GOOGLE_CLOUD_PROJECT` is also the Vertex AI project used by `app/ai/`, which is unrelated to mailbox access.
 
-APRON reads supplier quote emails from a folder the buyer chooses, extracts structured pricing facts, stores the raw message for the tenant's retention period, and never sends mail through Gmail.
+Two loose ends worth closing when someone next has console access:
 
-## Test users
+- Delete the unused OAuth client, or fix its app name and support address if it is ever wanted again. A client whose consent screen says `tuiber.com` should not be shown to a buyer.
+- Remove `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` from Doppler once the client is deleted. They are no longer read by any code.
 
-One test user is enough to exercise the consent flow in testing mode: the shared Ledgercross mailbox that is also the support email. Add a teammate's existing Google account by address when a second tester is needed. Do not create new Gmail accounts for this.
+## How this was verified
 
-Plus addresses do not help here. `name+tag@gmail.com` is the same Google account as `name@gmail.com`, so it cannot be listed as a separate test user and cannot sign in as one. Plus addressing is useful for the forwarding tier (one inbox, many forwarding addresses), not for OAuth.
+No Google account was used. These check the live client from outside:
 
-Automated tests never touch a real Google account: the Gmail scaffold in issue 222 runs against recorded responses.
+```sh
+# The client id and secret are a real, live pair: a bad pair returns
+# invalid_client, a good pair with a junk code returns invalid_grant.
+curl -s -X POST https://oauth2.googleapis.com/token \
+  -d "client_id=$GOOGLE_OAUTH_CLIENT_ID" -d "client_secret=$GOOGLE_OAUTH_CLIENT_SECRET" \
+  -d 'code=junk' -d 'grant_type=authorization_code' \
+  -d 'redirect_uri=https://api.apron.tuiber.com/integrations/gmail/callback'
+# expected: {"error":"invalid_grant"}
 
-- Test user 1: the shared mailbox, address TBD
+# Which redirect URIs are registered. prompt=none bounces back to a registered
+# URI and errors to accounts.google.com for one that is not.
+curl -s -D - -o /dev/null -G 'https://accounts.google.com/o/oauth2/v2/auth' \
+  --data-urlencode "client_id=$GOOGLE_OAUTH_CLIENT_ID" \
+  --data-urlencode 'redirect_uri=https://api.apron.tuiber.com/integrations/gmail/callback' \
+  --data-urlencode 'response_type=code' --data-urlencode 'prompt=none' \
+  --data-urlencode 'scope=https://www.googleapis.com/auth/gmail.readonly' | grep -i '^location:'
+# expected: a redirect back to the callback with error=interaction_required.
+# A base64 authError starting ChVyZWRpcmVjdF91cmlfbWlzbWF0Y2g decodes to
+# redirect_uri_mismatch, which means the URI is not registered.
+```
+
+The consent screen's app name and support address come from the sign-in page's `data-app-name` and `data-third-party-email` attributes on the same authorize URL.
+
+## Why Gmail direct was dropped
+
+Not because it did not work. The direct path is cheap and keeps APRON's name on the consent screen. It was dropped by a product decision on 2026-09-10 in favour of one client for Gmail, Outlook and IMAP, accepting Nylas branding on the Google consent screen in exchange for never running a CASA assessment. `docs/integrations/nylas.md` records the trade-off and the facts that cut against it.
 
 ## Status log
 
 | Date | Status | Action | By |
 | --- | --- | --- | --- |
-
-Filled in as real status changes happen. No submission has been made yet.
-
-## Pilot guidance
-
-Tell a Gmail customer today:
-
-- Use the forwarding tier now. It is the available path while Gmail OAuth verification is pending.
-- Gmail sync arrives after Google approves the app and the Gmail path ships.
-- A customer added as a test user before approval sees Google's unverified-app warning. This is expected. Google allows up to 100 test users in testing mode.
-
-Gmail verification never blocks a pilot. Do not describe the app as configured, verified or submitted until the status log says so.
+| 2026-09-10 | superseded | Verified the existing project, client, secret, consent screen and single registered redirect URI from outside. Recorded the wrong app name and gmail.com support address. Verification was never submitted and will not be | Siam |

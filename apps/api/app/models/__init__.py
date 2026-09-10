@@ -12,6 +12,7 @@ from app.models.document import (
 )
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
+from app.models.mailbox import MailboxConnection, MailboxStatus
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
@@ -36,6 +37,8 @@ __all__ = [
     "DocumentStatus",
     "ItemPack",
     "Job",
+    "MailboxConnection",
+    "MailboxStatus",
     "Membership",
     "ReviewItem",
     "ReviewKind",

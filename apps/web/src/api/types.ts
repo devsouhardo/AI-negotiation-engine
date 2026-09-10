@@ -242,6 +242,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/mailboxes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Mailboxes
+     * @description List the tenant's mailbox connections, newest first.
+     */
+    get: operations["list_mailboxes_mailboxes_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/mailboxes/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Callback
+     * @description Exchange a hosted-auth code and record the resulting mailbox connection.
+     */
+    post: operations["callback_mailboxes_callback_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/mailboxes/connect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Connect
+     * @description Return the Nylas hosted-auth URL that starts a mailbox connect.
+     */
+    post: operations["connect_mailboxes_connect_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/mailboxes/{mailbox_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Disconnect
+     * @description Revoke the grant at Nylas and mark the connection revoked.
+     */
+    delete: operations["disconnect_mailboxes__mailbox_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Set Folder
+     * @description Point a connection at the folder APRON should read.
+     */
+    patch: operations["set_folder_mailboxes__mailbox_id__patch"];
+    trace?: never;
+  };
+  "/mailboxes/{mailbox_id}/folders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Folders
+     * @description List the folders a buyer can choose on a connected mailbox.
+     */
+    get: operations["list_folders_mailboxes__mailbox_id__folders_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me": {
     parameters: {
       query?: never;
@@ -592,6 +696,27 @@ export interface components {
     ConfidentialityValue: {
       /** Pricing Confidential */
       pricing_confidential: boolean;
+    };
+    /**
+     * ConnectRequest
+     * @description Fields accepted when starting a mailbox connect.
+     */
+    ConnectRequest: {
+      /** Login Hint */
+      login_hint?: string | null;
+      provider: components["schemas"]["MailboxProvider"];
+    };
+    /**
+     * ConnectResponse
+     * @description Where to send the buyer, and the state to echo back on the callback.
+     */
+    ConnectResponse: {
+      /** Auth Url */
+      auth_url: string;
+      /** Redirect Uri */
+      redirect_uri: string;
+      /** State */
+      state: string;
     };
     /**
      * ConstraintKind
@@ -978,6 +1103,16 @@ export interface components {
       /** Type */
       type: string;
     };
+    /**
+     * FolderOut
+     * @description One folder or label available on a connected mailbox.
+     */
+    FolderOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -1034,6 +1169,62 @@ export interface components {
        */
       updated_at: string;
     };
+    /**
+     * MailboxOut
+     * @description A connected mailbox as the API returns it.
+     */
+    MailboxOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Email Address */
+      email_address: string;
+      /** Folder Id */
+      folder_id: string | null;
+      /** Folder Name */
+      folder_name: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Error */
+      last_error: string | null;
+      /** Last Synced At */
+      last_synced_at: string | null;
+      /** Provider */
+      provider: string;
+      /** Status */
+      status: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * MailboxPatch
+     * @description The folder a buyer chose to have APRON read.
+     */
+    MailboxPatch: {
+      /** Folder Id */
+      folder_id: string;
+      /** Folder Name */
+      folder_name?: string | null;
+    };
+    /**
+     * MailboxProvider
+     * @description A mailbox backend Nylas can connect, as Nylas names it.
+     * @enum {string}
+     */
+    MailboxProvider: "google" | "microsoft" | "imap";
     /** MinVolumeConstraint */
     MinVolumeConstraint: {
       /** Clause Ref */
@@ -1062,6 +1253,19 @@ export interface components {
        * @enum {string}
        */
       period: "year" | "month";
+    };
+    /**
+     * OAuthCallback
+     * @description The hosted-auth code the web app forwards after Nylas redirects back.
+     *
+     *     The tenant is never read from this payload. It comes from the caller's JWT,
+     *     so a code obtained elsewhere cannot attach a mailbox to another tenant.
+     */
+    OAuthCallback: {
+      /** Code */
+      code: string;
+      /** State */
+      state?: string | null;
     };
     /**
      * PackConfirm
@@ -2206,6 +2410,295 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ItemPackOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_mailboxes_mailboxes_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MailboxOut"][];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  callback_mailboxes_callback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthCallback"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MailboxOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  connect_mailboxes_connect_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  disconnect_mailboxes__mailbox_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mailbox_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  set_folder_mailboxes__mailbox_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mailbox_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MailboxPatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MailboxOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_folders_mailboxes__mailbox_id__folders_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mailbox_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FolderOut"][];
         };
       };
       /** @description Validation Error */
