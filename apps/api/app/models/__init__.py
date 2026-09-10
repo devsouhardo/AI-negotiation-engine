@@ -1,5 +1,6 @@
 """Database models package."""
 
+from app.models.agent import AgentAction, AgentRun
 from app.models.audit import AuditLog
 from app.models.document import (
     Document,
@@ -9,11 +10,14 @@ from app.models.document import (
     DocumentStatus,
 )
 from app.models.job import Job
+from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from app.models.tenant_settings import TenantSettings
 
 __all__ = [
+    "AgentAction",
+    "AgentRun",
     "AppUser",
     "AuditLog",
     "ContactSource",
@@ -24,6 +28,9 @@ __all__ = [
     "DocumentStatus",
     "Job",
     "Membership",
+    "ReviewItem",
+    "ReviewKind",
+    "ReviewStatus",
     "Role",
     "Supplier",
     "SupplierContact",
