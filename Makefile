@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs migrate migration test web e2e seed check check-api check-web check-auth fmt lint api-install web-install install
+.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed check check-api check-web check-auth fmt lint api-install web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -35,9 +35,15 @@ migration:
 	cd apps/api && uv run alembic revision --autogenerate -m "$(name)"
 
 test:
-	@cd apps/api && uv run pytest -q
-	@pnpm -C apps/web run test
+	@$(MAKE) test-api
+	@$(MAKE) test-web
 	@test -f apps/auth/package.json && pnpm -C apps/auth run test || echo "auth: skipped"
+
+test-api:
+	@cd apps/api && uv run pytest -q tests/unit tests/api -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
+
+test-web:
+	@pnpm -C apps/web run test
 
 web:
 	@pnpm -C apps/web run dev
@@ -49,17 +55,20 @@ seed:
 	@test -f apps/auth/package.json && pnpm -C apps/auth seed || echo "seed: auth not present"
 	@echo "seed: api dataset not wired yet, see plan/issues"
 
-check: check-api check-web check-auth
+check:
+	@$(MAKE) check-api
+	@$(MAKE) check-web
+	@$(MAKE) check-auth
 
 check-api:
 	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests
 	# check_rls added by issue 017
 
 check-web:
-	@test -f apps/web/tsconfig.json && pnpm -C apps/web run check || echo "web: skipped, no tsconfig yet"
+	@if [ -f apps/web/tsconfig.json ]; then pnpm -C apps/web run check; else echo "web: skipped, no tsconfig yet"; fi
 
 check-auth:
-	@test -f apps/auth/tsconfig.json && pnpm -C apps/auth run check || echo "auth: skipped, no tsconfig yet"
+	@if [ -f apps/auth/tsconfig.json ]; then pnpm -C apps/auth run check; else echo "auth: skipped, no tsconfig yet"; fi
 
 fmt:
 	cd apps/api && uv run ruff format . && uv run ruff check --fix .

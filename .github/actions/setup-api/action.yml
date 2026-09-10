@@ -1,0 +1,16 @@
+name: Set up API
+description: Install the pinned API dependencies with uv's cache enabled.
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+        cache-dependency-glob: apps/api/uv.lock
+        python-version: "3.12"
+    - name: Sync API dependencies
+      shell: bash
+      working-directory: apps/api
+      run: uv sync --frozen

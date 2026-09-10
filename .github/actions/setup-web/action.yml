@@ -1,0 +1,17 @@
+name: Set up web
+description: Install the pinned web dependencies with pnpm's cache enabled.
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+    - name: Install Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+    - name: Install web dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
