@@ -18,6 +18,8 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as VerifyRouteImport } from './routes/verify'
+import { Route as SetupMailboxesRouteImport } from './routes/setup.mailboxes'
+import { Route as IntegrationsMailboxCallbackRouteImport } from './routes/integrations.mailbox.callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +66,17 @@ const VerifyRoute = VerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SetupMailboxesRoute = SetupMailboxesRouteImport.update({
+  id: '/setup/mailboxes',
+  path: '/setup/mailboxes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntegrationsMailboxCallbackRoute =
+  IntegrationsMailboxCallbackRouteImport.update({
+    id: '/integrations/mailbox/callback',
+    path: '/integrations/mailbox/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +88,8 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
+  '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,6 +101,8 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
+  '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,6 +115,8 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
+  '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +130,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify'
+    | '/setup/mailboxes'
+    | '/integrations/mailbox/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -122,6 +143,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify'
+    | '/setup/mailboxes'
+    | '/integrations/mailbox/callback'
   id:
     | '__root__'
     | '/'
@@ -133,6 +156,8 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify'
+    | '/setup/mailboxes'
+    | '/integrations/mailbox/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,6 +170,8 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   VerifyRoute: typeof VerifyRoute
+  SetupMailboxesRoute: typeof SetupMailboxesRoute
+  IntegrationsMailboxCallbackRoute: typeof IntegrationsMailboxCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -212,6 +239,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/setup/mailboxes': {
+      id: '/setup/mailboxes'
+      path: '/setup/mailboxes'
+      fullPath: '/setup/mailboxes'
+      preLoaderRoute: typeof SetupMailboxesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/integrations/mailbox/callback': {
+      id: '/integrations/mailbox/callback'
+      path: '/integrations/mailbox/callback'
+      fullPath: '/integrations/mailbox/callback'
+      preLoaderRoute: typeof IntegrationsMailboxCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -225,6 +266,8 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   VerifyRoute: VerifyRoute,
+  SetupMailboxesRoute: SetupMailboxesRoute,
+  IntegrationsMailboxCallbackRoute: IntegrationsMailboxCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

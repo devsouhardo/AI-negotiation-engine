@@ -32,6 +32,7 @@ const NAV = [
       ["Policy", "/policy"],
       ["AI activity", "/activity"],
       ["Weekly digest", "/digest"],
+      ["Mailboxes", "/setup/mailboxes"],
       ["Setup", "/setup"],
     ],
   },
