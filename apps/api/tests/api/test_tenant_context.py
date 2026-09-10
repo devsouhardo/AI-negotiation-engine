@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-import asyncpg
 import httpx
 import pytest
 import pytest_asyncio
@@ -31,14 +30,12 @@ from app.db.tenant import TenantMismatch, tenant_session, with_tenant
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from tests.conftest import KeyPair, auth_headers
+from tests.rls.probe import admin_connection, create_probe_role, drop_probe_role, probe_url
 
-_PROBE_ROLE = "tenant_context_probe"
-_PROBE_PASSWORD = "tenant-context-probe-local-only"  # noqa: S105 -- local test-only role
 _TENANT_A = "org-tenant-context-a"
 _TENANT_B = "org-tenant-context-b"
 _USER = "user-tenant-context"
@@ -56,43 +53,8 @@ async def _membership_tenants(
     return [str(row) for row in rows]
 
 
-async def _admin_connection(database_url: str) -> asyncpg.Connection:
-    url = make_url(database_url)
-    return await asyncpg.connect(
-        host=url.host,
-        port=url.port,
-        user=url.username,
-        password=url.password,
-        database=url.database,
-    )
-
-
-async def _setup_probe_role(database_url: str) -> None:
-    connection = await _admin_connection(database_url)
-    try:
-        options = f"LOGIN PASSWORD '{_PROBE_PASSWORD}' NOSUPERUSER NOBYPASSRLS"
-        await connection.execute(
-            f"""
-            DO $$
-            BEGIN
-                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{_PROBE_ROLE}') THEN
-                    CREATE ROLE {_PROBE_ROLE} {options};
-                ELSE
-                    ALTER ROLE {_PROBE_ROLE} WITH {options};
-                END IF;
-            END
-            $$;
-            """
-        )
-        await connection.execute(
-            f"GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO {_PROBE_ROLE}"
-        )
-    finally:
-        await connection.close()
-
-
 async def _teardown(database_url: str) -> None:
-    connection = await _admin_connection(database_url)
+    connection = await admin_connection(database_url)
     try:
         await connection.execute(
             "DELETE FROM membership WHERE tenant_id IN"
@@ -105,10 +67,9 @@ async def _teardown(database_url: str) -> None:
         await connection.execute(
             "DELETE FROM app_user WHERE auth_user_id = ANY($1)", [_USER, f"{_USER}-other"]
         )
-        await connection.execute(f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {_PROBE_ROLE}")
-        await connection.execute(f"DROP ROLE IF EXISTS {_PROBE_ROLE}")
     finally:
         await connection.close()
+    await drop_probe_role(database_url)
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +85,7 @@ def migrated_database(database_url: str) -> Iterator[None]:
     """Bring the schema to head: an earlier module may have left it at base."""
 
     command.upgrade(Config(str(Path(__file__).parents[2] / "alembic.ini")), "head")
-    asyncio.run(_setup_probe_role(database_url))
+    asyncio.run(create_probe_role(database_url))
     try:
         yield
     finally:
@@ -224,10 +185,7 @@ async def test_dependency_uses_principal_tenant(
     async with with_tenant(session, tenant_b.id):
         session.add(Membership(tenant_id=tenant_b.id, user_id=other_user.id, role=Role.BUYER))
 
-    probe_url = make_url(_async_database_url(database_url)).set(
-        username=_PROBE_ROLE, password=_PROBE_PASSWORD
-    )
-    probe_engine = create_async_engine(probe_url, poolclass=NullPool)
+    probe_engine = create_async_engine(probe_url(database_url), poolclass=NullPool)
     application = create_app(settings)
     application.include_router(probe_router)
     application.state.jwks_transport = jwks_transport

@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from app.migrations.rls import disable_tenant_rls, enable_tenant_rls
 from sqlalchemy.dialects.postgresql import CITEXT
 
 # revision identifiers, used by Alembic.
@@ -79,19 +80,11 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_membership_tenant_id"), "membership", ["tenant_id"])
 
-    op.execute("ALTER TABLE membership ENABLE ROW LEVEL SECURITY")
-    op.execute("ALTER TABLE membership FORCE ROW LEVEL SECURITY")
-    op.execute(
-        """
-        CREATE POLICY membership_tenant_isolation ON membership
-        USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
-        WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid)
-        """
-    )
+    enable_tenant_rls(op, "membership")
 
 
 def downgrade() -> None:
-    op.execute("DROP POLICY IF EXISTS membership_tenant_isolation ON membership")
+    disable_tenant_rls(op, "membership")
     op.drop_table("membership")
     op.drop_table("app_user")
     op.drop_table("tenant")
