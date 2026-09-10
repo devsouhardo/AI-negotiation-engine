@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed check check-api check-web check-auth fmt lint api-install web-install install
+.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed check check-api check-web check-auth fmt lint api-install api-types web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -48,6 +48,9 @@ test-web:
 web:
 	@pnpm -C apps/web run dev
 
+api-types:
+	@pnpm -C apps/web run gen:api
+
 e2e:
 	@echo "e2e: not wired yet, see plan/issues"
 
@@ -65,7 +68,7 @@ check-api:
 	# check_rls added by issue 017
 
 check-web:
-	@if [ -f apps/web/tsconfig.json ]; then pnpm -C apps/web run check; else echo "web: skipped, no tsconfig yet"; fi
+	@if [ -f apps/web/tsconfig.json ]; then pnpm -C apps/web run check && pnpm -C apps/web run check:api-types; else echo "web: skipped, no tsconfig yet"; fi
 
 check-auth:
 	@if [ -f apps/auth/tsconfig.json ]; then pnpm -C apps/auth run check; else echo "auth: skipped, no tsconfig yet"; fi

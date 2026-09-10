@@ -8,11 +8,14 @@
     "preview": "vite preview",
     "check": "tsc --noEmit && eslint .",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "gen:api": "bash scripts/gen-api-types.sh",
+    "check:api-types": "bash scripts/gen-api-types.sh --check && echo \"API types up to date\""
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.12",
     "@tanstack/react-router": "^1.147.3",
+    "openapi-fetch": "^0.14.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
@@ -31,6 +34,8 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "globals": "^16.5.0",
     "jsdom": "^27.0.0",
+    "openapi-typescript": "^7.9.1",
+    "prettier": "^3.6.2",
     "tailwindcss": "^4.1.14",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.46.3",
