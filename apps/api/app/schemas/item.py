@@ -1,0 +1,125 @@
+"""Canonical item, pack, and catalog-item API schemas."""
+
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CanonicalItemCreate(BaseModel):
+    """Fields accepted when creating a canonical item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    base_unit: str = Field(min_length=1)
+    category: str | None = None
+
+
+class ItemPackCreate(BaseModel):
+    """Fields accepted when adding a pack to a canonical item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pack_name: str = Field(min_length=1)
+    units_per_pack: Decimal | None = Field(default=None, gt=0)
+
+
+class PackConfirm(BaseModel):
+    """Optional replacement quantity supplied when confirming a pack."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    units_per_pack: Decimal | None = Field(default=None, gt=0)
+
+
+class ItemPackOut(BaseModel):
+    """Pack returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    canonical_item_id: UUID
+    pack_name: str
+    units_per_pack: Decimal | None
+    confirmed: bool
+    confirmed_by: UUID | None
+    confirmed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CanonicalItemOut(BaseModel):
+    """Canonical item returned by the API with packs embedded."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    name: str
+    base_unit: str
+    category: str | None
+    packs: list[ItemPackOut] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class CanonicalItemPage(BaseModel):
+    """Offset-paginated canonical item listing."""
+
+    items: list[CanonicalItemOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class CatalogItemCreate(BaseModel):
+    """Fields accepted when creating a supplier catalog item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_id: UUID
+    supplier_sku: str | None = None
+    description: str = Field(min_length=1)
+    canonical_item_id: UUID | None = None
+    item_pack_id: UUID | None = None
+
+
+class CatalogItemPatch(BaseModel):
+    """Canonical mapping fields accepted when patching a catalog item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_item_id: UUID | None = None
+    item_pack_id: UUID | None = None
+
+
+class CatalogItemOut(BaseModel):
+    """Catalog item returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    supplier_id: UUID
+    supplier_sku: str | None
+    description: str
+    canonical_item_id: UUID | None
+    item_pack_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+__all__ = [
+    "CanonicalItemCreate",
+    "CanonicalItemOut",
+    "CanonicalItemPage",
+    "CatalogItemCreate",
+    "CatalogItemOut",
+    "CatalogItemPatch",
+    "ItemPackCreate",
+    "ItemPackOut",
+    "PackConfirm",
+]

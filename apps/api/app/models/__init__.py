@@ -9,6 +9,7 @@ from app.models.document import (
     DocumentSource,
     DocumentStatus,
 )
+from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
@@ -21,12 +22,15 @@ __all__ = [
     "AgentRun",
     "AppUser",
     "AuditLog",
+    "CanonicalItem",
+    "CatalogItem",
     "ContactSource",
     "Document",
     "DocumentChunk",
     "DocumentKind",
     "DocumentSource",
     "DocumentStatus",
+    "ItemPack",
     "Job",
     "Membership",
     "ReviewItem",

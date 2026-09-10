@@ -11,6 +11,7 @@ from app.middleware import RequestIdMiddleware
 from app.observability.sentry import init_sentry
 from app.routers.documents import router as documents_router
 from app.routers.health import router as health_router
+from app.routers.items import router as items_router
 from app.routers.settings import router as settings_router
 from app.routers.suppliers import router as suppliers_router
 from app.routers.version import router as version_router
@@ -32,6 +33,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(version_router)
     app.include_router(settings_router)
     app.include_router(documents_router)
+    app.include_router(items_router)
     app.include_router(suppliers_router)
 
 

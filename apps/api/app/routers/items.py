@@ -1,0 +1,390 @@
+"""Tenant-scoped canonical item, pack, and catalog-item endpoints."""
+
+from typing import Annotated, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import ColumnElement, func, select, true
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.auth.principal import Principal, current_principal
+from app.db.tenant import tenant_session
+from app.errors import Conflict, NotFound, ValidationFailed
+from app.models.item import CanonicalItem, CatalogItem, ItemPack
+from app.models.supplier import Supplier
+from app.schemas.item import (
+    CanonicalItemCreate,
+    CanonicalItemOut,
+    CanonicalItemPage,
+    CatalogItemCreate,
+    CatalogItemOut,
+    CatalogItemPatch,
+    ItemPackCreate,
+    ItemPackOut,
+    PackConfirm,
+)
+from app.services.audit import audit, snapshot
+from app.services.items import confirm_pack
+
+router = APIRouter(tags=["items"])
+
+
+def _item_conflict(existing: CanonicalItem) -> Conflict:
+    return Conflict(
+        f"Canonical item already exists with id {existing.id}",
+        type="canonical_item_exists",
+        title="Canonical item already exists",
+    )
+
+
+def _pack_conflict(existing: ItemPack) -> Conflict:
+    return Conflict(
+        f"Item pack already exists with id {existing.id}",
+        type="pack_exists",
+        title="Pack already exists",
+    )
+
+
+def _catalog_conflict(existing: CatalogItem) -> Conflict:
+    return Conflict(
+        f"Catalog item already exists with id {existing.id}",
+        type="catalog_item_exists",
+        title="Catalog item already exists",
+    )
+
+
+async def _item_or_404(session: AsyncSession, item_id: UUID) -> CanonicalItem:
+    item = await session.scalar(
+        select(CanonicalItem)
+        .options(selectinload(CanonicalItem.packs))
+        .where(CanonicalItem.id == item_id)
+    )
+    if item is None:
+        raise NotFound(f"Canonical item {item_id} was not found")
+    return item
+
+
+async def _insert_item(session: AsyncSession, item: CanonicalItem) -> None:
+    existing = await session.scalar(select(CanonicalItem).where(CanonicalItem.name == item.name))
+    if existing is not None:
+        raise _item_conflict(existing)
+    try:
+        async with session.begin_nested():
+            session.add(item)
+            await session.flush()
+    except IntegrityError as exc:
+        existing = await session.scalar(
+            select(CanonicalItem).where(CanonicalItem.name == item.name)
+        )
+        if existing is not None:
+            raise _item_conflict(existing) from exc
+        raise
+
+
+async def _insert_pack(session: AsyncSession, pack: ItemPack) -> None:
+    existing = await session.scalar(
+        select(ItemPack).where(
+            ItemPack.canonical_item_id == pack.canonical_item_id,
+            ItemPack.pack_name == pack.pack_name,
+        )
+    )
+    if existing is not None:
+        raise _pack_conflict(existing)
+    try:
+        async with session.begin_nested():
+            session.add(pack)
+            await session.flush()
+    except IntegrityError as exc:
+        existing = await session.scalar(
+            select(ItemPack).where(
+                ItemPack.canonical_item_id == pack.canonical_item_id,
+                ItemPack.pack_name == pack.pack_name,
+            )
+        )
+        if existing is not None:
+            raise _pack_conflict(existing) from exc
+        raise
+
+
+async def _insert_catalog_item(session: AsyncSession, item: CatalogItem) -> None:
+    if item.supplier_sku is not None:
+        existing = await session.scalar(
+            select(CatalogItem).where(
+                CatalogItem.supplier_id == item.supplier_id,
+                CatalogItem.supplier_sku == item.supplier_sku,
+            )
+        )
+        if existing is not None:
+            raise _catalog_conflict(existing)
+    try:
+        async with session.begin_nested():
+            session.add(item)
+            await session.flush()
+    except IntegrityError as exc:
+        if item.supplier_sku is not None:
+            existing = await session.scalar(
+                select(CatalogItem).where(
+                    CatalogItem.supplier_id == item.supplier_id,
+                    CatalogItem.supplier_sku == item.supplier_sku,
+                )
+            )
+            if existing is not None:
+                raise _catalog_conflict(existing) from exc
+        raise
+
+
+async def _validate_pack_item(
+    session: AsyncSession,
+    canonical_item_id: UUID | None,
+    item_pack_id: UUID | None,
+) -> None:
+    if item_pack_id is None:
+        return
+    if canonical_item_id is None:
+        raise ValidationFailed(
+            "item_pack_id requires a matching canonical_item_id",
+            type="pack_item_mismatch",
+            title="Pack does not belong to item",
+        )
+    pack = await session.scalar(select(ItemPack).where(ItemPack.id == item_pack_id))
+    if pack is None or pack.canonical_item_id != canonical_item_id:
+        raise ValidationFailed(
+            "item_pack_id does not belong to canonical_item_id",
+            type="pack_item_mismatch",
+            title="Pack does not belong to item",
+        )
+
+
+@router.post("/items", response_model=CanonicalItemOut, status_code=201)
+async def create_item(
+    payload: CanonicalItemCreate,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CanonicalItem:
+    """Create a canonical item and record the mutation."""
+
+    item = CanonicalItem.new(
+        tenant_id=principal.tenant_id,
+        name=payload.name,
+        base_unit=payload.base_unit,
+        category=payload.category,
+    )
+    await _insert_item(session, item)
+    await session.refresh(item)
+    await audit(
+        session,
+        action="canonical_item.create",
+        entity_type="canonical_item",
+        entity_id=item.id,
+        after=cast("dict[str, object]", snapshot(item)),
+        actor=principal,
+    )
+    await session.flush()
+    return item
+
+
+def _item_filter(q: str, category: str | None) -> ColumnElement[bool]:
+    filters: list[ColumnElement[bool]] = []
+    if q:
+        pattern = f"%{q}%"
+        filters.append(CanonicalItem.name.ilike(pattern))
+    if category is not None:
+        filters.append(CanonicalItem.category == category)
+    if not filters:
+        return true()
+    return filters[0] if len(filters) == 1 else filters[0] & filters[1]
+
+
+@router.get("/items", response_model=CanonicalItemPage)
+async def list_items(
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    q: str = Query(default=""),
+    category: str | None = Query(default=None),
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> CanonicalItemPage:
+    """List canonical items with their packs embedded."""
+
+    search_filter = _item_filter(q, category)
+    total = int(
+        await session.scalar(select(func.count(CanonicalItem.id)).where(search_filter)) or 0
+    )
+    items = list(
+        (
+            await session.scalars(
+                select(CanonicalItem)
+                .options(selectinload(CanonicalItem.packs))
+                .where(search_filter)
+                .order_by(CanonicalItem.name, CanonicalItem.id)
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+    )
+    return CanonicalItemPage(
+        items=[CanonicalItemOut.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/items/{item_id}", response_model=CanonicalItemOut)
+async def get_item(
+    item_id: UUID,
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CanonicalItem:
+    """Return one canonical item with its packs."""
+
+    return await _item_or_404(session, item_id)
+
+
+@router.post("/items/{item_id}/packs", response_model=ItemPackOut, status_code=201)
+async def create_pack(
+    item_id: UUID,
+    payload: ItemPackCreate,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ItemPack:
+    """Create an unconfirmed pack for a canonical item."""
+
+    item = await _item_or_404(session, item_id)
+    pack = ItemPack.new(
+        tenant_id=principal.tenant_id,
+        canonical_item_id=item.id,
+        pack_name=payload.pack_name,
+        units_per_pack=payload.units_per_pack,
+    )
+    await _insert_pack(session, pack)
+    await session.refresh(pack)
+    await audit(
+        session,
+        action="item_pack.create",
+        entity_type="item_pack",
+        entity_id=pack.id,
+        after=cast("dict[str, object]", snapshot(pack)),
+        actor=principal,
+    )
+    await session.flush()
+    return pack
+
+
+@router.post("/packs/{pack_id}/confirm", response_model=ItemPackOut)
+async def confirm_item_pack(
+    pack_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    payload: PackConfirm | None = None,
+) -> ItemPack:
+    """Confirm an unresolved pack through the shared service operation."""
+
+    return await confirm_pack(
+        session,
+        principal,
+        pack_id,
+        None if payload is None else payload.units_per_pack,
+    )
+
+
+@router.post("/catalog-items", response_model=CatalogItemOut, status_code=201)
+async def create_catalog_item(
+    payload: CatalogItemCreate,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CatalogItem:
+    """Create a supplier catalog row without inferring a canonical match."""
+
+    supplier = await session.scalar(select(Supplier).where(Supplier.id == payload.supplier_id))
+    if supplier is None:
+        raise NotFound(f"Supplier {payload.supplier_id} was not found")
+    if payload.canonical_item_id is not None:
+        await _item_or_404(session, payload.canonical_item_id)
+    await _validate_pack_item(session, payload.canonical_item_id, payload.item_pack_id)
+    item = CatalogItem.new(
+        tenant_id=principal.tenant_id,
+        supplier_id=supplier.id,
+        supplier_sku=payload.supplier_sku,
+        description=payload.description,
+        canonical_item_id=payload.canonical_item_id,
+        item_pack_id=payload.item_pack_id,
+    )
+    await _insert_catalog_item(session, item)
+    await session.refresh(item)
+    await audit(
+        session,
+        action="catalog_item.create",
+        entity_type="catalog_item",
+        entity_id=item.id,
+        after=cast("dict[str, object]", snapshot(item)),
+        actor=principal,
+    )
+    await session.flush()
+    return item
+
+
+@router.get("/catalog-items", response_model=list[CatalogItemOut])
+async def list_catalog_items(
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    supplier_id: Annotated[UUID | None, Query()] = None,
+    canonical_item_id: Annotated[UUID | None, Query()] = None,
+) -> list[CatalogItem]:
+    """List supplier catalog rows using optional supplier and item filters."""
+
+    filters: list[ColumnElement[bool]] = []
+    if supplier_id is not None:
+        filters.append(CatalogItem.supplier_id == supplier_id)
+    if canonical_item_id is not None:
+        filters.append(CatalogItem.canonical_item_id == canonical_item_id)
+    statement = select(CatalogItem).order_by(CatalogItem.description, CatalogItem.id)
+    if filters:
+        statement = statement.where(*filters)
+    return list((await session.scalars(statement)).all())
+
+
+@router.patch("/catalog-items/{catalog_item_id}", response_model=CatalogItemOut)
+async def patch_catalog_item(
+    catalog_item_id: UUID,
+    payload: CatalogItemPatch,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CatalogItem:
+    """Update only the canonical mapping of a catalog row."""
+
+    item = await session.scalar(select(CatalogItem).where(CatalogItem.id == catalog_item_id))
+    if item is None:
+        raise NotFound(f"Catalog item {catalog_item_id} was not found")
+    canonical_item_id = (
+        payload.canonical_item_id
+        if "canonical_item_id" in payload.model_fields_set
+        else item.canonical_item_id
+    )
+    item_pack_id = (
+        payload.item_pack_id if "item_pack_id" in payload.model_fields_set else item.item_pack_id
+    )
+    if canonical_item_id is not None:
+        await _item_or_404(session, canonical_item_id)
+    await _validate_pack_item(session, canonical_item_id, item_pack_id)
+    before = snapshot(item)
+    item.canonical_item_id = canonical_item_id
+    item.item_pack_id = item_pack_id
+    await session.flush()
+    await session.refresh(item)
+    await audit(
+        session,
+        action="catalog_item.update",
+        entity_type="catalog_item",
+        entity_id=item.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(item)),
+        actor=principal,
+    )
+    await session.flush()
+    return item
+
+
+__all__ = ["router"]
