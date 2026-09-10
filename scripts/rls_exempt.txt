@@ -1,0 +1,2 @@
+tenant: global table
+app_user: global table
