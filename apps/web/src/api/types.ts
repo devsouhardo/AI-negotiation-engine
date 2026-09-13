@@ -178,6 +178,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/invoices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Invoices
+     * @description List tenant-visible invoices ordered newest first.
+     */
+    get: operations["list_invoices_invoices_get"];
+    put?: never;
+    /**
+     * Create Invoice
+     * @description Create an invoice with inline lines and record the mutation.
+     */
+    post: operations["create_invoice_invoices_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/invoices/{invoice_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Invoice
+     * @description Return one invoice with its lines.
+     */
+    get: operations["get_invoice_invoices__invoice_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Patch Invoice
+     * @description Set the payment date and audit the payment mutation.
+     */
+    patch: operations["patch_invoice_invoices__invoice_id__patch"];
+    trace?: never;
+  };
   "/items": {
     parameters: {
       query?: never;
@@ -1253,6 +1301,176 @@ export interface components {
       detail?: components["schemas"]["ValidationError"][];
     };
     /**
+     * InvoiceCreate
+     * @description Fields accepted when creating an invoice and its inline lines.
+     */
+    InvoiceCreate: {
+      /** Currency */
+      currency: string;
+      /** Document Id */
+      document_id?: string | null;
+      /** Invoice Number */
+      invoice_number: string;
+      /**
+       * Issued At
+       * Format: date
+       */
+      issued_at: string;
+      /** Lines */
+      lines: components["schemas"]["InvoiceLineCreate"][];
+      /** Paid At */
+      paid_at?: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+    };
+    /**
+     * InvoiceLineCreate
+     * @description Fields accepted for one inline invoice line.
+     */
+    InvoiceLineCreate: {
+      /** Catalog Item Id */
+      catalog_item_id?: string | null;
+      /** Description */
+      description: string;
+      /** Line No */
+      line_no: number;
+      /** @default goods */
+      line_type: components["schemas"]["LineType"];
+      /** Quantity */
+      quantity: number | string;
+      /** Site Id */
+      site_id?: string | null;
+      /** Tax Included */
+      tax_included?: boolean | null;
+      /** Tax Rate */
+      tax_rate?: number | string | null;
+      /** Unit */
+      unit: string;
+      /** Unit Price */
+      unit_price: number | string;
+    };
+    /**
+     * InvoiceLineOut
+     * @description Invoice line returned by the API.
+     */
+    InvoiceLineOut: {
+      /** Catalog Item Id */
+      catalog_item_id: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Description */
+      description: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Invoice Id
+       * Format: uuid
+       */
+      invoice_id: string;
+      /** Line No */
+      line_no: number;
+      line_type: components["schemas"]["LineType"];
+      /** Quantity */
+      quantity: string;
+      /** Site Id */
+      site_id: string | null;
+      /** Tax Included */
+      tax_included: boolean | null;
+      /** Tax Rate */
+      tax_rate: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** Unit */
+      unit: string;
+      /** Unit Price */
+      unit_price: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * InvoiceOut
+     * @description Invoice returned by the API, including its lines.
+     */
+    InvoiceOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Document Id */
+      document_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Invoice Number */
+      invoice_number: string;
+      /**
+       * Issued At
+       * Format: date
+       */
+      issued_at: string;
+      /** Lines */
+      lines?: components["schemas"]["InvoiceLineOut"][];
+      /** Paid At */
+      paid_at: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * InvoicePage
+     * @description Offset-paginated invoice listing.
+     */
+    InvoicePage: {
+      /** Items */
+      items: components["schemas"]["InvoiceOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * InvoicePatch
+     * @description The only invoice field that can be changed after creation.
+     */
+    InvoicePatch: {
+      /** Paid At */
+      paid_at?: string | null;
+    };
+    /**
      * ItemPackCreate
      * @description Fields accepted when adding a pack to a canonical item.
      */
@@ -1303,6 +1521,12 @@ export interface components {
        */
       updated_at: string;
     };
+    /**
+     * LineType
+     * @description Classification for a monetary invoice or quote line.
+     * @enum {string}
+     */
+    LineType: "goods" | "freight" | "discount" | "tax" | "other";
     /**
      * MailboxOut
      * @description A connected mailbox as the API returns it.
@@ -2773,6 +2997,213 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_invoices_invoices_get: {
+    parameters: {
+      query?: {
+        supplier_id?: string | null;
+        since?: string | null;
+        until?: string | null;
+        paid?: boolean | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InvoicePage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_invoice_invoices_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InvoiceCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InvoiceOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_invoice_invoices__invoice_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invoice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InvoiceOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  patch_invoice_invoices__invoice_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invoice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InvoicePatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InvoiceOut"];
+        };
       };
       /** @description Validation Error */
       422: {

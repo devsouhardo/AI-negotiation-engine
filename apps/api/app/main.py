@@ -12,6 +12,7 @@ from app.observability.sentry import init_sentry
 from app.routers.contracts import router as contracts_router
 from app.routers.documents import router as documents_router
 from app.routers.health import router as health_router
+from app.routers.invoices import router as invoices_router
 from app.routers.items import router as items_router
 from app.routers.mailboxes import router as mailboxes_router
 from app.routers.price_observations import router as price_observations_router
@@ -39,6 +40,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(settings_router)
     app.include_router(documents_router)
     app.include_router(items_router)
+    app.include_router(invoices_router)
     app.include_router(mailboxes_router)
     app.include_router(price_observations_router)
     app.include_router(purchase_requests_router)

@@ -10,6 +10,8 @@ from app.models.document import (
     DocumentSource,
     DocumentStatus,
 )
+from app.models.enums import LineType
+from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
 from app.models.mailbox import MailboxConnection, MailboxStatus
@@ -43,8 +45,11 @@ __all__ = [
     "DocumentKind",
     "DocumentSource",
     "DocumentStatus",
+    "Invoice",
+    "InvoiceLine",
     "ItemPack",
     "Job",
+    "LineType",
     "MailboxConnection",
     "MailboxStatus",
     "Membership",
