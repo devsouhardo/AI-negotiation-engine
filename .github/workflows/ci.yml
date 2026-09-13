@@ -119,7 +119,7 @@ jobs:
       - name: install MinIO client
         run: |
           curl --fail --silent --show-error --location \
-            https://dl.min.io/client/mc/release/linux-amd64/mc \
+            https://dl.min.io/aistor/mc/release/linux-amd64/mc \
             --output "$RUNNER_TEMP/mc"
           chmod +x "$RUNNER_TEMP/mc"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
