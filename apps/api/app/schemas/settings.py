@@ -84,6 +84,7 @@ class TenantSettingsRead(BaseModel):
     autonomy_level: int
     won_definition: str = DEFAULT_WON_DEFINITION
     single_site: bool
+    compare_across_sites: bool = False
     checklist: dict[ChecklistItem, ChecklistStatus]
     created_at: datetime
     updated_at: datetime
@@ -118,6 +119,7 @@ class TenantSettingsUpdate(BaseModel):
     autonomy_level: int | None = Field(default=None, ge=0, le=2)
     won_definition: str | None = None
     single_site: bool | None = None
+    compare_across_sites: bool | None = None
     checklist: dict[ChecklistItem, ChecklistStatus] | None = None
 
     _CURRENCY_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Z]{3}$")

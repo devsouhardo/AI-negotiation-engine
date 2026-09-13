@@ -116,7 +116,7 @@ class InvoiceLine(TenantMixin, TimestampMixin, Base):
     )
     tax_included: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
-    site_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    site_id: Mapped[UUID | None] = mapped_column(ForeignKey("site.id"), nullable=True, index=True)
 
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
     catalog_item: Mapped[CatalogItem | None] = relationship()

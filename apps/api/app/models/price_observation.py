@@ -63,7 +63,7 @@ class PriceObservation(TenantMixin, TimestampMixin, Base):
     freight_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     incoterm: Mapped[str | None] = mapped_column(Text, nullable=True)
     payment_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
-    site_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    site_id: Mapped[UUID | None] = mapped_column(ForeignKey("site.id"), nullable=True, index=True)
     normalized_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     normalization_status: Mapped[str] = mapped_column(
         Text,

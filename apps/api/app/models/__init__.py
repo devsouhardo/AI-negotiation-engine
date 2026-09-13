@@ -29,6 +29,7 @@ from app.models.quote import Incoterm, QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.rfq import Rfq, RfqLine, RfqStatus
 from app.models.savings import SavingsEvent, SavingsStage
+from app.models.site import Site
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from app.models.tenant_settings import TenantSettings
@@ -83,6 +84,7 @@ __all__ = [
     "Role",
     "SavingsEvent",
     "SavingsStage",
+    "Site",
     "SourceType",
     "Supplier",
     "SupplierContact",

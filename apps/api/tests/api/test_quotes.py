@@ -8,6 +8,8 @@ import httpx
 import pytest
 from app.config import Settings
 from app.db.session import get_session
+from app.db.tenant import with_tenant
+from app.models.site import Site
 from app.models.tenant import Tenant
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -122,7 +124,11 @@ async def test_create_meridian_quote_all_fields_round_trip(
     rfq = await _rfq_with_line(client, headers, cast("str", item["id"]))
     supplier = await _supplier(client, headers, "Meridian Foods")
     rfq_line_id = _first_line_id(rfq)
-    site_id = str(uuid4())
+    site = Site.new(tenant_id=tenant.id, name="Meridian HQ", country="US")
+    async with with_tenant(db, tenant.id):
+        db.add(site)
+        await db.flush()
+    site_id = str(site.id)
     evidence_document_id = str(uuid4())
 
     response = await client.post(

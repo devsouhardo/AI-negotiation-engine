@@ -171,7 +171,7 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
 
     incoterm: Mapped[str | None] = mapped_column(Text, nullable=True)
     payment_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
-    site_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    site_id: Mapped[UUID | None] = mapped_column(ForeignKey("site.id"), nullable=True, index=True)
     effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     evidence_document_id: Mapped[UUID | None] = mapped_column(nullable=True)

@@ -21,6 +21,7 @@ from app.routers.purchase_requests import router as purchase_requests_router
 from app.routers.quotes import router as quotes_router
 from app.routers.rfqs import router as rfqs_router
 from app.routers.settings import router as settings_router
+from app.routers.sites import router as sites_router
 from app.routers.suppliers import router as suppliers_router
 from app.routers.version import router as version_router
 
@@ -40,6 +41,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(auth_router)
     app.include_router(version_router)
     app.include_router(settings_router)
+    app.include_router(sites_router)
     app.include_router(documents_router)
     app.include_router(items_router)
     app.include_router(invoices_router)

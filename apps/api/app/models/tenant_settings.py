@@ -55,6 +55,9 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
     single_site: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    compare_across_sites: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     checklist: Mapped[dict[str, str]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"
     )
@@ -83,6 +86,7 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
             autonomy_level=1,
             won_definition=DEFAULT_WON_DEFINITION,
             single_site=True,
+            compare_across_sites=False,
             checklist={},
         )
 

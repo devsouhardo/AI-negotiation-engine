@@ -17,6 +17,7 @@ from app.errors import AppError
 from app.models.tenant_settings import DEFAULT_WON_DEFINITION, TenantSettings
 from app.schemas.settings import TenantSettingsUpdate
 from app.services.audit import audit, snapshot
+from app.services.sites import default_site
 
 
 async def get_or_create_settings(session: AsyncSession, tenant_id: UUID) -> TenantSettings:
@@ -35,6 +36,7 @@ async def get_or_create_settings(session: AsyncSession, tenant_id: UUID) -> Tena
             autonomy_level=1,
             won_definition=DEFAULT_WON_DEFINITION,
             single_site=True,
+            compare_across_sites=False,
             checklist={},
         )
         .on_conflict_do_nothing(index_elements=[TenantSettings.tenant_id])
@@ -45,6 +47,7 @@ async def get_or_create_settings(session: AsyncSession, tenant_id: UUID) -> Tena
     )
     if settings is None:
         raise RuntimeError("tenant settings row could not be created or selected")
+    await default_site(session, tenant_id)
     return settings
 
 
@@ -86,6 +89,8 @@ async def update_settings(
         settings.won_definition = patch.won_definition
     if patch.single_site is not None:
         settings.single_site = patch.single_site
+    if patch.compare_across_sites is not None:
+        settings.compare_across_sites = patch.compare_across_sites
     if patch.checklist is not None:
         checklist = dict(settings.checklist)
         checklist.update({item.value: status.value for item, status in patch.checklist.items()})

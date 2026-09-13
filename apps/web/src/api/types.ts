@@ -726,6 +726,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Sites
+     * @description List sites, creating the initial default site when needed.
+     */
+    get: operations["list_sites_sites_get"];
+    put?: never;
+    /**
+     * Create Site
+     * @description Create a site only after the tenant opts out of single-site mode.
+     */
+    post: operations["create_site_sites_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sites/{site_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Patch Site
+     * @description Update site details while preserving the default-site invariant.
+     */
+    patch: operations["patch_site_sites__site_id__patch"];
+    trace?: never;
+  };
   "/suppliers": {
     parameters: {
       query?: never;
@@ -2782,6 +2826,77 @@ export interface components {
      */
     Role: "admin" | "buyer";
     /**
+     * SiteCreate
+     * @description Fields accepted when creating a site.
+     */
+    SiteCreate: {
+      /** Address */
+      address?: {
+        [key: string]: unknown;
+      } | null;
+      /** Country */
+      country: string;
+      /**
+       * Is Default
+       * @default false
+       */
+      is_default: boolean;
+      /** Name */
+      name: string;
+    };
+    /**
+     * SiteOut
+     * @description A persisted tenant site.
+     */
+    SiteOut: {
+      /** Address */
+      address: {
+        [key: string]: unknown;
+      } | null;
+      /** Country */
+      country: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Default */
+      is_default: boolean;
+      /** Name */
+      name: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * SitePatch
+     * @description Fields that may be changed after a site is created.
+     */
+    SitePatch: {
+      /** Address */
+      address?: {
+        [key: string]: unknown;
+      } | null;
+      /** Country */
+      country?: string | null;
+      /** Is Default */
+      is_default?: boolean | null;
+      /** Name */
+      name?: string | null;
+    };
+    /**
      * SourceType
      * @description Source row kind for an observed price.
      * @enum {string}
@@ -2875,6 +2990,11 @@ export interface components {
         [key: string]: components["schemas"]["ChecklistStatus"];
       };
       /**
+       * Compare Across Sites
+       * @default false
+       */
+      compare_across_sites: boolean;
+      /**
        * Created At
        * Format: date-time
        */
@@ -2928,6 +3048,8 @@ export interface components {
       checklist?: {
         [key: string]: components["schemas"]["ChecklistStatus"];
       } | null;
+      /** Compare Across Sites */
+      compare_across_sites?: boolean | null;
       /** Digest Enabled */
       digest_enabled?: boolean | null;
       region?: components["schemas"]["Region"] | null;
@@ -5363,6 +5485,148 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TenantSettingsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_sites_sites_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SiteOut"][];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_site_sites_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SiteCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SiteOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  patch_site_sites__site_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        site_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SitePatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SiteOut"];
         };
       };
       /** @description Validation Error */
