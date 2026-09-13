@@ -590,6 +590,118 @@ export interface paths {
     patch: operations["patch_purchase_request_purchase_requests__request_id__patch"];
     trace?: never;
   };
+  "/quotes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Quotes
+     * @description List supplier quotes, optionally filtered by RFQ, supplier or status.
+     */
+    get: operations["list_quotes_quotes_get"];
+    put?: never;
+    /**
+     * Create Quote
+     * @description Create a supplier quote, with any inline lines, exactly as quoted.
+     */
+    post: operations["create_quote_quotes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/quotes/{quote_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Quote
+     * @description Return a supplier quote and all tenant-visible lines.
+     */
+    get: operations["get_quote_quotes__quote_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Patch Quote
+     * @description Update a supplier quote's status. sent_at and 'sent' are set elsewhere.
+     */
+    patch: operations["patch_quote_quotes__quote_id__patch"];
+    trace?: never;
+  };
+  "/rfqs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Rfqs
+     * @description List RFQs, optionally restricted to one status.
+     */
+    get: operations["list_rfqs_rfqs_get"];
+    put?: never;
+    /**
+     * Create Rfq
+     * @description Create an RFQ, in draft status, with any inline lines.
+     */
+    post: operations["create_rfq_rfqs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/rfqs/{rfq_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Rfq
+     * @description Return an RFQ and all tenant-visible lines.
+     */
+    get: operations["get_rfq_rfqs__rfq_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/rfqs/{rfq_id}/lines": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Line
+     * @description Add a line to an existing RFQ.
+     */
+    post: operations["add_line_rfqs__rfq_id__lines_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/settings": {
     parameters: {
       query?: never;
@@ -1251,6 +1363,16 @@ export interface components {
       | "review"
       | "quarantined"
       | "failed";
+    /**
+     * EvidenceOffsets
+     * @description Character offsets of the quoted evidence span within the source document.
+     */
+    EvidenceOffsets: {
+      /** End */
+      end: number;
+      /** Start */
+      start: number;
+    };
     /** ExclusivityConstraint */
     ExclusivityConstraint: {
       /** Clause Ref */
@@ -1300,6 +1422,23 @@ export interface components {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /**
+     * Incoterm
+     * @description The eleven Incoterm 2020 codes recognised by the ledger.
+     * @enum {string}
+     */
+    Incoterm:
+      | "EXW"
+      | "FCA"
+      | "CPT"
+      | "CIP"
+      | "DAP"
+      | "DPU"
+      | "DDP"
+      | "FAS"
+      | "FOB"
+      | "CFR"
+      | "CIF";
     /**
      * InvoiceCreate
      * @description Fields accepted when creating an invoice and its inline lines.
@@ -2217,6 +2356,261 @@ export interface components {
     PurchaseRequestStatus:
       "draft" | "open" | "rfq_sent" | "closed" | "cancelled";
     /**
+     * QuoteCreate
+     * @description Fields accepted when creating a supplier quote.
+     */
+    QuoteCreate: {
+      /** Currency */
+      currency: string;
+      /** Document Id */
+      document_id?: string | null;
+      /** Lines */
+      lines?: components["schemas"]["QuoteLineCreate"][];
+      /**
+       * Quoted At
+       * Format: date
+       */
+      quoted_at: string;
+      /** Reference */
+      reference?: string | null;
+      /** Rfq Id */
+      rfq_id?: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Valid Until */
+      valid_until?: string | null;
+    };
+    /**
+     * QuoteLineCreate
+     * @description Fields accepted when adding a line to a supplier quote.
+     */
+    QuoteLineCreate: {
+      /** Canonical Item Id */
+      canonical_item_id?: string | null;
+      /** Catalog Item Id */
+      catalog_item_id?: string | null;
+      /** Currency */
+      currency: string;
+      /** Discount Amount */
+      discount_amount?: number | string | null;
+      /** Discount Pct */
+      discount_pct?: number | string | null;
+      /** Effective Date */
+      effective_date?: string | null;
+      /** Evidence Document Id */
+      evidence_document_id?: string | null;
+      evidence_offsets?: components["schemas"]["EvidenceOffsets"] | null;
+      /** Evidence Page */
+      evidence_page?: number | null;
+      /** Evidence Span */
+      evidence_span?: string | null;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /** Freight Amount */
+      freight_amount?: number | string | null;
+      incoterm?: components["schemas"]["Incoterm"] | null;
+      /** Item Pack Id */
+      item_pack_id?: string | null;
+      /** Line No */
+      line_no: number;
+      /** @default goods */
+      line_type: components["schemas"]["LineType"];
+      /** Min Quantity */
+      min_quantity?: number | string | null;
+      /** Pack Name */
+      pack_name?: string | null;
+      /** Pack Qty Claimed */
+      pack_qty_claimed?: number | string | null;
+      /** Payment Terms */
+      payment_terms?: string | null;
+      /** Quantity */
+      quantity?: number | string | null;
+      /** Quoted Price */
+      quoted_price: number | string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      /** Rfq Line Id */
+      rfq_line_id?: string | null;
+      /** Site Id */
+      site_id?: string | null;
+      /** Supplier Description */
+      supplier_description: string;
+      /** Supplier Sku */
+      supplier_sku?: string | null;
+      /** Tax Included */
+      tax_included?: boolean | null;
+      /** Tax Rate */
+      tax_rate?: number | string | null;
+    };
+    /**
+     * QuoteLineOut
+     * @description A persisted quote line, with every field stored exactly as written.
+     */
+    QuoteLineOut: {
+      /** Canonical Item Id */
+      canonical_item_id: string | null;
+      /** Catalog Item Id */
+      catalog_item_id: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Discount Amount */
+      discount_amount: string | null;
+      /** Discount Pct */
+      discount_pct: string | null;
+      /** Effective Date */
+      effective_date: string | null;
+      /** Evidence Document Id */
+      evidence_document_id: string | null;
+      /** Evidence Offsets */
+      evidence_offsets: {
+        [key: string]: unknown;
+      } | null;
+      /** Evidence Page */
+      evidence_page: number | null;
+      /** Evidence Span */
+      evidence_span: string | null;
+      /** Extraction Confidence */
+      extraction_confidence: string | null;
+      /** Freight Amount */
+      freight_amount: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      incoterm: components["schemas"]["Incoterm"] | null;
+      /** Item Pack Id */
+      item_pack_id: string | null;
+      /** Line No */
+      line_no: number;
+      line_type: components["schemas"]["LineType"];
+      /** Min Quantity */
+      min_quantity: string | null;
+      /** Pack Name */
+      pack_name: string | null;
+      /** Pack Qty Claimed */
+      pack_qty_claimed: string | null;
+      /** Payment Terms */
+      payment_terms: string | null;
+      /** Quantity */
+      quantity: string | null;
+      /** Quoted Price */
+      quoted_price: string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      /** Rfq Line Id */
+      rfq_line_id: string | null;
+      /** Site Id */
+      site_id: string | null;
+      /** Supplier Description */
+      supplier_description: string;
+      /**
+       * Supplier Quote Id
+       * Format: uuid
+       */
+      supplier_quote_id: string;
+      /** Supplier Sku */
+      supplier_sku: string | null;
+      /** Tax Included */
+      tax_included: boolean | null;
+      /** Tax Rate */
+      tax_rate: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * QuoteOut
+     * @description A persisted supplier quote with all of its lines.
+     */
+    QuoteOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Document Id */
+      document_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Lines */
+      lines: components["schemas"]["QuoteLineOut"][];
+      /**
+       * Quoted At
+       * Format: date
+       */
+      quoted_at: string;
+      /** Reference */
+      reference: string | null;
+      /** Rfq Id */
+      rfq_id: string | null;
+      status: components["schemas"]["QuoteStatus"];
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Valid Until */
+      valid_until: string | null;
+    };
+    /**
+     * QuotePage
+     * @description A bounded supplier-quote listing.
+     */
+    QuotePage: {
+      /** Items */
+      items: components["schemas"]["QuoteOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * QuotePatch
+     * @description The only field a PATCH may change: status is set here, never sent_at.
+     */
+    QuotePatch: {
+      status: components["schemas"]["QuoteStatus"];
+    };
+    /**
+     * QuoteStatus
+     * @description The lifecycle state of a supplier quote.
+     * @enum {string}
+     */
+    QuoteStatus: "received" | "extracted" | "review" | "superseded";
+    /**
      * Region
      * @description Supported processing regions.
      * @enum {string}
@@ -2248,6 +2642,140 @@ export interface components {
       /** Term Months */
       term_months?: number | null;
     };
+    /**
+     * RfqCreate
+     * @description Fields accepted when creating an RFQ.
+     */
+    RfqCreate: {
+      /** Due At */
+      due_at?: string | null;
+      /** Lines */
+      lines?: components["schemas"]["RfqLineCreate"][];
+      /** Purchase Request Id */
+      purchase_request_id?: string | null;
+      /** Title */
+      title: string;
+    };
+    /**
+     * RfqLineCreate
+     * @description Fields accepted when adding a line to an RFQ.
+     */
+    RfqLineCreate: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Line No */
+      line_no: number;
+      /** Quantity */
+      quantity: number | string;
+      /** Site Id */
+      site_id?: string | null;
+      /** Unit */
+      unit: string;
+    };
+    /**
+     * RfqLineOut
+     * @description A persisted RFQ line.
+     */
+    RfqLineOut: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Line No */
+      line_no: number;
+      /** Quantity */
+      quantity: string;
+      /**
+       * Rfq Id
+       * Format: uuid
+       */
+      rfq_id: string;
+      /** Site Id */
+      site_id: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** Unit */
+      unit: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * RfqOut
+     * @description A persisted RFQ with all of its lines.
+     */
+    RfqOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Due At */
+      due_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Lines */
+      lines: components["schemas"]["RfqLineOut"][];
+      /** Purchase Request Id */
+      purchase_request_id: string | null;
+      /** Sent At */
+      sent_at: string | null;
+      status: components["schemas"]["RfqStatus"];
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** Title */
+      title: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * RfqPage
+     * @description A bounded RFQ listing.
+     */
+    RfqPage: {
+      /** Items */
+      items: components["schemas"]["RfqOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * RfqStatus
+     * @description The lifecycle state of an RFQ.
+     * @enum {string}
+     */
+    RfqStatus: "draft" | "sent" | "closed";
     /**
      * Role
      * @enum {string}
@@ -4336,6 +4864,416 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PurchaseRequestOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_quotes_quotes_get: {
+    parameters: {
+      query?: {
+        rfq_id?: string | null;
+        supplier_id?: string | null;
+        status?: components["schemas"]["QuoteStatus"] | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuotePage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_quote_quotes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuoteCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_quote_quotes__quote_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  patch_quote_quotes__quote_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuotePatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_rfqs_rfqs_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["RfqStatus"] | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_rfq_rfqs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RfqCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_rfq_rfqs__rfq_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        rfq_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  add_line_rfqs__rfq_id__lines_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        rfq_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RfqLineCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqLineOut"];
         };
       };
       /** @description Validation Error */

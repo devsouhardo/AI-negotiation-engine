@@ -23,7 +23,9 @@ from app.models.purchase import (
     PurchaseRequestLine,
     PurchaseRequestStatus,
 )
+from app.models.quote import Incoterm, QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
+from app.models.rfq import Rfq, RfqLine, RfqStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from app.models.tenant_settings import TenantSettings
@@ -45,6 +47,7 @@ __all__ = [
     "DocumentKind",
     "DocumentSource",
     "DocumentStatus",
+    "Incoterm",
     "Invoice",
     "InvoiceLine",
     "ItemPack",
@@ -60,13 +63,19 @@ __all__ = [
     "PurchaseRequest",
     "PurchaseRequestLine",
     "PurchaseRequestStatus",
+    "QuoteLine",
+    "QuoteStatus",
     "ReviewItem",
     "ReviewKind",
     "ReviewStatus",
+    "Rfq",
+    "RfqLine",
+    "RfqStatus",
     "Role",
     "SourceType",
     "Supplier",
     "SupplierContact",
+    "SupplierQuote",
     "Tenant",
     "TenantSettings",
     "WorkerHeartbeat",
