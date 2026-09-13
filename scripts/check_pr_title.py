@@ -55,6 +55,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "SDK",
     "Better",
     "Cloudflare",
+    "Harbor",
 }
 
 

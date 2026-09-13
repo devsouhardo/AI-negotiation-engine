@@ -22,6 +22,7 @@ from scripts.check_pr_title import validate  # type: ignore[import-not-found]  #
         "fix(web)!: drop legacy route",
         "feat(web): Better Auth client, sign-in and sign-up screens",
         "chore(infra): Cloudflare R2 buckets and CORS for presigned browser PUT",
+        "feat(api): Harbor Fresh Foods seed dataset and make seed",
     ],
 )
 def test_valid_titles(title: str) -> None:
