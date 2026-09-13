@@ -1,0 +1,223 @@
+"""The Harbor Fresh Foods seed is complete, repeatable, and safe to reset."""
+
+from collections.abc import AsyncIterator
+from uuid import uuid4
+
+import pytest
+from app.db.tenant import with_tenant
+from app.models.contract import ConstraintKind, Contract, ContractConstraint
+from app.models.item import CanonicalItem, ItemPack
+from app.models.negotiation import Negotiation
+from app.models.quote import SupplierQuote
+from app.models.savings import SavingsEvent, SavingsStage
+from app.models.supplier import Supplier, SupplierContact
+from app.models.tenant import Tenant
+from app.seed.harbor_fresh import SeedRefused, _reset_seeded, seed_tenant
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+
+@pytest.fixture
+async def seeded_session(engine: AsyncEngine) -> AsyncIterator[tuple[AsyncSession, Tenant]]:
+    """Use a unique committed tenant because the seed owns its transaction.
+
+    ``seed_tenant`` commits for real (that is the point of an idempotent seed
+    tool), so this fixture must delete everything it left behind. Without
+    this, the committed rows outlive the test and are visible to every other
+    test sharing the same database for the rest of the session.
+    """
+
+    slug = f"seed-{uuid4().hex[:12]}"
+    async with AsyncSession(engine, expire_on_commit=False) as session:
+        result = await seed_tenant(slug, session=session)
+        tenant = result.tenant
+        try:
+            yield session, tenant
+        finally:
+            async with with_tenant(session, tenant.id):
+                await _reset_seeded(session, tenant.id)
+                # A test may add its own out-of-band row (e.g. proving --reset
+                # leaves manual rows alone); sweep those too so the tenant
+                # itself can be deleted.
+                await session.execute(
+                    delete(SupplierContact).where(SupplierContact.tenant_id == tenant.id)
+                )
+                await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
+            await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
+            await session.commit()
+
+
+async def test_seed_twice_is_idempotent(seeded_session: tuple[AsyncSession, Tenant]) -> None:
+    session, tenant = seeded_session
+    before: dict[str, int] = {}
+    async with with_tenant(session, tenant.id):
+        for model in (Supplier, CanonicalItem, SupplierQuote, Contract, Negotiation, SavingsEvent):
+            before[model.__tablename__] = len((await session.scalars(select(model))).all())
+
+    result = await seed_tenant(tenant.slug, session=session)
+    assert result.changed is False
+    async with with_tenant(session, tenant.id):
+        after = {
+            model.__tablename__: len((await session.scalars(select(model))).all())
+            for model in (
+                Supplier,
+                CanonicalItem,
+                SupplierQuote,
+                Contract,
+                Negotiation,
+                SavingsEvent,
+            )
+        }
+    assert after == before
+
+
+async def test_counts_match_dataset(seeded_session: tuple[AsyncSession, Tenant]) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        assert (
+            len(
+                (
+                    await session.scalars(select(Supplier).where(Supplier.tenant_id == tenant.id))
+                ).all()
+            )
+            == 6
+        )
+        assert (
+            len(
+                (
+                    await session.scalars(
+                        select(CanonicalItem).where(CanonicalItem.tenant_id == tenant.id)
+                    )
+                ).all()
+            )
+            == 6
+        )
+        assert (
+            len(
+                (
+                    await session.scalars(
+                        select(SupplierQuote).where(SupplierQuote.tenant_id == tenant.id)
+                    )
+                ).all()
+            )
+            == 4
+        )
+        assert (
+            len(
+                (
+                    await session.scalars(select(Contract).where(Contract.tenant_id == tenant.id))
+                ).all()
+            )
+            == 3
+        )
+        assert (
+            len(
+                (
+                    await session.scalars(
+                        select(Negotiation).where(Negotiation.tenant_id == tenant.id)
+                    )
+                ).all()
+            )
+            == 1
+        )
+        realized = (
+            await session.scalars(
+                select(SavingsEvent).where(
+                    SavingsEvent.tenant_id == tenant.id,
+                    SavingsEvent.status == SavingsStage.REALIZED.value,
+                )
+            )
+        ).all()
+        assert len(realized) == 1
+
+
+async def test_apex_do_not_cite_and_confidentiality_constraint(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        apex = await session.scalar(
+            select(Supplier).where(
+                Supplier.tenant_id == tenant.id,
+                Supplier.name == "Apex Packaging Co",
+            )
+        )
+        assert apex is not None
+        assert apex.do_not_cite is True
+        contract = await session.scalar(
+            select(Contract).where(
+                Contract.tenant_id == tenant.id,
+                Contract.reference == "CON-11",
+            )
+        )
+        assert contract is not None
+        constraint = await session.scalar(
+            select(ContractConstraint).where(
+                ContractConstraint.contract_id == contract.id,
+                ContractConstraint.tenant_id == tenant.id,
+                ContractConstraint.kind == ConstraintKind.CONFIDENTIALITY.value,
+            )
+        )
+        assert constraint is not None
+        assert constraint.value == {"pricing_confidential": True}
+
+
+async def test_crestline_case_pack_unconfirmed(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        item = await session.scalar(
+            select(CanonicalItem).where(
+                CanonicalItem.tenant_id == tenant.id,
+                CanonicalItem.name == "Nitrile gloves, medium",
+            )
+        )
+        assert item is not None
+        case = await session.scalar(
+            select(ItemPack).where(
+                ItemPack.canonical_item_id == item.id,
+                ItemPack.tenant_id == tenant.id,
+                ItemPack.pack_name == "case",
+            )
+        )
+        assert case is not None
+        assert case.units_per_pack == 1000
+        assert case.confirmed is False
+
+
+async def test_reset_removes_only_seeded_rows(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        manual = Supplier.new(
+            tenant_id=tenant.id,
+            name="Manual Supplier",
+            normalized_name="manual supplier",
+            do_not_cite=False,
+        )
+        session.add(manual)
+
+    await seed_tenant(tenant.slug, session=session, reset=True)
+    async with with_tenant(session, tenant.id):
+        suppliers = (
+            await session.scalars(select(Supplier).where(Supplier.tenant_id == tenant.id))
+        ).all()
+        assert {supplier.name for supplier in suppliers} == {
+            "Manual Supplier",
+            "Apex Packaging Co",
+            "Meridian Supplies",
+            "Crestline Distribution",
+            "Nordic Labels AB",
+            "Delta Gloves GmbH",
+            "Bluepeak Logistics",
+        }
+
+
+async def test_refuses_in_production(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    with pytest.raises(SeedRefused, match="production"):
+        await seed_tenant(tenant.slug, session=session, env="production")

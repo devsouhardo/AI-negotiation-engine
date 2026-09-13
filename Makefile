@@ -55,8 +55,9 @@ e2e:
 	@echo "e2e: not wired yet, see plan/issues"
 
 seed:
+	@test -n "$(TENANT)" || (echo "usage: make seed TENANT=harbor-fresh [RESET=1]" >&2; exit 1)
 	@test -f apps/auth/package.json && pnpm -C apps/auth seed || echo "seed: auth not present"
-	@echo "seed: api dataset not wired yet, see plan/issues"
+	@cd apps/api && uv run python scripts/seed.py --tenant "$(TENANT)" $(if $(RESET),--reset,)
 
 check:
 	@$(MAKE) check-api
