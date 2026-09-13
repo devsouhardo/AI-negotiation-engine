@@ -14,6 +14,13 @@ from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
 from app.models.mailbox import MailboxConnection, MailboxStatus
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
+from app.models.purchase import (
+    PurchaseOrder,
+    PurchaseOrderLine,
+    PurchaseRequest,
+    PurchaseRequestLine,
+    PurchaseRequestStatus,
+)
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
@@ -43,6 +50,11 @@ __all__ = [
     "Membership",
     "NormalizationStatus",
     "PriceObservation",
+    "PurchaseOrder",
+    "PurchaseOrderLine",
+    "PurchaseRequest",
+    "PurchaseRequestLine",
+    "PurchaseRequestStatus",
     "ReviewItem",
     "ReviewKind",
     "ReviewStatus",

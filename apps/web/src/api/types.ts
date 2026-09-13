@@ -450,6 +450,98 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/purchase-orders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Purchase Orders
+     * @description List orders with optional supplier and inclusive date filters.
+     */
+    get: operations["list_purchase_orders_purchase_orders_get"];
+    put?: never;
+    /**
+     * Create Purchase Order Route
+     * @description Create a purchase order or replay an identical payload.
+     */
+    post: operations["create_purchase_order_route_purchase_orders_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/purchase-orders/{order_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Purchase Order
+     * @description Return one tenant-visible purchase order with its lines.
+     */
+    get: operations["get_purchase_order_purchase_orders__order_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/purchase-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Purchase Requests
+     * @description List purchase requests, optionally filtered by lifecycle status.
+     */
+    get: operations["list_purchase_requests_purchase_requests_get"];
+    put?: never;
+    /**
+     * Create Purchase Request
+     * @description Create a draft purchase request owned by the authenticated requester.
+     */
+    post: operations["create_purchase_request_purchase_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/purchase-requests/{request_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Purchase Request
+     * @description Return one tenant-visible purchase request with its lines.
+     */
+    get: operations["get_purchase_request_purchase_requests__request_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Patch Purchase Request
+     * @description Apply one named legal status transition and audit it.
+     */
+    patch: operations["patch_purchase_request_purchase_requests__request_id__patch"];
+    trace?: never;
+  };
   "/settings": {
     parameters: {
       query?: never;
@@ -1632,6 +1724,274 @@ export interface components {
       /** Type */
       type: string;
     };
+    /**
+     * PurchaseOrderCreate
+     * @description Fields accepted when creating a purchase order.
+     */
+    PurchaseOrderCreate: {
+      /** Currency */
+      currency: string;
+      /** Lines */
+      lines: components["schemas"]["PurchaseOrderLineCreate"][];
+      /**
+       * Ordered At
+       * Format: date
+       */
+      ordered_at: string;
+      /** Po Number */
+      po_number: string;
+      /** Site Id */
+      site_id?: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+    };
+    /**
+     * PurchaseOrderLineCreate
+     * @description A priced line accepted during purchase-order creation.
+     */
+    PurchaseOrderLineCreate: {
+      /** Catalog Item Id */
+      catalog_item_id?: string | null;
+      /** Description */
+      description: string;
+      /** Quantity */
+      quantity: number | string;
+      /** Site Id */
+      site_id?: string | null;
+      /** Tax Included */
+      tax_included?: boolean | null;
+      /** Tax Rate */
+      tax_rate?: number | string | null;
+      /** Unit */
+      unit: string;
+      /** Unit Price */
+      unit_price: number | string;
+    };
+    /**
+     * PurchaseOrderLineOut
+     * @description A persisted purchase-order line.
+     */
+    PurchaseOrderLineOut: {
+      /** Catalog Item Id */
+      catalog_item_id: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Description */
+      description: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Line No */
+      line_no: number;
+      /**
+       * Purchase Order Id
+       * Format: uuid
+       */
+      purchase_order_id: string;
+      /** Quantity */
+      quantity: string;
+      /** Site Id */
+      site_id: string | null;
+      /** Tax Included */
+      tax_included: boolean | null;
+      /** Tax Rate */
+      tax_rate: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** Unit */
+      unit: string;
+      /** Unit Price */
+      unit_price: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * PurchaseOrderOut
+     * @description A persisted purchase order including its lines.
+     */
+    PurchaseOrderOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Lines */
+      lines: components["schemas"]["PurchaseOrderLineOut"][];
+      /**
+       * Ordered At
+       * Format: date
+       */
+      ordered_at: string;
+      /** Po Number */
+      po_number: string;
+      /** Site Id */
+      site_id: string | null;
+      /** Source Hash */
+      source_hash: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * PurchaseRequestCreate
+     * @description Fields accepted when creating a purchase request.
+     */
+    PurchaseRequestCreate: {
+      /** Lines */
+      lines: components["schemas"]["PurchaseRequestLineCreate"][];
+      /** Needed By */
+      needed_by?: string | null;
+      /** Notes */
+      notes?: string | null;
+    };
+    /**
+     * PurchaseRequestLineCreate
+     * @description A requested line accepted during purchase-request creation.
+     */
+    PurchaseRequestLineCreate: {
+      /** Canonical Item Id */
+      canonical_item_id?: string | null;
+      /** Description */
+      description: string;
+      /** Quantity */
+      quantity: number | string;
+      /** Site Id */
+      site_id?: string | null;
+      /** Unit */
+      unit: string;
+    };
+    /**
+     * PurchaseRequestLineOut
+     * @description A persisted purchase-request line.
+     */
+    PurchaseRequestLineOut: {
+      /** Canonical Item Id */
+      canonical_item_id: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Description */
+      description: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Line No */
+      line_no: number;
+      /**
+       * Purchase Request Id
+       * Format: uuid
+       */
+      purchase_request_id: string;
+      /** Quantity */
+      quantity: string;
+      /** Site Id */
+      site_id: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** Unit */
+      unit: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * PurchaseRequestOut
+     * @description A persisted purchase request including its lines.
+     */
+    PurchaseRequestOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Lines */
+      lines: components["schemas"]["PurchaseRequestLineOut"][];
+      /** Needed By */
+      needed_by: string | null;
+      /** Notes */
+      notes: string | null;
+      /**
+       * Requester User Id
+       * Format: uuid
+       */
+      requester_user_id: string;
+      status: components["schemas"]["PurchaseRequestStatus"];
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * PurchaseRequestPatch
+     * @description The only mutable purchase-request field exposed by this issue.
+     */
+    PurchaseRequestPatch: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "draft" | "open" | "closed" | "cancelled";
+    };
+    /**
+     * PurchaseRequestStatus
+     * @description Lifecycle states for a buyer's purchase request.
+     * @enum {string}
+     */
+    PurchaseRequestStatus:
+      "draft" | "open" | "rfq_sent" | "closed" | "cancelled";
     /**
      * Region
      * @description Supported processing regions.
@@ -3192,6 +3552,359 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PriceObservationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_purchase_orders_purchase_orders_get: {
+    parameters: {
+      query?: {
+        supplier_id?: string | null;
+        since?: string | null;
+        until?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrderOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_purchase_order_route_purchase_orders_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PurchaseOrderCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrderOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_purchase_order_purchase_orders__order_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrderOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_purchase_requests_purchase_requests_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["PurchaseRequestStatus"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseRequestOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_purchase_request_purchase_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PurchaseRequestCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseRequestOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_purchase_request_purchase_requests__request_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseRequestOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  patch_purchase_request_purchase_requests__request_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PurchaseRequestPatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseRequestOut"];
         };
       };
       /** @description Validation Error */
