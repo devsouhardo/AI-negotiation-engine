@@ -1,6 +1,7 @@
 """Database models package."""
 
 from app.models.agent import AgentAction, AgentRun
+from app.models.approval import Approval, ApprovalStatus
 from app.models.audit import AuditLog
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.document import (
@@ -15,6 +16,7 @@ from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
 from app.models.mailbox import MailboxConnection, MailboxStatus
+from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.purchase import (
     PurchaseOrder,
@@ -26,6 +28,7 @@ from app.models.purchase import (
 from app.models.quote import Incoterm, QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.rfq import Rfq, RfqLine, RfqStatus
+from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from app.models.tenant_settings import TenantSettings
@@ -35,6 +38,8 @@ __all__ = [
     "AgentAction",
     "AgentRun",
     "AppUser",
+    "Approval",
+    "ApprovalStatus",
     "AuditLog",
     "CanonicalItem",
     "CatalogItem",
@@ -56,6 +61,9 @@ __all__ = [
     "MailboxConnection",
     "MailboxStatus",
     "Membership",
+    "Negotiation",
+    "NegotiationMessage",
+    "NegotiationState",
     "NormalizationStatus",
     "PriceObservation",
     "PurchaseOrder",
@@ -71,7 +79,10 @@ __all__ = [
     "Rfq",
     "RfqLine",
     "RfqStatus",
+    "RiskTier",
     "Role",
+    "SavingsEvent",
+    "SavingsStage",
     "SourceType",
     "Supplier",
     "SupplierContact",
