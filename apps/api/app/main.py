@@ -14,6 +14,7 @@ from app.routers.documents import router as documents_router
 from app.routers.health import router as health_router
 from app.routers.items import router as items_router
 from app.routers.mailboxes import router as mailboxes_router
+from app.routers.price_observations import router as price_observations_router
 from app.routers.settings import router as settings_router
 from app.routers.suppliers import router as suppliers_router
 from app.routers.version import router as version_router
@@ -37,6 +38,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(documents_router)
     app.include_router(items_router)
     app.include_router(mailboxes_router)
+    app.include_router(price_observations_router)
     app.include_router(suppliers_router)
     app.include_router(contracts_router)
 

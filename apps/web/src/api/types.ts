@@ -406,6 +406,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/price-observations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Observations
+     * @description List observations with deterministic newest-first ordering.
+     */
+    get: operations["list_observations_price_observations_get"];
+    put?: never;
+    /**
+     * Create Observation
+     * @description Record one source price and audit the immutable fact.
+     */
+    post: operations["create_observation_price_observations_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/price-observations/{observation_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Observation
+     * @description Return one tenant-visible price observation.
+     */
+    get: operations["get_observation_price_observations__observation_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/settings": {
     parameters: {
       query?: never;
@@ -1253,6 +1297,12 @@ export interface components {
       period: "year" | "month";
     };
     /**
+     * NormalizationStatus
+     * @description State of deterministic unit-price normalization.
+     * @enum {string}
+     */
+    NormalizationStatus: "pending" | "normalized" | "unresolved";
+    /**
      * OAuthCallback
      * @description The hosted-auth code the web app forwards after Nylas redirects back.
      *
@@ -1360,6 +1410,159 @@ export interface components {
       /** Index */
       index?: string | null;
     };
+    /**
+     * PriceObservationCreate
+     * @description Fields accepted when recording an observed supplier price.
+     */
+    PriceObservationCreate: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Currency */
+      currency: string;
+      /** Freight Amount */
+      freight_amount?: number | string | null;
+      /** Incoterm */
+      incoterm?:
+        | (
+            | "EXW"
+            | "FCA"
+            | "CPT"
+            | "CIP"
+            | "DAP"
+            | "DPU"
+            | "DDP"
+            | "FAS"
+            | "FOB"
+            | "CFR"
+            | "CIF"
+          )
+        | null;
+      /** Item Pack Id */
+      item_pack_id?: string | null;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Payment Terms */
+      payment_terms?: string | null;
+      /** Quantity */
+      quantity?: number | string | null;
+      /** Quoted Price */
+      quoted_price: number | string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      /** Site Id */
+      site_id?: string | null;
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string;
+      source_type: components["schemas"]["SourceType"];
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Tax Included */
+      tax_included?: boolean | null;
+      /** Tax Rate */
+      tax_rate?: number | string | null;
+    };
+    /**
+     * PriceObservationOut
+     * @description A persisted price observation.
+     */
+    PriceObservationOut: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Freight Amount */
+      freight_amount: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Incoterm */
+      incoterm: string | null;
+      /** Item Pack Id */
+      item_pack_id: string | null;
+      /** Normalization Detail */
+      normalization_detail: {
+        [key: string]: unknown;
+      };
+      normalization_status: components["schemas"]["NormalizationStatus"];
+      /** Normalized Unit Price */
+      normalized_unit_price: string | null;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Payment Terms */
+      payment_terms: string | null;
+      /** Quantity */
+      quantity: string | null;
+      /** Quoted Price */
+      quoted_price: string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      /** Site Id */
+      site_id: string | null;
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string;
+      source_type: components["schemas"]["SourceType"];
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Tax Included */
+      tax_included: boolean | null;
+      /** Tax Rate */
+      tax_rate: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * PriceObservationPage
+     * @description Offset-paginated observations.
+     */
+    PriceObservationPage: {
+      /** Items */
+      items: components["schemas"]["PriceObservationOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
     /** PricingConstraint */
     PricingConstraint: {
       /** Clause Ref */
@@ -1466,6 +1669,12 @@ export interface components {
      * @enum {string}
      */
     Role: "admin" | "buyer";
+    /**
+     * SourceType
+     * @description Source row kind for an observed price.
+     * @enum {string}
+     */
+    SourceType: "invoice" | "po" | "quote" | "catalog" | "csv";
     /**
      * SupplierCreate
      * @description Fields accepted when creating a supplier.
@@ -2826,6 +3035,163 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ItemPackOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_observations_price_observations_get: {
+    parameters: {
+      query?: {
+        canonical_item_id?: string | null;
+        supplier_id?: string | null;
+        source_type?: components["schemas"]["SourceType"] | null;
+        since?: string | null;
+        until?: string | null;
+        normalization_status?:
+          components["schemas"]["NormalizationStatus"] | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PriceObservationPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_observation_price_observations_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PriceObservationCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PriceObservationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_observation_price_observations__observation_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        observation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PriceObservationOut"];
         };
       };
       /** @description Validation Error */
