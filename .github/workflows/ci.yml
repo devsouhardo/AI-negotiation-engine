@@ -115,7 +115,7 @@ jobs:
         run: |
           docker run --detach --name ci-minio --publish 9000:9000 \
             --env MINIO_ROOT_USER=apron --env MINIO_ROOT_PASSWORD=apronapron \
-            minio/minio:latest server /data
+            quay.io/minio/minio:latest server /data
       - name: install MinIO client
         run: |
           curl --fail --silent --show-error --location \
