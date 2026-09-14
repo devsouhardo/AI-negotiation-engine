@@ -13,6 +13,7 @@ from app.models.document import (
     DocumentStatus,
 )
 from app.models.enums import LineType
+from app.models.import_mapping import ImportMapping, TaxConvention, Template
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
@@ -56,6 +57,7 @@ __all__ = [
     "DocumentKind",
     "DocumentSource",
     "DocumentStatus",
+    "ImportMapping",
     "Incoterm",
     "Invoice",
     "InvoiceLine",
@@ -92,6 +94,8 @@ __all__ = [
     "Supplier",
     "SupplierContact",
     "SupplierQuote",
+    "TaxConvention",
+    "Template",
     "Tenant",
     "TenantDeletionLog",
     "TenantExport",
