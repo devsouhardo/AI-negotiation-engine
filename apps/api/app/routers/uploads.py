@@ -1,0 +1,160 @@
+"""Presigned uploads and storage-backed document finalization."""
+
+import hashlib
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, cast
+
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.auth.deps import require
+from app.auth.permissions import Permission
+from app.auth.principal import Principal, current_principal
+from app.db.tenant import tenant_session
+from app.errors import AppError, Conflict, NotFound
+from app.integrations.storage import (
+    MAX_UPLOAD_SIZE,
+    PRESIGN_EXPIRY_SECONDS,
+    Storage,
+    build_storage_key,
+    get_storage,
+)
+from app.logging import get_logger
+from app.models.document import Document
+from app.routers.documents import DocumentRead
+from app.schemas.uploads import DocumentCreate, UploadRequest, UploadResponse
+from app.services.audit import audit, snapshot
+
+router = APIRouter(tags=["uploads"])
+logger = get_logger()
+
+_ALLOWED_MIMES = frozenset(
+    {
+        "application/pdf",
+        "text/csv",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "message/rfc822",
+    }
+)
+
+
+def _hash_object(storage: Storage, key: str) -> str:
+    digest = hashlib.sha256()
+    for chunk in storage.open_stream(key):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+@router.post("/uploads", response_model=UploadResponse)
+async def create_upload(
+    body: UploadRequest,
+    principal: Annotated[Principal, Depends(require(Permission.DOCUMENT_WRITE))],
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> UploadResponse:
+    """Prepare a direct browser PUT into the caller's tenant prefix."""
+
+    if body.size > MAX_UPLOAD_SIZE:
+        raise AppError(
+            "The upload exceeds the 50 MiB limit",
+            status=413,
+            type="upload_too_large",
+            title="Upload too large",
+        )
+    if body.mime not in _ALLOWED_MIMES:
+        raise AppError(
+            f"Unsupported upload media type: {body.mime}",
+            status=415,
+            type="unsupported_media_type",
+            title="Unsupported media type",
+        )
+
+    key = build_storage_key(principal.tenant_id, body.filename)
+    upload_url = await run_in_threadpool(storage.presign_put, key, body.mime, body.size)
+    return UploadResponse(
+        upload_url=upload_url,
+        storage_key=key,
+        expires_at=datetime.now(UTC) + timedelta(seconds=PRESIGN_EXPIRY_SECONDS),
+    )
+
+
+@router.post("/documents", response_model=DocumentRead, status_code=201)
+async def finalize_document(
+    body: DocumentCreate,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    storage: Annotated[Storage, Depends(get_storage)],
+    principal: Annotated[Principal, Depends(current_principal)],
+) -> DocumentRead:
+    """Hash a completed storage object and create its document metadata row."""
+
+    tenant_prefix = f"t/{principal.tenant_id}/"
+    if not body.storage_key.startswith(tenant_prefix):
+        raise NotFound("Document not found")
+
+    object_info = await run_in_threadpool(storage.head, body.storage_key)
+    if object_info is None:
+        raise Conflict(
+            "The upload has not completed",
+            type="upload_incomplete",
+            title="Upload incomplete",
+        )
+    if object_info.size > MAX_UPLOAD_SIZE:
+        raise AppError(
+            "The upload exceeds the 50 MiB limit",
+            status=413,
+            type="upload_too_large",
+            title="Upload too large",
+        )
+
+    sha256 = await run_in_threadpool(_hash_object, storage, body.storage_key)
+    document = Document.new(
+        tenant_id=principal.tenant_id,
+        storage_key=body.storage_key,
+        filename=body.filename,
+        mime=object_info.mime,
+        size=object_info.size,
+        sha256=sha256,
+        source=body.source.value,
+        supplier_id=body.supplier_id,
+        kind="unknown",
+        status="received",
+    )
+    try:
+        async with session.begin_nested():
+            session.add(document)
+            await session.flush()
+    except IntegrityError:
+        existing = await session.scalar(
+            select(Document).where(
+                Document.tenant_id == principal.tenant_id,
+                Document.sha256 == sha256,
+            )
+        )
+        if existing is None:
+            raise
+        response.status_code = 200
+        logger.info(
+            "document_finalize_duplicate",
+            storage_key=body.storage_key,
+            sha256=sha256,
+        )
+        return DocumentRead.model_validate(existing)
+
+    await audit(
+        session,
+        action="document.created",
+        entity_type="document",
+        entity_id=document.id,
+        after=cast("dict[str, object]", snapshot(document)),
+        actor=principal,
+    )
+    await session.flush()
+    logger.info("document_created", storage_key=body.storage_key, sha256=sha256)
+    return DocumentRead.model_validate(document)
+
+
+__all__ = ["router"]

@@ -1,0 +1,160 @@
+"""Small S3-compatible object-storage client used by upload and ingestion flows."""
+
+import re
+import unicodedata
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import TYPE_CHECKING, Annotated, cast
+from uuid import UUID
+
+import boto3  # type: ignore[import-untyped]
+from botocore.config import Config as BotoConfig  # type: ignore[import-untyped]
+from botocore.exceptions import ClientError  # type: ignore[import-untyped]
+from fastapi import Depends
+
+from app.config import Settings, get_settings
+from app.db.base import uuid7
+
+if TYPE_CHECKING:
+    from botocore.response import StreamingBody  # type: ignore[import-untyped]
+
+MAX_UPLOAD_SIZE = 50 * 1024 * 1024
+PRESIGN_EXPIRY_SECONDS = 900
+STORAGE_CHUNK_SIZE = 64 * 1024
+_NOT_FOUND_STATUS = 404
+_PATH_SEPARATOR = re.compile(r"[\\/]+")
+
+
+@dataclass(frozen=True)
+class ObjectInfo:
+    """Metadata returned by an object's HEAD request."""
+
+    size: int
+    mime: str | None
+    etag: str | None = None
+    metadata: dict[str, str] = field(default_factory=dict)
+
+
+def _safe_filename(filename: str) -> str:
+    parts = [part for part in _PATH_SEPARATOR.split(filename) if part not in {"", ".", ".."}]
+    normalized = "_".join(parts)
+    cleaned = "".join(char for char in normalized if unicodedata.category(char) != "Cc")
+    encoded = cleaned.encode("utf-8")[:120]
+    safe = encoded.decode("utf-8", errors="ignore")
+    return safe or "upload"
+
+
+def build_storage_key(tenant_id: UUID, filename: str) -> str:
+    """Build a tenant-scoped, path-safe key for one uploaded object."""
+
+    return f"t/{tenant_id}/doc/{uuid7()}/{_safe_filename(filename)}"
+
+
+class Storage:
+    """Synchronous wrapper around the S3 API shared by MinIO and R2."""
+
+    def __init__(self, endpoint: str, bucket: str, access_key: str, secret_key: str) -> None:
+        self.bucket = bucket
+        region = "auto" if "r2.cloudflarestorage.com" in endpoint else "us-east-1"
+        self._client = boto3.client(
+            "s3",
+            endpoint_url=endpoint,
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key,
+            region_name=region,
+            config=BotoConfig(signature_version="s3v4"),
+        )
+
+    def presign_put(self, key: str, mime: str, max_size: int) -> str:
+        """Return a presigned PUT URL bound to the type and exact content length."""
+
+        return str(
+            self._client.generate_presigned_url(
+                "put_object",
+                Params={
+                    "Bucket": self.bucket,
+                    "Key": key,
+                    "ContentType": mime,
+                    "ContentLength": max_size,
+                },
+                ExpiresIn=PRESIGN_EXPIRY_SECONDS,
+                HttpMethod="PUT",
+            )
+        )
+
+    def head(self, key: str) -> ObjectInfo | None:
+        """Return object metadata or ``None`` when the object does not exist."""
+
+        try:
+            response = self._client.head_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            code = str(exc.response.get("Error", {}).get("Code", ""))
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"404", "NoSuchKey", "NotFound"} or status == _NOT_FOUND_STATUS:
+                return None
+            raise
+        return ObjectInfo(
+            size=int(response["ContentLength"]),
+            mime=response.get("ContentType"),
+            etag=response.get("ETag"),
+            metadata=dict(response.get("Metadata", {})),
+        )
+
+    def open_stream(self, key: str) -> Iterator[bytes]:
+        """Yield one object in bounded chunks and close the response body."""
+
+        response = self._client.get_object(Bucket=self.bucket, Key=key)
+        body = cast("StreamingBody", response["Body"])
+        try:
+            yield from body.iter_chunks(chunk_size=STORAGE_CHUNK_SIZE)
+        finally:
+            body.close()
+
+    def put_bytes(self, key: str, data: bytes, mime: str) -> None:
+        """Write small internal objects such as raw email payloads."""
+
+        self._client.put_object(
+            Bucket=self.bucket,
+            Key=key,
+            Body=data,
+            ContentType=mime,
+        )
+
+    def delete(self, key: str) -> None:
+        """Delete one object; S3 deletion is idempotent."""
+
+        self._client.delete_object(Bucket=self.bucket, Key=key)
+
+
+@lru_cache(maxsize=8)
+def _storage_from_values(endpoint: str, bucket: str, access_key: str, secret_key: str) -> Storage:
+    return Storage(endpoint, bucket, access_key, secret_key)
+
+
+def get_storage(settings: Annotated[Settings, Depends(get_settings)]) -> Storage:
+    """Return one cached client for the configured object-storage endpoint."""
+
+    endpoint = settings.STORAGE_ENDPOINT
+    bucket = settings.STORAGE_BUCKET
+    access_key = settings.STORAGE_ACCESS_KEY
+    secret_key = settings.STORAGE_SECRET_KEY
+    if endpoint is None or bucket is None or access_key is None or secret_key is None:
+        raise RuntimeError("Storage settings are required: endpoint, bucket, access and secret key")
+    return _storage_from_values(
+        endpoint,
+        bucket,
+        access_key.get_secret_value(),
+        secret_key.get_secret_value(),
+    )
+
+
+__all__ = [
+    "MAX_UPLOAD_SIZE",
+    "PRESIGN_EXPIRY_SECONDS",
+    "STORAGE_CHUNK_SIZE",
+    "ObjectInfo",
+    "Storage",
+    "build_storage_key",
+    "get_storage",
+]
