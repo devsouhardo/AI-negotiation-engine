@@ -9,7 +9,9 @@ import asyncio
 import signal
 
 import app.jobs.handlers
-import app.jobs.retention  # noqa: F401 -- side-effect import registers retention handler
+import app.jobs.retention
+import app.jobs.tenant_delete
+import app.jobs.tenant_export  # noqa: F401 -- side-effect import registers job handlers
 from app.config import get_settings
 from app.jobs.cron import run_forever as run_cron_forever
 from app.jobs.worker import Worker

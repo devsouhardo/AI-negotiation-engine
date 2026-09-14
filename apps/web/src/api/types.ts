@@ -886,6 +886,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tenant/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Tenant Delete
+     * @description Queue deletion only after a fresh export and exact slug confirmation.
+     */
+    post: operations["create_tenant_delete_tenant_delete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tenant/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Tenant Export
+     * @description Queue a full tenant export without proxying its archive bytes.
+     */
+    post: operations["create_tenant_export_tenant_export_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/tenant/exports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Tenant Exports
+     * @description List exports and presign completed archives for seven days.
+     */
+    get: operations["list_tenant_exports_tenant_exports_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/uploads": {
     parameters: {
       query?: never;
@@ -3085,6 +3145,84 @@ export interface components {
      * @enum {string}
      */
     TaxDefault: "exclusive" | "inclusive" | "unknown";
+    /**
+     * TenantDeleteEnqueueResponse
+     * @description Acknowledgement returned while a deletion job is queued.
+     */
+    TenantDeleteEnqueueResponse: {
+      /**
+       * Job Id
+       * Format: uuid
+       */
+      job_id: string;
+      /**
+       * Status
+       * @default queued
+       */
+      status: string;
+    };
+    /**
+     * TenantDeleteRequest
+     * @description The explicit tenant-slug confirmation required before deletion.
+     */
+    TenantDeleteRequest: {
+      /** Confirm */
+      confirm: string;
+    };
+    /**
+     * TenantExportEnqueueResponse
+     * @description Acknowledgement returned while an export job is queued.
+     */
+    TenantExportEnqueueResponse: {
+      /**
+       * Export Id
+       * Format: uuid
+       */
+      export_id: string;
+      /**
+       * Job Id
+       * Format: uuid
+       */
+      job_id: string;
+      /**
+       * Status
+       * @default queued
+       */
+      status: string;
+    };
+    /**
+     * TenantExportRead
+     * @description Tenant export metadata and, when available, its temporary download URL.
+     */
+    TenantExportRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Download Url */
+      download_url?: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Manifest Sha256 */
+      manifest_sha256: string | null;
+      /** Row Counts */
+      row_counts: {
+        [key: string]: number;
+      } | null;
+      /** Status */
+      status: string;
+      /** Storage Key */
+      storage_key: string | null;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
     /**
      * TenantSettingsRead
      * @description Settings returned by the API, including derived lock and full checklist.
@@ -6216,6 +6354,133 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_tenant_delete_tenant_delete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TenantDeleteRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantDeleteEnqueueResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_tenant_export_tenant_export_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantExportEnqueueResponse"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_tenant_exports_tenant_exports_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantExportRead"][];
         };
       };
       /** @description Client error */

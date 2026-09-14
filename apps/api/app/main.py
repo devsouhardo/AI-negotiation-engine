@@ -25,6 +25,7 @@ from app.routers.rfqs import router as rfqs_router
 from app.routers.settings import router as settings_router
 from app.routers.sites import router as sites_router
 from app.routers.suppliers import router as suppliers_router
+from app.routers.tenant_admin import router as tenant_admin_router
 from app.routers.uploads import router as uploads_router
 from app.routers.version import router as version_router
 
@@ -59,6 +60,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(quotes_router)
     app.include_router(retention_router)
     app.include_router(uploads_router)
+    app.include_router(tenant_admin_router)
 
 
 def _package_version() -> str:

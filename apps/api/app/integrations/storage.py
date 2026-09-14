@@ -83,6 +83,38 @@ class Storage:
             )
         )
 
+    def presign_get(self, key: str, expires_in: int) -> str:
+        """Return a presigned GET URL for an internal object."""
+
+        return str(
+            self._client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.bucket, "Key": key},
+                ExpiresIn=expires_in,
+                HttpMethod="GET",
+            )
+        )
+
+    def list_prefix(self, prefix: str) -> Iterator[str]:
+        """Yield every object key below ``prefix``, following S3 pages."""
+
+        continuation_token: str | None = None
+        while True:
+            params: dict[str, object] = {"Bucket": self.bucket, "Prefix": prefix}
+            if continuation_token is not None:
+                params["ContinuationToken"] = continuation_token
+            response = self._client.list_objects_v2(**params)
+            for item in response.get("Contents", []):
+                key = item.get("Key")
+                if isinstance(key, str):
+                    yield key
+            if not response.get("IsTruncated"):
+                return
+            next_token = response.get("NextContinuationToken")
+            if not isinstance(next_token, str) or not next_token:
+                return
+            continuation_token = next_token
+
     def head(self, key: str) -> ObjectInfo | None:
         """Return object metadata or ``None`` when the object does not exist."""
 

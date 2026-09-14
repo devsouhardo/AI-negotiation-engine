@@ -33,6 +33,7 @@ from app.models.savings import SavingsEvent, SavingsStage
 from app.models.site import Site
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.tenant import AppUser, Membership, Role, Tenant
+from app.models.tenant_export import TenantDeletionLog, TenantExport
 from app.models.tenant_settings import TenantSettings
 from app.models.worker_heartbeat import WorkerHeartbeat
 
@@ -92,6 +93,8 @@ __all__ = [
     "SupplierContact",
     "SupplierQuote",
     "Tenant",
+    "TenantDeletionLog",
+    "TenantExport",
     "TenantSettings",
     "WorkerHeartbeat",
 ]
