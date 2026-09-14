@@ -182,6 +182,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/documents/{document_id}/columns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Document Columns
+     * @description Return detected columns and three parsed sample rows for a tabular document.
+     */
+    get: operations["get_document_columns_documents__document_id__columns_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/import-mappings": {
     parameters: {
       query?: never;
@@ -1805,6 +1825,18 @@ export interface components {
        * @enum {string}
        */
       action: "discard";
+    };
+    /**
+     * DocumentColumnsRead
+     * @description Detected tabular columns and a bounded preview of parsed rows.
+     */
+    DocumentColumnsRead: {
+      /** Columns */
+      columns: string[];
+      /** Sample */
+      sample: {
+        [key: string]: string | string[] | null;
+      }[];
     };
     /**
      * DocumentCreate
@@ -4757,6 +4789,55 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_document_columns_documents__document_id__columns_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentColumnsRead"];
+        };
       };
       /** @description Validation Error */
       422: {

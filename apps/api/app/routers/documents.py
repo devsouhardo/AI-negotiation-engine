@@ -8,11 +8,14 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.deps import require_role
-from app.auth.principal import Principal
+from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
-from app.errors import Conflict, NotFound
+from app.errors import AppError, Conflict, NotFound
+from app.integrations.storage import Storage, get_storage
+from app.integrations.tabular import parse as parse_tabular
 from app.models.document import (
     Document,
     DocumentChunk,
@@ -20,6 +23,8 @@ from app.models.document import (
     DocumentSource,
     DocumentStatus,
 )
+from app.routers.import_mappings import _TABULAR_MIMES
+from app.schemas.document_columns import DocumentColumnsRead
 from app.services.audit import audit, snapshot
 
 router = APIRouter(tags=["documents"])
@@ -135,6 +140,35 @@ async def get_document(
         chunks_count=chunks_count,
         children=[DocumentRead.model_validate(child) for child in children],
     )
+
+
+@router.get("/documents/{document_id}/columns", response_model=DocumentColumnsRead)
+async def get_document_columns(
+    document_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> DocumentColumnsRead:
+    """Return detected columns and three parsed sample rows for a tabular document."""
+
+    document = await session.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.tenant_id == principal.tenant_id,
+        )
+    )
+    if document is None:
+        raise NotFound("Document not found")
+    if document.mime not in _TABULAR_MIMES:
+        raise AppError(
+            f"Unsupported document media type: {document.mime}",
+            status=415,
+            type="unsupported_media_type",
+            title="Unsupported media type",
+        )
+
+    parsed = await run_in_threadpool(parse_tabular, storage, document.storage_key)
+    return DocumentColumnsRead(columns=parsed.columns, sample=parsed.sample[:3])
 
 
 @router.delete("/documents/{document_id}", status_code=204)
