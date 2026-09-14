@@ -1,0 +1,4 @@
+PO Number;Date;Vendor;Item;Description;Qty;Rate;Amount;Currency;Tax
+PO-2001;2026-08-04;Nordic Farms;Milk Crates;Stackable dairy crates;20;0,55;11,00;EUR;0,00
+PO-2002;2026-08-05;Nordic Farms;Milk Crates;Stackable dairy crates;30;1,25;37,50;EUR;0,00
+PO-2003;2026-08-06;Baltic Foods;Butter Tubs;500g butter tubs;15;2,10;31,50;EUR;0,00
