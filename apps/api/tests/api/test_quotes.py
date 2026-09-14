@@ -225,6 +225,7 @@ async def test_create_crestline_quote_unresolved_pack(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "supplier_description": "Nitrile Gloves, Case",
                     "quoted_price": "470.00",
                     "quoted_unit": "case",
@@ -290,6 +291,7 @@ async def test_rfq_line_from_other_rfq_422(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "rfq_line_id": _first_line_id(rfq_two),
                     "supplier_description": "Nitrile Gloves",
                     "quoted_price": "42.50",
@@ -324,6 +326,7 @@ async def test_tax_rate_over_one_422(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "supplier_description": "Nitrile Gloves",
                     "quoted_price": "0.55",
                     "quoted_unit": "each",
@@ -358,6 +361,7 @@ async def test_evidence_page_zero_422(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "supplier_description": "Nitrile Gloves",
                     "quoted_price": "470.00",
                     "quoted_unit": "case",
@@ -396,6 +400,7 @@ async def test_list_by_rfq_returns_four_quotes(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "rfq_line_id": rfq_line_id,
                     "supplier_description": "Nitrile Gloves, Box of 100",
                     "quoted_price": "48.00",
@@ -423,6 +428,7 @@ async def test_list_by_rfq_returns_four_quotes(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "rfq_line_id": rfq_line_id,
                     "supplier_description": "Nitrile Gloves, Sold Each",
                     "quoted_price": "0.55",
@@ -449,6 +455,7 @@ async def test_list_by_rfq_returns_four_quotes(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "rfq_line_id": rfq_line_id,
                     "supplier_description": "Nitrile Gloves, Case",
                     "quoted_price": "470.00",
@@ -472,6 +479,7 @@ async def test_list_by_rfq_returns_four_quotes(
             "lines": [
                 {
                     "line_no": 1,
+                    "line_type": "goods",
                     "rfq_line_id": rfq_line_id,
                     "supplier_description": "Nitrile Gloves, Box of 100",
                     "quoted_price": "42.50",

@@ -37,7 +37,7 @@ class QuoteLineCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     line_no: int = Field(gt=0)
-    line_type: LineType = LineType.GOODS
+    line_type: LineType
     rfq_line_id: UUID | None = None
 
     supplier_description: str = Field(min_length=1)

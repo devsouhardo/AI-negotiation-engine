@@ -2460,7 +2460,6 @@ export interface components {
       item_pack_id?: string | null;
       /** Line No */
       line_no: number;
-      /** @default goods */
       line_type: components["schemas"]["LineType"];
       /** Min Quantity */
       min_quantity?: number | string | null;
