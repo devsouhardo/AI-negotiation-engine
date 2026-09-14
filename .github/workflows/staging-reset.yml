@@ -1,0 +1,50 @@
+name: staging reset
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apron-staging-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: reset staging seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: staging
+    env:
+      STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+      STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+      STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+      STAGING_COMPOSE_FILE: ${{ vars.STAGING_COMPOSE_FILE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: configure staging SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+
+      - name: configure staging host key
+        env:
+          STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$STAGING_SSH_KNOWN_HOSTS" || {
+            echo "STAGING_SSH_KNOWN_HOSTS is required in the staging environment" >&2
+            exit 1
+          }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: reset Harbor Fresh seed
+        # RESET=1 makes the target pass --reset to scripts/seed.py on the host.
+        run: make seed-staging STAGING_TENANT=harbor-fresh RESET=1

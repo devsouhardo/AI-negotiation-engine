@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed check check-api check-web check-auth fmt lint api-install api-types web-install install
+.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth fmt lint api-install api-types web-install install
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -58,6 +58,18 @@ seed:
 	@test -n "$(TENANT)" || (echo "usage: make seed TENANT=harbor-fresh [RESET=1]" >&2; exit 1)
 	@test -f apps/auth/package.json && pnpm -C apps/auth seed || echo "seed: auth not present"
 	@cd apps/api && uv run python scripts/seed.py --tenant "$(TENANT)" $(if $(RESET),--reset,)
+
+# Run the API seed from the deployed staging compose project. The SSH connection and
+# compose-file path are deliberately required: this repository has no staging host.
+STAGING_SSH_PORT ?= 22
+STAGING_TENANT ?= $(if $(TENANT),$(TENANT),harbor-fresh)
+
+seed-staging:
+	@test -n "$(STAGING_SSH_HOST)" || (echo "seed-staging: STAGING_SSH_HOST is required (no staging host is configured)" >&2; exit 1)
+	@test -n "$(STAGING_SSH_USER)" || (echo "seed-staging: STAGING_SSH_USER is required" >&2; exit 1)
+	@test -n "$(STAGING_COMPOSE_FILE)" || (echo "seed-staging: STAGING_COMPOSE_FILE is required (path on the staging host)" >&2; exit 1)
+	@test -n "$(STAGING_TENANT)" || (echo "seed-staging: STAGING_TENANT is required" >&2; exit 1)
+	@ssh -o BatchMode=yes -p "$(STAGING_SSH_PORT)" "$(STAGING_SSH_USER)@$(STAGING_SSH_HOST)" "docker compose -f $(STAGING_COMPOSE_FILE) run --rm api python scripts/seed.py --tenant $(STAGING_TENANT) $(if $(RESET),--reset,)"
 
 check:
 	@$(MAKE) check-api
