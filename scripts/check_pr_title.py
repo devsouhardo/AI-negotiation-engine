@@ -58,6 +58,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "Harbor",
     "CSV",
     "FX",
+    "Dockerfile",
 }
 
 
@@ -83,7 +84,10 @@ def validate(title: str) -> list[str]:
     problems: list[str] = []
     separator = title.find(": ")
     subject = title[separator + 2 :] if separator >= 0 else ""
-    first_word = subject.split(maxsplit=1)[0] if subject else ""
+    first_word_raw = subject.split(maxsplit=1)[0] if subject else ""
+    # Strip trailing punctuation (e.g. the comma in "Dockerfile, GHCR image...")
+    # so an allowlisted word followed directly by punctuation still matches.
+    first_word = first_word_raw.rstrip(",.:;")
     pattern_title = title
     if first_word in SUBJECT_CASE_ALLOWLIST and subject and subject[0].isupper():
         pattern_title = title[: separator + 2] + subject[0].lower() + subject[1:]
