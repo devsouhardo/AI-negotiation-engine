@@ -22,6 +22,7 @@ import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as DocumentsUploadRouteImport } from './routes/documents.upload'
 import { Route as SetupMailboxesRouteImport } from './routes/setup_.mailboxes'
+import { Route as DocumentsIdMapRouteImport } from './routes/documents.$id.map'
 import { Route as IntegrationsMailboxCallbackRouteImport } from './routes/integrations.mailbox.callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,11 @@ const SetupMailboxesRoute = SetupMailboxesRouteImport.update({
   path: '/setup/mailboxes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocumentsIdMapRoute = DocumentsIdMapRouteImport.update({
+  id: '/documents/$id/map',
+  path: '/documents/$id/map',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IntegrationsMailboxCallbackRoute =
   IntegrationsMailboxCallbackRouteImport.update({
     id: '/integrations/mailbox/callback',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/verify': typeof VerifyRoute
   '/documents/upload': typeof DocumentsUploadRoute
   '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
 export interface FileRoutesByTo {
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/verify': typeof VerifyRoute
   '/documents/upload': typeof DocumentsUploadRoute
   '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
 export interface FileRoutesById {
@@ -143,6 +151,7 @@ export interface FileRoutesById {
   '/verify': typeof VerifyRoute
   '/documents/upload': typeof DocumentsUploadRoute
   '/setup_/mailboxes': typeof SetupMailboxesRoute
+  '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
 export interface FileRouteTypes {
@@ -161,6 +170,7 @@ export interface FileRouteTypes {
     | '/verify'
     | '/documents/upload'
     | '/setup/mailboxes'
+    | '/documents/$id/map'
     | '/integrations/mailbox/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
     | '/verify'
     | '/documents/upload'
     | '/setup/mailboxes'
+    | '/documents/$id/map'
     | '/integrations/mailbox/callback'
   id:
     | '__root__'
@@ -193,6 +204,7 @@ export interface FileRouteTypes {
     | '/verify'
     | '/documents/upload'
     | '/setup_/mailboxes'
+    | '/documents/$id/map'
     | '/integrations/mailbox/callback'
   fileRoutesById: FileRoutesById
 }
@@ -210,6 +222,7 @@ export interface RootRouteChildren {
   VerifyRoute: typeof VerifyRoute
   DocumentsUploadRoute: typeof DocumentsUploadRoute
   SetupMailboxesRoute: typeof SetupMailboxesRoute
+  DocumentsIdMapRoute: typeof DocumentsIdMapRoute
   IntegrationsMailboxCallbackRoute: typeof IntegrationsMailboxCallbackRoute
 }
 
@@ -306,6 +319,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupMailboxesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/documents/$id/map': {
+      id: '/documents/$id/map'
+      path: '/documents/$id/map'
+      fullPath: '/documents/$id/map'
+      preLoaderRoute: typeof DocumentsIdMapRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/integrations/mailbox/callback': {
       id: '/integrations/mailbox/callback'
       path: '/integrations/mailbox/callback'
@@ -330,6 +350,7 @@ const rootRouteChildren: RootRouteChildren = {
   VerifyRoute: VerifyRoute,
   DocumentsUploadRoute: DocumentsUploadRoute,
   SetupMailboxesRoute: SetupMailboxesRoute,
+  DocumentsIdMapRoute: DocumentsIdMapRoute,
   IntegrationsMailboxCallbackRoute: IntegrationsMailboxCallbackRoute,
 }
 export const routeTree = rootRouteImport
