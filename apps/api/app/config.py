@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     RESEND_API_KEY: SecretStr | None = None
     DIGEST_FROM: str | None = None
 
+    # Shared secret for GET /metrics-lite when the caller is not on the Docker
+    # network (see app/routers/metrics.py for the network-or-token check).
+    METRICS_TOKEN: SecretStr | None = None
+
     SENTRY_DSN: str | None = None
     ENV: Literal["local", "staging", "production"]
     LOG_LEVEL: str = "INFO"

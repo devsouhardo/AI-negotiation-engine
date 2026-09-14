@@ -67,7 +67,7 @@ async def _tenant_and_user(session: AsyncSession, label: str) -> tuple[Tenant, A
 
 async def test_helper_writes_row_with_request_id_and_actor(db: AsyncSession) -> None:
     tenant, user = await _tenant_and_user(db, "actor")
-    principal = Principal(tenant_id=tenant.id, user_id=user.id, role=Role.ADMIN)
+    principal = Principal(tenant_id=tenant.id, user_id=user.id, role=Role.ADMIN, is_operator=False)
     bind_request_id("audit-request-1")
     bind_user(str(user.id))
 

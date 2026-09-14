@@ -223,6 +223,7 @@ def auth_headers(
     *,
     user_id: str = "user_test",
     org_id: str | None = None,
+    is_operator: bool = False,
 ) -> dict[str, str]:
     """Sign a test EdDSA JWT accepted by the API's planned JWKS verifier."""
 
@@ -235,7 +236,7 @@ def auth_headers(
         "name": "Test User",
         "org_id": org_id if org_id is not None else f"org_{tenant_id.hex[:12]}",
         "org_role": "admin" if role == "admin" else "member",
-        "is_operator": False,
+        "is_operator": is_operator,
         "iat": now,
         "exp": now + timedelta(minutes=5),
         "iss": _auth_context.settings.AUTH_ISSUER,

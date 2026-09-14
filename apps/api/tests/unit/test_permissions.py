@@ -11,6 +11,7 @@ def _principal(role: Role) -> Principal:
         tenant_id=UUID("00000000-0000-0000-0000-000000000001"),
         user_id=UUID("00000000-0000-0000-0000-000000000002"),
         role=role,
+        is_operator=False,
     )
 
 
