@@ -53,3 +53,32 @@ def get_engine() -> AsyncEngine:
     """Return the process-wide runtime engine."""
 
     return create_engine(get_settings())
+
+
+def create_migrate_engine(settings: Settings) -> AsyncEngine:
+    """Create an engine using the DDL-capable migrate DSN (falls back to ``DATABASE_URL``).
+
+    For administrative tooling that is never reached from a request path --
+    Alembic itself, and the Harbor Fresh seed script -- and so may need
+    privileges (like deleting append-only evidence rows) the runtime role is
+    deliberately denied.
+    """
+
+    database_url = _async_database_url(str(settings.DATABASE_URL_MIGRATE or settings.DATABASE_URL))
+    return create_async_engine(
+        database_url,
+        pool_pre_ping=True,
+        poolclass=NullPool,
+        connect_args={
+            "statement_cache_size": 0,
+            "prepared_statement_cache_size": 0,
+            "timeout": 2,
+        },
+    )
+
+
+@lru_cache(maxsize=1)
+def get_migrate_engine() -> AsyncEngine:
+    """Return the process-wide migrate-role engine (see ``create_migrate_engine``)."""
+
+    return create_migrate_engine(get_settings())

@@ -62,7 +62,13 @@ def test_env_must_be_known_value() -> None:
     assert "ENV" in str(exc_info.value)
 
 
-def test_defaults() -> None:
+def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Settings reads unset fields from the process environment, so real
+    # ambient values (Doppler's dev config sets LOG_LEVEL="debug" and
+    # SENTRY_DSN="") would otherwise leak in here and shadow the class
+    # defaults this test exists to check.
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    monkeypatch.delenv("SENTRY_DSN", raising=False)
     settings = _settings({"_env_file": None, **_valid_settings()})
 
     assert settings.NYLAS_ENABLED is False

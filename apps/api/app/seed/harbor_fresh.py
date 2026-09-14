@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.engine import get_engine
+from app.db.engine import get_migrate_engine
 from app.db.session import SessionLocal
 from app.db.tenant import with_tenant
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
@@ -1781,7 +1781,7 @@ async def seed_tenant(
     _ensure_not_production(resolved_env)
     if session is not None:
         return await _seed_session(session, slug, reset, resolved_env)
-    async with SessionLocal(bind=get_engine()) as owned_session:
+    async with SessionLocal(bind=get_migrate_engine()) as owned_session:
         return await _seed_session(owned_session, slug, reset, resolved_env)
 
 

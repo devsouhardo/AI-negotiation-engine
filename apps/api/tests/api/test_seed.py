@@ -4,6 +4,8 @@ from collections.abc import AsyncIterator
 from uuid import uuid4
 
 import pytest
+from app.config import Settings
+from app.db.engine import _async_database_url
 from app.db.tenant import with_tenant
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
@@ -15,42 +17,58 @@ from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
 from app.seed.harbor_fresh import SeedRefused, _reset_seeded, seed_tenant
 from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 
 @pytest.fixture
-async def seeded_session(engine: AsyncEngine) -> AsyncIterator[tuple[AsyncSession, Tenant]]:
+async def seeded_session(
+    engine: AsyncEngine, settings: Settings
+) -> AsyncIterator[tuple[AsyncSession, Tenant]]:
     """Use a unique committed tenant because the seed owns its transaction.
 
     ``seed_tenant`` commits for real (that is the point of an idempotent seed
     tool), so this fixture must delete everything it left behind. Without
     this, the committed rows outlive the test and are visible to every other
     test sharing the same database for the rest of the session.
+
+    Seeding (like Alembic) is administrative tooling, never reachable from a
+    request path, so it runs through the migrate role rather than the
+    NOSUPERUSER runtime role ``engine`` binds to -- ``price_observation`` is
+    permanent evidence with DELETE revoked from that runtime role
+    (0191_role_grants_least_privilege), and both ``seed --reset`` and this
+    fixture's own teardown need to remove seeded observations.
     """
 
+    migrate_url = str(settings.DATABASE_URL_TEST_MIGRATE or settings.DATABASE_URL_TEST)
+    migrate_engine = create_async_engine(_async_database_url(migrate_url), poolclass=NullPool)
     slug = f"seed-{uuid4().hex[:12]}"
-    async with AsyncSession(engine, expire_on_commit=False) as session:
-        result = await seed_tenant(slug, session=session)
-        tenant = result.tenant
-        try:
-            yield session, tenant
-        finally:
-            async with with_tenant(session, tenant.id):
-                await _reset_seeded(session, tenant.id)
-                # A test may add its own out-of-band row (e.g. proving --reset
-                # leaves manual rows alone); sweep those too so the tenant
-                # itself can be deleted. TenantSettings is deliberately not
-                # deleted by _reset_seeded (it is not a seed-owned child row),
-                # so this fixture deletes it itself to leave a clean database.
-                await session.execute(
-                    delete(SupplierContact).where(SupplierContact.tenant_id == tenant.id)
-                )
-                await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
-                await session.execute(
-                    delete(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
-                )
-            await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
-            await session.commit()
+    try:
+        async with AsyncSession(migrate_engine, expire_on_commit=False) as session:
+            result = await seed_tenant(slug, session=session)
+            tenant = result.tenant
+            try:
+                yield session, tenant
+            finally:
+                async with with_tenant(session, tenant.id):
+                    await _reset_seeded(session, tenant.id)
+                    # A test may add its own out-of-band row (e.g. proving
+                    # --reset leaves manual rows alone); sweep those too so
+                    # the tenant itself can be deleted. TenantSettings is
+                    # deliberately not deleted by _reset_seeded (it is not a
+                    # seed-owned child row), so this fixture deletes it
+                    # itself to leave a clean database.
+                    await session.execute(
+                        delete(SupplierContact).where(SupplierContact.tenant_id == tenant.id)
+                    )
+                    await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
+                    await session.execute(
+                        delete(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+                    )
+                await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
+                await session.commit()
+    finally:
+        await migrate_engine.dispose()
 
 
 async def test_seed_twice_is_idempotent(seeded_session: tuple[AsyncSession, Tenant]) -> None:
