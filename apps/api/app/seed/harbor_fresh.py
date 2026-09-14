@@ -64,6 +64,18 @@ def _seed_id(tenant_id: UUID, key: str) -> UUID:
     return uuid5(tenant_id, key)
 
 
+def _supplier_sku(supplier_name: str, item_mock_id: str) -> str:
+    """Deterministic per-supplier catalog SKU: initials plus the item's number.
+
+    Purely a function of the seed dataset's own static fields, so re-running
+    the seed always derives the same SKU for the same supplier and item.
+    """
+
+    initials = "".join(word[0] for word in supplier_name.split() if word[0].isalpha()).upper()
+    number = item_mock_id.rsplit("-", 1)[-1]
+    return f"{initials}-{number}"
+
+
 @dataclass(frozen=True, slots=True)
 class TenantSeed:
     name: str
@@ -964,7 +976,7 @@ async def _get_or_add_catalog(  # noqa: PLR0913, PLR0917 -- persistence shape mi
     catalog = CatalogItem.new(
         tenant_id=tenant_id,
         supplier_id=supplier.id,
-        supplier_sku=None,
+        supplier_sku=_supplier_sku(supplier.name, item_spec.mock_id),
         description=item_spec.name,
         canonical_item_id=item.id,
         item_pack_id=pack.id if pack is not None else None,
@@ -1187,7 +1199,7 @@ async def _get_or_add_quote(  # noqa: PLR0913, PLR0917 -- persistence shape mirr
             line_no=1,
             line_type=LineType.GOODS,
             supplier_description=item.name,
-            supplier_sku=None,
+            supplier_sku=None if catalog is None else catalog.supplier_sku,
             catalog_item_id=None if catalog is None else catalog.id,
             canonical_item_id=item.id,
             quoted_price=spec.quoted_price,
@@ -1452,7 +1464,6 @@ async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
     )
     await session.execute(delete(Supplier).where(Supplier.id.in_(supplier_ids)))
     await session.execute(delete(Site).where(Site.id == _seed_id(tenant_id, "site:Newark")))
-    await session.execute(delete(TenantSettings).where(TenantSettings.tenant_id == tenant_id))
     await session.execute(delete(AppUser).where(AppUser.id == _seed_id(tenant_id, "user:lena")))
 
 

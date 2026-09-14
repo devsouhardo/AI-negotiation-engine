@@ -115,18 +115,24 @@ async def audit(  # noqa: PLR0913 -- public helper signature is the audit contra
     before: dict[str, object] | None = None,
     after: dict[str, object] | None = None,
     actor: Actor | None = None,
+    global_row: bool = False,
 ) -> AuditLog:
     """Add an audit row to the caller's current transaction.
 
     The row is intentionally not committed or flushed here. A failed caller
     transaction therefore rolls back its audit record together with the
     mutation it describes.
+
+    ``global_row=True`` writes a row with ``tenant_id=None`` instead of
+    resolving one from context or ``actor``, for events with no tenant of
+    their own (a global job's failure). The caller must ensure no ambient
+    tenant context is open, matching the RLS policy that permits this.
     """
 
     actor_type, actor_id = _actor_values(actor)
     job_id = _context_uuid(job_id_var.get())
     row = AuditLog.new(
-        tenant_id=_tenant_id(actor),
+        tenant_id=None if global_row else _tenant_id(actor),
         actor_type=actor_type,
         actor_id=actor_id,
         action=action,

@@ -5,7 +5,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from app.jobs.queue import dequeue, enqueue, fail
+from app.logging import clear_context
+from app.models.audit import AuditLog
 from app.models.job import Job
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -166,6 +169,38 @@ async def test_error_truncated_to_4kb(db: AsyncSession) -> None:
 
     assert job.last_error == error[:4096]
     assert len(job.last_error or "") == 4096
+
+
+async def test_fail_writes_global_audit_row_for_tenantless_job(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A global job (no tenant, no ambient tenant context) still gets audited."""
+
+    # A prior test's with_tenant() block may have left tenant_id_var (logging
+    # context) set; _audit_failure treats that as ambient tenant context.
+    clear_context()
+    job = await enqueue(
+        db,
+        "test.global-failure",
+        {"document_id": str(uuid4())},
+        f"global-failure:{uuid4()}",
+    )
+    assert job is not None
+    claimed = await dequeue(db, "worker-global", ["test.global-failure"])
+    assert claimed is job
+
+    await fail(db, job, "no tenant to scope this to")
+
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+    row = await db.scalar(
+        select(AuditLog).where(
+            AuditLog.entity_type == "job",
+            AuditLog.entity_id == job.id,
+        )
+    )
+    assert row is not None
+    assert row.tenant_id is None
+    assert row.action in ("job.failed", "job.dead")
 
 
 def test_rls_exempt_entry_present_with_reason() -> None:

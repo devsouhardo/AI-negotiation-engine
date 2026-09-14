@@ -11,6 +11,8 @@ from app.db.engine import get_engine
 from app.jobs.queue import dequeue, enqueue
 from app.jobs.registry import _handlers, job
 from app.jobs.worker import Worker
+from app.logging import clear_context
+from app.models.audit import AuditLog
 from app.models.job import Job
 from app.models.tenant import Tenant
 from app.models.worker_heartbeat import WorkerHeartbeat
@@ -129,16 +131,35 @@ async def test_tenant_context_opened_for_tenant_job(db: AsyncSession) -> None:
     assert claimed.status == "done"
 
 
-async def test_unknown_job_name_marked_dead(db: AsyncSession) -> None:
+async def test_unknown_job_name_dead_letters_through_fail(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The unknown-handler branch goes through queue.fail(permanent=True), dead on the first try."""
+
+    # A prior test's with_tenant() block may have left tenant_id_var (logging
+    # context) set; _audit_failure treats that as ambient tenant context.
+    clear_context()
     enqueued = await enqueue(db, "test.missing", {}, f"missing:{uuid4()}")
     assert enqueued is not None
     claimed = await dequeue(db, "worker-missing", ["test.missing"])
     assert claimed is not None
+    assert claimed.attempts == 1
 
     await Worker().process_job(db, claimed)
 
     assert claimed.status == "dead"
-    assert claimed.last_error == "no handler"
+    assert claimed.last_error == "no handler registered"
+
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+    audit_row = await db.scalar(
+        select(AuditLog).where(
+            AuditLog.entity_type == "job",
+            AuditLog.entity_id == claimed.id,
+            AuditLog.action == "job.dead",
+        )
+    )
+    assert audit_row is not None
+    assert audit_row.tenant_id is None
 
 
 async def test_shutdown_drains_running_job_then_exits(
@@ -191,7 +212,13 @@ async def test_shutdown_timeout_requeues_job(
         started.set()
         await asyncio.sleep(60)
 
-    enqueued = await enqueue(committed_session, name, {}, f"stuck-key:{uuid4()}")
+    # A real tenant_id (job.tenant_id has no foreign key, so this need not
+    # reference an actual Tenant row) keeps this test's audit_failure write
+    # tenant-scoped rather than the global (NULL tenant_id) path: audit_log
+    # is append-only, so a real committed global row here would permanently
+    # block a later ALTER COLUMN ... SET NOT NULL migration downgrade in a
+    # long-lived local database.
+    enqueued = await enqueue(committed_session, name, {}, f"stuck-key:{uuid4()}", tenant_id=uuid4())
     assert enqueued is not None
     await committed_session.commit()
     job_id = enqueued.id

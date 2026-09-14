@@ -6,12 +6,13 @@ from uuid import uuid4
 import pytest
 from app.db.tenant import with_tenant
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
-from app.models.item import CanonicalItem, ItemPack
+from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation
 from app.models.quote import SupplierQuote
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import Tenant
+from app.models.tenant_settings import TenantSettings
 from app.seed.harbor_fresh import SeedRefused, _reset_seeded, seed_tenant
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
@@ -38,11 +39,16 @@ async def seeded_session(engine: AsyncEngine) -> AsyncIterator[tuple[AsyncSessio
                 await _reset_seeded(session, tenant.id)
                 # A test may add its own out-of-band row (e.g. proving --reset
                 # leaves manual rows alone); sweep those too so the tenant
-                # itself can be deleted.
+                # itself can be deleted. TenantSettings is deliberately not
+                # deleted by _reset_seeded (it is not a seed-owned child row),
+                # so this fixture deletes it itself to leave a clean database.
                 await session.execute(
                     delete(SupplierContact).where(SupplierContact.tenant_id == tenant.id)
                 )
                 await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
+                await session.execute(
+                    delete(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+                )
             await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
             await session.commit()
 
@@ -213,6 +219,49 @@ async def test_reset_removes_only_seeded_rows(
             "Delta Gloves GmbH",
             "Bluepeak Logistics",
         }
+
+
+async def test_catalog_items_have_stable_supplier_sku(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        items = (
+            await session.scalars(select(CatalogItem).where(CatalogItem.tenant_id == tenant.id))
+        ).all()
+        assert items
+        skus = {item.id: item.supplier_sku for item in items}
+    assert all(sku is not None for sku in skus.values())
+
+    result = await seed_tenant(tenant.slug, session=session)
+    assert result.changed is False
+
+    async with with_tenant(session, tenant.id):
+        items_again = (
+            await session.scalars(select(CatalogItem).where(CatalogItem.tenant_id == tenant.id))
+        ).all()
+        assert {item.id: item.supplier_sku for item in items_again} == skus
+
+
+async def test_reset_preserves_tenant_settings(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        before = await session.scalar(
+            select(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+        )
+        assert before is not None
+        before_id = before.id
+
+    await seed_tenant(tenant.slug, session=session, reset=True)
+
+    async with with_tenant(session, tenant.id):
+        after = await session.scalar(
+            select(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+        )
+        assert after is not None
+        assert after.id == before_id
 
 
 async def test_refuses_in_production(

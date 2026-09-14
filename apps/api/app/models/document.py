@@ -124,7 +124,7 @@ class Document(TimestampMixin, TenantMixin, Base):
     size: Mapped[int | None] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False, default=DocumentSource.UPLOAD)
-    supplier_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    supplier_id: Mapped[UUID | None] = mapped_column(ForeignKey("supplier.id"), nullable=True)
     kind: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -232,6 +232,10 @@ _OPEN_TRANSITION_STATUSES = {
 }
 
 
+# Not exported in __all__ on purpose: persistence callers must go through
+# set_status_and_audit below so a status transition can never skip its audit
+# row. This bare function exists only for the deterministic state-machine
+# tests, which import it directly by module path.
 def set_status(
     document: Document,
     new: DocumentStatus | str,
@@ -304,6 +308,5 @@ __all__ = [
     "DocumentSource",
     "DocumentStatus",
     "EmbeddingVector",
-    "set_status",
     "set_status_and_audit",
 ]

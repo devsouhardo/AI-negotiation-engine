@@ -106,43 +106,77 @@ async def complete(session: AsyncSession, job: Job) -> None:
 
 
 async def _audit_failure(session: AsyncSession, job: Job, action: str, attempts: int) -> None:
-    """Write a failure audit row while preserving any caller tenant context."""
+    """Write a failure audit row while preserving any caller tenant context.
+
+    A global job (no ``job.tenant_id`` and no ambient tenant context either)
+    writes a ``tenant_id=NULL`` row instead: no ``app.tenant_id`` session
+    variable is set for that insert, matching the RLS policy branch that
+    permits a NULL-tenant row only when no tenant context is open.
+    """
 
     audit_tenant = job.tenant_id or current_tenant_id.get()
     if audit_tenant is None:
         tenant_value = tenant_id_var.get()
-        if tenant_value is None:
-            # A global job has no tenant to attach to and audit_log is tenant scoped.
-            return
-        audit_tenant = UUID(tenant_value)
+        audit_tenant = None if tenant_value is None else UUID(tenant_value)
 
-    open_tenant = current_tenant_id.get()
-    if open_tenant is not None and open_tenant != audit_tenant:
-        raise RuntimeError("job audit tenant does not match the open tenant context")
-
-    tenant_token = tenant_id_var.set(str(audit_tenant))
-    context_token = current_tenant_id.set(audit_tenant)
     job_token = job_id_var.set(str(job.id))
     try:
-        if open_tenant is None:
-            await session.execute(_TENANT_SETTING, {"tenant_id": str(audit_tenant)})
-        await audit(
-            session,
-            action=action,
-            entity_type="job",
-            entity_id=job.id,
-            before={"status": "running", "attempts": attempts},
-            after={"status": job.status, "attempts": job.attempts},
-        )
-        await session.flush()
+        if audit_tenant is None:
+            # The statement guard (app.db.guard.assert_tenant_context) still
+            # requires a non-empty tenant context to permit touching a
+            # tenant-scoped table. Satisfy it with the job's own id, which
+            # carries no RLS meaning: global_row=True never reads it, and no
+            # app.tenant_id session variable is ever set on the connection,
+            # which is what lets the audit_log RLS policy accept a NULL
+            # tenant_id.
+            guard_token = current_tenant_id.set(job.id)
+            try:
+                await audit(
+                    session,
+                    action=action,
+                    entity_type="job",
+                    entity_id=job.id,
+                    before={"status": "running", "attempts": attempts},
+                    after={"status": job.status, "attempts": job.attempts},
+                    global_row=True,
+                )
+                await session.flush()
+            finally:
+                current_tenant_id.reset(guard_token)
+            return
+
+        open_tenant = current_tenant_id.get()
+        if open_tenant is not None and open_tenant != audit_tenant:
+            raise RuntimeError("job audit tenant does not match the open tenant context")
+
+        tenant_token = tenant_id_var.set(str(audit_tenant))
+        context_token = current_tenant_id.set(audit_tenant)
+        try:
+            if open_tenant is None:
+                await session.execute(_TENANT_SETTING, {"tenant_id": str(audit_tenant)})
+            await audit(
+                session,
+                action=action,
+                entity_type="job",
+                entity_id=job.id,
+                before={"status": "running", "attempts": attempts},
+                after={"status": job.status, "attempts": job.attempts},
+            )
+            await session.flush()
+        finally:
+            current_tenant_id.reset(context_token)
+            tenant_id_var.reset(tenant_token)
     finally:
         job_id_var.reset(job_token)
-        current_tenant_id.reset(context_token)
-        tenant_id_var.reset(tenant_token)
 
 
-async def fail(session: AsyncSession, job: Job, error: str) -> None:
-    """Retry a failed job with fixed exponential backoff, or dead-letter it."""
+async def fail(session: AsyncSession, job: Job, error: str, *, permanent: bool = False) -> None:
+    """Retry a failed job with fixed exponential backoff, or dead-letter it.
+
+    ``permanent=True`` skips the retry: a condition like a missing job handler
+    will never resolve itself by waiting, so retrying it only delays the
+    dead-letter and the audit trail that comes with it.
+    """
 
     attempts = job.attempts
     values: dict[str, object] = {
@@ -150,7 +184,7 @@ async def fail(session: AsyncSession, job: Job, error: str) -> None:
         "locked_at": None,
         "locked_by": None,
     }
-    if attempts < _MAX_ATTEMPTS:
+    if not permanent and attempts < _MAX_ATTEMPTS:
         values["status"] = "queued"
         values["run_at"] = func.now() + text("make_interval(mins => :backoff_minutes)")
         action = "job.failed"

@@ -113,11 +113,7 @@ class Worker:
             handler = handlers().get(job.name)
             if handler is None:
                 logger.error("no handler registered for job", job_name=job.name)
-                job.status = "dead"
-                job.last_error = "no handler"
-                job.locked_at = None
-                job.locked_by = None
-                await session.flush()
+                await fail(session, job, "no handler registered", permanent=True)
                 await session.commit()
                 return
             try:

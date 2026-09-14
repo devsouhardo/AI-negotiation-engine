@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Self
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Text, UniqueConstraint, false
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -60,7 +60,9 @@ class AppUser(TimestampMixin, Base):
     auth_user_id: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     email: Mapped[str] = mapped_column(CITEXT, nullable=False)
     name: Mapped[str | None] = mapped_column(Text)
-    is_operator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_operator: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class Membership(TenantMixin, TimestampMixin, Base):
