@@ -1158,6 +1158,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/suppliers/{supplier_id}/profile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Supplier Profile
+     * @description Return deterministic spend and relationship aggregates for a supplier.
+     */
+    get: operations["get_supplier_profile_suppliers__supplier_id__profile_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/tenant/delete": {
     parameters: {
       query?: never;
@@ -1511,6 +1531,44 @@ export interface components {
       | "price_adjustment"
       | "confidentiality";
     /**
+     * Contact
+     * @description Supplier contact included in a profile.
+     */
+    Contact: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Email */
+      email: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Seen At */
+      last_seen_at: string | null;
+      /** Name */
+      name: string | null;
+      source: components["schemas"]["ContactSource"];
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
      * ContactCreate
      * @description Fields accepted when creating a supplier contact.
      */
@@ -1700,6 +1758,28 @@ export interface components {
       offset: number;
       /** Total */
       total: number;
+    };
+    /**
+     * ContractSummary
+     * @description Contract dates and the structured constraints useful to profile consumers.
+     */
+    ContractSummary: {
+      /**
+       * Effective At
+       * Format: date
+       */
+      effective_at: string;
+      /** Expires At */
+      expires_at: string | null;
+      /** Has Confidentiality */
+      has_confidentiality: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Price Cap Pct */
+      price_cap_pct: string | null;
     };
     /**
      * CronRead
@@ -3790,6 +3870,47 @@ export interface components {
       name?: string | null;
       /** Notes */
       notes?: string | null;
+    };
+    /**
+     * SupplierProfile
+     * @description The deterministic, tenant-scoped supplier profile response.
+     */
+    SupplierProfile: {
+      /** Contacts */
+      contacts: components["schemas"]["Contact"][];
+      /** Contracts */
+      contracts: components["schemas"]["ContractSummary"][];
+      /** Invoice Count 12M */
+      invoice_count_12m: number;
+      /** Item Count */
+      item_count: number;
+      /** Last Document At */
+      last_document_at: string | null;
+      last_document_kind: components["schemas"]["DocumentKind"] | null;
+      /** Open Review Items */
+      open_review_items: number;
+      /** Spend 12M */
+      spend_12m: {
+        [key: string]: string;
+      };
+      supplier: components["schemas"]["SupplierSummary"];
+    };
+    /**
+     * SupplierSummary
+     * @description Supplier identity and policy fields included in a profile.
+     */
+    SupplierSummary: {
+      /** Do Not Cite */
+      do_not_cite: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Score */
+      score: string | null;
     };
     /**
      * TaxConvention
@@ -7817,6 +7938,57 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ContactOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_supplier_profile_suppliers__supplier_id__profile_get: {
+    parameters: {
+      query?: {
+        as_of?: string | null;
+      };
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierProfile"];
         };
       };
       /** @description Validation Error */

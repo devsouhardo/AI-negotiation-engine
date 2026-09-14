@@ -1,5 +1,6 @@
 """Tenant-scoped supplier and supplier-contact endpoints."""
 
+from datetime import UTC, date, datetime
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from app.schemas.supplier import (
     SupplierPatch,
 )
 from app.services.audit import audit, snapshot
+from app.services.supplier_profile import SupplierProfile, profile
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
@@ -189,6 +191,18 @@ async def get_supplier(
     """Return a supplier and its tenant-visible contacts."""
 
     return await _supplier_or_404(session, supplier_id)
+
+
+@router.get("/{supplier_id}/profile", response_model=SupplierProfile)
+async def get_supplier_profile(
+    supplier_id: UUID,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    as_of: date | None = None,
+) -> SupplierProfile:
+    """Return deterministic spend and relationship aggregates for a supplier."""
+
+    effective_as_of = as_of if as_of is not None else datetime.now(UTC).date()
+    return await profile(session, supplier_id, effective_as_of)
 
 
 @router.patch("/{supplier_id}", response_model=SupplierOut)
