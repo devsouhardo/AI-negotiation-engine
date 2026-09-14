@@ -1,10 +1,13 @@
 # Dokploy compose stack for the web domain: the static web image, the Better Auth
-# service under /api/auth on the same origin, and Postgres for both auth (schema auth) and, later, the API.
+# service under /api/auth on the same origin, Postgres for both auth (schema auth) and the API, and
+# pgbouncer in front of Postgres for the pooled application DSN. See docs/runbooks/database.md.
 # Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
 # Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills per environment.
 # This same file runs in two Dokploy environments (staging, production); each environment sets WEB_DOMAIN,
 # VITE_API_BASE_URL and GIT_SHA to its own values. See docs/runbooks/web-deploy.md.
-# The api and worker stack is a separate file (issue 133) and reaches postgres through this compose's network.
+# The api and worker stack is a separate file (issue 133/281) and reaches postgres/pgbouncer through
+# this compose's network; the one-off `migrate` service (docs/runbooks/database.md "Migration path")
+# lands with that file, not here.
 services:
   web:
     build:
@@ -65,9 +68,13 @@ services:
       POSTGRES_USER: apron
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: apron
+      # Only consumed by init-prod.sh on a FRESH pgdata volume. On an existing volume these are
+      # inert; see docs/runbooks/database.md "Bootstrap" for the by-hand procedure.
+      POSTGRES_MIGRATE_PASSWORD: ${POSTGRES_MIGRATE_PASSWORD}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ../postgres/init-prod.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ../postgres/init-prod.sh:/docker-entrypoint-initdb.d/init-prod.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U apron -d apron"]
       interval: 5s
@@ -75,6 +82,34 @@ services:
       retries: 12
     networks:
       - default
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    restart: unless-stopped
+    environment:
+      PGBOUNCER_APP_PASSWORD: ${PGBOUNCER_APP_PASSWORD}
+    volumes:
+      - ../pgbouncer/pgbouncer-prod.ini:/etc/pgbouncer/pgbouncer.ini:ro
+    # userlist.txt is never committed: it is rendered from PGBOUNCER_APP_PASSWORD at container
+    # start into the image's own /etc/pgbouncer (not a bind mount), so rotation is Doppler-only.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        printf '"apron_app" "%s"\n' "$$PGBOUNCER_APP_PASSWORD" > /etc/pgbouncer/userlist.txt
+        exec pgbouncer /etc/pgbouncer/pgbouncer.ini
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U apron_app"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - default
+    # No `ports:`, no Traefik labels: reachable only from other containers on this compose's
+    # default network (the api/worker service, once #281 lands).
 
 networks:
   dokploy-network:
