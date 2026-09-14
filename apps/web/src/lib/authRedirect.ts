@@ -1,4 +1,4 @@
-import { isApiError } from "@/api/client";
+import { isApiError, type ApiError } from "@/api/client";
 
 import { authClient } from "./auth";
 
@@ -32,8 +32,15 @@ export function handleUnauthorized(
 export async function handleApiError(
   error: unknown,
   navigate: NavigateToSignIn = navigateToSignIn,
-): Promise<void> {
-  if (isApiError(error) && error.status === 401) {
+): Promise<ApiError | undefined> {
+  if (!isApiError(error)) return undefined;
+
+  if (error.status === 401) {
     await handleUnauthorized(navigate);
+    return undefined;
   }
+
+  if (error.status === 403) return error;
+
+  return undefined;
 }
