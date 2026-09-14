@@ -1,0 +1,318 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+# A tag and a main push target different environments. Queue deploys for the
+# same environment so a slower deploy cannot be overtaken by a newer one.
+concurrency:
+  group: apron-deploy-${{ github.ref == 'refs/heads/main' && 'staging' || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: build and publish API image
+    runs-on: ubuntu-24.04
+    outputs:
+      image_tag: ${{ steps.metadata.outputs.image_tag }}
+      target_environment: ${{ steps.metadata.outputs.target_environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: derive deployment metadata
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "image_tag=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "target_environment=staging" >> "$GITHUB_OUTPUT"
+          else
+            echo "target_environment=production" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: build and push immutable API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/Dockerfile
+          push: true
+          tags: ghcr.io/ledgercross-team/apron-api:${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+
+  migrate:
+    name: migrate database
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: ${{ needs.image.outputs.target_environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: latest
+      - name: load environment from Doppler
+        uses: dopplerhq/secrets-fetch-action@v1.3.0
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+      - name: verify direct migration URL is present
+        run: |
+          set -euo pipefail
+          test -n "${DATABASE_URL_MIGRATE:-}" || {
+            echo "DATABASE_URL_MIGRATE is required from the environment's Doppler config" >&2
+            exit 1
+          }
+      - name: install API dependencies
+        working-directory: apps/api
+        run: uv sync --frozen --no-dev
+      - name: apply Alembic migrations
+        working-directory: apps/api
+        run: uv run alembic upgrade head
+
+  deploy-api:
+    name: deploy API and worker
+    needs: [image, migrate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: ${{ needs.image.outputs.target_environment }}
+    outputs:
+      previous_image_tag: ${{ steps.previous.outputs.previous_image_tag }}
+    env:
+      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+      DOKPLOY_TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
+      COMPOSE_ID: ${{ github.ref == 'refs/heads/main' && secrets.DOKPLOY_STAGING_COMPOSE_ID || secrets.DOKPLOY_PROD_COMPOSE_ID }}
+      IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
+    steps:
+      - name: mask Dokploy token
+        run: printf '::add-mask::%s\n' "$DOKPLOY_TOKEN"
+      - name: update image tag and deploy API compose
+        id: previous
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DOKPLOY_URL" || { echo "DOKPLOY_URL is required" >&2; exit 1; }
+          test -n "$DOKPLOY_TOKEN" || { echo "DOKPLOY_TOKEN is required" >&2; exit 1; }
+          test -n "$COMPOSE_ID" || { echo "API compose id is required" >&2; exit 1; }
+
+          dokploy_url="${DOKPLOY_URL%/}"
+          current="$(curl --fail --silent --show-error \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --get --data-urlencode "composeId=$COMPOSE_ID" \
+            "$dokploy_url/api/compose.one")"
+          previous_image_tag="$(jq -r '.env // ""' <<<"$current" | awk -F= '$1 == "IMAGE_TAG" { print substr($0, index($0, "=") + 1); exit }')"
+          printf 'previous_image_tag=%s\n' "$previous_image_tag" >> "$GITHUB_OUTPUT"
+
+          update_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" --arg image_tag "$IMAGE_TAG" \
+            '{composeId: $compose_id, env: ("IMAGE_TAG=" + $image_tag)}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --header 'content-type: application/json' \
+            --data "$update_payload" \
+            "$dokploy_url/api/compose.update"
+          deploy_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" '{composeId: $compose_id}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --header 'content-type: application/json' \
+            --data "$deploy_payload" \
+            "$dokploy_url/api/compose.deploy"
+
+          status=""
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            status="$(curl --fail --silent --show-error \
+              --header "x-api-key: $DOKPLOY_TOKEN" \
+              --get --data-urlencode "composeId=$COMPOSE_ID" \
+              "$dokploy_url/api/compose.one" | jq -r '.composeStatus // empty')"
+            case "$status" in
+              done)
+                echo "API compose status: done"
+                break
+                ;;
+              error)
+                echo "API compose status: error" >&2
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          test "$status" = done || {
+            echo "API compose did not reach composeStatus=done within 5 minutes" >&2
+            exit 1
+          }
+      - name: record deployment
+        env:
+          DEPLOYMENT_ENV: ${{ needs.image.outputs.target_environment }}
+          DEPLOYMENT_SHA: ${{ needs.image.outputs.image_tag }}
+          DEPLOYMENT_ACTOR: ${{ github.actor }}
+        run: |
+          {
+            echo "### Deployment"
+            echo "- Environment: \`$DEPLOYMENT_ENV\`"
+            echo "- SHA: \`$DEPLOYMENT_SHA\`"
+            echo "- Actor: \`$DEPLOYMENT_ACTOR\`"
+            echo "- Sentry release: \`0.1.0+$DEPLOYMENT_SHA\` (emitted by the API when SENTRY_DSN is configured)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-web:
+    name: deploy web compose
+    needs: [image, deploy-api]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: ${{ needs.image.outputs.target_environment }}
+    env:
+      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+      DOKPLOY_TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
+      # API and web are separate compose records in this repository. The
+      # fallback keeps a unified Dokploy compose setup usable with the four
+      # required issue-level secrets alone.
+      WEB_COMPOSE_ID: ${{ github.ref == 'refs/heads/main' && (secrets.DOKPLOY_STAGING_WEB_COMPOSE_ID || secrets.DOKPLOY_STAGING_COMPOSE_ID) || (secrets.DOKPLOY_PROD_WEB_COMPOSE_ID || secrets.DOKPLOY_PROD_COMPOSE_ID) }}
+      IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
+    steps:
+      - name: mask Dokploy token
+        run: printf '::add-mask::%s\n' "$DOKPLOY_TOKEN"
+      - name: update web image metadata and deploy web compose
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DOKPLOY_URL" || { echo "DOKPLOY_URL is required" >&2; exit 1; }
+          test -n "$DOKPLOY_TOKEN" || { echo "DOKPLOY_TOKEN is required" >&2; exit 1; }
+          test -n "$WEB_COMPOSE_ID" || { echo "web compose id is required" >&2; exit 1; }
+
+          dokploy_url="${DOKPLOY_URL%/}"
+          update_payload="$(jq -cn --arg compose_id "$WEB_COMPOSE_ID" --arg image_tag "$IMAGE_TAG" \
+            '{composeId: $compose_id, env: ("IMAGE_TAG=" + $image_tag + "\nGIT_SHA=" + $image_tag)}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --header 'content-type: application/json' \
+            --data "$update_payload" \
+            "$dokploy_url/api/compose.update"
+          deploy_payload="$(jq -cn --arg compose_id "$WEB_COMPOSE_ID" '{composeId: $compose_id}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --header 'content-type: application/json' \
+            --data "$deploy_payload" \
+            "$dokploy_url/api/compose.deploy"
+
+          status=""
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            status="$(curl --fail --silent --show-error \
+              --header "x-api-key: $DOKPLOY_TOKEN" \
+              --get --data-urlencode "composeId=$WEB_COMPOSE_ID" \
+              "$dokploy_url/api/compose.one" | jq -r '.composeStatus // empty')"
+            case "$status" in
+              done)
+                echo "web compose status: done"
+                break
+                ;;
+              error)
+                echo "web compose status: error" >&2
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          test "$status" = done || {
+            echo "web compose did not reach composeStatus=done within 5 minutes" >&2
+            exit 1
+          }
+
+  smoke:
+    name: smoke test deployment
+    needs: [image, deploy-api, deploy-web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: ${{ needs.image.outputs.target_environment }}
+    env:
+      EXPECTED_SHA: ${{ needs.image.outputs.image_tag }}
+      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+      DOKPLOY_TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
+      COMPOSE_ID: ${{ github.ref == 'refs/heads/main' && secrets.DOKPLOY_STAGING_COMPOSE_ID || secrets.DOKPLOY_PROD_COMPOSE_ID }}
+      PREVIOUS_IMAGE_TAG: ${{ needs.deploy-api.outputs.previous_image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: latest
+      - name: load environment from Doppler
+        uses: dopplerhq/secrets-fetch-action@v1.3.0
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+      - name: install smoke dependencies
+        working-directory: apps/api
+        run: uv sync --frozen --no-dev
+      - name: run smoke probes
+        working-directory: apps/api
+        run: |
+          set -euo pipefail
+          test -n "${APP_BASE_URL:-}" || {
+            echo "APP_BASE_URL is required from the environment's Doppler config" >&2
+            exit 1
+          }
+          uv run python scripts/smoke.py --base-url "$APP_BASE_URL" --expected-sha "$EXPECTED_SHA"
+      - name: roll back staging API after smoke failure
+        if: ${{ failure() && needs.image.outputs.target_environment == 'staging' && env.PREVIOUS_IMAGE_TAG != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DOKPLOY_URL" || { echo "DOKPLOY_URL is required" >&2; exit 1; }
+          test -n "$DOKPLOY_TOKEN" || { echo "DOKPLOY_TOKEN is required" >&2; exit 1; }
+          test -n "$COMPOSE_ID" || { echo "API compose id is required" >&2; exit 1; }
+          printf '::add-mask::%s\n' "$DOKPLOY_TOKEN"
+          dokploy_url="${DOKPLOY_URL%/}"
+          update_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" --arg image_tag "$PREVIOUS_IMAGE_TAG" \
+            '{composeId: $compose_id, env: ("IMAGE_TAG=" + $image_tag)}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --header 'content-type: application/json' \
+            --data "$update_payload" \
+            "$dokploy_url/api/compose.update"
+          deploy_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" '{composeId: $compose_id}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --header "x-api-key: $DOKPLOY_TOKEN" \
+            --header 'content-type: application/json' \
+            --data "$deploy_payload" \
+            "$dokploy_url/api/compose.deploy"
+          status=""
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            status="$(curl --fail --silent --show-error \
+              --header "x-api-key: $DOKPLOY_TOKEN" \
+              --get --data-urlencode "composeId=$COMPOSE_ID" \
+              "$dokploy_url/api/compose.one" | jq -r '.composeStatus // empty')"
+            case "$status" in
+              done)
+                echo "staging API rollback compose status: done"
+                break
+                ;;
+              error)
+                echo "staging API rollback compose status: error" >&2
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          test "$status" = done || {
+            echo "staging API rollback did not reach composeStatus=done within 5 minutes" >&2
+            exit 1
+          }
+          echo "staging API rollback requested for the previous image tag"
