@@ -24,3 +24,4 @@ class ProblemDetails(BaseModel):
     detail: str | None = None
     instance: str | None = None
     errors: list[FieldError] | None = None
+    extensions: dict[str, object] | None = None

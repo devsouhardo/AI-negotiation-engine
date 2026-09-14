@@ -27,7 +27,7 @@ class AppError(Exception):
     type: str = "internal_error"
     title: str = "Internal server error"
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- every keyword is a distinct problem-details field
         self,
         detail: str | None = None,
         *,
@@ -35,6 +35,7 @@ class AppError(Exception):
         type: str | None = None,
         title: str | None = None,
         errors: list[FieldError] | None = None,
+        extensions: dict[str, object] | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = self.__class__.status if status is None else status
@@ -42,6 +43,7 @@ class AppError(Exception):
         self.title = self.__class__.title if title is None else title
         self.detail = detail
         self.errors = errors
+        self.extensions = extensions
 
     def problem(self, *, instance: str | None = None) -> ProblemDetails:
         return ProblemDetails(
@@ -51,6 +53,7 @@ class AppError(Exception):
             detail=self.detail,
             instance=instance,
             errors=self.errors,
+            extensions=self.extensions,
         )
 
 
