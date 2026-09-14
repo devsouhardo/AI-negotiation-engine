@@ -10,6 +10,8 @@ Updated 2026-09-14 after a verification pass over the audit (see that doc's "Ver
 
 Updated again 2026-09-14: all three Phase 0 decisions are resolved (D1 nullable `audit_log.tenant_id`, chosen by the user; D2 and D3 both "no action," by default). Phase 2's migration cluster is no longer conditional on anything.
 
+Updated again 2026-09-14: Phase 1 is implemented. All eight tracks were dispatched as parallel Codex workers, each in its own child worktree and branch, then reviewed and verified by the coordinator against a real local Postgres (not just each worker's own sandbox, which had no database). See "Phase 1 implementation record" below for branch names, what the coordinator found and fixed during review, and Verify output. None of the eight branches has been pushed or opened as a PR yet; that is the next step, pending user go-ahead.
+
 ## The one constraint that shapes everything: Alembic is linear
 
 `uv run alembic heads` currently returns exactly one head: `0189_roles_and_grants`. Every new migration's `down_revision` must point at whatever the current head is at the moment it's authored. Two workers each branching a new migration off `0189_roles_and_grants` at the same time produces two heads and a broken chain the moment both land. **This is the single biggest parallelization hazard in this whole roadmap** and it is why Phase 2 below is one sequential worker, not several parallel ones, even though the individual fixes inside it are logically unrelated.
@@ -42,6 +44,46 @@ Each track below can be its own codex worker, dispatched simultaneously, because
 | **H. Auth router domain** (added after verification) | Change `infra/dokploy/web.compose.yml:58` from the literal ``Host(`apron.tuiber.com`)`` to ``Host(`${WEB_DOMAIN}`)``, matching the web router at line 24, so the shared compose file serves `/api/auth` on a staging domain instead of claiming the production host. **Check the existing unmerged branch first**: `origin/farhan-9820/284-dokploy-web-service` (commit `f58a43f`) already contains exactly this one-line change plus a CI `version.json` assertion, against still-open issue #284. Reviving and merging that branch is very likely cheaper than rewriting it; strip its `Claude-Session` trailer before merge | `infra/dokploy/web.compose.yml` (one line) | #308, open #284 |
 
 None of these eight tracks needs a new Alembic migration, so all eight can be dispatched as one parallel wave, same as the audit itself was. File-overlap was re-checked after Track H was added: no file appears in two tracks.
+
+**Correction, found during implementation:** the file-overlap check above only covers the *files each track was told to own*, not files a track was told to *add tests to*. Track D's spec and Track E's spec both touched `apps/api/tests/api/test_quotes.py` (D to make an existing test supply the now-required `line_type`, E to add a new test proving default-site assignment). Because the two tracks ran in separate branches, this surfaced only when the coordinator reviewed Track E's diff after both workers finished: Track E's new test omitted `line_type`, which Track D's schema change (in a sibling branch) would make a 422 once both land on `main`. The coordinator fixed this directly on Track E's branch rather than re-dispatching a worker. Route future test-file assignments through one track when two fixes touch the same test file, even if their production-code targets differ.
+
+## Phase 1 implementation record (2026-09-14)
+
+All eight tracks were dispatched as Codex workers (`agent: codex`) via Orca orchestration, each in its own child worktree under `/Users/sou-hardo/orca/workspaces/APRON/audit-track-<letter>` on its own branch off `main`. None was pushed or opened as a PR; each stops at a local commit for review.
+
+| Track | Branch | Commit(s) | Coordinator review outcome |
+|---|---|---|---|
+| A | `fix/audit-track-a-config-guard` | `7316613` | Correct as delivered. Its own `worker_done` was never accepted by the orchestration layer (a harness pane-binding bug, "caller is not the Dispatch pane," unrelated to the work itself); the coordinator verified the branch directly via `git` instead of the lifecycle signal. |
+| B | `fix/audit-track-b-ci-hygiene` | `2026efa` | Correct as delivered, no changes needed. |
+| C | `fix/audit-track-c-web-403` | `7c823ca` | Correct as delivered. Scope was deliberately minimal per the task spec (no new global toast/notification UI); the 403 branch returns the parsed `ApiError` for a caller to render rather than rendering anything itself, since every screen that needs to show an API error already has its own `isApiError`-based pattern (see `apps/web/src/routes/setup.mailboxes.tsx`). |
+| D | `fix/audit-track-d-quote-line-type` | `1b394ab` | Correct as delivered. Found and fixed 8 quote-line payloads missing `line_type` across `test_quotes.py`, not just the one the audit named. |
+| E | `fix/audit-track-e-default-site` | `72ed159`, `5c88e4b` | Correct implementation; coordinator added one follow-up commit (`5c88e4b`) fixing the cross-track `line_type` conflict with Track D described above. |
+| F | `fix/audit-track-f-test-rigor` | `172311c`, `3af162a` | Implementation was correct in intent but had two real bugs the coordinator found only by running the full suite against a real Postgres (each worker's own sandbox had no database, so neither bug was caught pre-review): (1) the new `test_cross_tenant_isolation` committed a real, permanent `Site` row and never cleaned it up, which polluted `test_sites.py::test_default_site_created_once_per_tenant` because `GET /sites` has no explicit tenant filter and relies solely on RLS, which the superuser-connected local/CI test role bypasses; (2) the coordinator's first cleanup attempt deleted both tenants' rows through `with_tenant()`, which deadlocked against the `db` fixture's own still-open transaction (it holds a lock on tenant_b's row via its own insert's foreign-key reference). Fixed in `3af162a` by cleaning up only tenant_a's rows (tenant_b's roll back naturally with the `db` fixture) via the established `ALLOW_UNSCOPED` pattern instead of `with_tenant()`. |
+| G | `fix/audit-track-g-docs` | `2c5234b` | Correct as delivered; also removed three pre-existing em dashes in `database.md` while in the file, satisfying the no-em-dash constraint on all four owned files. |
+| H | `fix/audit-track-h-auth-router-domain` | `f06bea2` | Correct as delivered, matches the reviewed source commit `f58a43f` exactly with no attribution trailer. Docker build/version.json assertion unverified locally (this machine's Colima has no `buildx`); textually correct and will run under CI's `ubuntu-24.04` runner, which has BuildKit by default. |
+
+**Verify performed by the coordinator**, against a local Postgres (`docker compose -f infra/docker-compose.yml up -d --wait postgres pgbouncer`, `apron_test` created fresh between runs to rule out cross-run pollution):
+
+```
+Tracks A, D, E, F: uv run pytest tests/api tests/unit -q, from each track's own worktree
+  A: 312 passed, 3 pre-existing/unrelated failures (test_minio_buckets_exist: no local MinIO;
+     test_exempt_table_skipped_with_reason and test_stdlib_logger_routes_through_structlog: pre-existing
+     order-sensitive failures, reproduced identically on unmodified main)
+  D: 309 passed, same 3 pre-existing failures
+  E: 310 passed, same 3 pre-existing failures
+  F: 310 passed, same 3 pre-existing failures (after the coordinator's 3af162a fix; before it,
+     the suite deadlocked and, once unstuck, showed a 4th failure in test_sites.py)
+Track B: python3 scripts/lint/boundaries.py, pre-commit run no-em-dash --files README.md CLAUDE.md
+  docs/runbooks/database.md -- both green
+Track C: pnpm -C apps/web run check (tsc + eslint) and pnpm -C apps/web run test -- 23/23 tests pass
+Track G: every grep/awk command from the corrected Verify blocks re-run against the actual files,
+  matches; no em dash in any of the four files
+Track H: infra/dokploy/web.compose.yml line 55 uses ${WEB_DOMAIN}; commit message has no
+  Claude-Session trailer; docker build unverified locally, see table above
+All eight: python3 scripts/lint/boundaries.py -- green on every branch
+```
+
+Main's own baseline (`tests/api tests/unit`, unmodified): 309 passed, the same 3 pre-existing failures. None of the eight tracks introduces a new failure beyond that baseline.
 
 ## Phase 2: the migration cluster (one sequential worker, not parallel)
 
@@ -89,16 +131,16 @@ These require real credentials, GitHub admin access, or a cloud console, not jus
 Phase 0 (decided 2026-09-14, no code)
    D1 nullable audit_log.tenant_id · D2 keep uncapped, no action · D3 leave script path, no action
 
-Phase 1 (parallel: 8 workers, same wave)
-   A - config boundary + tenant guard
-   B - CI + pre-commit hygiene
-   C - web 403 handling
-   D - quote line-type strictness
-   E - default-site assignment
-   F - test rigor batch
-   G - docs and stale text
-   H - auth router domain (revive unmerged #284 branch)
-   (all land independently, any order, no shared files)
+Phase 1 (parallel: 8 workers, same wave) -- DONE 2026-09-14, see "Phase 1 implementation record"
+   A - config boundary + tenant guard          branch fix/audit-track-a-config-guard
+   B - CI + pre-commit hygiene                 branch fix/audit-track-b-ci-hygiene
+   C - web 403 handling                        branch fix/audit-track-c-web-403
+   D - quote line-type strictness               branch fix/audit-track-d-quote-line-type
+   E - default-site assignment                 branch fix/audit-track-e-default-site
+   F - test rigor batch                        branch fix/audit-track-f-test-rigor
+   G - docs and stale text                     branch fix/audit-track-g-docs
+   H - auth router domain (revived #284 branch) branch fix/audit-track-h-auth-router-domain
+   All 8 verified by the coordinator against a real Postgres; none pushed or opened as a PR yet.
 
 Phase 2 (sequential: 1 worker)
    migration 1 -> 2 -> 3 -> 4 -> 5 (audit_log.tenant_id nullable, per D1)
