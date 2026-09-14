@@ -82,6 +82,7 @@ services:
       retries: 12
     networks:
       - default
+      - dokploy-network
 
   pgbouncer:
     image: edoburu/pgbouncer:latest
@@ -108,8 +109,10 @@ services:
       retries: 12
     networks:
       - default
-    # No `ports:`, no Traefik labels: reachable only from other containers on this compose's
-    # default network (the api/worker service, once #281 lands).
+      - dokploy-network
+    # No `ports:`, no Traefik labels: reachable only from other containers on the
+    # private compose network and the shared dokploy-network (the api/worker
+    # service in infra/dokploy/compose.yml).
 
 networks:
   dokploy-network:

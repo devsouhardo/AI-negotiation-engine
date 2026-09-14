@@ -275,3 +275,18 @@ jobs:
             .
       - name: version.json carries the sha
         run: test "$(docker run --rm apron-web cat /usr/share/nginx/html/version.json)" = '{"sha":"test"}'
+
+  # Proves infra/Dockerfile builds with the commit version metadata. No image is pushed anywhere.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: build API image
+        run: |
+          docker build -f infra/Dockerfile \
+            --build-arg GIT_SHA=test \
+            -t apron-api \
+            .
+      - name: import API application
+        run: docker run --rm --env-file apps/api/.env.example apron-api python -c "import app.main"

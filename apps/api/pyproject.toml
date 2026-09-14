@@ -6,11 +6,13 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "alembic",
   "asyncpg",
+  "boto3",
   "croniter",
   "defusedxml",
   "fastapi",
   "httpx",
   "openpyxl",
+  "pyjwt[crypto]",
   "pydantic-settings",
   "sentry-sdk[fastapi]",
   "sqlalchemy[asyncio]",
@@ -20,14 +22,12 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-  "boto3",
   "freezegun",
   "hypothesis",
   "mypy",
   "polyfactory",
   "pytest",
   "pytest-asyncio",
-  "pyjwt[crypto]",
   "ruff",
 ]
 
