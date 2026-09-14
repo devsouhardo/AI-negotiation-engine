@@ -874,6 +874,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Review
+     * @description List review items, optionally filtered by lifecycle and subject.
+     */
+    get: operations["list_review_review_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/review/{item_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Review
+     * @description Return one review item or a tenant-scoped 404.
+     */
+    get: operations["get_review_review__item_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/review/{item_id}/dismiss": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Dismiss Review
+     * @description Dismiss an open review item through the typed discard action.
+     */
+    post: operations["dismiss_review_review__item_id__dismiss_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/review/{item_id}/resolve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resolve Review
+     * @description Apply one typed action to an open review item.
+     */
+    post: operations["resolve_review_review__item_id__resolve_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/rfqs": {
     parameters: {
       query?: never;
@@ -1180,6 +1260,22 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * AttributeSupplierAction
+     * @description Attribute a sender-mismatch document to a known supplier.
+     */
+    AttributeSupplierAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "attribute_supplier";
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+    };
+    /**
      * CanonicalItemCreate
      * @description Fields accepted when creating a canonical item.
      */
@@ -1350,6 +1446,34 @@ export interface components {
     ConfidentialityValue: {
       /** Pricing Confidential */
       pricing_confidential: boolean;
+    };
+    /**
+     * ConfirmPackAction
+     * @description Confirm the units represented by an unresolved item pack.
+     */
+    ConfirmPackAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "confirm_pack";
+      /** Units Per Pack */
+      units_per_pack?: number | string | null;
+    };
+    /**
+     * ConfirmTaxAction
+     * @description Confirm one or both tax treatment fields on a quote line.
+     */
+    ConfirmTaxAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "confirm_tax";
+      /** Tax Included */
+      tax_included?: boolean | null;
+      /** Tax Rate */
+      tax_rate?: number | string | null;
     };
     /**
      * ConnectRequest
@@ -1590,6 +1714,17 @@ export interface components {
       schedule: string;
       /** Tenant Fanout */
       tenant_fanout: boolean;
+    };
+    /**
+     * DiscardAction
+     * @description Dismiss a review item without applying a domain change.
+     */
+    DiscardAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "discard";
     };
     /**
      * DocumentCreate
@@ -3297,6 +3432,81 @@ export interface components {
       /** Purged Count */
       purged_count: number;
     };
+    /**
+     * ReviewItemOut
+     * @description A review item with SQL-computed age and a related subject summary.
+     */
+    ReviewItemOut: {
+      /** Age Days */
+      age_days: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Dedupe Key */
+      dedupe_key: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components["schemas"]["ReviewKind"];
+      /** Reason */
+      reason: string;
+      /** Resolution */
+      resolution: {
+        [key: string]: unknown;
+      } | null;
+      /** Resolved At */
+      resolved_at: string | null;
+      /** Resolved By */
+      resolved_by: string | null;
+      status: components["schemas"]["ReviewStatus"];
+      /**
+       * Subject Id
+       * Format: uuid
+       */
+      subject_id: string;
+      /** Subject Summary */
+      subject_summary: string | null;
+      /** Subject Type */
+      subject_type: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * ReviewKind
+     * @description The finite set of deterministic reasons an item enters review.
+     * @enum {string}
+     */
+    ReviewKind:
+      | "low_confidence_extraction"
+      | "item_match"
+      | "pack_unresolved"
+      | "tax_unresolved"
+      | "sender_mismatch"
+      | "firewall_blocked"
+      | "fabricated_number"
+      | "retention_blocked"
+      | "contract_renewal"
+      | "contract_expiry"
+      | "assumption"
+      | "other";
+    /**
+     * ReviewStatus
+     * @description Lifecycle states for a human review item.
+     * @enum {string}
+     */
+    ReviewStatus: "open" | "resolved" | "dismissed";
     /**
      * RfqCreate
      * @description Fields accepted when creating an RFQ.
@@ -6660,6 +6870,212 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RetentionRunResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_review_review_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["ReviewStatus"] | null;
+        kind?: components["schemas"]["ReviewKind"] | null;
+        subject_type?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewItemOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_review_review__item_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  dismiss_review_review__item_id__dismiss_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  resolve_review_review__item_id__resolve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | components["schemas"]["ConfirmPackAction"]
+          | components["schemas"]["ConfirmTaxAction"]
+          | components["schemas"]["AttributeSupplierAction"]
+          | components["schemas"]["DiscardAction"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewItemOut"];
         };
       };
       /** @description Validation Error */

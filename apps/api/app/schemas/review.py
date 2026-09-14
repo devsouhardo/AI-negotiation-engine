@@ -1,0 +1,84 @@
+"""Typed review-queue request and response schemas."""
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.review import ReviewKind, ReviewStatus
+
+
+class ConfirmPackAction(BaseModel):
+    """Confirm the units represented by an unresolved item pack."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["confirm_pack"]
+    units_per_pack: Decimal | None = Field(default=None, gt=0)
+
+
+class ConfirmTaxAction(BaseModel):
+    """Confirm one or both tax treatment fields on a quote line."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["confirm_tax"]
+    tax_included: bool | None = None
+    tax_rate: Decimal | None = Field(default=None, ge=0, le=1)
+
+
+class AttributeSupplierAction(BaseModel):
+    """Attribute a sender-mismatch document to a known supplier."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["attribute_supplier"]
+    supplier_id: UUID
+
+
+class DiscardAction(BaseModel):
+    """Dismiss a review item without applying a domain change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["discard"]
+
+
+ResolveAction = Annotated[
+    ConfirmPackAction | ConfirmTaxAction | AttributeSupplierAction | DiscardAction,
+    Field(discriminator="action"),
+]
+
+
+class ReviewItemOut(BaseModel):
+    """A review item with SQL-computed age and a related subject summary."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    kind: ReviewKind
+    subject_type: str
+    subject_id: UUID
+    reason: str
+    status: ReviewStatus
+    resolution: dict[str, object] | None
+    resolved_by: UUID | None
+    resolved_at: datetime | None
+    dedupe_key: str
+    created_at: datetime
+    updated_at: datetime
+    age_days: int
+    subject_summary: str | None
+
+
+__all__ = [
+    "AttributeSupplierAction",
+    "ConfirmPackAction",
+    "ConfirmTaxAction",
+    "DiscardAction",
+    "ResolveAction",
+    "ReviewItemOut",
+]

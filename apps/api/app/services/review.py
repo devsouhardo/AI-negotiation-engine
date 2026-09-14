@@ -1,0 +1,230 @@
+"""Route uncertain pipeline outcomes to, and resolve, the review queue."""
+
+from datetime import UTC, datetime
+from typing import cast
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.principal import Principal
+from app.db.base import uuid7
+from app.db.guard import current_tenant_id
+from app.errors import Conflict, NotFound, ValidationFailed
+from app.jobs.queue import enqueue
+from app.models.document import Document
+from app.models.item import ItemPack
+from app.models.quote import QuoteLine
+from app.models.review import ReviewItem, ReviewKind, ReviewStatus
+from app.models.supplier import Supplier
+from app.schemas.review import (
+    AttributeSupplierAction,
+    ConfirmPackAction,
+    ConfirmTaxAction,
+    DiscardAction,
+    ResolveAction,
+)
+from app.services.audit import audit, snapshot
+from app.services.items import confirm_pack
+
+
+async def route_to_review(  # noqa: PLR0913 -- public routing helper contract
+    session: AsyncSession,
+    *,
+    kind: str,
+    subject_type: str,
+    subject_id: UUID,
+    reason: str,
+    dedupe_key: str | None = None,
+    payload: dict[str, object] | None = None,
+) -> ReviewItem:
+    """Insert or update one review item in the caller's tenant context.
+
+    ``payload`` remains part of the routing API for pipeline callers, but the
+    existing ``review_item`` table has no payload column. It is intentionally
+    not copied into ``resolution`` because that field describes a human action.
+    """
+
+    del payload
+    tenant_id = current_tenant_id.get()
+    if tenant_id is None:
+        raise RuntimeError("route_to_review requires tenant context")
+    key = dedupe_key or f"{kind}:{subject_type}:{subject_id}"
+    statement = (
+        insert(ReviewItem)
+        .values(
+            id=uuid7(),
+            tenant_id=tenant_id,
+            kind=kind,
+            subject_type=subject_type,
+            subject_id=subject_id,
+            reason=reason,
+            dedupe_key=key,
+        )
+        .on_conflict_do_update(
+            index_elements=[ReviewItem.tenant_id, ReviewItem.dedupe_key],
+            set_={"reason": reason, "updated_at": func.now()},
+        )
+        .returning(ReviewItem)
+    )
+    result = await session.execute(statement)
+    item = result.scalar_one()
+    await session.refresh(item)
+    return item
+
+
+def _invalid_action(item: ReviewItem, action: ResolveAction) -> ValidationFailed:
+    return ValidationFailed(
+        f"Action {action.action!r} is not valid for review kind {item.kind!r}",
+        type="review_action_invalid",
+        title="Review action is invalid",
+    )
+
+
+async def _enqueue_normalization(
+    session: AsyncSession,
+    tenant_id: UUID,
+    *,
+    canonical_item_id: UUID | None = None,
+    quote_line_id: UUID | None = None,
+) -> None:
+    if canonical_item_id is not None:
+        payload: dict[str, object] = {"canonical_item_id": str(canonical_item_id)}
+        idempotency_key = f"normalize:canonical_item:{canonical_item_id}"
+    elif quote_line_id is not None:
+        payload = {"quote_line_id": str(quote_line_id)}
+        idempotency_key = f"normalize:quote_line:{quote_line_id}"
+    else:
+        raise RuntimeError("normalization requires a canonical item or quote line")
+
+    # TODO(#231): enqueue the row now; the normalization job handler is not in this checkout yet.
+    await enqueue(
+        session,
+        "normalize_observations",
+        payload,
+        idempotency_key,
+        tenant_id=tenant_id,
+    )
+
+
+async def _confirm_pack(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: ConfirmPackAction,
+    actor: Principal,
+) -> None:
+    if item.subject_type != "item_pack":
+        raise _invalid_action(item, action)
+    pack = await session.scalar(select(ItemPack).where(ItemPack.id == item.subject_id))
+    if pack is None:
+        raise NotFound(f"Item pack {item.subject_id} was not found")
+    await confirm_pack(session, actor, pack.id, action.units_per_pack)
+    await _enqueue_normalization(session, item.tenant_id, canonical_item_id=pack.canonical_item_id)
+
+
+async def _confirm_tax(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: ConfirmTaxAction,
+) -> None:
+    if item.subject_type != "quote_line":
+        raise _invalid_action(item, action)
+    if action.tax_included is None and action.tax_rate is None:
+        raise ValidationFailed(
+            "confirm_tax requires tax_included or tax_rate",
+            type="review_tax_missing",
+            title="Tax treatment is incomplete",
+        )
+    line = await session.scalar(select(QuoteLine).where(QuoteLine.id == item.subject_id))
+    if line is None:
+        raise NotFound(f"Quote line {item.subject_id} was not found")
+    if action.tax_included is not None:
+        line.tax_included = action.tax_included
+    if action.tax_rate is not None:
+        line.tax_rate = action.tax_rate
+    await session.flush()
+    await _enqueue_normalization(
+        session,
+        item.tenant_id,
+        canonical_item_id=line.canonical_item_id,
+        quote_line_id=line.id,
+    )
+
+
+async def _attribute_supplier(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: AttributeSupplierAction,
+) -> None:
+    if item.subject_type != "document":
+        raise _invalid_action(item, action)
+    document = await session.scalar(select(Document).where(Document.id == item.subject_id))
+    if document is None:
+        raise NotFound(f"Document {item.subject_id} was not found")
+    supplier = await session.scalar(select(Supplier).where(Supplier.id == action.supplier_id))
+    if supplier is None:
+        raise NotFound(f"Supplier {action.supplier_id} was not found")
+    document.supplier_id = supplier.id
+    await session.flush()
+
+
+async def resolve(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: ResolveAction,
+    actor: Principal,
+) -> ReviewItem:
+    """Apply one typed human action and resolve or dismiss the item."""
+
+    if item.status != ReviewStatus.OPEN.value:
+        raise Conflict(
+            f"Review item {item.id} is already {item.status}",
+            type="review_not_open",
+            title="Review item is not open",
+        )
+
+    valid_kind = {
+        "confirm_pack": ReviewKind.PACK_UNRESOLVED.value,
+        "confirm_tax": ReviewKind.TAX_UNRESOLVED.value,
+        "attribute_supplier": ReviewKind.SENDER_MISMATCH.value,
+        "discard": None,
+    }[action.action]
+    if valid_kind is not None and item.kind != valid_kind:
+        raise _invalid_action(item, action)
+
+    before = snapshot(item)
+    if isinstance(action, ConfirmPackAction):
+        await _confirm_pack(session, item, action, actor)
+    elif isinstance(action, ConfirmTaxAction):
+        await _confirm_tax(session, item, action)
+    elif isinstance(action, AttributeSupplierAction):
+        await _attribute_supplier(session, item, action)
+    elif isinstance(action, DiscardAction):
+        pass
+
+    item.resolution = cast("dict[str, object]", action.model_dump(mode="json"))
+    item.resolved_by = actor.user_id
+    item.resolved_at = datetime.now(UTC)
+    item.status = (
+        ReviewStatus.DISMISSED.value
+        if isinstance(action, DiscardAction)
+        else ReviewStatus.RESOLVED.value
+    )
+    await session.flush()
+    await session.refresh(item)
+    await audit(
+        session,
+        action="review.resolved",
+        entity_type="review_item",
+        entity_id=item.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(item)),
+        actor=actor,
+    )
+    await session.flush()
+    await session.refresh(item)
+    return item
+
+
+__all__ = ["resolve", "route_to_review"]
