@@ -1,5 +1,6 @@
 """Tenant-scoped canonical item, pack, and catalog-item endpoints."""
 
+from datetime import datetime
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -25,8 +26,10 @@ from app.schemas.item import (
     ItemPackOut,
     PackConfirm,
 )
+from app.schemas.price_history import PriceHistory
 from app.services.audit import audit, snapshot
 from app.services.items import confirm_pack
+from app.services.price_history import PriceHistoryFilters, history
 
 router = APIRouter(tags=["items"])
 
@@ -241,6 +244,35 @@ async def get_item(
     """Return one canonical item with its packs."""
 
     return await _item_or_404(session, item_id)
+
+
+@router.get("/items/{item_id}/price-history", response_model=PriceHistory)
+async def get_price_history(  # noqa: PLR0913, PLR0917 -- filters are the public query contract
+    item_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    supplier_id: Annotated[UUID | None, Query()] = None,
+    site_id: Annotated[UUID | None, Query()] = None,
+    from_: Annotated[datetime | None, Query(alias="from")] = None,
+    to: Annotated[datetime | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> PriceHistory:
+    """Return a canonical item's observations and normalized monthly series."""
+
+    return await history(
+        session,
+        item_id,
+        PriceHistoryFilters(
+            supplier_id=supplier_id,
+            site_id=site_id,
+            from_=from_,
+            to=to,
+            limit=limit,
+            offset=offset,
+            tenant_id=principal.tenant_id,
+        ),
+    )
 
 
 @router.post("/items/{item_id}/packs", response_model=ItemPackOut, status_code=201)

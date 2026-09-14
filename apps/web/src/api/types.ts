@@ -486,6 +486,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/items/{item_id}/price-history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Price History
+     * @description Return a canonical item's observations and normalized monthly series.
+     */
+    get: operations["get_price_history_items__item_id__price_history_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/jobs": {
     parameters: {
       query?: never;
@@ -2837,6 +2857,130 @@ export interface components {
       cap_pct?: number | string | null;
       /** Index */
       index?: string | null;
+    };
+    /**
+     * PriceHistory
+     * @description Paginated observations and the un-smoothed monthly normalized series.
+     */
+    PriceHistory: {
+      /** Baseline */
+      baseline?: null;
+      /** Limit */
+      limit: number;
+      /** Monthly */
+      monthly: components["schemas"]["PriceHistoryMonth"][];
+      /** Observations */
+      observations: components["schemas"]["PriceHistoryObservation"][];
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * PriceHistoryMonth
+     * @description One SQL-computed calendar-month price summary.
+     */
+    PriceHistoryMonth: {
+      /** Count */
+      count: number;
+      /** Median */
+      median: string;
+      /** Min */
+      min: string;
+      /**
+       * Month
+       * Format: date
+       */
+      month: string;
+    };
+    /**
+     * PriceHistoryObservation
+     * @description One observed price, including deterministic normalization state.
+     */
+    PriceHistoryObservation: {
+      /** Confidence */
+      confidence?: null;
+      /** Currency */
+      currency: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Incoterm */
+      incoterm: string | null;
+      normalization_status: components["schemas"]["NormalizationStatus"];
+      /** Normalized Unit Price */
+      normalized_unit_price: string | null;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      pack: components["schemas"]["PriceHistoryPack"] | null;
+      /** Quoted Price */
+      quoted_price: string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      site: components["schemas"]["PriceHistorySite"] | null;
+      /**
+       * Source Ref
+       * Format: uuid
+       */
+      source_ref: string;
+      source_type: components["schemas"]["SourceType"];
+      supplier: components["schemas"]["PriceHistorySupplier"];
+      /** Tax Included */
+      tax_included: boolean | null;
+      /** Unresolved Reasons */
+      unresolved_reasons: string[];
+    };
+    /**
+     * PriceHistoryPack
+     * @description Pack relationship included with an observation when one exists.
+     */
+    PriceHistoryPack: {
+      /** Confirmed */
+      confirmed: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Pack Name */
+      pack_name: string;
+      /** Units Per Pack */
+      units_per_pack: string | null;
+    };
+    /**
+     * PriceHistorySite
+     * @description Site identity included with an observation.
+     */
+    PriceHistorySite: {
+      /** Country */
+      country: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Default */
+      is_default: boolean;
+      /** Name */
+      name: string;
+    };
+    /**
+     * PriceHistorySupplier
+     * @description Supplier identity included with an observation.
+     */
+    PriceHistorySupplier: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
     };
     /**
      * PriceObservationCreate
@@ -5911,6 +6055,62 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ItemPackOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_price_history_items__item_id__price_history_get: {
+    parameters: {
+      query?: {
+        supplier_id?: string | null;
+        site_id?: string | null;
+        from?: string | null;
+        to?: string | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PriceHistory"];
         };
       };
       /** @description Validation Error */
