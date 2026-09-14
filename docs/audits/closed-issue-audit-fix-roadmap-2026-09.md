@@ -182,6 +182,8 @@ One worker, `agent: claude`, `model: claude-sonnet-5`, dispatched via Orca orche
 
 **Default role is unchanged.** `DATABASE_URL`/`DATABASE_URL_POOLED`/`DATABASE_URL_TEST`/`DATABASE_URL_TEST_POOLED` still resolve to the superuser `apron` everywhere (local `infra/docker-compose.yml`, CI, `.env.example`) exactly as on unmodified `main`; `DATABASE_URL_MIGRATE`/`DATABASE_URL_TEST_MIGRATE` are net-new, optional, and `None` by default. **Stage 4 was not attempted**, per this roadmap's own instruction that it only happens once the catalog reaches zero.
 
+**Stage 4 done 2026-09-14.** Both remaining catalog items closed since the record above: #368 fixed `test_seed.py`'s `price_observation` DELETE by routing `seed --reset` through the migrate role, and `tests/rls/test_pooled_isolation.py` was already resolved (dedicated always-superuser `DATABASE_URL_TEST_POOLED`, see the Phase 3 follow-up below). With the catalog at zero, `apps/api/.env.example` and `.github/workflows/ci.yml`'s `api` job now default `DATABASE_URL`/`DATABASE_URL_POOLED`/`DATABASE_URL_TEST` to `apron_app`, with `DATABASE_URL_MIGRATE`/`DATABASE_URL_TEST_MIGRATE` given real (no longer optional-and-unset) superuser values so Alembic keeps its DDL privileges. `DATABASE_URL_TEST_POOLED` stays the superuser everywhere, matching the `rls-pooled` job's own unchanged all-superuser design. Verified without Doppler (the real defaults, not an override): 394 api + 4 rls-pooled tests passed, `check_rls.py` 36/36, `make check` clean, and confirmed on real GitHub Actions (`api`, `rls-pooled`, `web`, `lint`, `web-image` all green) rather than just locally. Scoped to `apps/api`; `apps/auth`'s separate `AUTH_DATABASE_URL` was never part of this analysis and was left untouched. Local `infra/docker-compose.yml` and CI already provisioned the `apron_app` role and grants (Stage 1); nothing there needed to change, only the two files pointing `DATABASE_URL*` at it.
+
 **Verify performed by the worker**, against a freshly created local `apron_test` (dropped and recreated between checks), with the default `DATABASE_URL_TEST` (still `apron`) unless stated otherwise:
 
 ```
@@ -270,7 +272,8 @@ Phase 3 (sequential: 1 dedicated effort, after Phase 1 + 2 merge) -- Stages 1-3 
             audit_log RLS policy bug fixed via migration 0195) + 2 catalogued items left
             (seed --reset vs. price_observation DELETE revoke; tests/rls's superuser-pooled SET ROLE
             mechanism) needing a product/design decision, not a coding worker
-   Stage 4: NOT attempted -- catalog is not zero; default role stays apron everywhere, unchanged
+   Stage 4: DONE 2026-09-14 -- both catalog items closed (#368, pooled-isolation), default role
+            flipped to apron_app in apps/api/.env.example and CI's api job, verified on real CI
 
 Phase 4 (human, any time, no code dependency on the above)
    branch protection · prod DB roles · R2 buckets · Sentry staging proof · Google OAuth cleanup · live Playwright auth run
