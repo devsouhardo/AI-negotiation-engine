@@ -7,7 +7,7 @@ import { apiClient } from "@/lib/apiClient";
 
 import { STATE_KEY } from "./integrations.mailbox.callback";
 
-export const Route = createFileRoute("/setup/mailboxes")({
+export const Route = createFileRoute("/setup_/mailboxes")({
   component: Mailboxes,
 });
 

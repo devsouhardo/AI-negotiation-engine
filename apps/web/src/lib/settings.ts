@@ -1,0 +1,64 @@
+import type { components } from "@/api/types";
+
+export type Settings = components["schemas"]["TenantSettingsRead"];
+
+export const DRAFT_FIELDS = [
+  "base_currency",
+  "region",
+  "retention_days",
+  "tax_default",
+  "digest_enabled",
+  "autonomy_level",
+  "won_definition",
+  "single_site",
+] as const;
+
+export type DraftField = (typeof DRAFT_FIELDS)[number];
+export type SettingsDraft = Pick<Settings, DraftField>;
+export type FieldMessages = Partial<Record<DraftField, string>>;
+
+export function toDraft(settings: Settings): SettingsDraft {
+  const draft: Record<string, unknown> = {};
+  DRAFT_FIELDS.forEach((field) => {
+    draft[field] = settings[field as keyof Settings];
+  });
+  return draft as SettingsDraft;
+}
+
+export function validateSettings(draft: SettingsDraft): FieldMessages {
+  const messages: FieldMessages = {};
+
+  if (!draft.base_currency || !/^[A-Z]{3}$/.test(draft.base_currency)) {
+    messages.base_currency = "Use a three letter ISO code in uppercase.";
+  }
+
+  if (!Number.isInteger(draft.retention_days) || draft.retention_days < 30) {
+    messages.retention_days =
+      "Retention must be a whole number of at least 30 days.";
+  }
+
+  if (
+    !Number.isInteger(draft.autonomy_level) ||
+    draft.autonomy_level < 0 ||
+    draft.autonomy_level > 2
+  ) {
+    messages.autonomy_level = "Autonomy must be 0, 1 or 2.";
+  }
+
+  return messages;
+}
+
+export function settingsDiff(
+  saved: SettingsDraft,
+  draft: SettingsDraft,
+): Partial<SettingsDraft> {
+  const diff: Record<DraftField, unknown> = {} as Record<DraftField, unknown>;
+
+  DRAFT_FIELDS.forEach((field) => {
+    if (saved[field] !== draft[field]) {
+      diff[field] = draft[field];
+    }
+  });
+
+  return diff as Partial<SettingsDraft>;
+}

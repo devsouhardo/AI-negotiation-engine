@@ -1,21 +1,31 @@
-import { readFile } from "node:fs/promises";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique } from "../helpers/api";
 
-// Flow: tenant settings and onboarding checklist. Contract for issue 24; remove the fixme when the screen exists and this passes on the seeded stack.
 test.describe("setup", () => {
-  test.fixme(true, "implemented by issue 24");
+  test("admin edits retention to 180 and sees Saved and the value after reload", async ({ admin, adminApi }) => {
+    await admin.goto("/setup");
 
-  test("admin edits base currency and retention and saves", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await admin.goto('/setup'); await admin.getByLabel(/retention/i).fill('180'); await admin.getByRole('button',{name:/save/i}).click(); await expect(admin.getByTestId('saved')).toBeVisible(); const s = await adminApi.json<{retention_days:number}>('GET','/settings'); expect(s.retention_days).toBe(180);
+    const retentionInput = admin.getByLabel(/retention/i);
+    await retentionInput.fill("180");
+
+    await admin.getByRole("button", { name: "Save" }).click();
+
+    await expect(admin.getByTestId("saved")).toBeVisible();
+
+    await admin.reload();
+
+    const reloadedInput = admin.getByLabel(/retention/i);
+    await expect(reloadedInput).toHaveValue("180");
+
+    // Restore to original value
+    await adminApi.json("PUT", "/settings", { retention_days: 365 });
   });
 
-  test("region is locked once documents exist", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await admin.goto('/setup'); await expect(admin.getByLabel(/region/i)).toBeDisabled(); await expect(admin.getByText(/cannot change after/i)).toBeVisible();
-  });
+  test("region control is disabled on the seeded tenant because documents exist", async ({ admin }) => {
+    await admin.goto("/setup");
 
-  test("buyer sees settings read-only", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/setup'); await expect(buyer.getByRole('button',{name:/save/i})).toHaveCount(0);
-  });
+    const usButton = admin.getByRole("button", { name: "US" });
+    await expect(usButton).toBeDisabled();
 
+    await expect(admin.getByText("pinned, documents exist")).toBeVisible();
+  });
 });

@@ -1,0 +1,103 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { SettingsForm } from "./SettingsForm";
+import type { Settings } from "@/lib/settings";
+import { ApiError } from "@/api/client";
+
+const createSettings = (overrides?: Partial<Settings>): Settings => ({
+  id: "11111111-1111-1111-1111-111111111111",
+  tenant_id: "22222222-2222-2222-2222-222222222222",
+  base_currency: "USD",
+  region: "us",
+  region_locked: false,
+  region_locked_at: null,
+  retention_days: 365,
+  tax_default: "exclusive",
+  digest_enabled: false,
+  autonomy_level: 0,
+  won_definition: "Supplier-written confirmation",
+  single_site: false,
+  compare_across_sites: false,
+  checklist: {},
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+  ...overrides,
+});
+
+describe("SettingsForm", () => {
+  it("region buttons disabled when region_locked", (): void => {
+    const settings = createSettings({ region_locked: true });
+    const onSave = vi.fn();
+
+    const { unmount } = render(
+      <SettingsForm settings={settings} readOnly={false} onSave={onSave} />,
+    );
+
+    const usButton = screen.getByRole("button", { name: "US" });
+    const euButton = screen.getByRole("button", { name: "EU" });
+
+    expect(usButton).toBeDisabled();
+    expect(euButton).toBeDisabled();
+    expect(screen.getByText("pinned, documents exist")).toBeInTheDocument();
+
+    unmount();
+  });
+
+  it("buyer role renders inputs disabled and no save button", (): void => {
+    const settings = createSettings();
+    const onSave = vi.fn();
+
+    const { unmount } = render(
+      <SettingsForm settings={settings} readOnly={true} onSave={onSave} />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+    const baseCurrencyInput = screen.getByDisplayValue("USD");
+    expect(baseCurrencyInput).toBeDisabled();
+
+    unmount();
+  });
+
+  it("422 problem details maps to the field message", async (): Promise<void> => {
+    const settings = createSettings();
+    const onSave = vi.fn((): Promise<void> => {
+      return Promise.reject(
+        new ApiError(
+          422,
+          "validation_error",
+          "Validation failed",
+          undefined,
+          undefined,
+          [
+            {
+              loc: ["body", "base_currency"],
+              msg: "value is not a valid currency",
+              type: "value_error",
+            },
+          ],
+        ),
+      );
+    });
+
+    const { unmount } = render(
+      <SettingsForm settings={settings} readOnly={false} onSave={onSave} />,
+    );
+
+    const retentionInput = screen.getByDisplayValue("365");
+    fireEvent.change(retentionInput, { target: { value: "180" } });
+
+    const saveButton = screen.getByRole("button", { name: "Save" });
+    expect(saveButton).not.toBeDisabled();
+
+    fireEvent.click(saveButton);
+
+    // Wait for the error message to appear
+    const errorMessage = await screen.findByText(
+      "value is not a valid currency",
+    );
+    expect(errorMessage).toBeInTheDocument();
+
+    unmount();
+  });
+});
