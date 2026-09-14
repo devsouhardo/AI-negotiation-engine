@@ -662,6 +662,26 @@ export interface paths {
     patch: operations["patch_quote_quotes__quote_id__patch"];
     trace?: never;
   };
+  "/retention/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Run Retention
+     * @description Preview or run one bounded retention batch for the caller's tenant.
+     */
+    post: operations["run_retention_retention_run_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/rfqs": {
     parameters: {
       query?: never;
@@ -2756,6 +2776,24 @@ export interface components {
       notice_days?: number | null;
       /** Term Months */
       term_months?: number | null;
+    };
+    /**
+     * RetentionRunResponse
+     * @description Summary of a manual retention preview or bounded sweep.
+     */
+    RetentionRunResponse: {
+      /** Blocked Count */
+      blocked_count: number;
+      /** Candidate Count */
+      candidate_count: number;
+      /** Candidate Ids */
+      candidate_ids: string[];
+      /** Continuation Enqueued */
+      continuation_enqueued: boolean;
+      /** Dry Run */
+      dry_run: boolean;
+      /** Purged Count */
+      purged_count: number;
     };
     /**
      * RfqCreate
@@ -5379,6 +5417,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["QuoteOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  run_retention_retention_run_post: {
+    parameters: {
+      query?: {
+        dry_run?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionRunResponse"];
         };
       };
       /** @description Validation Error */
