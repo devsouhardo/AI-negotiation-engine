@@ -1,7 +1,8 @@
 """Fixtures for the pooled RLS isolation proofs (issue 166).
 
 Every session opened by these tests goes through ``DATABASE_URL_TEST_POOLED``
-(pgbouncer, ``pool_mode = transaction``) on an engine with ``pool_size=1`` and
+(or ``DATABASE_URL_POOLED`` when the test-specific override is absent), a
+pgbouncer URL with ``pool_mode = transaction``, on an engine with ``pool_size=1`` and
 ``max_overflow=0``: with only one client slot available, two logical
 ``AsyncSession`` objects opened here can only ever be handed that slot one
 after another, which is exactly the scenario a ``SET LOCAL`` leak between
@@ -58,9 +59,11 @@ def direct_database_url(settings: Settings) -> str:
 
 @pytest.fixture(scope="module")
 def pooled_database_url(settings: Settings, direct_database_url: str) -> str:
-    url = settings.DATABASE_URL_TEST_POOLED
+    url = settings.DATABASE_URL_TEST_POOLED or settings.DATABASE_URL_POOLED
     if url is None:
-        pytest.skip("DATABASE_URL_TEST_POOLED is required for pooled RLS tests")
+        pytest.skip(
+            "DATABASE_URL_TEST_POOLED or DATABASE_URL_POOLED is required for pooled RLS tests"
+        )
     pooled = str(url)
     if make_url(pooled).port == make_url(direct_database_url).port:
         pytest.fail(

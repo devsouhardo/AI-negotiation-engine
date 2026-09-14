@@ -1,17 +1,21 @@
 """Tenant settings API tests, including real database tenant isolation."""
 
+import os
 from collections.abc import AsyncIterator, Callable
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from app.config import Settings
+from app.db.session import get_session
 from app.db.tenant import with_tenant
 from app.models.audit import AuditLog
+from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
 from app.services.settings import lock_region
-from sqlalchemy import select
+from fastapi import FastAPI
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -59,6 +63,54 @@ async def _tenant(db: AsyncSession, label: str, tenant_id: UUID | None = None) -
     db.add(tenant)
     await db.flush()
     return tenant
+
+
+async def _committed_tenants(engine: AsyncEngine) -> tuple[Tenant, Tenant]:
+    """Create tenants on a real transaction so independent probes can see them."""
+
+    token = uuid4().hex[:10]
+    tenant_a = Tenant.new(
+        f"Settings Cross A {token}",
+        f"org-settings-cross-a-{token}",
+        slug=f"settings-cross-a-{token}",
+    )
+    tenant_b = Tenant.new(
+        f"Settings Cross B {token}",
+        f"org-settings-cross-b-{token}",
+        slug=f"settings-cross-b-{token}",
+    )
+    async with AsyncSession(bind=engine, expire_on_commit=False) as admin:
+        admin.add_all((tenant_a, tenant_b))
+        await admin.commit()
+    return tenant_a, tenant_b
+
+
+async def _delete_committed_tenant(engine: AsyncEngine, tenant_id: UUID) -> None:
+    """Undo the write_session commit for tenant_a: a real commit needs a real cleanup.
+
+    Without this, the permanently committed row survives past this test and is
+    visible to any later query that (like the superuser-connected local/CI test
+    role) is not actually RLS-scoped, for example the plain, unfiltered
+    ``select(Site)`` behind ``GET /sites``. Only tenant_a is cleaned up here:
+    tenant_b's settings/site rows were written through the shared ``db`` fixture
+    session, so the ``db`` fixture's own rollback undoes them; trying to delete
+    tenant_b's row here too would deadlock against that still-open transaction,
+    which holds a lock on it via its own insert's foreign key reference.
+    """
+
+    previous = os.environ.get("ALLOW_UNSCOPED")
+    os.environ["ALLOW_UNSCOPED"] = "1"
+    try:
+        async with AsyncSession(bind=engine, expire_on_commit=False) as admin:
+            await admin.execute(delete(Site).where(Site.tenant_id == tenant_id))
+            await admin.execute(delete(TenantSettings).where(TenantSettings.tenant_id == tenant_id))
+            await admin.execute(delete(Tenant).where(Tenant.id == tenant_id))
+            await admin.commit()
+    finally:
+        if previous is None:
+            os.environ.pop("ALLOW_UNSCOPED", None)
+        else:
+            os.environ["ALLOW_UNSCOPED"] = previous
 
 
 @pytest.mark.asyncio
@@ -232,32 +284,49 @@ async def test_unauthenticated_401(client: httpx.AsyncClient) -> None:
 @pytest.mark.asyncio
 async def test_cross_tenant_isolation(
     client: httpx.AsyncClient,
-    db: AsyncSession,
+    app: FastAPI,
+    engine: AsyncEngine,
     probe_engine: AsyncEngine,
     auth_headers: Callable[..., dict[str, str]],
 ) -> None:
-    tenant_a = await _tenant(db, "cross-a", TenantIds.first)
-    tenant_b = await _tenant(db, "cross-b", TenantIds.second)
+    tenant_a, tenant_b = await _committed_tenants(engine)
 
-    updated = await client.put(
-        "/settings",
-        headers=auth_headers(tenant_a.id, "admin", org_id=tenant_a.auth_org_id),
-        json={"retention_days": 60},
-    )
-    isolated = await client.get(
-        "/settings", headers=auth_headers(tenant_b.id, "admin", org_id=tenant_b.auth_org_id)
-    )
+    try:
+        async with AsyncSession(bind=engine, expire_on_commit=False) as write_session:
+            original_override = app.dependency_overrides[get_session]
+            app.dependency_overrides[get_session] = lambda: write_session
+            try:
+                updated = await client.put(
+                    "/settings",
+                    headers=auth_headers(tenant_a.id, "admin", org_id=tenant_a.auth_org_id),
+                    json={"retention_days": 60},
+                )
+                await write_session.commit()
+            finally:
+                app.dependency_overrides[get_session] = original_override
 
-    assert updated.status_code == 200
-    assert isolated.status_code == 200
-    assert isolated.json()["retention_days"] == 365
-    async with (
-        AsyncSession(bind=probe_engine, expire_on_commit=False) as probe,
-        with_tenant(probe, tenant_b.id),
-    ):
-        rows = (
-            await probe.scalars(
-                select(TenantSettings).where(TenantSettings.tenant_id == tenant_a.id)
-            )
-        ).all()
-    assert rows == []
+        isolated = await client.get(
+            "/settings", headers=auth_headers(tenant_b.id, "admin", org_id=tenant_b.auth_org_id)
+        )
+
+        assert updated.status_code == 200
+        assert isolated.status_code == 200
+        assert isolated.json()["retention_days"] == 365
+        async with AsyncSession(bind=probe_engine, expire_on_commit=False) as probe:
+            async with with_tenant(probe, tenant_a.id):
+                own_rows = (
+                    await probe.scalars(
+                        select(TenantSettings).where(TenantSettings.tenant_id == tenant_a.id)
+                    )
+                ).all()
+            async with with_tenant(probe, tenant_b.id):
+                rows = (
+                    await probe.scalars(
+                        select(TenantSettings).where(TenantSettings.tenant_id == tenant_a.id)
+                    )
+                ).all()
+        assert len(own_rows) == 1
+        assert own_rows[0].retention_days == 60
+        assert rows == []
+    finally:
+        await _delete_committed_tenant(engine, tenant_a.id)
