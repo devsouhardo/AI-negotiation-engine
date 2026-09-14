@@ -8,21 +8,23 @@ Nothing in this doc has been implemented yet. It is a plan to hand to workers, n
 
 Updated 2026-09-14 after a verification pass over the audit (see that doc's "Verification pass" section). Three corrections landed here: Track A no longer tells anyone to move `ALLOW_UNSCOPED` into `config.py` (it is a deliberate guard toggle, not configuration); Phase 4's branch-protection item no longer asks for a `{owner}/{repo}` fix that was never needed; and a new **Track H** was added for the hardcoded auth-router host, a live defect the original audit misdiagnosed as a revert and therefore never turned into a fix item.
 
+Updated again 2026-09-14: all three Phase 0 decisions are resolved (D1 nullable `audit_log.tenant_id`, chosen by the user; D2 and D3 both "no action," by default). Phase 2's migration cluster is no longer conditional on anything.
+
 ## The one constraint that shapes everything: Alembic is linear
 
 `uv run alembic heads` currently returns exactly one head: `0189_roles_and_grants`. Every new migration's `down_revision` must point at whatever the current head is at the moment it's authored. Two workers each branching a new migration off `0189_roles_and_grants` at the same time produces two heads and a broken chain the moment both land. **This is the single biggest parallelization hazard in this whole roadmap** and it is why Phase 2 below is one sequential worker, not several parallel ones, even though the individual fixes inside it are logically unrelated.
 
 Everything that is pure application code, test code, docs, or config with no new migration is free of this constraint and is where the real parallelism lives.
 
-## Phase 0: decisions needed before anyone writes code
+## Phase 0: decisions (resolved 2026-09-14)
 
-Three findings can't be turned into a fix without a call from whoever owns the product/eng decision. Get these answered first since Phase 2's migration work depends on the first one.
+All three are now decided. Recorded here so Phase 2 has a fixed target instead of a conditional one.
 
-| # | Decision | Why it's blocking | Source |
-|---|---|---|---|
-| D1 | How should a **global job** (`tenant_id is None`) record `job.failed` / `job.dead` audit rows, given `audit_log.tenant_id` is `NOT NULL`? Options: make the column nullable for system-level events, or write global-job audit rows under a reserved system tenant row. | Whichever answer wins changes whether Phase 2 needs another migration (nullable column) or just an application-level constant (system tenant id). Blocks the #198/#199 fix. | #198, #199 |
-| D2 | Is the weakened PR-title regex (`.{9,}`, unbounded) the new intended policy, or should the original `.{9,98}` upper bound be restored? | Purely a policy call, zero code risk either way, but someone has to pick one before `scripts/check_pr_title.py` is touched again. | #160 |
-| D3 | Is relocating `scripts/check_rls.py` / `scripts/rls_exempt.txt` to the spec's original `apps/api/scripts/` path worth doing, given `.github/workflows/ci.yml` and `Makefile` both reference the current repo-root path? | Recommend **no action**: this is a cosmetic spec-path mismatch with real blast radius (breaks CI/Makefile references) for no functional benefit. Listed here only so it's a deliberate skip, not a silent one. | #165 |
+| # | Decision | Resolution | Rationale | Source |
+|---|---|---|---|---|
+| D1 | How should a **global job** (`tenant_id is None`) record `job.failed` / `job.dead` audit rows, given `audit_log.tenant_id` is `NOT NULL`? | **Make `audit_log.tenant_id` nullable.** | User chose this over the reserved-system-tenant alternative. Consequence: Phase 2 now definitely needs one more migration (item 5 below is no longer conditional), and every existing query/report reading `audit_log` needs to already tolerate a null `tenant_id` (worth a quick grep as part of that migration's PR). | #198, #199 |
+| D2 | Is the weakened PR-title regex (`.{9,}`, unbounded) the new intended policy, or should the original `.{9,98}` upper bound be restored? | **Keep it uncapped. No action.** | The commit that loosened it (`4d6bb09`, "PR title check allows long titles and Better as a proper noun") states it was fixing titles the 98-char cap was actively rejecting, not an accidental regression. Re-tightening would just reintroduce that friction with no stated benefit. | #160 |
+| D3 | Is relocating `scripts/check_rls.py` / `scripts/rls_exempt.txt` to the spec's original `apps/api/scripts/` path worth doing? | **Leave it where it is. No action.** | Purely cosmetic spec-path mismatch; moving it means updating every CI/Makefile reference for zero functional benefit. | #165 |
 
 ## Phase 1: parallel-safe fixes (8 independent tracks, zero file overlap)
 
@@ -43,7 +45,7 @@ None of these eight tracks needs a new Alembic migration, so all eight can be di
 
 ## Phase 2: the migration cluster (one sequential worker, not parallel)
 
-Six separate findings each want a new Alembic migration. Because the chain is linear, bundling them into **one worker doing one PR with a short sequence of migrations** (or a single combined migration where the changes are related) is far cheaper than six workers fighting over the same head. Do this as a single, focused session, after Phase 0's D1 decision is made (it changes what item 6 needs to do).
+Seven separate findings each want a new Alembic migration. Because the chain is linear, bundling them into **one worker doing one PR with a short sequence of migrations** (or a single combined migration where the changes are related) is far cheaper than seven workers fighting over the same head. Do this as a single, focused session.
 
 | Order | Fix | What the migration does | Source |
 |---|---|---|---|
@@ -51,13 +53,13 @@ Six separate findings each want a new Alembic migration. Because the chain is li
 | 2 | Role/privilege correction | Revoke `DELETE` (and `UPDATE`, matching the original audit-log intent) on `price_observation` and `audit_log` from the real runtime role `apron_app`, undoing what `0189_roles_and_grants`'s blanket grant introduced; write a test that proves the revoke against `apron_app` itself, not by manually re-running `REVOKE` in the test as #180's current test does | #168, #180 |
 | 3 | Constraint renames | Rename the invoice-line sign check from `sign` to `ck_invoice_line_sign`, and the contract date check from `dates` to `ck_contract_dates` | #182, #184 |
 | 4 | Document supplier FK | Add the missing `document.supplier_id` foreign key to `supplier.id` (the `TODO(#178)` marker is stale; the supplier table has existed since #178 merged) | #185 |
-| 5 | (conditional on D1) Global job audit support | Only if D1 picks "nullable column": alter `audit_log.tenant_id` to nullable and add the check/index needed to keep tenant-scoped rows still required to have one. If D1 picks "system tenant": no migration needed here, skip to Phase 3's application fix. | #198, #199 |
+| 5 | Global job audit support (per D1) | Alter `audit_log.tenant_id` to nullable. Before landing this, grep every existing query/report over `audit_log` for an implicit assumption that `tenant_id` is always present (joins, `WHERE tenant_id = ...` without a null-check, tenant-scoped dashboards) and confirm none breaks on a null value. | #198, #199 |
 
 Non-migration code changes that ride along with this same worker because they touch files already in motion here (avoids a second worker re-touching the same seed/model files right after):
 
 - `apps/api/app/seed/harbor_fresh.py`: narrow `--reset` to delete only seed-owned rows (not every `TenantSettings` row for the tenant), and populate `CatalogItem.supplier_sku` from the seeded supplier catalog data (#189). This file is *also* touched by Phase 1 Track A's env-read fix, so land Track A first (it's a one-line change, trivial to rebase past) or fold both into this same worker if timing makes that easier.
 - `apps/api/app/models/document.py`: change `set_status()` to call `set_status_and_audit()` (or make the audit wrapper the only public entry point) so document status transitions are actually audited, matching the FK migration above landing in the same PR (#185).
-- `apps/api/app/jobs/queue.py` and `apps/api/app/jobs/worker.py`: once D1 is answered, fix `fail()` to write `job.failed`/`job.dead` audit rows for global jobs, and fix the unknown-handler branch in `worker.py` to go through `queue.fail()` instead of setting `dead` and committing directly (#198, #199).
+- `apps/api/app/jobs/queue.py` and `apps/api/app/jobs/worker.py`: now that `audit_log.tenant_id` is nullable (D1), fix `fail()` to actually write `job.failed`/`job.dead` audit rows for global jobs instead of returning early, and fix the unknown-handler branch in `worker.py` to go through `queue.fail()` instead of setting `dead` and committing directly (#198, #199).
 
 ## Phase 3: the systemic RLS role gap (its own dedicated effort, sequenced last)
 
@@ -84,8 +86,8 @@ These require real credentials, GitHub admin access, or a cloud console, not jus
 ## Dispatch summary
 
 ```
-Phase 0 (decide first, no code)
-   D1, D2, D3
+Phase 0 (decided 2026-09-14, no code)
+   D1 nullable audit_log.tenant_id · D2 keep uncapped, no action · D3 leave script path, no action
 
 Phase 1 (parallel: 8 workers, same wave)
    A - config boundary + tenant guard
@@ -98,8 +100,8 @@ Phase 1 (parallel: 8 workers, same wave)
    H - auth router domain (revive unmerged #284 branch)
    (all land independently, any order, no shared files)
 
-Phase 2 (sequential: 1 worker, after D1)
-   migration 1 → 2 → 3 → 4 → [5 if D1 says nullable]
+Phase 2 (sequential: 1 worker)
+   migration 1 -> 2 -> 3 -> 4 -> 5 (audit_log.tenant_id nullable, per D1)
    + seed reset/sku fix, document audit wiring, job audit wiring (same worker)
 
 Phase 3 (sequential: 1 dedicated effort, after Phase 1 + 2 merge)
