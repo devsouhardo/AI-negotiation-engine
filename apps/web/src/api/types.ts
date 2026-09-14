@@ -182,6 +182,138 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/import-mappings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Import Mappings
+     * @description List import mappings, optionally filtered by template.
+     */
+    get: operations["list_import_mappings_import_mappings_get"];
+    put?: never;
+    /**
+     * Create Import Mapping
+     * @description Validate structurally, then persist a new mapping for the tenant.
+     */
+    post: operations["create_import_mapping_import_mappings_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/import-mappings/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Validate Import Mapping
+     * @description Validate a candidate mapping against one document's detected columns.
+     */
+    post: operations["validate_import_mapping_import_mappings_validate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/import-mappings/{mapping_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Import Mapping
+     * @description Fetch one mapping; RLS makes a cross-tenant id look like a 404.
+     */
+    get: operations["get_import_mapping_import_mappings__mapping_id__get"];
+    /**
+     * Replace Import Mapping
+     * @description Replace the whole mapping and bump ``updated_at``.
+     */
+    put: operations["replace_import_mapping_import_mappings__mapping_id__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Imports
+     * @description List import runs for this tenant, optionally filtered to one document.
+     */
+    get: operations["list_imports_imports_get"];
+    put?: never;
+    /**
+     * Start Import
+     * @description Create a queued import run and enqueue its job, or replay a 409/422/404.
+     */
+    post: operations["start_import_imports_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/{import_run_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Import
+     * @description Return the validation report for one import run, or 404 outside this tenant.
+     */
+    get: operations["get_import_imports__import_run_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/{import_run_id}/rejected.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Rejected Csv
+     * @description Stream the rejected rows of one import run as a downloadable CSV.
+     */
+    get: operations["get_rejected_csv_imports__import_run_id__rejected_csv_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/invoices": {
     parameters: {
       query?: never;
@@ -1619,6 +1751,148 @@ export interface components {
       detail?: components["schemas"]["ValidationError"][];
     };
     /**
+     * ImportCreate
+     * @description The document and mapping pair that starts one import run.
+     */
+    ImportCreate: {
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      document_id: string;
+      /**
+       * Mapping Id
+       * Format: uuid
+       */
+      mapping_id: string;
+    };
+    /**
+     * ImportMappingCreate
+     * @description Fields accepted when creating or replacing an import mapping.
+     */
+    ImportMappingCreate: {
+      /** Column Map */
+      column_map: {
+        [key: string]: string;
+      };
+      /** Currency Default */
+      currency_default?: string | null;
+      /** Name */
+      name: string;
+      /** Site Default */
+      site_default?: string | null;
+      tax_convention: components["schemas"]["TaxConvention"];
+      template: components["schemas"]["Template"];
+    };
+    /**
+     * ImportMappingRead
+     * @description A persisted import mapping.
+     */
+    ImportMappingRead: {
+      /** Column Map */
+      column_map: {
+        [key: string]: string;
+      };
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency Default */
+      currency_default: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Site Default */
+      site_default: string | null;
+      tax_convention: components["schemas"]["TaxConvention"];
+      template: components["schemas"]["Template"];
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * ImportReport
+     * @description The validation report a buyer sees for one import run.
+     */
+    ImportReport: {
+      /** By Reason */
+      by_reason: {
+        [key: string]: number;
+      };
+      /** Counts */
+      counts: {
+        [key: string]: number;
+      };
+      /** Duration Ms */
+      duration_ms: number | null;
+      /** Finished At */
+      finished_at: string | null;
+      /** Sample Rejections */
+      sample_rejections: components["schemas"]["RejectedSample"][];
+      /** Started At */
+      started_at: string | null;
+      /** Status */
+      status: string;
+    };
+    /**
+     * ImportRunRead
+     * @description The created run, returned while it is still queued or running.
+     */
+    ImportRunRead: {
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      document_id: string;
+      /** Error */
+      error: string | null;
+      /** Finished At */
+      finished_at: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Inserted */
+      inserted: number;
+      /** Job Id */
+      job_id: string | null;
+      /**
+       * Mapping Id
+       * Format: uuid
+       */
+      mapping_id: string;
+      /** Rejected */
+      rejected: number;
+      /** Rows Total */
+      rows_total: number;
+      /** Skipped */
+      skipped: number;
+      /** Started At */
+      started_at: string | null;
+      /** Status */
+      status: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** Updated */
+      updated: number;
+    };
+    /**
      * Incoterm
      * @description The eleven Incoterm 2020 codes recognised by the ledger.
      * @enum {string}
@@ -1918,6 +2192,36 @@ export interface components {
      * @enum {string}
      */
     MailboxProvider: "google" | "microsoft" | "imap";
+    /**
+     * MappingValidateRequest
+     * @description The candidate mapping checked by ``POST /import-mappings/validate``.
+     */
+    MappingValidateRequest: {
+      /** Column Map */
+      column_map: {
+        [key: string]: string;
+      };
+      /** Currency Default */
+      currency_default?: string | null;
+      /** Site Default */
+      site_default?: string | null;
+      tax_convention: components["schemas"]["TaxConvention"];
+      template: components["schemas"]["Template"];
+    };
+    /**
+     * MappingValidation
+     * @description The result of checking a mapping against its template and tax rules.
+     */
+    MappingValidation: {
+      /** Missing Required */
+      missing_required: string[];
+      /** Ok */
+      ok: boolean;
+      /** Unknown Columns */
+      unknown_columns: string[];
+      /** Warnings */
+      warnings: string[];
+    };
     /** MinVolumeConstraint */
     MinVolumeConstraint: {
       /** Clause Ref */
@@ -2271,6 +2575,13 @@ export interface components {
        * @default null
        */
       errors: components["schemas"]["FieldError"][] | null;
+      /**
+       * Extensions
+       * @default null
+       */
+      extensions: {
+        [key: string]: unknown;
+      } | null;
       /**
        * Instance
        * @default null
@@ -2811,6 +3122,16 @@ export interface components {
      * @enum {string}
      */
     Region: "us" | "eu";
+    /**
+     * RejectedSample
+     * @description One rejected row's position and reason, for the report's preview list.
+     */
+    RejectedSample: {
+      /** Reason */
+      reason: string | null;
+      /** Row Number */
+      row_number: number;
+    };
     /** RenewalConstraint */
     RenewalConstraint: {
       /** Clause Ref */
@@ -3140,11 +3461,23 @@ export interface components {
       notes?: string | null;
     };
     /**
+     * TaxConvention
+     * @description How a mapped file's prices relate to tax; the schema never defaults this.
+     * @enum {string}
+     */
+    TaxConvention: "exclusive" | "inclusive" | "per_row";
+    /**
      * TaxDefault
      * @description How supplier prices treat tax by default.
      * @enum {string}
      */
     TaxDefault: "exclusive" | "inclusive" | "unknown";
+    /**
+     * Template
+     * @description The three tabular sources the ledger accepts.
+     * @enum {string}
+     */
+    Template: "po" | "invoice" | "item_master";
     /**
      * TenantDeleteEnqueueResponse
      * @description Acknowledgement returned while a deletion job is queued.
@@ -3972,6 +4305,459 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_import_mappings_import_mappings_get: {
+    parameters: {
+      query?: {
+        template?: components["schemas"]["Template"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportMappingRead"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_import_mapping_import_mappings_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImportMappingCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportMappingRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  validate_import_mapping_import_mappings_validate_post: {
+    parameters: {
+      query: {
+        document_id: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MappingValidateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MappingValidation"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_import_mapping_import_mappings__mapping_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mapping_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportMappingRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  replace_import_mapping_import_mappings__mapping_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mapping_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImportMappingCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportMappingRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_imports_imports_get: {
+    parameters: {
+      query?: {
+        document_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportRunRead"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  start_import_imports_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImportCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportRunRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_import_imports__import_run_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        import_run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImportReport"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_rejected_csv_imports__import_run_id__rejected_csv_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        import_run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
       };
       /** @description Validation Error */
       422: {

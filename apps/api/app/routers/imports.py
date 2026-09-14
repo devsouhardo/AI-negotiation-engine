@@ -1,14 +1,17 @@
-"""Start idempotent tabular imports into the procurement ledger.
+"""Start tabular imports and report on them: status, counts, and rejections.
 
-Only ``POST /imports`` lands here for issue 195. Issue 196 adds the ``GET``
-routes onto this same router once this PR has merged.
+``POST /imports`` (issue 195) starts a run. ``GET /imports/{id}``,
+``GET /imports`` and ``GET /imports/{id}/rejected.csv`` (issue 196) report on
+one already in progress or finished.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +29,7 @@ from app.models.import_mapping import ImportMapping, TaxConvention, Template
 from app.models.import_run import ImportRun, ImportStatus
 from app.services.audit import audit
 from app.services.import_mapping import validate_mapping
+from app.services.import_report import ImportReport, rejected_csv, report
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -161,6 +165,54 @@ async def start_import(
     )
     await session.flush()
     return run
+
+
+@router.get("", response_model=list[ImportRunRead])
+async def list_imports(
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    document_id: Annotated[UUID | None, Query()] = None,
+) -> Sequence[ImportRun]:
+    """List import runs for this tenant, optionally filtered to one document."""
+
+    statement = select(ImportRun).order_by(ImportRun.created_at.desc(), ImportRun.id.desc())
+    if document_id is not None:
+        statement = statement.where(ImportRun.document_id == document_id)
+    return (await session.scalars(statement)).all()
+
+
+async def _get_run(session: AsyncSession, import_run_id: UUID) -> ImportRun:
+    run = await session.get(ImportRun, import_run_id)
+    if run is None:
+        raise NotFound(f"Import run {import_run_id} was not found")
+    return run
+
+
+@router.get("/{import_run_id}", response_model=ImportReport)
+async def get_import(
+    import_run_id: UUID,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ImportReport:
+    """Return the validation report for one import run, or 404 outside this tenant."""
+
+    run = await _get_run(session, import_run_id)
+    return await report(session, run)
+
+
+@router.get("/{import_run_id}/rejected.csv")
+async def get_rejected_csv(
+    import_run_id: UUID,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> StreamingResponse:
+    """Stream the rejected rows of one import run as a downloadable CSV."""
+
+    run = await _get_run(session, import_run_id)
+    return StreamingResponse(
+        rejected_csv(session, run),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="import-{import_run_id}-rejected.csv"'
+        },
+    )
 
 
 __all__ = ["router"]
