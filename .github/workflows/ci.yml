@@ -131,6 +131,8 @@ jobs:
           mc mb --ignore-existing local/apron-test
       - name: check API
         run: make check-api
+      - name: boundary lint
+        run: make lint
       - name: upgrade API database
         working-directory: apps/api
         run: uv run alembic upgrade head

@@ -22,7 +22,7 @@ repos:
           bash -c 'status=0; for file; do if grep -q $'"'"'\u2014'"'"' "$file"; then
           echo "$file"; status=1; fi; done; exit "$status"' --
         language: system
-        files: ^(?:docs/[^/]+\.md|apps/.*\.(?:py|ts|tsx))$
+        files: ^(?:.*\.md|apps/.*\.(?:py|ts|tsx))$
         types_or: [markdown, python, ts, tsx]
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
