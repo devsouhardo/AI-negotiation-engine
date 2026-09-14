@@ -127,6 +127,10 @@ class Worker:
                 with sentry_sdk.new_scope() as scope:
                     scope.set_tag("job.name", job.name)
                     scope.set_tag("job.id", str(job.id))
+                    # Group every failure of this handler into one Sentry issue
+                    # regardless of the exception message or stack shape, so a
+                    # flapping handler does not fan out into many issues.
+                    scope.fingerprint = ["job-failure", job.name]
                     sentry_sdk.capture_exception(exc)
                 await fail(session, job, traceback.format_exc())
                 await session.commit()

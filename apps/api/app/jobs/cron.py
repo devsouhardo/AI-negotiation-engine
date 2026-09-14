@@ -33,6 +33,7 @@ CRON_SCHEDULES: list[CronSchedule] = [
     {"name": "scan_opportunities", "schedule": "0 2 * * *", "tenant_fanout": False},
     {"name": "supplier_score", "schedule": "0 4 * * *", "tenant_fanout": False},
     {"name": "contract_alerts", "schedule": "0 5 * * *", "tenant_fanout": False},
+    {"name": "job_cleanup", "schedule": "0 6 * * *", "tenant_fanout": False},
 ]
 
 

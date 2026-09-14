@@ -8,6 +8,7 @@ to finish before the process exits.
 import asyncio
 import signal
 
+import app.jobs.cleanup
 import app.jobs.handlers
 import app.jobs.import_tabular
 import app.jobs.retention

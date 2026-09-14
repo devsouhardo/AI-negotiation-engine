@@ -27,6 +27,7 @@ class Principal(BaseModel):
     tenant_id: UUID
     user_id: UUID
     role: Role
+    is_operator: bool
 
 
 class PermissionsResponse(BaseModel):
@@ -100,7 +101,7 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
 
     bind_tenant(str(tenant.id))
     bind_user(str(user.id))
-    return Principal(tenant_id=tenant.id, user_id=user.id, role=role)
+    return Principal(tenant_id=tenant.id, user_id=user.id, role=role, is_operator=user.is_operator)
 
 
 async def current_principal(
