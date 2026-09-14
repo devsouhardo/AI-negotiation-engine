@@ -15,8 +15,10 @@ second `web` service definition anywhere.
 
 Each environment sets these variables in its Dokploy service configuration:
 
-- `WEB_DOMAIN`: the Traefik `Host()` rule value for the `web` service's router. Production is
-  `apron.tuiber.com`, staging is `staging.apron.tuiber.com`.
+- `WEB_DOMAIN`: the Traefik `Host()` rule value for both the `web` service and the `auth`
+  service, which serves `/api/auth` on the same origin, so each environment's auth endpoint
+  follows its own domain. Production is `apron.tuiber.com`, staging is
+  `staging.apron.tuiber.com`.
 - `VITE_API_BASE_URL`: the API origin the built web bundle calls. Public by design, not a
   secret: Vite bakes `VITE_`-prefixed vars into the static bundle at build time, so this value
   is visible to anyone who loads the page regardless of how it is stored.

@@ -55,7 +55,7 @@ services:
       - dokploy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.apron-auth.rule=Host(`apron.tuiber.com`) && PathPrefix(`/api/auth`)
+      - traefik.http.routers.apron-auth.rule=Host(`${WEB_DOMAIN}`) && PathPrefix(`/api/auth`)
       - traefik.http.routers.apron-auth.entrypoints=websecure
       - traefik.http.routers.apron-auth.tls.certresolver=letsencrypt
       - traefik.http.routers.apron-auth.priority=100

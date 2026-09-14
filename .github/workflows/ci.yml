@@ -244,4 +244,7 @@ jobs:
           docker build -f infra/web.Dockerfile \
             --build-arg GIT_SHA=test \
             --build-arg VITE_API_BASE_URL=http://localhost:8000 \
+            -t apron-web \
             .
+      - name: version.json carries the sha
+        run: test "$(docker run --rm apron-web cat /usr/share/nginx/html/version.json)" = '{"sha":"test"}'
