@@ -56,6 +56,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "Better",
     "Cloudflare",
     "Harbor",
+    "CSV",
 }
 
 
