@@ -11,9 +11,10 @@ import pytest_asyncio
 from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
+from app.models.site import Site
 from app.models.tenant import Tenant
 from fastapi import FastAPI
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -149,6 +150,12 @@ async def test_create_observation_pending_status(
     body = response.json()
     assert body["normalization_status"] == "pending"
     assert body["normalized_unit_price"] is None
+    async with with_tenant(db, tenant.id):
+        default_site_id = await db.scalar(
+            select(Site.id).where(Site.tenant_id == tenant.id, Site.is_default.is_(True))
+        )
+    assert default_site_id is not None
+    assert body["site_id"] == str(default_site_id)
 
 
 @pytest.mark.asyncio

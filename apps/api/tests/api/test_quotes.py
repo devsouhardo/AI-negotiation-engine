@@ -12,6 +12,7 @@ from app.db.tenant import with_tenant
 from app.models.site import Site
 from app.models.tenant import Tenant
 from fastapi import FastAPI
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -241,6 +242,45 @@ async def test_create_crestline_quote_unresolved_pack(
     assert line["pack_name"] == "case"
     assert line["item_pack_id"] is None
     assert line["pack_qty_claimed"] is None
+
+
+@pytest.mark.asyncio
+async def test_create_quote_assigns_default_site_to_line_without_site(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "default-site")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers, "Default Site Supplier")
+
+    response = await client.post(
+        "/quotes",
+        headers=headers,
+        json={
+            "supplier_id": supplier["id"],
+            "quoted_at": "2026-01-12",
+            "currency": "USD",
+            "lines": [
+                {
+                    "line_no": 1,
+                    "line_type": "goods",
+                    "supplier_description": "Nitrile Gloves, Case",
+                    "quoted_price": "470.00",
+                    "quoted_unit": "case",
+                    "currency": "USD",
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    async with with_tenant(db, tenant.id):
+        default_site_id = await db.scalar(
+            select(Site.id).where(Site.tenant_id == tenant.id, Site.is_default.is_(True))
+        )
+    assert default_site_id is not None
+    assert response.json()["lines"][0]["site_id"] == str(default_site_id)
 
 
 @pytest.mark.asyncio

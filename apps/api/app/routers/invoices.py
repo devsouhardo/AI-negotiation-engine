@@ -24,6 +24,7 @@ from app.schemas.invoice import (
     InvoicePatch,
 )
 from app.services.audit import audit, snapshot
+from app.services.sites import default_site
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
@@ -113,6 +114,9 @@ async def create_invoice(
         document_id=payload.document_id,
     )
     invoice.paid_at = payload.paid_at
+    default_site_id = None
+    if any(line.site_id is None for line in payload.lines):
+        default_site_id = (await default_site(session, principal.tenant_id)).id
     invoice.lines = [
         InvoiceLine.new(
             tenant_id=principal.tenant_id,
@@ -126,7 +130,7 @@ async def create_invoice(
             line_type=line.line_type,
             tax_included=line.tax_included,
             tax_rate=line.tax_rate,
-            site_id=line.site_id,
+            site_id=line.site_id if line.site_id is not None else default_site_id,
         )
         for line in payload.lines
     ]

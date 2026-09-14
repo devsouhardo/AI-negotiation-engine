@@ -21,6 +21,7 @@ from app.schemas.price_observation import (
     PriceObservationPage,
 )
 from app.services.audit import audit, snapshot
+from app.services.sites import default_site
 
 router = APIRouter(prefix="/price-observations", tags=["price-observations"])
 
@@ -100,6 +101,10 @@ async def create_observation(
         if pack is None or pack.canonical_item_id != payload.canonical_item_id:
             raise _unknown_reference("item_pack")
 
+    site_id = payload.site_id
+    if site_id is None:
+        site_id = (await default_site(session, principal.tenant_id)).id
+
     observation = PriceObservation.new(
         tenant_id=principal.tenant_id,
         canonical_item_id=payload.canonical_item_id,
@@ -117,7 +122,7 @@ async def create_observation(
         freight_amount=payload.freight_amount,
         incoterm=payload.incoterm,
         payment_terms=payload.payment_terms,
-        site_id=payload.site_id,
+        site_id=site_id,
     )
     await _insert_observation(session, observation)
     await session.refresh(observation)

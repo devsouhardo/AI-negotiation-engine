@@ -11,6 +11,7 @@ from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
 from app.models.audit import AuditLog
+from app.models.site import Site
 from app.models.tenant import Tenant
 from fastapi import FastAPI
 from sqlalchemy import func, select
@@ -130,6 +131,13 @@ async def test_create_201_with_lines(
     assert body["source_hash"]
     assert body["lines"][0]["quantity"] == "100.000000"
     assert body["lines"][0]["unit_price"] == "1.250000"
+    async with with_tenant(db, tenant.id):
+        default_site_id = await db.scalar(
+            select(Site.id).where(Site.tenant_id == tenant.id, Site.is_default.is_(True))
+        )
+    assert default_site_id is not None
+    assert body["site_id"] == str(default_site_id)
+    assert body["lines"][0]["site_id"] == str(default_site_id)
 
 
 @pytest.mark.asyncio

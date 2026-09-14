@@ -23,6 +23,7 @@ from app.schemas.quote import (
     QuotePatch,
 )
 from app.services.audit import audit, snapshot
+from app.services.sites import default_site
 
 router = APIRouter(prefix="/quotes", tags=["quotes"])
 
@@ -95,7 +96,10 @@ async def _validated_rfq_line_id(
 
 
 async def _add_line(
-    session: AsyncSession, quote: SupplierQuote, line: QuoteLineCreate
+    session: AsyncSession,
+    quote: SupplierQuote,
+    line: QuoteLineCreate,
+    default_site_id: UUID | None = None,
 ) -> QuoteLine:
     rfq_line_id = await _validated_rfq_line_id(session, quote, line)
     quote_line = QuoteLine.new(
@@ -123,7 +127,7 @@ async def _add_line(
         discount_pct=line.discount_pct,
         incoterm=None if line.incoterm is None else line.incoterm.value,
         payment_terms=line.payment_terms,
-        site_id=line.site_id,
+        site_id=line.site_id if line.site_id is not None else default_site_id,
         effective_date=line.effective_date,
         evidence_document_id=line.evidence_document_id,
         evidence_page=line.evidence_page,
@@ -205,8 +209,11 @@ async def create_quote(
         currency=payload.currency,
     )
     await _insert_quote(session, quote)
+    default_site_id = None
+    if any(line.site_id is None for line in payload.lines):
+        default_site_id = (await default_site(session, quote.tenant_id)).id
     for line in payload.lines:
-        await _add_line(session, quote, line)
+        await _add_line(session, quote, line, default_site_id)
     await session.refresh(quote)
     await audit(
         session,

@@ -18,6 +18,7 @@ from app.models.purchase import PurchaseOrder, PurchaseOrderLine
 from app.models.supplier import Supplier
 from app.schemas.purchase import PurchaseOrderCreate
 from app.services.audit import audit, snapshot
+from app.services.sites import default_site
 
 
 def po_hash(payload: BaseModel | Mapping[str, object]) -> str:
@@ -99,6 +100,10 @@ async def create_purchase_order(
         raise NotFound(f"Supplier {payload.supplier_id} was not found")
     await _validate_lines(session, payload)
 
+    default_site_id = None
+    if payload.site_id is None or any(line.site_id is None for line in payload.lines):
+        default_site_id = (await default_site(session, principal.tenant_id)).id
+
     order = PurchaseOrder.new(
         tenant_id=principal.tenant_id,
         supplier_id=supplier.id,
@@ -106,7 +111,7 @@ async def create_purchase_order(
         ordered_at=payload.ordered_at,
         currency=payload.currency,
         source_hash=source_hash,
-        site_id=payload.site_id,
+        site_id=payload.site_id if payload.site_id is not None else default_site_id,
     )
     order.lines = [
         PurchaseOrderLine.new(
@@ -120,7 +125,7 @@ async def create_purchase_order(
             unit_price=line.unit_price,
             tax_included=line.tax_included,
             tax_rate=line.tax_rate,
-            site_id=line.site_id,
+            site_id=line.site_id if line.site_id is not None else default_site_id,
         )
         for line_no, line in enumerate(payload.lines, start=1)
     ]
