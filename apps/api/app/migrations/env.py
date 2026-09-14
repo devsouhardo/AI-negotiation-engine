@@ -26,7 +26,7 @@ def run_migrations_offline() -> None:
 
     settings = get_settings()
     context.configure(
-        url=str(settings.DATABASE_URL),
+        url=str(settings.DATABASE_URL_MIGRATE or settings.DATABASE_URL),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -55,7 +55,7 @@ async def run_async_migrations() -> None:
 
     settings = get_settings()
     connectable = create_async_engine(
-        _async_database_url(str(settings.DATABASE_URL)),
+        _async_database_url(str(settings.DATABASE_URL_MIGRATE or settings.DATABASE_URL)),
         poolclass=pool.NullPool,
     )
     try:

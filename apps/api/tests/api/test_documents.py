@@ -66,13 +66,14 @@ async def probe_engine(settings: Settings, engine: AsyncEngine) -> AsyncIterator
     database_url = settings.DATABASE_URL_TEST
     if database_url is None:
         pytest.skip("DATABASE_URL_TEST is required for document RLS tests")
-    await create_probe_role(str(database_url))
+    admin_url = str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
+    await create_probe_role(admin_url)
     probe = create_async_engine(probe_url(str(database_url)), poolclass=NullPool)
     try:
         yield probe
     finally:
         await probe.dispose()
-        await drop_probe_role(str(database_url))
+        await drop_probe_role(admin_url)
 
 
 @pytest.mark.asyncio

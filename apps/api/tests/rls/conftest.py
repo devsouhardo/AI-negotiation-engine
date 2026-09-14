@@ -38,6 +38,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.conftest import migrate_as
 from tests.rls.probe import ROLE, admin_connection, create_probe_role, drop_probe_role
 
 __all__ = ["SET_PROBE_ROLE", "TenantPair", "make_tenant_pair"]
@@ -75,16 +76,29 @@ def pooled_database_url(settings: Settings, direct_database_url: str) -> str:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def migrated_database(direct_database_url: str) -> Iterator[None]:
-    """Bring the schema to head and install the probe role once for the module."""
+def migrated_database(settings: Settings, direct_database_url: str) -> Iterator[None]:
+    """Bring the schema to head and install the probe role once for the module.
 
-    command.upgrade(Config(str(Path(__file__).parents[2] / "alembic.ini")), "head")
-    asyncio.run(create_probe_role(direct_database_url))
+    Both the upgrade and CREATE/DROP ROLE need a DDL-capable, CREATEROLE
+    connection, which direct_database_url (DATABASE_URL_TEST) no longer is
+    once it points at a real NOSUPERUSER NOBYPASSRLS role like apron_app.
+    DATABASE_URL_TEST_MIGRATE supplies that role when configured; when unset
+    this falls back to direct_database_url, today's behavior.
+    """
+
+    admin_url = str(settings.DATABASE_URL_TEST_MIGRATE or direct_database_url)
+    with migrate_as(admin_url):
+        command.upgrade(Config(str(Path(__file__).parents[2] / "alembic.ini")), "head")
+    asyncio.run(create_probe_role(admin_url))
     try:
         yield
     finally:
-        asyncio.run(_delete_fixtures(direct_database_url))
-        asyncio.run(drop_probe_role(direct_database_url))
+        # A raw asyncpg admin_connection never sets app.tenant_id, so this
+        # cross-tenant cleanup needs a role that bypasses RLS outright
+        # (superuser locally/CI); on database_url itself (apron_app) it
+        # would silently match zero rows and leave orphaned membership rows.
+        asyncio.run(_delete_fixtures(admin_url))
+        asyncio.run(drop_probe_role(admin_url))
 
 
 async def _delete_fixtures(database_url: str) -> None:

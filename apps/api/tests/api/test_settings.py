@@ -31,11 +31,11 @@ async def _probe_role(settings: Settings, engine: AsyncEngine) -> AsyncIterator[
     database_url = settings.DATABASE_URL_TEST
     if database_url is None:
         pytest.skip("DATABASE_URL_TEST is required for settings RLS tests")
-    await create_probe_role(str(database_url))
+    await create_probe_role(str(settings.DATABASE_URL_TEST_MIGRATE or database_url))
     try:
         yield
     finally:
-        await drop_probe_role(str(database_url))
+        await drop_probe_role(str(settings.DATABASE_URL_TEST_MIGRATE or database_url))
 
 
 @pytest.fixture
@@ -102,8 +102,17 @@ async def _delete_committed_tenant(engine: AsyncEngine, tenant_id: UUID) -> None
     os.environ["ALLOW_UNSCOPED"] = "1"
     try:
         async with AsyncSession(bind=engine, expire_on_commit=False) as admin:
-            await admin.execute(delete(Site).where(Site.tenant_id == tenant_id))
-            await admin.execute(delete(TenantSettings).where(TenantSettings.tenant_id == tenant_id))
+            # ALLOW_UNSCOPED only bypasses the Python-side guard; the RLS
+            # policy itself still filters these DELETEs by the ambient
+            # app.tenant_id GUC, which with_tenant() is what actually sets.
+            # Without it, an ordinary (non-superuser) role like apron_app
+            # matches zero rows here, leaving tenant_settings/site rows that
+            # then block the tenant DELETE below with a foreign key error.
+            async with with_tenant(admin, tenant_id):
+                await admin.execute(delete(Site).where(Site.tenant_id == tenant_id))
+                await admin.execute(
+                    delete(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+                )
             await admin.execute(delete(Tenant).where(Tenant.id == tenant_id))
             await admin.commit()
     finally:

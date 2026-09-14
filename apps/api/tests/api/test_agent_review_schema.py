@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 from alembic import command
 from alembic.config import Config
+from app.config import Settings
 from app.db.tenant import with_tenant
 from app.models.agent import AgentAction, AgentRun
 from app.models.review import ReviewItem, ReviewKind
@@ -19,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.conftest import migrate_as
 from tests.rls.probe import admin_connection, create_probe_role, drop_probe_role, probe_url
 
 _PROBE_LABEL = "agent-review-schema"
@@ -33,15 +35,28 @@ def database_url(settings: object) -> str:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def migrated_database(database_url: str) -> Iterator[None]:
+def migrated_database(settings: Settings, database_url: str) -> Iterator[None]:
+    """Migrate and install the probe role with a DDL/CREATEROLE-capable connection.
+
+    database_url (DATABASE_URL_TEST) no longer has either once it points at a
+    real NOSUPERUSER NOBYPASSRLS role like apron_app; DATABASE_URL_TEST_MIGRATE
+    supplies a privileged role when configured, falling back to database_url
+    (today's behavior) when unset.
+    """
+
+    admin_url = str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
     config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
-    command.upgrade(config, "head")
-    asyncio.run(create_probe_role(database_url))
+    with migrate_as(admin_url):
+        command.upgrade(config, "head")
+    asyncio.run(create_probe_role(admin_url))
     try:
         yield
     finally:
-        asyncio.run(_delete_probe_rows(database_url))
-        asyncio.run(drop_probe_role(database_url))
+        # A raw asyncpg admin_connection never sets app.tenant_id, so this
+        # cross-tenant cleanup needs a role that bypasses RLS outright; on
+        # database_url itself (apron_app) it would silently match zero rows.
+        asyncio.run(_delete_probe_rows(admin_url))
+        asyncio.run(drop_probe_role(admin_url))
 
 
 async def _delete_probe_rows(database_url: str) -> None:

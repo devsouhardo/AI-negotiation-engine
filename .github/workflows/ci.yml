@@ -100,7 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-api
-      - name: create test database and vector extensions
+      - name: create test database, vector extensions and apron_app role
         env:
           PGPASSWORD: apron
         run: |
@@ -108,6 +108,15 @@ jobs:
           SELECT format('CREATE DATABASE %I OWNER %I', 'apron_test', 'apron')
           WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'apron_test') \gexec
           CREATE EXTENSION IF NOT EXISTS vector;
+          DO $$
+          BEGIN
+              IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app') THEN
+                  CREATE ROLE apron_app LOGIN PASSWORD 'apron_app' NOSUPERUSER NOBYPASSRLS;
+              END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE apron TO apron_app;
+          GRANT CONNECT ON DATABASE apron_test TO apron_app;
           SQL
           psql --host localhost --username apron --dbname apron_test --set ON_ERROR_STOP=1 \
             --command 'CREATE EXTENSION IF NOT EXISTS vector;'
@@ -204,13 +213,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-api
-      - name: create test database
+      - name: create test database and apron_app role
         env:
           PGPASSWORD: apron
         run: |
           psql --host localhost --username apron --dbname apron --set ON_ERROR_STOP=1 <<'SQL'
           SELECT format('CREATE DATABASE %I OWNER %I', 'apron_test', 'apron')
           WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'apron_test') \gexec
+          DO $$
+          BEGIN
+              IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app') THEN
+                  CREATE ROLE apron_app LOGIN PASSWORD 'apron_app' NOSUPERUSER NOBYPASSRLS;
+              END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE apron_test TO apron_app;
           SQL
       - name: upgrade API database
         working-directory: apps/api

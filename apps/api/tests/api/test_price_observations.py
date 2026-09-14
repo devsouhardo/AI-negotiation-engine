@@ -31,11 +31,11 @@ async def _probe_role(settings: Settings, engine: AsyncEngine) -> AsyncIterator[
     database_url = settings.DATABASE_URL_TEST
     if database_url is None:
         pytest.skip("DATABASE_URL_TEST is required for price-observation RLS tests")
-    await create_probe_role(str(database_url))
+    await create_probe_role(str(settings.DATABASE_URL_TEST_MIGRATE or database_url))
     try:
         yield
     finally:
-        await drop_probe_role(str(database_url))
+        await drop_probe_role(str(settings.DATABASE_URL_TEST_MIGRATE or database_url))
 
 
 @pytest_asyncio.fixture
@@ -451,7 +451,12 @@ async def test_delete_revoked(
 
     database_url = settings.DATABASE_URL_TEST
     assert database_url is not None
-    admin = await admin_connection(str(database_url))
+    # REVOKE requires being the grantor or the table owner: rls_probe's DELETE
+    # grant was made by the admin/migrate role in the _probe_role fixture, so
+    # revoking it must go through that same role, not database_url itself
+    # once that points at a real non-owner role like apron_app.
+    admin_url = str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
+    admin = await admin_connection(admin_url)
     try:
         await admin.execute("REVOKE DELETE ON price_observation FROM rls_probe")
     finally:

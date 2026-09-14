@@ -10,8 +10,22 @@ class Settings(BaseSettings):
 
     DATABASE_URL: PostgresDsn
     DATABASE_URL_POOLED: PostgresDsn
+    # Alembic's own connection, when it must differ from DATABASE_URL (a DDL-
+    # capable role such as apron_migrate, distinct from the NOSUPERUSER
+    # NOBYPASSRLS runtime role DATABASE_URL points at). None (the default)
+    # means "run migrations as DATABASE_URL", today's behavior everywhere this
+    # is unset, including production (docs/runbooks/database.md already
+    # points DATABASE_URL itself at apron_migrate there).
+    DATABASE_URL_MIGRATE: PostgresDsn | None = None
     DATABASE_URL_TEST: PostgresDsn | None = None
     DATABASE_URL_TEST_POOLED: PostgresDsn | None = None
+    # Test-harness-only equivalent of DATABASE_URL_MIGRATE: the URL the
+    # session-scoped `engine` fixture uses for its own alembic upgrade/downgrade
+    # bootstrapping, when it must differ from DATABASE_URL_TEST (which the
+    # fixture's yielded AsyncEngine, and therefore every db/client fixture,
+    # binds to). None (the default) means "migrate as DATABASE_URL_TEST",
+    # today's behavior.
+    DATABASE_URL_TEST_MIGRATE: PostgresDsn | None = None
 
     AUTH_JWKS_URL: str
     AUTH_ISSUER: str

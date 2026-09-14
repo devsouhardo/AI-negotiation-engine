@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from app.auth.principal import Principal, Role
+from app.config import Settings
 from app.db.base import Base
 from app.db.tenant import with_tenant
 from app.logging import bind_request_id, bind_user, clear_context
@@ -34,12 +35,13 @@ def audit_database_url(settings: object) -> str:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def audit_probe_role(audit_database_url: str) -> Iterator[None]:
-    asyncio.run(create_probe_role(audit_database_url))
+def audit_probe_role(settings: Settings, audit_database_url: str) -> Iterator[None]:
+    admin_url = str(settings.DATABASE_URL_TEST_MIGRATE or audit_database_url)
+    asyncio.run(create_probe_role(admin_url))
     try:
         yield
     finally:
-        asyncio.run(drop_probe_role(audit_database_url))
+        asyncio.run(drop_probe_role(admin_url))
 
 
 @pytest_asyncio.fixture
@@ -108,7 +110,12 @@ async def test_update_raises_and_delete_raises(db: AsyncSession) -> None:
             await db.flush()
             row_id = row.id
 
-        with pytest.raises(DBAPIError, match="append-only"):
+        # Immutability is enforced twice: 0191 revokes UPDATE/DELETE on
+        # audit_log from the real runtime role apron_app outright (caught
+        # here as "permission denied" before the statement ever reaches the
+        # trigger), and the audit_log_immutable trigger raises "append-only"
+        # for any role that somehow still held the grant.
+        with pytest.raises(DBAPIError, match=r"append-only|permission denied"):
             async with with_tenant(db, tenant_id):
                 await db.execute(
                     text("UPDATE audit_log SET action = 'tampered' WHERE id = :id"),
@@ -116,7 +123,7 @@ async def test_update_raises_and_delete_raises(db: AsyncSession) -> None:
                 )
         await db.rollback()
 
-        with pytest.raises(DBAPIError, match="append-only"):
+        with pytest.raises(DBAPIError, match=r"append-only|permission denied"):
             async with with_tenant(db, tenant_id):
                 await db.execute(
                     text("DELETE FROM audit_log WHERE id = :id"),

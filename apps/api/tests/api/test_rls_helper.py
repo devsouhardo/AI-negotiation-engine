@@ -26,6 +26,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.conftest import migrate_as
 from tests.rls.probe import admin_connection, create_probe_role, drop_probe_role, probe_url
 
 _LABEL = "rls-helper"
@@ -54,17 +55,31 @@ def alembic_config() -> Config:
     return Config(str(Path(__file__).parents[2] / "alembic.ini"))
 
 
+@pytest.fixture(scope="module")
+def admin_database_url(settings: Settings, database_url: str) -> str:
+    """A DDL/CREATEROLE-capable connection, distinct from database_url once that
+    points at a real NOSUPERUSER NOBYPASSRLS role like apron_app."""
+
+    return str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
+
+
 @pytest.fixture(scope="module", autouse=True)
-def migrated_database(database_url: str, alembic_config: Config) -> Iterator[None]:
+def migrated_database(
+    database_url: str, admin_database_url: str, alembic_config: Config
+) -> Iterator[None]:
     """Bring the schema to head: an earlier module may have left it elsewhere."""
 
-    command.upgrade(alembic_config, "head")
-    asyncio.run(create_probe_role(database_url))
+    with migrate_as(admin_database_url):
+        command.upgrade(alembic_config, "head")
+    asyncio.run(create_probe_role(admin_database_url))
     try:
         yield
     finally:
-        asyncio.run(_delete_fixtures(database_url))
-        asyncio.run(drop_probe_role(database_url))
+        # A raw asyncpg admin_connection never sets app.tenant_id, so this
+        # cross-tenant cleanup needs a role that bypasses RLS outright; on
+        # database_url itself (apron_app) it would silently match zero rows.
+        asyncio.run(_delete_fixtures(admin_database_url))
+        asyncio.run(drop_probe_role(admin_database_url))
 
 
 async def _delete_fixtures(database_url: str) -> None:
@@ -188,17 +203,21 @@ def test_helper_rejects_bad_identifier() -> None:
         disable_tenant_rls(operations, "Membership")
 
 
-async def test_downgrade_removes_policy(database_url: str, alembic_config: Config) -> None:
+async def test_downgrade_removes_policy(
+    database_url: str, admin_database_url: str, alembic_config: Config
+) -> None:
     # Use the explicit predecessor: later revisions must not change which
     # migration this helper test is proving.
-    await asyncio.to_thread(command.downgrade, alembic_config, "0002")
+    with migrate_as(admin_database_url):
+        await asyncio.to_thread(command.downgrade, alembic_config, "0002")
     connection = await admin_connection(database_url)
     try:
         after_downgrade = await _policies(connection, "membership")
     finally:
         await connection.close()
 
-    await asyncio.to_thread(command.upgrade, alembic_config, "head")
+    with migrate_as(admin_database_url):
+        await asyncio.to_thread(command.upgrade, alembic_config, "head")
     connection = await admin_connection(database_url)
     try:
         after_upgrade = await _policies(connection, "membership")

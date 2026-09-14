@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import contextlib
 import os
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -80,25 +81,59 @@ def settings() -> Iterator[Settings]:
         monkeypatch.undo()
 
 
+@contextlib.contextmanager
+def migrate_as(url: str) -> Iterator[None]:
+    """Run an Alembic ``command.upgrade``/``downgrade`` call as a privileged role.
+
+    ``app/migrations/env.py`` never consults the Alembic ``Config`` object for
+    its connection URL, only ``app.config.get_settings()``, so the only way to
+    thread a DDL-capable role through a migration call from a test is to
+    monkeypatch the ``DATABASE_URL_MIGRATE`` environment variable it prefers
+    around that call, clearing the ``get_settings`` cache on both sides so the
+    override neither leaks in late nor lingers after.
+    """
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("DATABASE_URL_MIGRATE", url)
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session")
 async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
-    """Migrate the shared test database once, then dispose it after the suite."""
+    """Migrate the shared test database once, then dispose it after the suite.
+
+    Migrations run through DATABASE_URL_TEST_MIGRATE when set (a DDL-capable
+    role such as the superuser apron, distinct from a DATABASE_URL_TEST that
+    points at a real NOSUPERUSER NOBYPASSRLS role like apron_app, which has no
+    DDL rights). The AsyncEngine handed to every db/client fixture always binds
+    to DATABASE_URL_TEST itself, so application code queries as whatever role
+    that URL names. When DATABASE_URL_TEST_MIGRATE is unset, both jobs run
+    through DATABASE_URL_TEST, today's behavior.
+    """
 
     database_url = settings.DATABASE_URL_TEST
     if database_url is None:
         raise RuntimeError("DATABASE_URL_TEST is required for API tests")
+    migrate_url = str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
     test_engine = create_async_engine(
         _async_database_url(str(database_url)),
         poolclass=NullPool,
     )
     config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
-    await asyncio.to_thread(command.upgrade, config, "head")
+    with migrate_as(migrate_url):
+        await asyncio.to_thread(command.upgrade, config, "head")
     try:
         yield test_engine
     finally:
         try:
             if not os.environ.get("APRON_TEST_KEEP_SCHEMA"):
-                await asyncio.to_thread(command.downgrade, config, "base")
+                with migrate_as(migrate_url):
+                    await asyncio.to_thread(command.downgrade, config, "base")
         finally:
             await test_engine.dispose()
 

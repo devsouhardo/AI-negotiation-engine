@@ -30,11 +30,11 @@ async def _probe_role(settings: Settings, engine: AsyncEngine) -> AsyncIterator[
     database_url = settings.DATABASE_URL_TEST
     if database_url is None:
         pytest.skip("DATABASE_URL_TEST is required for purchase-order RLS tests")
-    await create_probe_role(str(database_url))
+    await create_probe_role(str(settings.DATABASE_URL_TEST_MIGRATE or database_url))
     try:
         yield
     finally:
-        await drop_probe_role(str(database_url))
+        await drop_probe_role(str(settings.DATABASE_URL_TEST_MIGRATE or database_url))
 
 
 @pytest.fixture

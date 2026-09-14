@@ -33,7 +33,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from tests.conftest import KeyPair, auth_headers
+from tests.conftest import KeyPair, auth_headers, migrate_as
 from tests.rls.probe import admin_connection, create_probe_role, drop_probe_role, probe_url
 
 _TENANT_A = "org-tenant-context-a"
@@ -53,8 +53,12 @@ async def _membership_tenants(
     return [str(row) for row in rows]
 
 
-async def _teardown(database_url: str) -> None:
-    connection = await admin_connection(database_url)
+async def _teardown(database_url: str, admin_database_url: str) -> None:
+    del database_url
+    # A raw asyncpg admin_connection never sets app.tenant_id, so this
+    # cross-tenant cleanup needs a role that bypasses RLS outright; on the
+    # ordinary database_url (apron_app) it would silently match zero rows.
+    connection = await admin_connection(admin_database_url)
     try:
         await connection.execute(
             "DELETE FROM membership WHERE tenant_id IN"
@@ -69,7 +73,7 @@ async def _teardown(database_url: str) -> None:
         )
     finally:
         await connection.close()
-    await drop_probe_role(database_url)
+    await drop_probe_role(admin_database_url)
 
 
 @pytest.fixture(scope="module")
@@ -80,16 +84,25 @@ def database_url(settings: Settings) -> str:
     return str(url)
 
 
+@pytest.fixture(scope="module")
+def admin_database_url(settings: Settings, database_url: str) -> str:
+    """A DDL/CREATEROLE-capable connection, distinct from database_url once that
+    points at a real NOSUPERUSER NOBYPASSRLS role like apron_app."""
+
+    return str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
+
+
 @pytest.fixture(scope="module", autouse=True)
-def migrated_database(database_url: str) -> Iterator[None]:
+def migrated_database(database_url: str, admin_database_url: str) -> Iterator[None]:
     """Bring the schema to head: an earlier module may have left it at base."""
 
-    command.upgrade(Config(str(Path(__file__).parents[2] / "alembic.ini")), "head")
-    asyncio.run(create_probe_role(database_url))
+    with migrate_as(admin_database_url):
+        command.upgrade(Config(str(Path(__file__).parents[2] / "alembic.ini")), "head")
+    asyncio.run(create_probe_role(admin_database_url))
     try:
         yield
     finally:
-        asyncio.run(_teardown(database_url))
+        asyncio.run(_teardown(database_url, admin_database_url))
 
 
 @pytest_asyncio.fixture

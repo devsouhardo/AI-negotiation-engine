@@ -24,6 +24,9 @@ def alembic_config(monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
         pytest.skip("DATABASE_URL_TEST is required for migration tests")
 
     monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv(
+        "DATABASE_URL_MIGRATE", os.environ.get("DATABASE_URL_TEST_MIGRATE", database_url)
+    )
     monkeypatch.setenv("DATABASE_URL_POOLED", database_url)
     monkeypatch.setenv("AUTH_JWKS_URL", "http://auth.example.test/jwks.json")
     monkeypatch.setenv("AUTH_ISSUER", "http://auth.example.test")

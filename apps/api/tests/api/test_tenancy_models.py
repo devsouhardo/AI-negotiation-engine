@@ -25,6 +25,7 @@ from alembic import command
 from alembic.config import Config
 from app.config import get_settings
 from app.db.engine import _async_database_url
+from app.db.tenant import with_tenant
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from sqlalchemy import inspect, select, text
 from sqlalchemy.engine import make_url
@@ -87,12 +88,13 @@ async def _teardown_probe_role(database_url: str) -> None:
         await connection.close()
 
 
-def _configure_test_env(monkeypatch: pytest.MonkeyPatch, database_url: str) -> None:
+def _configure_test_env(monkeypatch: pytest.MonkeyPatch, database_url: str, admin_url: str) -> None:
     # This module probes the tables and the policy directly, one layer below the
     # application guard that requires with_tenant(); that guard is proven in
     # tests/unit/test_tenant_guard.py and tests/api/test_tenant_context.py.
     monkeypatch.setenv("ALLOW_UNSCOPED", "1")
     monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("DATABASE_URL_MIGRATE", admin_url)
     monkeypatch.setenv("DATABASE_URL_POOLED", database_url)
     monkeypatch.setenv("AUTH_JWKS_URL", "http://auth.example.test/jwks.json")
     monkeypatch.setenv("AUTH_ISSUER", "http://auth.example.test")
@@ -111,17 +113,25 @@ def database_url() -> str:
     return url
 
 
+@pytest.fixture(scope="module")
+def admin_database_url(database_url: str) -> str:
+    """A DDL/CREATEROLE-capable connection, distinct from database_url once that
+    points at a real NOSUPERUSER NOBYPASSRLS role like apron_app."""
+
+    return os.environ.get("DATABASE_URL_TEST_MIGRATE", database_url)
+
+
 @pytest.fixture(scope="module", autouse=True)
-def migrated_database(database_url: str) -> Iterator[None]:
+def migrated_database(database_url: str, admin_database_url: str) -> Iterator[None]:
     monkeypatch = pytest.MonkeyPatch()
-    _configure_test_env(monkeypatch, database_url)
+    _configure_test_env(monkeypatch, database_url, admin_database_url)
     config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
     command.upgrade(config, "head")
-    asyncio.run(_setup_probe_role(database_url))
+    asyncio.run(_setup_probe_role(admin_database_url))
     try:
         yield
     finally:
-        asyncio.run(_teardown_probe_role(database_url))
+        asyncio.run(_teardown_probe_role(admin_database_url))
         command.downgrade(config, "base")
         monkeypatch.undo()
 
@@ -205,12 +215,16 @@ async def test_membership_unique_per_tenant_user(session: AsyncSession) -> None:
     tenant = await _create_tenant(session, "unique-a")
     user = await _create_user(session, "unique-a")
 
-    session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=Role.BUYER))
-    await session.commit()
+    # membership carries tenant_id and is RLS-protected: an INSERT with no
+    # app.tenant_id set fails the policy's WITH CHECK for any ordinary role,
+    # not just this test's own row shape, so every write goes through
+    # with_tenant() rather than a bare session.add()/commit().
+    async with with_tenant(session, tenant.id):
+        session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=Role.BUYER))
 
-    session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=Role.ADMIN))
     with pytest.raises(IntegrityError):
-        await session.commit()
+        async with with_tenant(session, tenant.id):
+            session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=Role.ADMIN))
     await session.rollback()
 
 
@@ -218,9 +232,9 @@ async def test_role_check_constraint(session: AsyncSession) -> None:
     tenant = await _create_tenant(session, "role")
     user = await _create_user(session, "role")
 
-    session.add(Membership(tenant_id=tenant.id, user_id=user.id, role="owner"))
     with pytest.raises(IntegrityError):
-        await session.commit()
+        async with with_tenant(session, tenant.id):
+            session.add(Membership(tenant_id=tenant.id, user_id=user.id, role="owner"))
     await session.rollback()
 
 
@@ -230,9 +244,10 @@ async def test_membership_rls_hides_other_tenant(session: AsyncSession, database
     tenant_b = await _create_tenant(session, "rls-b")
     user_b = await _create_user(session, "rls-b")
 
-    session.add(Membership(tenant_id=tenant_a.id, user_id=user_a.id, role=Role.ADMIN))
-    session.add(Membership(tenant_id=tenant_b.id, user_id=user_b.id, role=Role.BUYER))
-    await session.commit()
+    async with with_tenant(session, tenant_a.id):
+        session.add(Membership(tenant_id=tenant_a.id, user_id=user_a.id, role=Role.ADMIN))
+    async with with_tenant(session, tenant_b.id):
+        session.add(Membership(tenant_id=tenant_b.id, user_id=user_b.id, role=Role.BUYER))
 
     probe_engine = create_async_engine(_probe_dsn(database_url))
     try:

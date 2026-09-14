@@ -14,7 +14,11 @@ from tests.factories import TenantIds
 
 @pytest.mark.asyncio
 async def test_rows_do_not_leak_between_tests_a(db: AsyncSession) -> None:
-    await db.execute(text("CREATE TABLE _harness_probe (id integer PRIMARY KEY)"))
+    # TEMPORARY: apron_app has USAGE but not CREATE on schema public (matching
+    # production, docs/runbooks/database.md), and DDL on a temporary table
+    # still rolls back transactionally like any other statement, so this
+    # still proves the fixture's rollback-based isolation.
+    await db.execute(text("CREATE TEMPORARY TABLE _harness_probe (id integer PRIMARY KEY)"))
     await db.execute(text("INSERT INTO _harness_probe (id) VALUES (1)"))
 
     count = await db.scalar(text("SELECT count(*) FROM _harness_probe"))
@@ -32,7 +36,9 @@ async def test_rows_do_not_leak_between_tests_b(db: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_inner_begin_nests_as_savepoint(db: AsyncSession) -> None:
     async with db.begin():
-        await db.execute(text("CREATE TABLE _harness_nested_probe (id integer PRIMARY KEY)"))
+        await db.execute(
+            text("CREATE TEMPORARY TABLE _harness_nested_probe (id integer PRIMARY KEY)")
+        )
         await db.execute(text("INSERT INTO _harness_nested_probe (id) VALUES (1)"))
 
     count = await db.scalar(text("SELECT count(*) FROM _harness_nested_probe"))
