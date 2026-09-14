@@ -1,8 +1,8 @@
 ---
 kind: signal
 category: observation
-frequency: 1
-sources: ["https://github.com/ledgercross-team/APRON/pull/352", "https://github.com/ledgercross-team/APRON/issues/189"]
+frequency: 2
+sources: ["https://github.com/ledgercross-team/APRON/pull/352", "https://github.com/ledgercross-team/APRON/issues/189", "https://github.com/ledgercross-team/APRON/pull/375"]
 domain: [issue-runner]
 status: open
 ---
@@ -16,5 +16,6 @@ This was invisible until #189's seed test (`test_seed.py`) committed a second, r
 Core finding still stands, downgraded: `apron_app` (real, `NOSUPERUSER NOBYPASSRLS`, proven under a full suite run) now exists and Doppler's `dev` config uses it, but the actual *default* everywhere else - local `infra/docker-compose.yml`, CI, `.env.example` - is still the superuser `apron`. Flipping that default is "Stage 4" in the roadmap, deliberately not attempted (a real product/design decision remains for `tests/api/test_seed.py`'s append-only-table conflict first). Ordinary endpoint tests run under the default local/CI config therefore still don't exercise RLS.
 
 ## Timeline
+2026-09-14 | second concrete occurrence: this run's own local verification of PRs #373-376 (all four merged) used the bootstrap superuser throughout and reported everything clean. A follow-up ask to "run a final full test using Doppler env keys" connected as the real `apron_app` role for the first time and immediately surfaced that migrations 0198/0199 (#193, #195) never granted `apron_app` row access on `import_mapping`/`import_run`/`import_row` — every other new-table migration since 0196 does this explicitly, these two silently didn't, and it was invisible to every prior check because GitHub's own real CI `api` job also connects as the superuser default (only the dedicated `rls-pooled` job uses `apron_app`, and it doesn't touch these tables). Fixed with migration 0200. This is exactly the "core finding still stands" risk noted below materializing: as long as the superuser stays the default everywhere but Doppler's `dev` config, grant/RLS bugs on brand-new tables will keep passing every test that doesn't specifically opt into `apron_app` or Doppler.
 2026-09-13 | found while investigating a real CI failure on #189 (Harbor Fresh Foods seed): `test_default_site_created_once_per_tenant` and `test_list_search_by_name_and_contact_email` returned rows from an unrelated seeded tenant. Root-caused to the seed test's own missing cleanup, but the fact rows crossed tenants in an ordinary endpoint response at all only happens because the connecting role bypasses RLS. Fixed the immediate pollution; this deeper gap is unaddressed.
 2026-09-14 | #366 (Phase 3) wired a real `apron_app` role into local/CI and ran the full suite under it: 167 failures caught and mostly fixed, including one genuine RLS policy bug (`audit_log`'s `USING` clause never matching its own `WITH CHECK`, migration `0195`). Same-day follow-up confirmed and fixed the `app`-role Doppler confusion this signal flagged as unverified. Default role is still `apron` (superuser) everywhere except Doppler's `dev` config; Stage 4 (flipping the default) not attempted, pending the `test_seed.py` product decision. Status left `open` for that reason.
