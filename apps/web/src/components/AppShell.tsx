@@ -13,7 +13,7 @@ const NAV = [
       ["Quote comparison", "/quote-comparison"],
       ["Negotiations", "/negotiations"],
       ["Approvals", "/approvals"],
-      ["Review queue", "/review-queue"],
+      ["Review queue", "/review"],
     ],
   },
   {
