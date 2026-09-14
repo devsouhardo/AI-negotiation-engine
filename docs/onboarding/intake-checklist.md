@@ -35,7 +35,7 @@
 
 Proof artifact: forward one supplier email to `in+<ingest_key>@ingest.<domain>` and confirm it appears in the documents list.
 
-Gmail and Google OAuth remain pending, not blocking, and no pilot waits for them.
+Google mailbox connection is live via Nylas behind `NYLAS_ENABLED`; the NetSuite sandbox remains pending, not blocking, and no pilot waits for it.
 
 ## ERP path
 

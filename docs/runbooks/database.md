@@ -170,7 +170,7 @@ in Doppler (a strictly larger blast radius than the Dokploy project token the de
 already carries), avoids a second path to production that only works from CI, and means a human
 redeploying from the Dokploy UI also migrates, keeping schema and image in lockstep. A failed
 migration means `migrate` exits non-zero, `api`/`worker` never start, and the stack never reports
-healthy — new code never runs against an un-migrated schema.
+healthy. New code never runs against an un-migrated schema.
 
 **Additive-first, drop-later.** Because a human redeploy or a rollback can re-run an older image's
 `alembic upgrade head` against a newer schema, every migration that removes or renames a column or
@@ -221,7 +221,7 @@ parameter, section 1) and Alembic (direct session for DDL, section 1).
 5. Verify with `/readyz` and the section 11 Verify block.
 
 **Updating only one of the two Doppler keys breaks every runtime connection while leaving
-migrations working** — a confusing failure mode where the deploy looks healthy (`migrate` succeeds
+migrations working**, creating a confusing failure mode where the deploy looks healthy (`migrate` succeeds
 against `DATABASE_URL`, which was untouched) but the API cannot authenticate through pgbouncer.
 Always change `DATABASE_URL_POOLED` and `PGBOUNCER_APP_PASSWORD` together.
 
@@ -261,10 +261,12 @@ pg_dump -Fc "$DATABASE_URL" > "apron-$(date +%Y%m%d).dump"
 pg_restore -d "$DATABASE_URL" apron-20260101.dump
 ```
 
-**The dump must run as a role that can read every table — `apron_migrate` or the superuser `apron`,
-never `apron_app`.** RLS silently filters `apron_app`'s reads to zero rows without a tenant context,
-which would produce a dump that completes successfully and contains nothing. This is an easy
-mistake to make because the dump command gives no error either way.
+**A complete dump requires a role that bypasses RLS entirely: use the superuser `apron` in dev/CI,
+or a future dedicated role explicitly granted `BYPASSRLS`. Neither `apron_migrate` nor `apron_app`
+is safe for this purpose.** Both roles are `NOBYPASSRLS`, and `FORCE ROW LEVEL SECURITY` means table
+ownership does not exempt `apron_migrate`; without a tenant context, either role can produce an
+incomplete dump with rows filtered by RLS. The dump command can still complete successfully without
+an error.
 
 ## 10. Doppler
 
@@ -305,7 +307,7 @@ psql "$DATABASE_URL_POOLED" -c "select count(*) from membership"
 
 The suite cannot run against a live `stg`/`prd` database as written: `tests/rls/conftest.py` reads
 `DATABASE_URL_TEST`/`DATABASE_URL_TEST_POOLED`, runs `alembic upgrade` against its target, and
-creates/drops a `rls_probe` **LOGIN** role, which needs `CREATEROLE` or superuser —
+creates/drops a `rls_probe` **LOGIN** role, which needs `CREATEROLE` or superuser.
 `apron_migrate` deliberately has neither. `pgbouncer` also authenticates from a static
 `userlist.txt`, so a freshly created probe role cannot log in through the pooler without
 regenerating it. Do not point the suite at the live `apron` database.
