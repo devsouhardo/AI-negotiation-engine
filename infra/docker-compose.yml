@@ -54,7 +54,7 @@ services:
 
   minio-init:
     # Digest pin (linux/amd64): sha256:eb4ea9884b77704230e2423e9004d2fa738dc272876b9cc41a297d29443b8780
-    image: minio/mc:latest
+    image: quay.io/minio/mc:latest
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
