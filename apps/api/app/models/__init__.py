@@ -4,6 +4,7 @@ from app.models.agent import AgentAction, AgentRun
 from app.models.approval import Approval, ApprovalStatus
 from app.models.audit import AuditLog
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
+from app.models.cron import Cron
 from app.models.document import (
     Document,
     DocumentChunk,
@@ -48,6 +49,7 @@ __all__ = [
     "ContactSource",
     "Contract",
     "ContractConstraint",
+    "Cron",
     "Document",
     "DocumentChunk",
     "DocumentKind",

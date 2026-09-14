@@ -35,6 +35,7 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
         CHAR(3), nullable=False, default="USD", server_default="USD"
     )
     region: Mapped[str] = mapped_column(Text, nullable=False, default="us", server_default="us")
+    timezone: Mapped[str] = mapped_column(Text, nullable=False, default="UTC", server_default="UTC")
     region_locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retention_days: Mapped[int] = mapped_column(nullable=False, default=365, server_default="365")
     tax_default: Mapped[str] = mapped_column(
@@ -80,6 +81,7 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
             tenant_id=tenant_id,
             base_currency="USD",
             region="us",
+            timezone="UTC",
             retention_days=365,
             tax_default="unknown",
             digest_enabled=True,

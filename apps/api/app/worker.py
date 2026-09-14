@@ -10,6 +10,7 @@ import signal
 
 import app.jobs.handlers  # noqa: F401 -- side-effect import registers built-in handlers
 from app.config import get_settings
+from app.jobs.cron import run_forever as run_cron_forever
 from app.jobs.worker import Worker
 from app.logging import configure_logging, get_logger
 from app.observability.sentry import init_sentry
@@ -29,10 +30,12 @@ async def _run() -> None:
         loop.add_signal_handler(sig, stop_requested.set)
 
     run_task = asyncio.create_task(worker.run())
+    cron_task = asyncio.create_task(run_cron_forever(stop_requested))
     await stop_requested.wait()
     logger.info("worker shutdown requested", worker_id=worker.worker_id)
     await worker.shutdown()
     await run_task
+    await cron_task
 
 
 def main() -> None:

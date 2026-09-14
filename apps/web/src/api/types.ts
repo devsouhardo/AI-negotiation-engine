@@ -294,6 +294,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/jobs/cron": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Cron
+     * @description List registered schedules and their latest evaluated slots.
+     */
+    get: operations["list_cron_jobs_cron_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/mailboxes": {
     parameters: {
       query?: never;
@@ -1284,6 +1304,20 @@ export interface components {
       offset: number;
       /** Total */
       total: number;
+    };
+    /**
+     * CronRead
+     * @description Public representation of a code-owned schedule.
+     */
+    CronRead: {
+      /** Last Slot */
+      last_slot: string | null;
+      /** Name */
+      name: string;
+      /** Schedule */
+      schedule: string;
+      /** Tenant Fanout */
+      tenant_fanout: boolean;
     };
     /**
      * DocumentCreate
@@ -4182,6 +4216,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_cron_jobs_cron_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CronRead"][];
         };
       };
       /** @description Client error */
