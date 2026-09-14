@@ -1,0 +1,3 @@
+Invoice Number,Issued Date,Vendor,Description,Qty,Rate,Currency
+INV-5001,2026-08-01,Acme Distribution,Nitrile gloves box of 100,10,48.00,USD
+INV-5001,2026-08-01,Acme Distribution,Paper towels case of 12,5,22.50,USD

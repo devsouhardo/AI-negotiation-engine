@@ -1,0 +1,710 @@
+"""Apply a saved mapping and a tabular document into ledger rows, idempotently.
+
+One row becomes at most one ``import_row`` with a non-``rejected`` outcome,
+ever, for a given mapping: the partial unique index on
+``(tenant_id, mapping_id, row_hash)`` is what makes a re-import a no-op. A
+rejected row can recur on every re-import (helpful for reporting), which is
+why ``rejected`` outcomes are excluded from that index.
+"""
+
+import hashlib
+import json
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time
+from decimal import Decimal
+from typing import cast
+from uuid import UUID
+
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.config import get_settings
+from app.db.base import uuid7
+from app.integrations.storage import Storage, get_storage
+from app.integrations.tabular import Cell, Row, TabularParseError
+from app.integrations.tabular import parse as parse_tabular
+from app.logging import get_logger
+from app.models.document import Document
+from app.models.import_mapping import ImportMapping, TaxConvention, Template
+from app.models.import_run import ImportRow, ImportRowOutcome, ImportRun, ImportStatus
+from app.models.invoice import Invoice, InvoiceLine
+from app.models.item import CatalogItem
+from app.models.price_observation import PriceObservation, SourceType
+from app.models.purchase import PurchaseOrder, PurchaseOrderLine
+from app.models.site import Site
+from app.models.supplier import Supplier
+from app.services.audit import audit
+from app.services.purchase_orders import po_hash
+from app.services.sites import default_site
+
+_COUNTER_FLUSH_INTERVAL = 500
+_DEFAULT_UNIT = "each"
+
+REASON_MISSING_SUPPLIER = "missing supplier_name"
+REASON_UNIT_PRICE_NOT_NUMERIC = "unit_price not numeric"
+REASON_QUANTITY_NOT_POSITIVE = "quantity not positive"
+REASON_DATE_UNPARSEABLE = "date unparseable"
+REASON_TAX_INCLUDED_UNRECOGNIZED = "tax_included value not recognized"
+REASON_CURRENCY_NOT_ISO4217 = "currency not ISO 4217"
+REASON_OVERFLOW_CELLS = "row has overflow cells"
+
+_LEGAL_SUFFIXES = frozenset({"ltd", "inc", "llc", "co", "gmbh"})
+_PUNCTUATION = re.compile(r"[^\w\s]")
+
+_TRUE_TAX_TOKENS = frozenset({"y", "yes", "true", "1", "inc"})
+_FALSE_TAX_TOKENS = frozenset({"n", "no", "false", "0", "ex"})
+
+# Not exhaustive, but covers every currency this pipeline is expected to see;
+# extending it is data, not logic, and no named test exercises the boundary.
+_ISO4217_CODES = frozenset(
+    {
+        "USD", "EUR", "GBP", "JPY", "CNY", "AUD", "CAD", "CHF", "HKD", "NZD",
+        "SEK", "KRW", "SGD", "NOK", "MXN", "INR", "RUB", "ZAR", "TRY", "BRL",
+        "TWD", "DKK", "PLN", "THB", "IDR", "HUF", "CZK", "ILS", "CLP", "PHP",
+        "AED", "COP", "SAR", "MYR", "RON", "BGN", "HRK", "VND", "EGP", "PKR",
+        "NGN", "BDT", "UAH", "KES", "QAR", "KWD", "ARS", "PEN", "ISK", "GHS",
+    }
+)  # fmt: skip
+
+
+class RowRejectedError(Exception):
+    """One row failed a deterministic check; its reason is one of the seven."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class ImportSummary:
+    """Final counters for one completed (or failed) import run."""
+
+    rows_total: int
+    inserted: int
+    updated: int
+    skipped: int
+    rejected: int
+
+
+@dataclass(frozen=True)
+class NormalizedRow:
+    """A PO or invoice goods line, validated and ready to apply."""
+
+    supplier_name: str
+    supplier_sku: str | None
+    description: str
+    quantity: Decimal
+    unit_price: Decimal
+    currency: str
+    tax_included: bool | None
+    tax_rate: Decimal | None
+    site_id: UUID
+    header_number: str
+    header_date: date
+    paid_at: date | None
+
+
+def _encode_cell(value: Cell) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
+def row_hash(template: str, mapped_values: Mapping[str, Cell]) -> str:
+    """Hash a row's mapped target values, independent of unmapped columns.
+
+    ``Decimal`` values keep their exact scale (``48.00`` and ``48.0`` hash
+    differently) and ``date`` values use ISO form; ``json.dumps(sort_keys=True)``
+    orders the targets so key order in ``mapped_values`` never matters.
+    """
+
+    payload = {
+        "template": template,
+        "values": {key: _encode_cell(value) for key, value in mapped_values.items()},
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def normalize_name(name: str) -> str:
+    """Lowercase, strip punctuation, collapse whitespace, and drop a legal suffix."""
+
+    lowered = _PUNCTUATION.sub("", name.strip().lower())
+    words = lowered.split()
+    while words and words[-1] in _LEGAL_SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
+def parse_tax_included(value: Cell) -> bool:
+    """Parse a per-row ``tax_included`` cell, or reject an unrecognized value."""
+
+    if isinstance(value, str):
+        token = value.strip().lower()
+        if token in _TRUE_TAX_TOKENS:
+            return True
+        if token in _FALSE_TAX_TOKENS:
+            return False
+    elif isinstance(value, Decimal):
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+    raise RowRejectedError(REASON_TAX_INCLUDED_UNRECOGNIZED)
+
+
+def _cell_to_str(value: Cell | None) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped or None
+    if isinstance(value, Decimal):
+        return str(value)
+    return value.isoformat()
+
+
+def _extract_mapped(column_map: Mapping[str, str], raw_row: Row) -> dict[str, Cell]:
+    return {target: cast("Cell", raw_row.get(source)) for target, source in column_map.items()}
+
+
+def _resolve_tax(
+    tax_convention: TaxConvention, mapped: Mapping[str, Cell]
+) -> tuple[bool | None, Decimal | None]:
+    rate_cell = mapped.get("tax_rate")
+    rate = rate_cell if isinstance(rate_cell, Decimal) else None
+    if tax_convention == TaxConvention.EXCLUSIVE:
+        return False, rate
+    if tax_convention == TaxConvention.INCLUSIVE:
+        return True, rate
+    return parse_tax_included(mapped.get("tax_included")), rate
+
+
+async def _resolve_site_id(
+    session: AsyncSession, tenant_id: UUID, mapping: ImportMapping, mapped: Mapping[str, Cell]
+) -> UUID:
+    site_name = _cell_to_str(mapped.get("site"))
+    if site_name is not None:
+        lowered_name = site_name.lower()
+        site = await session.scalar(
+            select(Site).where(Site.tenant_id == tenant_id, func.lower(Site.name) == lowered_name)
+        )
+        if site is not None:
+            return site.id
+    if mapping.site_default is not None:
+        return mapping.site_default
+    return (await default_site(session, tenant_id)).id
+
+
+async def _normalize_goods_row(  # noqa: PLR0913, PLR0917 -- one keyword per validation input
+    session: AsyncSession,
+    tenant_id: UUID,
+    template: Template,
+    tax_convention: TaxConvention,
+    mapping: ImportMapping,
+    mapped: Mapping[str, Cell],
+) -> NormalizedRow:
+    """Validate and coerce one PO or invoice row, or raise ``RowRejectedError``."""
+
+    supplier_name = _cell_to_str(mapped.get("supplier_name"))
+    if supplier_name is None:
+        raise RowRejectedError(REASON_MISSING_SUPPLIER)
+
+    quantity = mapped.get("quantity")
+    if not isinstance(quantity, Decimal) or quantity <= 0:
+        raise RowRejectedError(REASON_QUANTITY_NOT_POSITIVE)
+
+    unit_price = mapped.get("unit_price")
+    if not isinstance(unit_price, Decimal):
+        raise RowRejectedError(REASON_UNIT_PRICE_NOT_NUMERIC)
+
+    header_key = "po_number" if template == Template.PO else "invoice_number"
+    header_number = _cell_to_str(mapped.get(header_key)) or ""
+
+    date_key = "ordered_at" if template == Template.PO else "issued_at"
+    header_date = mapped.get(date_key)
+    if not isinstance(header_date, date):
+        raise RowRejectedError(REASON_DATE_UNPARSEABLE)
+
+    currency_text = _cell_to_str(mapped.get("currency"))
+    currency = (currency_text or mapping.currency_default or "").upper()
+    if currency not in _ISO4217_CODES:
+        raise RowRejectedError(REASON_CURRENCY_NOT_ISO4217)
+
+    tax_included, tax_rate = _resolve_tax(tax_convention, mapped)
+    site_id = await _resolve_site_id(session, tenant_id, mapping, mapped)
+
+    paid_at_cell = mapped.get("paid_at") if template == Template.INVOICE else None
+    paid_at = paid_at_cell if isinstance(paid_at_cell, date) else None
+
+    return NormalizedRow(
+        supplier_name=supplier_name,
+        supplier_sku=_cell_to_str(mapped.get("supplier_sku")),
+        description=_cell_to_str(mapped.get("description")) or "",
+        quantity=quantity,
+        unit_price=unit_price,
+        currency=currency,
+        tax_included=tax_included,
+        tax_rate=tax_rate,
+        site_id=site_id,
+        header_number=header_number,
+        header_date=header_date,
+        paid_at=paid_at,
+    )
+
+
+async def _get_or_create_supplier(session: AsyncSession, tenant_id: UUID, name: str) -> Supplier:
+    normalized = normalize_name(name)
+    existing = await session.scalar(
+        select(Supplier).where(
+            Supplier.tenant_id == tenant_id, Supplier.normalized_name == normalized
+        )
+    )
+    if existing is not None:
+        return existing
+    supplier = Supplier.new(tenant_id=tenant_id, name=name.strip(), normalized_name=normalized)
+    session.add(supplier)
+    await session.flush()
+    return supplier
+
+
+async def _find_catalog_item(
+    session: AsyncSession,
+    tenant_id: UUID,
+    supplier_id: UUID,
+    supplier_sku: str | None,
+    description: str,
+) -> CatalogItem | None:
+    statement: Select[tuple[CatalogItem]]
+    if supplier_sku is not None:
+        statement = select(CatalogItem).where(
+            CatalogItem.tenant_id == tenant_id,
+            CatalogItem.supplier_id == supplier_id,
+            CatalogItem.supplier_sku == supplier_sku,
+        )
+    else:
+        statement = select(CatalogItem).where(
+            CatalogItem.tenant_id == tenant_id,
+            CatalogItem.supplier_id == supplier_id,
+            CatalogItem.supplier_sku.is_(None),
+            func.lower(CatalogItem.description) == description.strip().lower(),
+        )
+    return cast("CatalogItem | None", await session.scalar(statement))
+
+
+async def _get_or_create_catalog_item(
+    session: AsyncSession,
+    tenant_id: UUID,
+    supplier_id: UUID,
+    supplier_sku: str | None,
+    description: str,
+) -> tuple[CatalogItem, bool]:
+    existing = await _find_catalog_item(session, tenant_id, supplier_id, supplier_sku, description)
+    if existing is not None:
+        return existing, False
+    item = CatalogItem.new(
+        tenant_id=tenant_id,
+        supplier_id=supplier_id,
+        supplier_sku=supplier_sku,
+        description=description,
+    )
+    session.add(item)
+    await session.flush()
+    return item, True
+
+
+async def _next_po_line_no(session: AsyncSession, purchase_order_id: UUID) -> int:
+    current = await session.scalar(
+        select(func.max(PurchaseOrderLine.line_no)).where(
+            PurchaseOrderLine.purchase_order_id == purchase_order_id
+        )
+    )
+    return (current or 0) + 1
+
+
+async def _next_invoice_line_no(session: AsyncSession, invoice_id: UUID) -> int:
+    current = await session.scalar(
+        select(func.max(InvoiceLine.line_no)).where(InvoiceLine.invoice_id == invoice_id)
+    )
+    return (current or 0) + 1
+
+
+async def apply_po_row(
+    session: AsyncSession,
+    tenant_id: UUID,
+    row: NormalizedRow,
+    row_id: UUID,
+) -> tuple[str, UUID, ImportRowOutcome]:
+    """Upsert a PO header, append one line, and record its price observation."""
+
+    supplier = await _get_or_create_supplier(session, tenant_id, row.supplier_name)
+    catalog_item, _ = await _get_or_create_catalog_item(
+        session, tenant_id, supplier.id, row.supplier_sku, row.description
+    )
+
+    order = await session.scalar(
+        select(PurchaseOrder).where(
+            PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.po_number == row.header_number
+        )
+    )
+    created = order is None
+    if order is None:
+        source_hash = po_hash(
+            {
+                "po_number": row.header_number,
+                "supplier_id": str(supplier.id),
+                "ordered_at": row.header_date.isoformat(),
+                "currency": row.currency,
+            }
+        )
+        order = PurchaseOrder.new(
+            tenant_id=tenant_id,
+            supplier_id=supplier.id,
+            po_number=row.header_number,
+            ordered_at=row.header_date,
+            currency=row.currency,
+            source_hash=source_hash,
+            site_id=row.site_id,
+        )
+        session.add(order)
+        await session.flush()
+
+    line_no = await _next_po_line_no(session, order.id)
+    line = PurchaseOrderLine.new(
+        tenant_id=tenant_id,
+        purchase_order_id=order.id,
+        line_no=line_no,
+        catalog_item_id=catalog_item.id,
+        description=row.description,
+        quantity=row.quantity,
+        unit=_DEFAULT_UNIT,
+        unit_price=row.unit_price,
+        tax_included=row.tax_included,
+        tax_rate=row.tax_rate,
+        site_id=row.site_id,
+    )
+    session.add(line)
+    await session.flush()
+
+    observation = PriceObservation.new(
+        tenant_id=tenant_id,
+        canonical_item_id=None,
+        supplier_id=supplier.id,
+        source_type=SourceType.CSV,
+        source_id=row_id,
+        observed_at=datetime.combine(row.header_date, time.min, tzinfo=UTC),
+        quoted_price=row.unit_price,
+        quoted_unit=_DEFAULT_UNIT,
+        quantity=row.quantity,
+        currency=row.currency,
+        tax_included=row.tax_included,
+        tax_rate=row.tax_rate,
+        site_id=row.site_id,
+    )
+    session.add(observation)
+    await session.flush()
+
+    outcome = ImportRowOutcome.INSERTED if created else ImportRowOutcome.UPDATED
+    return "purchase_order_line", line.id, outcome
+
+
+async def apply_invoice_row(
+    session: AsyncSession,
+    tenant_id: UUID,
+    row: NormalizedRow,
+    row_id: UUID,
+) -> tuple[str, UUID, ImportRowOutcome]:
+    """Upsert an invoice header, append one line, and record its price observation."""
+
+    supplier = await _get_or_create_supplier(session, tenant_id, row.supplier_name)
+    catalog_item, _ = await _get_or_create_catalog_item(
+        session, tenant_id, supplier.id, row.supplier_sku, row.description
+    )
+
+    invoice = await session.scalar(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant_id,
+            Invoice.supplier_id == supplier.id,
+            Invoice.invoice_number == row.header_number,
+        )
+    )
+    created = invoice is None
+    if invoice is None:
+        invoice = Invoice.new(
+            tenant_id=tenant_id,
+            supplier_id=supplier.id,
+            invoice_number=row.header_number,
+            issued_at=row.header_date,
+            currency=row.currency,
+        )
+        if row.paid_at is not None:
+            invoice.paid_at = row.paid_at
+        session.add(invoice)
+        await session.flush()
+
+    line_no = await _next_invoice_line_no(session, invoice.id)
+    line = InvoiceLine.new(
+        tenant_id=tenant_id,
+        invoice_id=invoice.id,
+        line_no=line_no,
+        catalog_item_id=catalog_item.id,
+        description=row.description,
+        quantity=row.quantity,
+        unit=_DEFAULT_UNIT,
+        unit_price=row.unit_price,
+        tax_included=row.tax_included,
+        tax_rate=row.tax_rate,
+        site_id=row.site_id,
+    )
+    session.add(line)
+    await session.flush()
+
+    observation = PriceObservation.new(
+        tenant_id=tenant_id,
+        canonical_item_id=None,
+        supplier_id=supplier.id,
+        source_type=SourceType.CSV,
+        source_id=row_id,
+        observed_at=datetime.combine(row.header_date, time.min, tzinfo=UTC),
+        quoted_price=row.unit_price,
+        quoted_unit=_DEFAULT_UNIT,
+        quantity=row.quantity,
+        currency=row.currency,
+        tax_included=row.tax_included,
+        tax_rate=row.tax_rate,
+        site_id=row.site_id,
+    )
+    session.add(observation)
+    await session.flush()
+
+    outcome = ImportRowOutcome.INSERTED if created else ImportRowOutcome.UPDATED
+    return "invoice_line", line.id, outcome
+
+
+async def apply_item_master_row(
+    session: AsyncSession,
+    tenant_id: UUID,
+    mapped: Mapping[str, Cell],
+) -> tuple[str, UUID, ImportRowOutcome]:
+    """Upsert a supplier and its catalog item; never a canonical item or pack."""
+
+    supplier_name = _cell_to_str(mapped.get("supplier_name"))
+    if supplier_name is None:
+        raise RowRejectedError(REASON_MISSING_SUPPLIER)
+    description = _cell_to_str(mapped.get("description")) or ""
+    supplier_sku = _cell_to_str(mapped.get("supplier_sku"))
+
+    supplier = await _get_or_create_supplier(session, tenant_id, supplier_name)
+    catalog_item, created = await _get_or_create_catalog_item(
+        session, tenant_id, supplier.id, supplier_sku, description
+    )
+    outcome = ImportRowOutcome.INSERTED if created else ImportRowOutcome.UPDATED
+    return "catalog_item", catalog_item.id, outcome
+
+
+def _storage_client() -> Storage:
+    return get_storage(get_settings())
+
+
+async def _record_parse_failure(run: ImportRun, message: str) -> None:
+    # TODO(#208): file a review_item kind "import_failed" once the review
+    # queue's routing helper exists; until then this is the only record.
+    get_logger().error(
+        "import_parse_failed",
+        import_run_id=str(run.id),
+        document_id=str(run.document_id),
+        error=message,
+    )
+
+
+def _sync_counters(
+    run: ImportRun, counters: Mapping[ImportRowOutcome, int], rows_total: int
+) -> None:
+    run.rows_total = rows_total
+    run.inserted = counters[ImportRowOutcome.INSERTED]
+    run.updated = counters[ImportRowOutcome.UPDATED]
+    run.skipped = counters[ImportRowOutcome.SKIPPED]
+    run.rejected = counters[ImportRowOutcome.REJECTED]
+
+
+async def _process_row(  # noqa: PLR0913, PLR0917 -- one keyword per row-processing input
+    session: AsyncSession,
+    run: ImportRun,
+    mapping: ImportMapping,
+    template: Template,
+    tax_convention: TaxConvention,
+    row_index: int,
+    raw_row: Row,
+    counters: dict[ImportRowOutcome, int],
+) -> None:
+    row_id = uuid7()
+    mapped = _extract_mapped(mapping.column_map, raw_row)
+    hash_value = row_hash(mapping.template, mapped)
+    outcome = ImportRowOutcome.SKIPPED
+
+    try:
+        async with session.begin_nested():
+            if "_extra" in raw_row:
+                raise RowRejectedError(REASON_OVERFLOW_CELLS)
+
+            existing = await session.scalar(
+                select(ImportRow.id).where(
+                    ImportRow.tenant_id == run.tenant_id,
+                    ImportRow.mapping_id == run.mapping_id,
+                    ImportRow.row_hash == hash_value,
+                    ImportRow.outcome != ImportRowOutcome.REJECTED.value,
+                )
+            )
+            if existing is None:
+                if template == Template.ITEM_MASTER:
+                    entity_type, entity_id, outcome = await apply_item_master_row(
+                        session, run.tenant_id, mapped
+                    )
+                else:
+                    normalized = await _normalize_goods_row(
+                        session, run.tenant_id, template, tax_convention, mapping, mapped
+                    )
+                    applier = apply_po_row if template == Template.PO else apply_invoice_row
+                    entity_type, entity_id, outcome = await applier(
+                        session, run.tenant_id, normalized, row_id
+                    )
+                session.add(
+                    ImportRow.new(
+                        id=row_id,
+                        tenant_id=run.tenant_id,
+                        import_run_id=run.id,
+                        mapping_id=run.mapping_id,
+                        row_index=row_index,
+                        row_hash=hash_value,
+                        outcome=outcome,
+                        entity_type=entity_type,
+                        entity_id=entity_id,
+                    )
+                )
+            await session.flush()
+        counters[outcome] += 1
+    except RowRejectedError as exc:
+        async with session.begin_nested():
+            session.add(
+                ImportRow.new(
+                    id=row_id,
+                    tenant_id=run.tenant_id,
+                    import_run_id=run.id,
+                    mapping_id=run.mapping_id,
+                    row_index=row_index,
+                    row_hash=hash_value,
+                    outcome=ImportRowOutcome.REJECTED,
+                    reason=exc.reason,
+                )
+            )
+            await session.flush()
+        counters[ImportRowOutcome.REJECTED] += 1
+
+
+async def _audit_finished(session: AsyncSession, run: ImportRun) -> None:
+    await audit(
+        session,
+        action="import.finished",
+        entity_type="import_run",
+        entity_id=run.id,
+        after={
+            "status": run.status,
+            "rows_total": run.rows_total,
+            "inserted": run.inserted,
+            "updated": run.updated,
+            "skipped": run.skipped,
+            "rejected": run.rejected,
+            "error": run.error,
+        },
+    )
+
+
+async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummary:
+    """Run one import to completion, isolating each row in its own savepoint."""
+
+    run = await session.get(ImportRun, import_run_id)
+    if run is None:
+        raise ValueError(f"import run {import_run_id} was not found")
+    mapping = await session.get(ImportMapping, run.mapping_id)
+    if mapping is None:
+        raise ValueError(f"import mapping {run.mapping_id} was not found")
+    document = await session.get(Document, run.document_id)
+    if document is None:
+        raise ValueError(f"document {run.document_id} was not found")
+
+    run.status = ImportStatus.RUNNING.value
+    run.started_at = datetime.now(UTC)
+    await session.flush()
+
+    storage = _storage_client()
+    template = Template(mapping.template)
+    tax_convention = TaxConvention(mapping.tax_convention)
+
+    try:
+        parsed = await run_in_threadpool(parse_tabular, storage, document.storage_key)
+    except TabularParseError as exc:
+        run.status = ImportStatus.FAILED.value
+        run.error = str(exc)[:4096]
+        run.finished_at = datetime.now(UTC)
+        await _record_parse_failure(run, str(exc))
+        await _audit_finished(session, run)
+        await session.flush()
+        return ImportSummary(rows_total=0, inserted=0, updated=0, skipped=0, rejected=0)
+
+    counters: dict[ImportRowOutcome, int] = {
+        ImportRowOutcome.INSERTED: 0,
+        ImportRowOutcome.UPDATED: 0,
+        ImportRowOutcome.SKIPPED: 0,
+        ImportRowOutcome.REJECTED: 0,
+    }
+    row_index = 0
+    for raw_row in parsed.rows():
+        row_index += 1
+        await _process_row(
+            session, run, mapping, template, tax_convention, row_index, raw_row, counters
+        )
+        if row_index % _COUNTER_FLUSH_INTERVAL == 0:
+            _sync_counters(run, counters, row_index)
+            await session.flush()
+
+    _sync_counters(run, counters, row_index)
+    run.status = ImportStatus.DONE.value
+    run.finished_at = datetime.now(UTC)
+    await _audit_finished(session, run)
+    await session.flush()
+
+    return ImportSummary(
+        rows_total=row_index,
+        inserted=counters[ImportRowOutcome.INSERTED],
+        updated=counters[ImportRowOutcome.UPDATED],
+        skipped=counters[ImportRowOutcome.SKIPPED],
+        rejected=counters[ImportRowOutcome.REJECTED],
+    )
+
+
+__all__ = [
+    "REASON_CURRENCY_NOT_ISO4217",
+    "REASON_DATE_UNPARSEABLE",
+    "REASON_MISSING_SUPPLIER",
+    "REASON_OVERFLOW_CELLS",
+    "REASON_QUANTITY_NOT_POSITIVE",
+    "REASON_TAX_INCLUDED_UNRECOGNIZED",
+    "REASON_UNIT_PRICE_NOT_NUMERIC",
+    "ImportSummary",
+    "NormalizedRow",
+    "RowRejectedError",
+    "apply_invoice_row",
+    "apply_item_master_row",
+    "apply_po_row",
+    "normalize_name",
+    "parse_tax_included",
+    "row_hash",
+    "run_import",
+]

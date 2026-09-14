@@ -1,0 +1,13 @@
+PO Number,Order Date,Vendor,Vendor SKU,Description,Qty,Rate,Currency
+PO-3001,2026-08-01,Northwind Traders,SKU-1,Nitrile gloves box of 100,10,48.00,USD
+PO-3002,2026-08-02,Contoso Supply,SKU-2,Paper towels case of 12,5,22.50,USD
+PO-3003,2026-08-03,Fabrikam Foods,SKU-3,Bottled water case of 24,8,9.75,USD
+PO-3004,2026-08-04,Adventure Works,SKU-4,Hand sanitizer 1L,3,14.20,USD
+PO-3005,2026-08-05,Tailspin Toys,SKU-5,Trash bags box of 200,6,31.00,USD
+PO-3006,2026-08-06,Wingtip Logistics,SKU-6,Cardboard boxes 12x12,20,2.15,USD
+PO-3007,2026-08-07,Blue Yonder Airlines,SKU-7,Disposable cups sleeve of 50,15,4.60,USD
+PO-3008,2026-08-08,Proseware Inc,SKU-8,Coffee filters box of 100,4,6.90,USD
+PO-3009,2026-08-09,Alpine Ski House,SKU-9,Napkins case of 500,7,11.30,USD
+PO-3010,2026-08-10,Consolidated Messenger,SKU-10,Packing tape roll,25,1.85,USD
+PO-3011,2026-08-11,Trey Research,SKU-11,Nitrile gloves box of 100,9,47.50,USD
+PO-3012,2026-08-12,Woodgrove Bank Supply,SKU-12,Printer paper ream,18,5.25,USD

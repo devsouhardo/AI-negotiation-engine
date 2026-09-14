@@ -14,6 +14,7 @@ from app.models.document import (
 )
 from app.models.enums import LineType
 from app.models.import_mapping import ImportMapping, TaxConvention, Template
+from app.models.import_run import ImportRow, ImportRowOutcome, ImportRun, ImportStatus
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
@@ -58,6 +59,10 @@ __all__ = [
     "DocumentSource",
     "DocumentStatus",
     "ImportMapping",
+    "ImportRow",
+    "ImportRowOutcome",
+    "ImportRun",
+    "ImportStatus",
     "Incoterm",
     "Invoice",
     "InvoiceLine",
