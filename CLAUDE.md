@@ -39,7 +39,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 | Stack, layout, conventions, env vars, TDD rule | `docs/ENGINEERING.md` |
 | What the product is and why each rule exists | `docs/solution-plan-v1.0.txt`, https://ss.iosrank.lol/procurement-negotiator-plan |
 | What every screen shows, with dummy data | https://ss.iosrank.lol/procurement-negotiator-app (source `docs/product-mock.html`) |
-| Layers and request paths | `docs/architecture.md` |
+| Layers and request paths | `docs/ARCHITECTURE.md` |
 | Test types, fixtures, cassettes, golden sets | `docs/testing.md` |
 | Every user flow and the spec that proves it | `docs/e2e-flows.md`, `e2e/README.md` |
 | Domain words (canonical item, pack, normalization, confidence, evidence, firewall, stages) | `docs/glossary.md` |

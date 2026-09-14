@@ -5,7 +5,7 @@ The root `CLAUDE.md` is the map. These are the system of record, one topic per f
 | Document | What it holds | Owner issue |
 |---|---|---|
 | `ENGINEERING.md` | Stack, repository layout, conventions, env vars, TDD rule, definition of done | living |
-| `architecture.md` | The four layers, request paths, where the model is and is not allowed | expanded by issue 142 |
+| `ARCHITECTURE.md` | The four layers, request paths, where the model is and is not allowed | expanded by issue 142 |
 | `e2e-flows.md` | Every user flow, its actor, steps, assertions and spec | living |
 | `testing.md` | Test types and locations, fixtures, cassettes, golden sets, gate marker, how CI runs them | living |
 | `glossary.md` | Domain vocabulary with the exact meaning the code uses | living |
