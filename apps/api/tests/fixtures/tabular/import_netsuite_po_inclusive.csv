@@ -1,0 +1,4 @@
+PO Number,Order Date,Vendor,Vendor SKU,Description,Qty,Rate,Currency,Tax Rate
+PO-7001,2026-08-01,Globex Corp,SKU-20,Safety goggles pack of 10,5,18.00,USD,0.20
+PO-7002,2026-08-02,Initech Supplies,SKU-21,Ear plugs box of 200,10,9.40,USD,0.20
+PO-7003,2026-08-03,Umbrella Logistics,SKU-22,Hard hats case of 12,6,54.00,USD,0.20

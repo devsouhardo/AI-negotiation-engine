@@ -48,7 +48,9 @@ class PriceObservation(TenantMixin, TimestampMixin, Base):
     __tablename__ = "price_observation"
 
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenant.id"), nullable=False, index=True)
-    canonical_item_id: Mapped[UUID] = mapped_column(ForeignKey("canonical_item.id"), nullable=False)
+    canonical_item_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("canonical_item.id"), nullable=True
+    )
     supplier_id: Mapped[UUID] = mapped_column(ForeignKey("supplier.id"), nullable=False)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[UUID] = mapped_column(nullable=False)
@@ -139,7 +141,7 @@ class PriceObservation(TenantMixin, TimestampMixin, Base):
         cls,
         *,
         tenant_id: UUID,
-        canonical_item_id: UUID,
+        canonical_item_id: UUID | None,
         supplier_id: UUID,
         source_type: SourceType | str,
         source_id: UUID,
