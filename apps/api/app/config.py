@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     SENTRY_DSN: str | None = None
     ENV: Literal["local", "staging", "production"]
     LOG_LEVEL: str = "INFO"
+    LOG_FORMAT: str = ""
 
     APP_BASE_URL: str
     WEB_BASE_URL: str

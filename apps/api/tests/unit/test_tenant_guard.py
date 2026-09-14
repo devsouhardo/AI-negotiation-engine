@@ -4,6 +4,7 @@ import pytest
 from app.db.guard import TenantContextMissing, assert_tenant_context, tenant_tables
 from app.models.tenant import Membership, Tenant
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def test_query_on_tenant_table_without_context_raises() -> None:
@@ -11,10 +12,10 @@ def test_query_on_tenant_table_without_context_raises() -> None:
         assert_tenant_context(str(select(Membership)))
 
 
-def test_query_on_non_tenant_table_without_context_ok() -> None:
+async def test_query_on_non_tenant_table_without_context_ok(db: AsyncSession) -> None:
     assert "tenant" not in tenant_tables()
 
-    assert_tenant_context(str(select(Tenant)))
+    await db.execute(select(Tenant))
 
 
 @pytest.mark.parametrize(
@@ -24,6 +25,9 @@ def test_query_on_non_tenant_table_without_context_ok() -> None:
         "UPDATE membership SET role = $1",
         "DELETE FROM membership WHERE id = $1",
         'SELECT a.id FROM app_user AS a JOIN "membership" AS m ON m.user_id = a.id',
+        "SELECT * FROM public.membership",
+        'SELECT * FROM "public"."membership"',
+        'SELECT * FROM public."membership"',
     ],
 )
 def test_every_dml_shape_is_guarded(statement: str) -> None:

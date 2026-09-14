@@ -42,7 +42,9 @@ _EXEMPTION_FIELDS = 2
 # rather than on the bare name keeps DDL ("ALTER TABLE membership ...",
 # "CREATE POLICY ... ON membership") and string literals out of the guard.
 _TABLE_REFERENCE = re.compile(
-    r'\b(?:from|join|into|update)\s+(?:only\s+)?"?([a-z_][a-z0-9_$]*)"?',
+    r"\b(?:from|join|into|update)\s+"
+    r'(?:only\s+)?(?:"?[a-z_][a-z0-9_$]*"?\.)?'
+    r'"?([a-z_][a-z0-9_$]*)"?',
     re.IGNORECASE,
 )
 

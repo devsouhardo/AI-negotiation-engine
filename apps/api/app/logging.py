@@ -1,7 +1,6 @@
 """Structured logging and request context helpers."""
 
 import logging as stdlib_logging
-import os
 from contextvars import ContextVar
 from typing import Final, cast
 
@@ -81,7 +80,7 @@ def configure_logging(settings: Settings) -> None:
 
     level = _log_level(settings)
     environment = str(_setting(settings, "ENV", "local"))
-    log_format = str(_setting(settings, "LOG_FORMAT", os.getenv("LOG_FORMAT", "")))
+    log_format = str(_setting(settings, "LOG_FORMAT", ""))
     renderer: structlog.types.Processor = (
         structlog.processors.JSONRenderer()
         if environment != "local" or log_format.lower() == "json"
