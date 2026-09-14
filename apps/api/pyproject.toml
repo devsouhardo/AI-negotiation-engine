@@ -9,6 +9,7 @@ dependencies = [
   "croniter",
   "fastapi",
   "httpx",
+  "openpyxl",
   "pydantic-settings",
   "sentry-sdk[fastapi]",
   "sqlalchemy[asyncio]",
@@ -71,6 +72,11 @@ ignore_missing_imports = true
 # asyncpg does not publish type information.
 [[tool.mypy.overrides]]
 module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
+# openpyxl does not publish type information.
+[[tool.mypy.overrides]]
+module = ["openpyxl", "openpyxl.*"]
 ignore_missing_imports = true
 
 # Test factories and fixtures intentionally remain less strict.
