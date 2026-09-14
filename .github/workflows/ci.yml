@@ -57,10 +57,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      DATABASE_URL: postgresql+asyncpg://apron:apron@localhost:5432/apron
-      DATABASE_URL_POOLED: postgresql+asyncpg://apron:apron@localhost:6432/apron
-      DATABASE_URL_TEST: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+      # apron_app is the real NOSUPERUSER NOBYPASSRLS runtime role: request-path code
+      # (and this job's tests) run as it so RLS is actually enforced, not just proven
+      # separately by the dedicated rls-pooled job's probe-role mechanism.
+      DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
+      DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron
+      DATABASE_URL_TEST: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron_test
+      # stays the superuser: tests/rls/test_pooled_isolation.py's SET LOCAL ROLE mechanism
+      # needs it, same reason the rls-pooled job below keeps everything as apron.
       DATABASE_URL_TEST_POOLED: postgresql+asyncpg://apron:apron@localhost:6432/apron_test
+      # apron_app has no DDL privileges; migrations, seeding and admin-only paths need
+      # the superuser. app/migrations/env.py and tests/conftest.py prefer these over
+      # DATABASE_URL/DATABASE_URL_TEST when set.
+      DATABASE_URL_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron
+      DATABASE_URL_TEST_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
       AUTH_JWKS_URL: http://jwks.test/jwks.json
       AUTH_ISSUER: http://auth.test
       AUTH_AUDIENCE: http://api.test
