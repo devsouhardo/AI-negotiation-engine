@@ -22,7 +22,11 @@ import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as DocumentsIndexRouteImport } from './routes/documents.index'
 import { Route as DocumentsUploadRouteImport } from './routes/documents.upload'
+import { Route as ItemsIndexRouteImport } from './routes/items.index'
+import { Route as ItemsIdRouteImport } from './routes/items.$id'
 import { Route as SetupMailboxesRouteImport } from './routes/setup_.mailboxes'
+import { Route as SuppliersIndexRouteImport } from './routes/suppliers.index'
+import { Route as SuppliersIdRouteImport } from './routes/suppliers.$id'
 import { Route as DocumentsIdMapRouteImport } from './routes/documents.$id.map'
 import { Route as IntegrationsMailboxCallbackRouteImport } from './routes/integrations.mailbox.callback'
 
@@ -91,9 +95,29 @@ const DocumentsUploadRoute = DocumentsUploadRouteImport.update({
   path: '/documents/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ItemsIndexRoute = ItemsIndexRouteImport.update({
+  id: '/items/',
+  path: '/items/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ItemsIdRoute = ItemsIdRouteImport.update({
+  id: '/items/$id',
+  path: '/items/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SetupMailboxesRoute = SetupMailboxesRouteImport.update({
   id: '/setup_/mailboxes',
   path: '/setup/mailboxes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppliersIndexRoute = SuppliersIndexRouteImport.update({
+  id: '/suppliers/',
+  path: '/suppliers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppliersIdRoute = SuppliersIdRouteImport.update({
+  id: '/suppliers/$id',
+  path: '/suppliers/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocumentsIdMapRoute = DocumentsIdMapRouteImport.update({
@@ -121,8 +145,12 @@ export interface FileRoutesByFullPath {
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
   '/documents/upload': typeof DocumentsUploadRoute
+  '/items/$id': typeof ItemsIdRoute
   '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/suppliers/$id': typeof SuppliersIdRoute
   '/documents/': typeof DocumentsIndexRoute
+  '/items/': typeof ItemsIndexRoute
+  '/suppliers/': typeof SuppliersIndexRoute
   '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
@@ -139,8 +167,12 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
   '/documents/upload': typeof DocumentsUploadRoute
+  '/items/$id': typeof ItemsIdRoute
   '/setup/mailboxes': typeof SetupMailboxesRoute
+  '/suppliers/$id': typeof SuppliersIdRoute
   '/documents': typeof DocumentsIndexRoute
+  '/items': typeof ItemsIndexRoute
+  '/suppliers': typeof SuppliersIndexRoute
   '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
@@ -158,8 +190,12 @@ export interface FileRoutesById {
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
   '/documents/upload': typeof DocumentsUploadRoute
+  '/items/$id': typeof ItemsIdRoute
   '/setup_/mailboxes': typeof SetupMailboxesRoute
+  '/suppliers/$id': typeof SuppliersIdRoute
   '/documents/': typeof DocumentsIndexRoute
+  '/items/': typeof ItemsIndexRoute
+  '/suppliers/': typeof SuppliersIndexRoute
   '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
 }
@@ -178,8 +214,12 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/verify'
     | '/documents/upload'
+    | '/items/$id'
     | '/setup/mailboxes'
+    | '/suppliers/$id'
     | '/documents/'
+    | '/items/'
+    | '/suppliers/'
     | '/documents/$id/map'
     | '/integrations/mailbox/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -196,8 +236,12 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/verify'
     | '/documents/upload'
+    | '/items/$id'
     | '/setup/mailboxes'
+    | '/suppliers/$id'
     | '/documents'
+    | '/items'
+    | '/suppliers'
     | '/documents/$id/map'
     | '/integrations/mailbox/callback'
   id:
@@ -214,8 +258,12 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/verify'
     | '/documents/upload'
+    | '/items/$id'
     | '/setup_/mailboxes'
+    | '/suppliers/$id'
     | '/documents/'
+    | '/items/'
+    | '/suppliers/'
     | '/documents/$id/map'
     | '/integrations/mailbox/callback'
   fileRoutesById: FileRoutesById
@@ -233,8 +281,12 @@ export interface RootRouteChildren {
   SignUpRoute: typeof SignUpRoute
   VerifyRoute: typeof VerifyRoute
   DocumentsUploadRoute: typeof DocumentsUploadRoute
+  ItemsIdRoute: typeof ItemsIdRoute
   SetupMailboxesRoute: typeof SetupMailboxesRoute
+  SuppliersIdRoute: typeof SuppliersIdRoute
   DocumentsIndexRoute: typeof DocumentsIndexRoute
+  ItemsIndexRoute: typeof ItemsIndexRoute
+  SuppliersIndexRoute: typeof SuppliersIndexRoute
   DocumentsIdMapRoute: typeof DocumentsIdMapRoute
   IntegrationsMailboxCallbackRoute: typeof IntegrationsMailboxCallbackRoute
 }
@@ -332,11 +384,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocumentsUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/items/': {
+      id: '/items/'
+      path: '/items'
+      fullPath: '/items/'
+      preLoaderRoute: typeof ItemsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/items/$id': {
+      id: '/items/$id'
+      path: '/items/$id'
+      fullPath: '/items/$id'
+      preLoaderRoute: typeof ItemsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/setup_/mailboxes': {
       id: '/setup_/mailboxes'
       path: '/setup/mailboxes'
       fullPath: '/setup/mailboxes'
       preLoaderRoute: typeof SetupMailboxesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppliers/': {
+      id: '/suppliers/'
+      path: '/suppliers'
+      fullPath: '/suppliers/'
+      preLoaderRoute: typeof SuppliersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppliers/$id': {
+      id: '/suppliers/$id'
+      path: '/suppliers/$id'
+      fullPath: '/suppliers/$id'
+      preLoaderRoute: typeof SuppliersIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/documents/$id/map': {
@@ -369,8 +449,12 @@ const rootRouteChildren: RootRouteChildren = {
   SignUpRoute: SignUpRoute,
   VerifyRoute: VerifyRoute,
   DocumentsUploadRoute: DocumentsUploadRoute,
+  ItemsIdRoute: ItemsIdRoute,
   SetupMailboxesRoute: SetupMailboxesRoute,
+  SuppliersIdRoute: SuppliersIdRoute,
   DocumentsIndexRoute: DocumentsIndexRoute,
+  ItemsIndexRoute: ItemsIndexRoute,
+  SuppliersIndexRoute: SuppliersIndexRoute,
   DocumentsIdMapRoute: DocumentsIdMapRoute,
   IntegrationsMailboxCallbackRoute: IntegrationsMailboxCallbackRoute,
 }

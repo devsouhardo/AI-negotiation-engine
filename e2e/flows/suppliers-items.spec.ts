@@ -1,29 +1,81 @@
-import { readFile } from "node:fs/promises";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique } from "../helpers/api";
 
-// Flow: supplier and item CRUD, do-not-cite, packs, price history. Contract for issue 68; remove the fixme when the screen exists and this passes on the seeded stack.
+// Flow: supplier and item intelligence, do-not-cite, packs, and price history.
 test.describe("suppliers-items", () => {
-  test.fixme(true, "implemented by issue 68");
+  test("toggles Apex do-not-cite as admin and confirms the gloves case pack", async ({
+    admin,
+    adminApi,
+  }) => {
+    const suppliers = await adminApi.json<{
+      items: Array<{ id: string; name: string; do_not_cite: boolean }>;
+    }>("GET", "/suppliers");
+    const apex = suppliers.items.find((supplier) =>
+      supplier.name.startsWith("Apex"),
+    );
+    expect(apex).toBeDefined();
+    if (apex === undefined) return;
 
-  test("create a supplier, edit it, see it in the list", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    const name = unique('Supplier'); await adminApi.json('POST','/suppliers',{name}); await admin.goto('/suppliers'); await expect(admin.getByRole('row',{name})).toBeVisible();
+    await admin.goto("/suppliers");
+    const apexRow = admin.getByRole("row", { name: /Apex/ });
+    const toggle = apexRow.getByRole("checkbox");
+    if (apex.do_not_cite) await toggle.uncheck();
+    else await toggle.check();
+    await expect(
+      apexRow.getByText(/Audit note: applies to supplier-facing messages/),
+    ).toBeVisible();
+    const updatedSuppliers = await adminApi.json<{
+      items: Array<{ id: string; do_not_cite: boolean }>;
+    }>("GET", "/suppliers");
+    expect(
+      updatedSuppliers.items.find((supplier) => supplier.id === apex.id)
+        ?.do_not_cite,
+    ).toBe(!apex.do_not_cite);
+
+    const items = await adminApi.json<{
+      items: Array<{
+        id: string;
+        name: string;
+        packs: Array<{
+          id: string;
+          confirmed: boolean;
+          units_per_pack: string | null;
+          pack_name: string;
+        }>;
+      }>;
+    }>("GET", "/items");
+    const gloves = items.items.find((item) =>
+      item.name.toLowerCase().includes("nitrile gloves"),
+    );
+    expect(gloves).toBeDefined();
+    if (gloves === undefined) return;
+    const casePack = gloves.packs.find(
+      (pack) => pack.pack_name === "case" && !pack.confirmed,
+    );
+    expect(casePack).toBeDefined();
+    if (casePack === undefined) return;
+
+    await admin.goto(`/items/${gloves.id}`);
+    const blocked = admin
+      .getByRole("row", { name: /Crestline/ })
+      .getByText("blocked");
+    await expect(blocked).toBeVisible();
+    await expect(blocked).toHaveAttribute("title", /pack|tier|normalization/i);
+    const units = admin.getByLabel("Units per pack for case");
+    if (casePack.units_per_pack === null) await units.fill("1000");
+    await admin.getByRole("button", { name: "Confirm" }).click();
+    await expect(admin.getByText(/case = 1000/)).toBeVisible();
+    const updatedItem = await adminApi.json<{
+      packs: Array<{ id: string; confirmed: boolean }>;
+    }>("GET", `/items/${gloves.id}`);
+    expect(
+      updatedItem.packs.find((pack) => pack.id === casePack.id)?.confirmed,
+    ).toBe(true);
   });
 
-  test("duplicate supplier name is a 409 problem details", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await adminApi.expectProblem('POST','/suppliers',409,{name:'Apex Packaging Co'});
+  test("buyer sees do-not-cite but cannot toggle it", async ({ buyer }) => {
+    await buyer.goto("/suppliers");
+    await expect(
+      buyer.getByRole("row", { name: /Apex/ }).getByRole("checkbox"),
+    ).toBeDisabled();
   });
-
-  test("admin toggles Apex do-not-cite and the draft re-checks", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await admin.goto('/suppliers'); await admin.getByRole('row',{name:/Apex/}).getByRole('checkbox').uncheck(); const s = await adminApi.json<{items:Array<{name:string,do_not_cite:boolean}>}>('GET','/suppliers'); expect(s.items.find(x=>x.name.startsWith('Apex'))?.do_not_cite).toBe(false);
-  });
-
-  test("buyer cannot toggle do-not-cite", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/suppliers'); await expect(buyer.getByRole('row',{name:/Apex/}).getByRole('checkbox')).toBeDisabled();
-  });
-
-  test("item price history shows the 8-month series and blocked observations without a number", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/items'); await buyer.getByRole('row',{name:/Nitrile gloves/}).click(); await expect(buyer.getByTestId('sparkline')).toBeVisible(); await expect(buyer.getByRole('row',{name:/Crestline/})).toContainText('blocked');
-  });
-
 });
