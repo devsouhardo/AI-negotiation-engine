@@ -8,6 +8,9 @@ export type problemDetailsSchema = {
   status: number;
   detail?: string | null;
   instance?: string | null;
+  max_size?: number;
+  document_id?: string;
+  extensions?: Readonly<Record<string, unknown>> | null;
   errors?: ReadonlyArray<{
     loc: ReadonlyArray<string | number>;
     msg: string;
@@ -31,9 +34,20 @@ export class ApiError extends Error {
           type: string;
         }>
       | undefined,
+    readonly extensions?: Readonly<Record<string, unknown>>,
   ) {
     super(`${status.toString()} ${title}`);
     this.name = "ApiError";
+  }
+
+  get max_size(): number | undefined {
+    const value = this.extensions?.max_size;
+    return typeof value === "number" ? value : undefined;
+  }
+
+  get document_id(): string | undefined {
+    const value = this.extensions?.document_id;
+    return typeof value === "string" ? value : undefined;
   }
 }
 
@@ -76,6 +90,12 @@ function isProblemDetails(value: unknown): value is ProblemDetails {
     (value.instance === undefined ||
       value.instance === null ||
       typeof value.instance === "string") &&
+    (value.max_size === undefined || typeof value.max_size === "number") &&
+    (value.document_id === undefined ||
+      typeof value.document_id === "string") &&
+    (value.extensions === undefined ||
+      value.extensions === null ||
+      isRecord(value.extensions)) &&
     (value.errors === undefined ||
       value.errors === null ||
       (Array.isArray(value.errors) && value.errors.every(isFieldError)))
@@ -136,6 +156,15 @@ export function createApiClient({
         try {
           const body: unknown = JSON.parse(bodyText);
           if (isProblemDetails(body)) {
+            const extensions = {
+              ...(body.extensions ?? {}),
+              ...(body.max_size === undefined
+                ? {}
+                : { max_size: body.max_size }),
+              ...(body.document_id === undefined
+                ? {}
+                : { document_id: body.document_id }),
+            };
             throw new ApiError(
               response.status,
               body.type,
@@ -143,6 +172,7 @@ export function createApiClient({
               body.detail ?? undefined,
               body.instance ?? undefined,
               body.errors ?? undefined,
+              Object.keys(extensions).length === 0 ? undefined : extensions,
             );
           }
         } catch (error) {
