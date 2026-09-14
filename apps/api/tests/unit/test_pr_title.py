@@ -24,6 +24,7 @@ from scripts.check_pr_title import validate  # type: ignore[import-not-found]  #
         "chore(infra): Cloudflare R2 buckets and CORS for presigned browser PUT",
         "feat(api): Harbor Fresh Foods seed dataset and make seed",
         "feat(integrations): CSV and XLSX parser with encoding, delimiter and header detection",
+        "feat(integrations): FX service: ECB daily rates job, fx_rate table, tenant override, pure convert()",
     ],
 )
 def test_valid_titles(title: str) -> None:
