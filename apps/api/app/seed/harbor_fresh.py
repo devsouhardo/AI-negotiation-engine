@@ -27,6 +27,7 @@ from app.db.session import SessionLocal
 from app.db.tenant import with_tenant
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.enums import LineType
+from app.models.fx import FxRate
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
@@ -784,9 +785,29 @@ DATASET = HarborFreshDataset(
     TENANT, POLICY, SUPPLIERS, ITEMS, CONTRACTS, QUOTES, INVOICES, NEGOTIATION, SAVINGS
 )
 
+# The mock's Nordic Labels opportunity uses this dated SEK/USD conversion.  It
+# is global reference data, so it is seeded once independently of the tenant.
+FX_RATES = ((date(2026, 9, 4), "SEK", _d("0.0965")),)
+
 
 class SeedRefused(RuntimeError):  # noqa: N818 -- public CLI exception name
     """Raised when a seed is attempted in a production environment."""
+
+
+async def _seed_fx_rates(session: AsyncSession) -> bool:
+    """Insert the mock's global FX rows when the database lacks them."""
+
+    changed = False
+    for rate_date, quote, rate_value in FX_RATES:
+        existing = await session.scalar(
+            select(FxRate).where(FxRate.rate_date == rate_date, FxRate.quote == quote)
+        )
+        if existing is not None:
+            continue
+        session.add(FxRate(rate_date=rate_date, quote=quote, rate=rate_value))
+        await session.flush()
+        changed = True
+    return changed
 
 
 @dataclass(frozen=True, slots=True)
@@ -1762,10 +1783,12 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
 async def _seed_session(session: AsyncSession, slug: str, reset: bool, env: str) -> SeedResult:
     if session.in_transaction():
         raise RuntimeError("seed_tenant requires a session without an active transaction")
+    fx_changed = await _seed_fx_rates(session)
+    await session.commit()
     tenant, tenant_created = await _tenant_lookup_or_create(session, slug)
     async with with_tenant(session, tenant.id):
         changed = await _seed_in_scope(session, tenant.id, reset)
-    return SeedResult(tenant=tenant, changed=tenant_created or changed)
+    return SeedResult(tenant=tenant, changed=tenant_created or changed or fx_changed)
 
 
 async def seed_tenant(
@@ -1787,6 +1810,7 @@ async def seed_tenant(
 
 __all__ = [
     "DATASET",
+    "FX_RATES",
     "HarborFreshDataset",
     "SeedRefused",
     "SeedResult",

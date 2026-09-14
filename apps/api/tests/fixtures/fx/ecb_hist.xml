@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
+  <gesmes:subject>Reference rates</gesmes:subject>
+  <Cube>
+    <Cube time="2026-09-14">
+      <Cube currency="USD" rate="1.10"/>
+      <Cube currency="GBP" rate="0.85"/>
+      <Cube currency="SEK" rate="10.40"/>
+    </Cube>
+    <Cube time="2026-09-11">
+      <Cube currency="USD" rate="1.11"/>
+      <Cube currency="GBP" rate="0.86"/>
+    </Cube>
+  </Cube>
+</gesmes:Envelope>

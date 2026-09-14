@@ -202,6 +202,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/fx/overrides/{currency}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Override
+     * @description Create or replace a tenant override effective from ``valid_from``.
+     */
+    put: operations["put_override_fx_overrides__currency__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fx/rates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Rates
+     * @description Return all ECB rates recorded for one date.
+     */
+    get: operations["get_rates_fx_rates_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/import-mappings": {
     parameters: {
       query?: never;
@@ -2051,6 +2091,73 @@ export interface components {
       id: string;
       /** Name */
       name: string;
+    };
+    /**
+     * FxOverrideRead
+     * @description Tenant override returned after a successful write.
+     */
+    FxOverrideRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Note */
+      note: string | null;
+      /** Rate To Base */
+      rate_to_base: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Valid From
+       * Format: date
+       */
+      valid_from: string;
+    };
+    /**
+     * FxOverrideWrite
+     * @description Payload for creating or replacing one dated tenant override.
+     */
+    FxOverrideWrite: {
+      /** Note */
+      note?: string | null;
+      /** Rate To Base */
+      rate_to_base: number | string;
+      /**
+       * Valid From
+       * Format: date
+       */
+      valid_from: string;
+    };
+    /**
+     * FxRateRead
+     * @description Public representation of one ECB reference rate.
+     */
+    FxRateRead: {
+      /** Quote */
+      quote: string;
+      /** Rate */
+      rate: string;
+      /**
+       * Rate Date
+       * Format: date
+       */
+      rate_date: string;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -4837,6 +4944,108 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentColumnsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  put_override_fx_overrides__currency__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        currency: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FxOverrideWrite"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FxOverrideRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_rates_fx_rates_get: {
+    parameters: {
+      query: {
+        date: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FxRateRead"][];
         };
       };
       /** @description Validation Error */
