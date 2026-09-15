@@ -81,13 +81,6 @@ is depending on this issue next, on either list.
 
 ## Layer 3
 
-### #233 — feat(api): quote comparison API per RFQ and per canonical item
-- Epic: E10
-- Worker: sonnet high effort
-- Waits on: #229 (yours, layer 0), #230 (yours, layer 1), #231 (yours, layer 2), #183 (closed, prerequisite)
-- Scope: GET /compare?rfq_id | canonical_item_id returns baseline (from E11 rules stub: latest invoice observation), each quote with raw fields, normalized fields or blocked reasons, confidence, inputs table, best comparable. Numbers from rules only. Tests on seed reproduce the mock numbers.
-- Unblocks Sou-hardo's #234 once closed.
-
 ## Layer 4
 
 ### #238 — feat(api): price anomaly detector vs history and vs contract price cap
