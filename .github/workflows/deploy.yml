@@ -96,6 +96,7 @@ jobs:
     env:
       IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
     steps:
+      - uses: actions/checkout@v4
       - name: load environment from Doppler
         uses: dopplerhq/secrets-fetch-action@v1.3.0
         with:
@@ -113,20 +114,9 @@ jobs:
           test -n "$COMPOSE_ID" || { echo "API compose id is required" >&2; exit 1; }
 
           dokploy_url="${DOKPLOY_URL%/}"
-          current="$(curl --fail --silent --show-error \
-            --header "x-api-key: $DOKPLOY_TOKEN" \
-            --get --data-urlencode "composeId=$COMPOSE_ID" \
-            "$dokploy_url/api/compose.one")"
-          previous_image_tag="$(jq -r '.env // ""' <<<"$current" | awk -F= '$1 == "IMAGE_TAG" { print substr($0, index($0, "=") + 1); exit }')"
+          # Merges into the existing env (the Doppler vault references); never replaces it.
+          previous_image_tag="$(python3 scripts/dokploy_env.py "$COMPOSE_ID" "IMAGE_TAG=$IMAGE_TAG" | sed -n 's/^IMAGE_TAG previous=//p')"
           printf 'previous_image_tag=%s\n' "$previous_image_tag" >> "$GITHUB_OUTPUT"
-
-          update_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" --arg image_tag "$IMAGE_TAG" \
-            '{composeId: $compose_id, env: ("IMAGE_TAG=" + $image_tag)}')"
-          curl --fail --silent --show-error --output /dev/null \
-            --header "x-api-key: $DOKPLOY_TOKEN" \
-            --header 'content-type: application/json' \
-            --data "$update_payload" \
-            "$dokploy_url/api/compose.update"
           deploy_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" '{composeId: $compose_id}')"
           curl --fail --silent --show-error --output /dev/null \
             --header "x-api-key: $DOKPLOY_TOKEN" \
@@ -181,6 +171,7 @@ jobs:
     env:
       IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
     steps:
+      - uses: actions/checkout@v4
       - name: load environment from Doppler
         uses: dopplerhq/secrets-fetch-action@v1.3.0
         with:
@@ -199,13 +190,7 @@ jobs:
           test -n "$WEB_COMPOSE_ID" || { echo "web compose id is required" >&2; exit 1; }
 
           dokploy_url="${DOKPLOY_URL%/}"
-          update_payload="$(jq -cn --arg compose_id "$WEB_COMPOSE_ID" --arg image_tag "$IMAGE_TAG" \
-            '{composeId: $compose_id, env: ("IMAGE_TAG=" + $image_tag + "\nGIT_SHA=" + $image_tag)}')"
-          curl --fail --silent --show-error --output /dev/null \
-            --header "x-api-key: $DOKPLOY_TOKEN" \
-            --header 'content-type: application/json' \
-            --data "$update_payload" \
-            "$dokploy_url/api/compose.update"
+          python3 scripts/dokploy_env.py "$WEB_COMPOSE_ID" "IMAGE_TAG=$IMAGE_TAG" "GIT_SHA=$IMAGE_TAG"
           deploy_payload="$(jq -cn --arg compose_id "$WEB_COMPOSE_ID" '{composeId: $compose_id}')"
           curl --fail --silent --show-error --output /dev/null \
             --header "x-api-key: $DOKPLOY_TOKEN" \
@@ -281,13 +266,7 @@ jobs:
           test -n "$COMPOSE_ID" || { echo "API compose id is required" >&2; exit 1; }
           printf '::add-mask::%s\n' "$DOKPLOY_TOKEN"
           dokploy_url="${DOKPLOY_URL%/}"
-          update_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" --arg image_tag "$PREVIOUS_IMAGE_TAG" \
-            '{composeId: $compose_id, env: ("IMAGE_TAG=" + $image_tag)}')"
-          curl --fail --silent --show-error --output /dev/null \
-            --header "x-api-key: $DOKPLOY_TOKEN" \
-            --header 'content-type: application/json' \
-            --data "$update_payload" \
-            "$dokploy_url/api/compose.update"
+          python3 scripts/dokploy_env.py "$COMPOSE_ID" "IMAGE_TAG=$PREVIOUS_IMAGE_TAG"
           deploy_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" '{composeId: $compose_id}')"
           curl --fail --silent --show-error --output /dev/null \
             --header "x-api-key: $DOKPLOY_TOKEN" \
