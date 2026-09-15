@@ -42,23 +42,31 @@ def _b64url(value: bytes) -> str:
     return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
 
 
+def _env_or(key: str, default: str) -> str:
+    """Like ``os.environ.get(key, default)``, but a Doppler-injected empty
+    string (present but unset) falls back to ``default`` too, not just an
+    absent key."""
+
+    return os.environ.get(key) or default
+
+
 def _settings_values() -> dict[str, object]:
-    database_url_test = os.environ.get(
+    database_url_test = _env_or(
         "DATABASE_URL_TEST", "postgresql://apron:apron@localhost:5432/apron_test"
     )
     return {
         "DATABASE_URL": database_url_test,
         "DATABASE_URL_POOLED": database_url_test,
         "DATABASE_URL_TEST": database_url_test,
-        "AUTH_JWKS_URL": os.environ.get(
+        "AUTH_JWKS_URL": _env_or(
             "AUTH_JWKS_URL", "http://auth.example.test/.well-known/jwks.json"
         ),
-        "AUTH_ISSUER": os.environ.get("AUTH_ISSUER", "http://auth.example.test"),
-        "AUTH_AUDIENCE": os.environ.get("AUTH_AUDIENCE", "http://api.example.test"),
-        "AI_MODEL": os.environ.get("AI_MODEL", "test-model"),
-        "ENV": os.environ.get("ENV", "local"),
-        "APP_BASE_URL": os.environ.get("APP_BASE_URL", "http://localhost:8000"),
-        "WEB_BASE_URL": os.environ.get("WEB_BASE_URL", "http://localhost:5173"),
+        "AUTH_ISSUER": _env_or("AUTH_ISSUER", "http://auth.example.test"),
+        "AUTH_AUDIENCE": _env_or("AUTH_AUDIENCE", "http://api.example.test"),
+        "AI_MODEL": _env_or("AI_MODEL", "test-model"),
+        "ENV": _env_or("ENV", "local"),
+        "APP_BASE_URL": _env_or("APP_BASE_URL", "http://localhost:8000"),
+        "WEB_BASE_URL": _env_or("WEB_BASE_URL", "http://localhost:5173"),
     }
 
 
