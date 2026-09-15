@@ -9,6 +9,7 @@ from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
 from app.middleware import RequestIdMiddleware
 from app.observability.sentry import init_sentry
+from app.routers.approvals import router as approvals_router
 from app.routers.contracts import router as contracts_router
 from app.routers.documents import router as documents_router
 from app.routers.evidence import router as evidence_router
@@ -22,6 +23,7 @@ from app.routers.items import router as items_router
 from app.routers.jobs import router as jobs_router
 from app.routers.mailboxes import router as mailboxes_router
 from app.routers.metrics import router as metrics_router
+from app.routers.negotiations import router as negotiations_router
 from app.routers.policy import router as policy_router
 from app.routers.price_observations import router as price_observations_router
 from app.routers.purchase_orders import router as purchase_orders_router
@@ -75,6 +77,8 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(quotes_router)
     app.include_router(retention_router)
     app.include_router(review_router)
+    app.include_router(negotiations_router)
+    app.include_router(approvals_router)
     app.include_router(uploads_router)
     app.include_router(tenant_admin_router)
 

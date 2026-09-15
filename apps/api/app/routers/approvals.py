@@ -1,0 +1,140 @@
+"""Approval queue endpoints: list, read, approve, reject."""
+
+from typing import Annotated, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.principal import Principal, current_principal
+from app.db.guard import current_tenant_id
+from app.db.tenant import tenant_session
+from app.errors import NotFound
+from app.models.approval import Approval, ApprovalStatus
+from app.models.item import CanonicalItem
+from app.models.negotiation import Negotiation, NegotiationMessage, RiskTier
+from app.models.supplier import Supplier
+from app.schemas.approval import ApprovalOut, ApprovalRejectRequest
+from app.services import approvals as approvals_service
+
+router = APIRouter(prefix="/approvals", tags=["approvals"])
+
+
+async def _subject_summary(session: AsyncSession, approval: Approval) -> str | None:
+    if approval.subject_type != "negotiation_message":
+        return None
+    message = await session.get(NegotiationMessage, approval.subject_id)
+    if message is None:
+        return None
+    negotiation = await session.get(Negotiation, message.negotiation_id)
+    if negotiation is None:
+        return None
+    supplier = await session.get(Supplier, negotiation.supplier_id)
+    item = await session.get(CanonicalItem, negotiation.canonical_item_id)
+    ask = (
+        f"{negotiation.target_price} {negotiation.currency}"
+        if negotiation.target_price is not None
+        else "no ask"
+    )
+    supplier_name = supplier.name if supplier is not None else "unknown supplier"
+    item_name = item.name if item is not None else "unknown item"
+    return f"{supplier_name}, {item_name}, {ask}"
+
+
+async def serialize_approval(session: AsyncSession, approval: Approval) -> ApprovalOut:
+    reasons = cast("list[str]", approval.risk_assessment.get("reasons", []))
+    return ApprovalOut(
+        id=approval.id,
+        tenant_id=approval.tenant_id,
+        subject_type=approval.subject_type,
+        subject_id=approval.subject_id,
+        risk_tier=RiskTier(approval.risk_tier),
+        status=ApprovalStatus(approval.status),
+        requested_by=approval.requested_by,
+        decided_by=approval.decided_by,
+        decided_at=approval.decided_at,
+        reason=approval.reason,
+        policy_result=approval.policy_result,
+        why_this_tier=reasons,
+        subject_summary=await _subject_summary(session, approval),
+        created_at=approval.created_at,
+        updated_at=approval.updated_at,
+    )
+
+
+async def _approval_or_404(session: AsyncSession, approval_id: UUID) -> Approval:
+    approval = await session.scalar(
+        select(Approval).where(
+            Approval.id == approval_id,
+            Approval.tenant_id == current_tenant_id.get(),
+        )
+    )
+    if approval is None:
+        raise NotFound(f"Approval {approval_id} was not found")
+    return approval
+
+
+@router.get("", response_model=list[ApprovalOut])
+async def list_approvals(
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    status: ApprovalStatus | None = None,
+) -> list[ApprovalOut]:
+    """List approvals for the tenant, optionally filtered by status."""
+
+    del _
+    filters = [Approval.tenant_id == current_tenant_id.get()]
+    if status is not None:
+        filters.append(Approval.status == status.value)
+    rows = (
+        await session.scalars(
+            select(Approval)
+            .where(*filters)
+            .order_by(Approval.created_at.desc(), Approval.id.desc())
+        )
+    ).all()
+    return [await serialize_approval(session, approval) for approval in rows]
+
+
+@router.get("/{approval_id}", response_model=ApprovalOut)
+async def get_approval(
+    approval_id: UUID,
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ApprovalOut:
+    """Return one approval or a tenant-scoped 404."""
+
+    del _
+    approval = await _approval_or_404(session, approval_id)
+    return await serialize_approval(session, approval)
+
+
+@router.post("/{approval_id}/approve", response_model=ApprovalOut)
+async def approve_approval(
+    approval_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ApprovalOut:
+    """Approve a pending approval; role and self-decision rules live in the service."""
+
+    approval = await _approval_or_404(session, approval_id)
+    updated = await approvals_service.decide(session, approval, "approve", principal, None)
+    return await serialize_approval(session, updated)
+
+
+@router.post("/{approval_id}/reject", response_model=ApprovalOut)
+async def reject_approval(
+    approval_id: UUID,
+    payload: ApprovalRejectRequest,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ApprovalOut:
+    """Reject a pending approval with a required reason."""
+
+    approval = await _approval_or_404(session, approval_id)
+    updated = await approvals_service.decide(session, approval, "reject", principal, payload.reason)
+    return await serialize_approval(session, updated)
+
+
+__all__ = ["router"]

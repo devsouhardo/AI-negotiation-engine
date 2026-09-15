@@ -1,0 +1,42 @@
+"""Typed request and response schemas for the approval engine."""
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.approval import ApprovalStatus
+from app.models.negotiation import RiskTier
+
+
+class ApprovalRejectRequest(BaseModel):
+    """A rejection always names why."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1)
+
+
+class ApprovalOut(BaseModel):
+    """One approval row, with the display fields the queue needs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tenant_id: UUID
+    subject_type: str
+    subject_id: UUID
+    risk_tier: RiskTier
+    status: ApprovalStatus
+    requested_by: UUID
+    decided_by: UUID | None
+    decided_at: datetime | None
+    reason: str
+    policy_result: dict[str, object]
+    why_this_tier: list[str]
+    subject_summary: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+__all__ = ["ApprovalOut", "ApprovalRejectRequest"]

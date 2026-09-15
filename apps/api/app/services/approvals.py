@@ -1,0 +1,330 @@
+"""The approval engine: route a submitted ask to auto or a human, then decide.
+
+``request`` computes the deterministic risk tier (#250) and policy result
+(#249) for a negotiation message, submits the negotiation through the FSM
+(#251, which enforces the firewall guard), and creates the one approval row
+per submission that CLAUDE.md golden rule 5 requires. ``decide`` is the only
+place an approval moves out of ``pending``, and it never lets a requester
+decide their own high-impact item.
+"""
+
+import dataclasses
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Literal, cast
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.permissions import Permission, has
+from app.auth.principal import Principal
+from app.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from app.models.approval import Approval, ApprovalStatus
+from app.models.negotiation import Negotiation, NegotiationMessage, RiskTier
+from app.models.negotiation_policy import NegotiationPolicy
+from app.models.supplier import Supplier
+from app.models.tenant import Role
+from app.rules import policy as policy_rules
+from app.rules import risk as risk_rules
+from app.services.audit import audit, snapshot
+from app.services.negotiation_fsm import Event, transition
+from app.services.policy import get_or_create_policy
+
+Decision = Literal["approve", "reject"]
+
+_TIER_PERMISSION: dict[RiskTier, Permission] = {
+    RiskTier.LOW: Permission.APPROVAL_DECIDE_MEDIUM,
+    RiskTier.MEDIUM: Permission.APPROVAL_DECIDE_MEDIUM,
+    RiskTier.HIGH: Permission.APPROVAL_DECIDE_HIGH,
+    RiskTier.CRITICAL: Permission.APPROVAL_DECIDE_CRITICAL,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _ClaimFacts:
+    """The typed facts read off ``NegotiationMessage.claims`` for one submit."""
+
+    reference_price: Decimal | None = None
+    payment_terms_days: int = 0
+    volume_commitment_units: Decimal | None = None
+    contract_change: bool = False
+    prepayment_terms: bool = False
+    purchase_order_creation: bool = False
+    has_ask: bool = False
+    has_numeric_claims: bool = False
+    cites_contract: bool = False
+
+
+def _read_claims(claims: list[object]) -> _ClaimFacts:
+    reference_price: Decimal | None = None
+    payment_terms_days = 0
+    volume_commitment_units: Decimal | None = None
+    contract_change = False
+    prepayment_terms = False
+    purchase_order_creation = False
+    has_ask = False
+    has_numeric_claims = False
+    cites_contract = False
+
+    for raw in claims:
+        if not isinstance(raw, dict):
+            continue
+        claim_type = raw.get("type")
+        if claim_type == "price_ask":
+            has_ask = True
+            has_numeric_claims = True
+            if raw.get("reference_price") is not None:
+                reference_price = Decimal(str(raw["reference_price"]))
+            if raw.get("payment_terms_days") is not None:
+                payment_terms_days = int(cast("int", raw["payment_terms_days"]))
+        elif claim_type == "contract_change":
+            contract_change = True
+        elif claim_type == "volume_commitment":
+            volume_commitment_units = Decimal(str(raw.get("units", "0")))
+        elif claim_type == "prepayment_terms":
+            prepayment_terms = True
+        elif claim_type == "purchase_order_creation":
+            purchase_order_creation = True
+        elif claim_type == "contract_citation":
+            cites_contract = True
+        elif claim_type == "numeric_claim":
+            has_numeric_claims = True
+
+    return _ClaimFacts(
+        reference_price=reference_price,
+        payment_terms_days=payment_terms_days,
+        volume_commitment_units=volume_commitment_units,
+        contract_change=contract_change,
+        prepayment_terms=prepayment_terms,
+        purchase_order_creation=purchase_order_creation,
+        has_ask=has_ask,
+        has_numeric_claims=has_numeric_claims,
+        cites_contract=cites_contract,
+    )
+
+
+def _build_action(
+    negotiation: Negotiation, message: NegotiationMessage
+) -> tuple[risk_rules.RiskAction, risk_rules.MessageFacts]:
+    """Build the typed action and message facts a submitted draft carries.
+
+    A message with no ask and no numeric claim is informational (a
+    ``ProposedSend``); anything that changes price, terms or contract state is
+    a price ask (a ``ProposedAsk``) against the negotiation's current target.
+    """
+
+    facts = _read_claims(message.claims)
+    message_facts = risk_rules.MessageFacts(
+        has_numeric_claims=facts.has_numeric_claims,
+        cites_contract=facts.cites_contract,
+        has_ask=facts.has_ask,
+    )
+
+    is_price_action = (
+        facts.has_ask
+        or facts.contract_change
+        or facts.volume_commitment_units is not None
+        or facts.prepayment_terms
+        or facts.purchase_order_creation
+    )
+    if not is_price_action:
+        return policy_rules.ProposedSend(risk_tier=""), message_facts
+
+    if negotiation.target_price is None:
+        raise ValidationFailed(
+            "Negotiation has no target price to submit an ask for",
+            type="target_price_missing",
+            title="Target price is missing",
+        )
+    action = policy_rules.ProposedAsk(
+        target_price=negotiation.target_price,
+        reference_price=facts.reference_price,
+        payment_terms_days=facts.payment_terms_days,
+        volume_commitment_units=facts.volume_commitment_units,
+        contract_change=facts.contract_change,
+        prepayment_terms=facts.prepayment_terms,
+        purchase_order_creation=facts.purchase_order_creation,
+    )
+    return action, message_facts
+
+
+def _supplier_facts(supplier: Supplier) -> policy_rules.SupplierFacts:
+    # ponytail: strategic and spend_12m default to unset/empty until a
+    # strategic-supplier field and spend history are wired to negotiations;
+    # only concession, contract, prepayment, PO and contract-citation
+    # triggers are reachable through submit today.
+    return policy_rules.SupplierFacts(
+        score=int(supplier.score) if supplier.score is not None else None,
+        strategic=False,
+        spend_12m={},
+    )
+
+
+def _decimal_safe(value: object) -> object:
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _decimal_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_decimal_safe(item) for item in value]
+    return value
+
+
+def _policy_result_json(result: policy_rules.PolicyResult) -> dict[str, object]:
+    return cast("dict[str, object]", _decimal_safe(dataclasses.asdict(result)))
+
+
+def _risk_assessment_json(assessment: risk_rules.RiskAssessment) -> dict[str, object]:
+    return {"tier": assessment.tier.value, "reasons": list(assessment.reasons)}
+
+
+def _routing_status(
+    tier: risk_rules.RiskTier,
+    policy: NegotiationPolicy,
+    policy_result: policy_rules.PolicyResult,
+) -> ApprovalStatus:
+    """Route a computed tier to auto or pending.
+
+    High and critical are never auto, regardless of tenant settings. A
+    policy violation always forces a human decision, even for a tier whose
+    settings would otherwise auto-approve it.
+    """
+
+    if not policy_result.ok:
+        return ApprovalStatus.PENDING
+    if tier is risk_rules.RiskTier.LOW:
+        return ApprovalStatus.AUTO if policy.auto_send_low_risk else ApprovalStatus.PENDING
+    if tier is risk_rules.RiskTier.MEDIUM:
+        if policy.medium_requires_approval:
+            return ApprovalStatus.PENDING
+        return ApprovalStatus.AUTO
+    return ApprovalStatus.PENDING
+
+
+async def request(session: AsyncSession, message: NegotiationMessage, actor: Principal) -> Approval:
+    """Compute risk and policy for a drafted ask, submit it, and route its approval."""
+
+    negotiation = await session.get(Negotiation, message.negotiation_id)
+    if negotiation is None:
+        raise NotFound(f"Negotiation {message.negotiation_id} was not found")
+    supplier = await session.get(Supplier, negotiation.supplier_id)
+    if supplier is None:
+        raise NotFound(f"Supplier {negotiation.supplier_id} was not found")
+
+    policy_row = await get_or_create_policy(session, negotiation.tenant_id)
+    action, message_facts = _build_action(negotiation, message)
+    supplier_facts = _supplier_facts(supplier)
+    policy_context = policy_rules.PolicyContext(walk_away_price=negotiation.walk_away_price)
+
+    risk_assessment = risk_rules.tier(action, policy_row, supplier_facts, message_facts)
+    policy_result = policy_rules.evaluate(action, policy_row, supplier_facts, policy_context)
+
+    # Raises Conflict (409) when the firewall has not cleared this message.
+    await transition(session, negotiation, Event.SUBMIT, actor, message=message)
+
+    status = _routing_status(risk_assessment.tier, policy_row, policy_result)
+    approval = Approval.new(
+        tenant_id=negotiation.tenant_id,
+        subject_type="negotiation_message",
+        subject_id=message.id,
+        risk_tier=RiskTier(risk_assessment.tier.value),
+        requested_by=actor.user_id,
+        reason="",
+        policy_result=_policy_result_json(policy_result),
+        risk_assessment=_risk_assessment_json(risk_assessment),
+        status=status,
+    )
+    session.add(approval)
+
+    if status is ApprovalStatus.AUTO:
+        message.status = "approved"
+
+    await session.flush()
+    await session.refresh(approval)
+    await audit(
+        session,
+        action="approval.requested",
+        entity_type="approval",
+        entity_id=approval.id,
+        before=None,
+        after=cast("dict[str, object]", snapshot(approval)),
+        actor=actor,
+    )
+    await session.flush()
+    return approval
+
+
+def _check_decision_allowed(approval: Approval, actor: Principal) -> None:
+    tier = RiskTier(approval.risk_tier)
+    permission = _TIER_PERMISSION[tier]
+    if not has(actor, permission):
+        raise Forbidden(f"requires {permission.value}")
+
+    is_requester = approval.requested_by == actor.user_id
+    if is_requester and tier in (RiskTier.HIGH, RiskTier.CRITICAL):
+        raise Forbidden("a requester cannot decide their own high or critical approval")
+    if is_requester and tier is RiskTier.MEDIUM and actor.role is not Role.ADMIN:
+        raise Forbidden("a requester cannot decide their own medium approval")
+
+
+async def decide(
+    session: AsyncSession,
+    approval: Approval,
+    decision: Decision,
+    actor: Principal,
+    reason: str | None,
+) -> Approval:
+    """Approve or reject one pending approval, enforcing role and self-decision rules."""
+
+    if approval.status != ApprovalStatus.PENDING.value:
+        raise Conflict(
+            f"Approval {approval.id} is already {approval.status}",
+            type="approval_already_decided",
+            title="Approval is already decided",
+        )
+    if decision == "reject" and (reason is None or not reason.strip()):
+        raise ValidationFailed(
+            "A rejection requires a reason",
+            type="reject_reason_required",
+            title="Reject reason is required",
+        )
+
+    _check_decision_allowed(approval, actor)
+
+    message = await session.get(NegotiationMessage, approval.subject_id)
+    if message is None:
+        raise NotFound(f"Negotiation message {approval.subject_id} was not found")
+    negotiation = await session.get(Negotiation, message.negotiation_id)
+    if negotiation is None:
+        raise NotFound(f"Negotiation {message.negotiation_id} was not found")
+
+    before = cast("dict[str, object]", snapshot(approval))
+    approval.decided_by = actor.user_id
+    approval.decided_at = datetime.now(UTC)
+
+    if decision == "approve":
+        approval.status = ApprovalStatus.APPROVED.value
+        message.status = "approved"
+        await transition(session, negotiation, Event.APPROVE, actor)
+    else:
+        approval.status = ApprovalStatus.REJECTED.value
+        approval.reason = cast("str", reason)
+        message.status = "draft"
+        await transition(session, negotiation, Event.REJECT_APPROVAL, actor)
+
+    await session.flush()
+    await session.refresh(approval)
+    await audit(
+        session,
+        action="approval.decided",
+        entity_type="approval",
+        entity_id=approval.id,
+        before=before,
+        after=cast("dict[str, object]", snapshot(approval)),
+        actor=actor,
+    )
+    await session.flush()
+    return approval
+
+
+__all__ = ["Decision", "decide", "request"]
