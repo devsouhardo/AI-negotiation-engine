@@ -29,23 +29,22 @@ jobs:
       - name: e2e package typecheck
         run: pnpm install --frozen-lockfile --filter @apron/e2e --filter @apron/auth && pnpm --filter @apron/e2e typecheck && pnpm --filter @apron/auth check && pnpm --filter @apron/auth test
 
-  # Proves the Doppler wiring: the staging service token in the GitHub environment fetches the stg config.
+  # Proves the Doppler wiring: the staging service token (a repository secret) fetches the stg config.
   # Secrets are masked by the action; only names and the ENV value are echoed.
   doppler-wiring:
     runs-on: ubuntu-latest
-    environment: staging
     if: github.event_name == 'push'
     env:
-      DOPPLER_PRESENT: ${{ secrets.DOPPLER_TOKEN != '' }}
+      DOPPLER_PRESENT: ${{ secrets.DOPPLER_TOKEN_STAGING != '' }}
     steps:
-      - name: skipped until the staging environment has a DOPPLER_TOKEN secret (docs/integrations/doppler.md)
+      - name: skipped until the DOPPLER_TOKEN_STAGING repository secret exists (docs/integrations/doppler.md)
         if: env.DOPPLER_PRESENT != 'true'
-        run: echo "no DOPPLER_TOKEN in the staging environment yet"
+        run: echo "no DOPPLER_TOKEN_STAGING repository secret yet"
       - uses: dopplerhq/secrets-fetch-action@v1.3.0
         if: env.DOPPLER_PRESENT == 'true'
         id: doppler
         with:
-          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          doppler-token: ${{ secrets.DOPPLER_TOKEN_STAGING }}
           inject-env-vars: true
       - name: assert staging config
         if: env.DOPPLER_PRESENT == 'true'

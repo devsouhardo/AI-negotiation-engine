@@ -7,8 +7,8 @@ Workplace `ledgercross-team`, project `apron`, configs `dev`, `stg`, `prd` (plus
 | Config | ENV | Who reads it | Token |
 |---|---|---|---|
 | `dev` | local | developers via `doppler run`, the e2e suite locally | personal CLI login (`doppler login`, then `doppler setup` in the repo root) |
-| `stg` | staging | Dokploy staging stack, GitHub environment `staging`, Dokploy staging web build args | Doppler Dokploy integration (staging environment) and service token `github-stg` (created) |
-| `prd` | production | Dokploy production stack, GitHub environment `production`, Dokploy production web build args | Doppler Dokploy integration (production environment, connected) and service token `github-prd` (created) |
+| `stg` | staging | Dokploy staging stack, GitHub environment `staging`, Dokploy staging web build args | Doppler Dokploy integration (staging environment) and service token `github-stg` (repository secret `DOPPLER_TOKEN_STAGING`) |
+| `prd` | production | Dokploy production stack, GitHub environment `production`, Dokploy production web build args | Doppler Dokploy integration (production environment, connected) and service token `github-prd` (repository secret `DOPPLER_TOKEN_PRODUCTION`) |
 
 Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in every config. Values that are ours to generate (`INBOUND_EMAIL_HMAC_SECRET`, `TOKEN_ENCRYPTION_KEY`, `METRICS_TOKEN`, and the matching `E2E_INGEST_HMAC_SECRET`) were generated per config and never shared across environments. Third-party keys are blank until the owning issue fills them; the settings module fails startup on a blank required value, which is the intended signal.
 
@@ -24,7 +24,7 @@ Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in ever
 | `RESEND_API_KEY`, `DIGEST_FROM` | Resend | 120 |
 | `SENTRY_DSN` | Sentry projects | 139 |
 | `INBOUND_EMAIL_DOMAIN`, `APP_BASE_URL`, `WEB_BASE_URL`, `VITE_API_BASE_URL`, `E2E_*_URL` (stg, prd) | domains once the Dokploy hosts exist (web: `apron.tuiber.com`) | 133, 136 |
-| `DOKPLOY_URL`, `DOKPLOY_TOKEN`, `DOKPLOY_COMPOSE_ID`, `IMAGE_TAG` | Dokploy project and the deploy pipeline | 133, 137 |
+| `DOKPLOY_URL`, `DOKPLOY_TOKEN`, `DOKPLOY_COMPOSE_ID`, `DOKPLOY_WEB_COMPOSE_ID` (stg, prd) | Dokploy project and the deploy pipeline; the deploy workflow reads them from Doppler | 133, 137 |
 | `AI_PRICING_JSON` | price table per model id, updated when models change | 054 |
 
 Set a value: `doppler secrets set -p apron -c stg BETTER_AUTH_SECRET --no-interactive` (prompts for the value, never on the command line in shell history). Never paste values into chat, tickets or the repo.
@@ -33,16 +33,16 @@ Set a value: `doppler secrets set -p apron -c stg BETTER_AUTH_SECRET --no-intera
 
 - Local: `doppler setup` once, then `doppler run -- make dev`, `doppler run -- make e2e`. Personal overrides go in `dev_personal`.
 - Dokploy: Doppler's Dokploy integration writes the config into the environment's variables; compose files reference them as `${NAME}` or the containers read them directly. No Doppler CLI in images.
-- GitHub Actions: environments `staging` and `production` each hold a `DOPPLER_TOKEN` secret; workflows fetch with `dopplerhq/secrets-fetch-action` (see `.github/workflows/ci.yml`, job `doppler-wiring`, which skips itself until the secret exists, and `.github/workflows/deploy.yml`, whose `preflight` job skips the whole deploy until both `DOPPLER_TOKEN` and `DOKPLOY_TOKEN` exist in the environment). Production tokens are used only by tag deploys with the environment's required reviewers (issue 137).
+- GitHub Actions: two repository secrets, `DOPPLER_TOKEN_STAGING` (service token `github-stg`, config `stg`) and `DOPPLER_TOKEN_PRODUCTION` (service token `github-prd`, config `prd`). Workflows pick one by ref (main pushes are staging, `v*` tags are production) and fetch the config with `dopplerhq/secrets-fetch-action`; nothing else is stored in GitHub. `DOKPLOY_URL`, `DOKPLOY_TOKEN`, `DOKPLOY_COMPOSE_ID` and the optional `DOKPLOY_WEB_COMPOSE_ID` live in the Doppler config, and `.github/workflows/deploy.yml` starts with a `preflight` job that skips the deploy with a warning naming whatever is still blank. `ci.yml` job `doppler-wiring` proves the staging token on every push.
 
-  Writing environment secrets needs repository admin on `ledgercross-team/APRON`. From a machine logged in to Doppler and to `gh` as an org admin, run once per environment (the token value goes straight from Doppler into GitHub and is never printed):
+  Repository secrets, not environment secrets: the repo is private under a personal GitHub account on the Free plan, which creates environments and deployment records but never delivers environment secrets to a job and refuses required reviewers. The `environment:` bindings stay for the deployment history; a paid plan can move the tokens back into the environments and add the production reviewer (issue 137).
+
+  Writing repository secrets needs repository admin on `ledgercross-team/APRON` (the `ledgercross-team` account in `gh`). From a machine logged in to Doppler and to that account, run once per config (the token value goes straight from Doppler into GitHub and is never printed):
 
   ```sh
-  doppler configs tokens create -p apron -c stg github-stg --plain | gh secret set DOPPLER_TOKEN -R ledgercross-team/APRON --env staging
-  doppler configs tokens create -p apron -c prd github-prd --plain | gh secret set DOPPLER_TOKEN -R ledgercross-team/APRON --env production
+  doppler configs tokens create -p apron -c stg github-stg --plain | gh secret set DOPPLER_TOKEN_STAGING -R ledgercross-team/APRON
+  doppler configs tokens create -p apron -c prd github-prd --plain | gh secret set DOPPLER_TOKEN_PRODUCTION -R ledgercross-team/APRON
   ```
-
-  Then in Settings, Environments, `production`: add the required reviewer. Referencing an environment in a workflow creates it; the secret and the reviewer are the two manual steps.
 
 ## Rotation
 

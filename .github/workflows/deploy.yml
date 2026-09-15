@@ -9,6 +9,13 @@ permissions:
   contents: read
   packages: write
 
+# Repository secrets, one Doppler service token per config. Environment secrets
+# are not delivered to private repositories on the Free plan, so the
+# environment binding below only records deployments. Everything else the
+# deploy needs (DOKPLOY_*) comes out of Doppler (docs/integrations/doppler.md).
+env:
+  DOPPLER_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.DOPPLER_TOKEN_STAGING || secrets.DOPPLER_TOKEN_PRODUCTION }}
+
 # A tag and a main push target different environments. Queue deploys for the
 # same environment so a slower deploy cannot be overtaken by a newer one.
 concurrency:
@@ -16,27 +23,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Runs first so an environment without its secrets skips the whole deploy in
-  # seconds instead of building an image and then failing at the Doppler step
-  # (docs/integrations/doppler.md lists the two secrets to create per environment).
+  # Runs first so a config that is not ready skips the whole deploy in seconds
+  # instead of building an image and then failing later. It warns with the
+  # exact missing name; the deploy runs only when everything is present.
   preflight:
-    name: check environment secrets
+    name: check deploy configuration
     runs-on: ubuntu-24.04
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'staging' || 'production' }}
     outputs:
       image_tag: ${{ github.sha }}
       target_environment: ${{ github.ref == 'refs/heads/main' && 'staging' || 'production' }}
-      configured: ${{ secrets.DOPPLER_TOKEN != '' && secrets.DOKPLOY_TOKEN != '' }}
+      configured: ${{ steps.check.outputs.configured }}
     steps:
-      - name: report
-        env:
-          CONFIGURED: ${{ secrets.DOPPLER_TOKEN != '' && secrets.DOKPLOY_TOKEN != '' }}
+      - name: load environment from Doppler
+        if: env.DOPPLER_TOKEN != ''
+        uses: dopplerhq/secrets-fetch-action@v1.3.0
+        with:
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
+          inject-env-vars: true
+      - name: check
+        id: check
         run: |
-          if [ "$CONFIGURED" = true ]; then
-            echo "DOPPLER_TOKEN and DOKPLOY_TOKEN present, deploying"
+          missing=""
+          test -n "$DOPPLER_TOKEN" || missing="DOPPLER_TOKEN_STAGING or DOPPLER_TOKEN_PRODUCTION repository secret"
+          for name in DOKPLOY_URL DOKPLOY_TOKEN DOKPLOY_COMPOSE_ID DATABASE_URL_MIGRATE APP_BASE_URL; do
+            test -n "$DOPPLER_TOKEN" && test -z "${!name:-}" && missing="${missing:+$missing, }$name in Doppler"
+          done
+          if [ -z "$missing" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "deploy configuration complete"
           else
-            echo "::notice::deploy skipped: the GitHub environment has no DOPPLER_TOKEN or DOKPLOY_TOKEN yet (docs/integrations/doppler.md)"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::deploy skipped, missing: $missing (docs/integrations/doppler.md)"
           fi
 
   image:
@@ -80,7 +99,7 @@ jobs:
       - name: load environment from Doppler
         uses: dopplerhq/secrets-fetch-action@v1.3.0
         with:
-          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
           inject-env-vars: true
       - name: verify direct migration URL is present
         run: |
@@ -106,16 +125,18 @@ jobs:
     outputs:
       previous_image_tag: ${{ steps.previous.outputs.previous_image_tag }}
     env:
-      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
-      COMPOSE_ID: ${{ github.ref == 'refs/heads/main' && secrets.DOKPLOY_STAGING_COMPOSE_ID || secrets.DOKPLOY_PROD_COMPOSE_ID }}
       IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
     steps:
-      - name: mask Dokploy token
-        run: printf '::add-mask::%s\n' "$DOKPLOY_TOKEN"
+      - name: load environment from Doppler
+        uses: dopplerhq/secrets-fetch-action@v1.3.0
+        with:
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
+          inject-env-vars: true
       - name: update image tag and deploy API compose
         id: previous
         shell: bash
+        env:
+          COMPOSE_ID: ${{ env.DOKPLOY_COMPOSE_ID }}
         run: |
           set -euo pipefail
           test -n "$DOKPLOY_URL" || { echo "DOKPLOY_URL is required" >&2; exit 1; }
@@ -189,18 +210,19 @@ jobs:
     environment:
       name: ${{ needs.image.outputs.target_environment }}
     env:
-      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
-      # API and web are separate compose records in this repository. The
-      # fallback keeps a unified Dokploy compose setup usable with the four
-      # required issue-level secrets alone.
-      WEB_COMPOSE_ID: ${{ github.ref == 'refs/heads/main' && (secrets.DOKPLOY_STAGING_WEB_COMPOSE_ID || secrets.DOKPLOY_STAGING_COMPOSE_ID) || (secrets.DOKPLOY_PROD_WEB_COMPOSE_ID || secrets.DOKPLOY_PROD_COMPOSE_ID) }}
       IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
     steps:
-      - name: mask Dokploy token
-        run: printf '::add-mask::%s\n' "$DOKPLOY_TOKEN"
+      - name: load environment from Doppler
+        uses: dopplerhq/secrets-fetch-action@v1.3.0
+        with:
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
+          inject-env-vars: true
       - name: update web image metadata and deploy web compose
         shell: bash
+        env:
+          # API and web are separate compose records; a unified Dokploy compose
+          # setup works with DOKPLOY_COMPOSE_ID alone.
+          WEB_COMPOSE_ID: ${{ env.DOKPLOY_WEB_COMPOSE_ID || env.DOKPLOY_COMPOSE_ID }}
         run: |
           set -euo pipefail
           test -n "$DOKPLOY_URL" || { echo "DOKPLOY_URL is required" >&2; exit 1; }
@@ -255,9 +277,6 @@ jobs:
       name: ${{ needs.image.outputs.target_environment }}
     env:
       EXPECTED_SHA: ${{ needs.image.outputs.image_tag }}
-      DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-      DOKPLOY_TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
-      COMPOSE_ID: ${{ github.ref == 'refs/heads/main' && secrets.DOKPLOY_STAGING_COMPOSE_ID || secrets.DOKPLOY_PROD_COMPOSE_ID }}
       PREVIOUS_IMAGE_TAG: ${{ needs.deploy-api.outputs.previous_image_tag }}
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +286,7 @@ jobs:
       - name: load environment from Doppler
         uses: dopplerhq/secrets-fetch-action@v1.3.0
         with:
-          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
           inject-env-vars: true
       - name: install smoke dependencies
         working-directory: apps/api
@@ -284,6 +303,8 @@ jobs:
       - name: roll back staging API after smoke failure
         if: ${{ failure() && needs.image.outputs.target_environment == 'staging' && env.PREVIOUS_IMAGE_TAG != '' }}
         shell: bash
+        env:
+          COMPOSE_ID: ${{ env.DOKPLOY_COMPOSE_ID }}
         run: |
           set -euo pipefail
           test -n "$DOKPLOY_URL" || { echo "DOKPLOY_URL is required" >&2; exit 1; }
