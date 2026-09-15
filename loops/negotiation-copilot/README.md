@@ -12,10 +12,11 @@ Consumes: open GitHub issues under Epic #141 that are unblocked per `docs/roadma
 Produces: one merged PR per issue, title equal to the issue title, body ending `Closes #n`.
 
 ## Current focus
-#248 (negotiation_policy model and settings API) is the epic's first landed piece, merged as PR #400: one `negotiation_policy` row per tenant holding the limits the LLM must not override (max concession %, min supplier score, spend threshold, payment terms, volume commitments, contract changes, auto-send/approval flags). `allow_contract_changes` is hard-locked to `false` by both a Pydantic validator and a database CHECK constraint per the MVP rule. Everything downstream in the epic reads this table through `get_or_create_policy`/`update_policy`, never as prompt text. Next: #249 (rules/policy.py policy engine), #250 (rules/risk.py), #255 (approval routing) — all now unblocked.
+#248 (negotiation_policy model and settings API) merged as PR #400: one `negotiation_policy` row per tenant holding the limits the LLM must not override. `allow_contract_changes` is hard-locked to `false` by both a Pydantic validator and a database CHECK constraint per the MVP rule. #249 (rules/policy.py policy engine) dispatched 2026-09-15 to a sonnet-high-effort worker via orchestration — coordinator-side only, per "use the loop skill at coordinator not worker": run `run_89f3b4c248a6`, task `task_4a8ddfc58acb`, dispatch `ctx_a99c7206e715`. Worker shipped a pure `evaluate(action, policy, supplier, context) -> PolicyResult` over `ProposedAsk|ProposedSend|ProposedAccept` using `Decimal` throughout, no DB/model imports (enforced by `boundaries.py`), 8 coded violation types, 8 named tests all passing, `doppler run -- make check` and `doppler run -- make test-api` (547 passed) clean. PR #417 opened, CI verified all-green by the coordinator, squash-merged 2026-09-15T20:29:38Z, issue #249 auto-closed. Next: #250 (rules/risk.py, layer 2, now unblocked), #255 (approval routing, layer 3).
 
 ## Backlog
-- [ ] #249 feat(api): policy engine evaluate(proposed_action) (layer 1, blocked on #248 done + #215)
+- [x] #249 feat(api): policy engine evaluate(proposed_action) — merged PR #417 (run_89f3b4c248a6 / task_4a8ddfc58acb / ctx_a99c7206e715)
+- [ ] #250 feat(api): risk engine assigning low/medium/high/critical tiers (layer 2, blocked on #249 — now closed, ready)
 - [ ] #250 feat(api): risk engine (layer 2, blocked on #249)
 - [ ] #255 feat(api): approval engine (layer 3, blocked on #250 + jabir02's #251)
 - [ ] #253 feat(ai): draft ask generation (layer 7)

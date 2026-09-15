@@ -12,11 +12,11 @@ Consumes: open GitHub issues under Epic #138 that are unblocked per `docs/roadma
 Produces: one merged PR per issue, title equal to the issue title, body ending `Closes #n`.
 
 ## Current focus
-#217 (feat(integrations): inbound email endpoint with HMAC, idempotency by Message-ID, raw .eml to storage) merged as PR #403. Next: #219 (forwarded .eml unwrap), now unblocked.
+#217 merged as PR #403. #219 (forwarded .eml unwrap) dispatched 2026-09-15 to a sonnet-high-effort worker via orchestration — coordinator-side only, per "use the loop skill at coordinator not worker": run `run_89f3b4c248a6`, task `task_1ff93e659c87`, dispatch `ctx_7392fbd933d2`. Worker built `apps/api/app/integrations/email_parse.py` (`parse_eml` + `store_parsed`): unwraps Outlook/Gmail `message/rfc822` attached forwards (innermost part wins, nested forwards handled) and inline forward markers, always reads original From/Date/Message-ID from the embedded part (never the visible body), splits attachments into child documents via `parent_document_id` (already existed from #185) deduped by `(tenant_id, sha256)`. 6 named .eml fixtures, 11 named tests (8 unit + 3 api) all passing, `doppler run -- make check`/`make test` clean. PR #418 opened, CI verified all-green by the coordinator, squash-merged 2026-09-15T20:34:35Z, issue #219 auto-closed. Layer 1 for this epic is now done; no further sou-hardo issues remain queued in `docs/roadmaps/sou-hardo.md` for Epic E09 beyond what's already tracked as "remaining" below.
 
 ## Backlog
 - [x] #217 feat(integrations): inbound email endpoint with HMAC, idempotency by Message-ID, raw .eml to storage — merged PR #403
-- [ ] #219 feat(integrations): forwarded .eml unwrap — sou-hardo's, next in this epic, now unblocked
+- [x] #219 feat(integrations): forwarded .eml unwrap — merged PR #418 (run_89f3b4c248a6 / task_1ff93e659c87 / ctx_7392fbd933d2)
 - [ ] Remaining Epic #138 issues (#212, #218, #221, #223, #224, #277, #278 per #217's Blocks list) — some are jabir02's or later milestones; check `gh issue list` scoped to the epic before assuming this loop's backlog is exhaustive
 
 ## Evidence & analysis
