@@ -16,8 +16,8 @@ Produces: one merged PR per issue, title equal to the issue title, body ending `
 
 ## Backlog
 - [x] #235 feat(api): evidence model, evidence links and builder API — merged PR #405; unblocks jabir02's #238 and #242
-- [ ] #236 feat(api): baseline price selection rules — #233 merged (PR #422, `quote-comparison` loop), unblocking the rest. Follow-up dispatched into the same worktree/branch (PR #419) 2026-09-15: run `run_40f7181219eb`, task `task_b2a8456c487f`, dispatch `ctx_a361a6d2c69a`, worktree `sou-hardo-236-baseline` (reused, not new). Scope: services/baseline.py::for_item, wire routers/compare.py off #233's interim fallback onto the real rules-based select(), the 2 remaining named API tests (17/17 total). Awaiting worker_done then CI green before merging as "Closes #236".
-- [ ] #237 feat(api): cheaper-quote opportunity detector (layer 4, blocked on #236's real completion)
+- [x] #236 feat(api): baseline price selection rules — merged PR #419 (run_40f7181219eb / task_b2a8456c487f / ctx_a361a6d2c69a, sonnet high effort, reused worktree). `services/baseline.py::for_item` wired into `services/comparison.py`, replacing #233's interim fallback with the real rules-based `select()`; also found and fixed (coordinator-approved via ask) a real seed-data bug where `INV-8812` was unpaid in `harbor_fresh.py`, which under the already-correct strict paid-invoice rule would have resolved the gloves baseline to the wrong tier (0.470 PO instead of the issue-mandated 0.520 invoice). 17/17 named tests, full suite (600 api + 66 web/auth) green.
+- [ ] #237 feat(api): cheaper-quote opportunity detector (layer 4, blockers #236/#229/#230/#235 all now closed — ready)
 - [ ] #241 feat(api): opportunity model, scan job and API (layer 5)
 - [ ] #243 feat(api): do-not-cite enforcement in the evidence builder (layer 6, blocked on jabir02's #242; #235 now closed)
 
