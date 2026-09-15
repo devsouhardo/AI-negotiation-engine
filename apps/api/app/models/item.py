@@ -30,6 +30,7 @@ class CanonicalItem(TenantMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     base_unit: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str | None] = mapped_column(Text, nullable=True)
+    declared_annual_volume: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
 
     packs: Mapped[list["ItemPack"]] = relationship(
         back_populates="canonical_item",

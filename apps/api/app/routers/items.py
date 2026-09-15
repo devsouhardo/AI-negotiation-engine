@@ -19,6 +19,7 @@ from app.schemas.item import (
     CanonicalItemCreate,
     CanonicalItemOut,
     CanonicalItemPage,
+    CanonicalItemUpdate,
     CatalogItemCreate,
     CatalogItemOut,
     CatalogItemPatch,
@@ -244,6 +245,33 @@ async def get_item(
     """Return one canonical item with its packs."""
 
     return await _item_or_404(session, item_id)
+
+
+@router.put("/items/{item_id}", response_model=CanonicalItemOut)
+async def update_item(
+    item_id: UUID,
+    payload: CanonicalItemUpdate,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CanonicalItem:
+    """Update a canonical item's declared annual volume."""
+
+    item = await _item_or_404(session, item_id)
+    before = snapshot(item)
+    item.declared_annual_volume = payload.declared_annual_volume
+    await session.flush()
+    await session.refresh(item)
+    await audit(
+        session,
+        action="canonical_item.update",
+        entity_type="canonical_item",
+        entity_id=item.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(item)),
+        actor=principal,
+    )
+    await session.flush()
+    return item
 
 
 @router.get("/items/{item_id}/price-history", response_model=PriceHistory)

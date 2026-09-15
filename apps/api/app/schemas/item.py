@@ -17,6 +17,14 @@ class CanonicalItemCreate(BaseModel):
     category: str | None = None
 
 
+class CanonicalItemUpdate(BaseModel):
+    """Fields accepted when updating a canonical item's declared volume."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    declared_annual_volume: Decimal | None = Field(default=None, ge=0)
+
+
 class ItemPackCreate(BaseModel):
     """Fields accepted when adding a pack to a canonical item."""
 
@@ -61,6 +69,7 @@ class CanonicalItemOut(BaseModel):
     name: str
     base_unit: str
     category: str | None
+    declared_annual_volume: Decimal | None
     packs: list[ItemPackOut] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
@@ -116,6 +125,7 @@ __all__ = [
     "CanonicalItemCreate",
     "CanonicalItemOut",
     "CanonicalItemPage",
+    "CanonicalItemUpdate",
     "CatalogItemCreate",
     "CatalogItemOut",
     "CatalogItemPatch",

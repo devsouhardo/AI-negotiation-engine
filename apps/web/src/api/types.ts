@@ -621,7 +621,11 @@ export interface paths {
      * @description Return one canonical item with its packs.
      */
     get: operations["get_item_items__item_id__get"];
-    put?: never;
+    /**
+     * Update Item
+     * @description Update a canonical item's declared annual volume.
+     */
+    put: operations["update_item_items__item_id__put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -1683,6 +1687,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Declared Annual Volume */
+      declared_annual_volume: string | null;
       /**
        * Id
        * Format: uuid
@@ -1716,6 +1722,14 @@ export interface components {
       offset: number;
       /** Total */
       total: number;
+    };
+    /**
+     * CanonicalItemUpdate
+     * @description Fields accepted when updating a canonical item's declared volume.
+     */
+    CanonicalItemUpdate: {
+      /** Declared Annual Volume */
+      declared_annual_volume?: number | string | null;
     };
     /**
      * CatalogItemCreate
@@ -7033,6 +7047,59 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CanonicalItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  update_item_items__item_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CanonicalItemUpdate"];
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
