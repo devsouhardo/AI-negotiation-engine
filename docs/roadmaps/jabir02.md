@@ -89,13 +89,6 @@ is depending on this issue next, on either list.
 - Waits on: #236 (Sou-hardo's, layer 3), #184 (closed, prerequisite), #235 (Sou-hardo's, layer 0)
 - Scope: rules/detect_anomaly.py: increase over trailing median beyond threshold, and increase beyond contract_constraint price_adjustment cap (opportunity kind contract_breach with clause evidence). Unit tests on the corrugated box case (0.84 -> 0.91 vs 3% cap).
 
-### #240 — feat(api): deterministic savings calculation with volume basis and rounding rules
-- Epic: E11
-- Worker: sonnet high effort
-- Waits on: #236 (Sou-hardo's, layer 3)
-- Scope: rules/savings.identified(baseline, alternative, annual_volume) Decimal, volume from trailing 12 months PO/invoice quantities else declared volume; rounding half-even to currency minor unit; hypothesis property tests (monotonic, zero when equal, never negative displayed as saving).
-- #238 and #240 both unblock Sou-hardo's #241 once closed.
-
 ### #262 — feat(web): approvals screen
 - Epic: E16
 - Worker: codex
