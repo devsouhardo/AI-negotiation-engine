@@ -314,12 +314,18 @@ async def confirm_item_pack(
 ) -> ItemPack:
     """Confirm an unresolved pack through the shared service operation."""
 
-    return await confirm_pack(
+    pack = await confirm_pack(
         session,
         principal,
         pack_id,
         None if payload is None else payload.units_per_pack,
     )
+    # Enqueue only the deterministic rerun; normalization itself remains a job
+    # concern and never runs in the request handler.
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+    await enqueue_renormalize(session, canonical_item_id=pack.canonical_item_id)
+    return pack
 
 
 @router.post("/catalog-items", response_model=CatalogItemOut, status_code=201)
@@ -355,6 +361,10 @@ async def create_catalog_item(
         actor=principal,
     )
     await session.flush()
+    if item.canonical_item_id is not None:
+        from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+        await enqueue_renormalize(session, canonical_item_id=item.canonical_item_id)
     return item
 
 
@@ -401,6 +411,8 @@ async def patch_catalog_item(
     if canonical_item_id is not None:
         await _item_or_404(session, canonical_item_id)
     await _validate_pack_item(session, canonical_item_id, item_pack_id)
+    previous_canonical_item_id = item.canonical_item_id
+    previous_item_pack_id = item.item_pack_id
     before = snapshot(item)
     item.canonical_item_id = canonical_item_id
     item.item_pack_id = item_pack_id
@@ -416,6 +428,14 @@ async def patch_catalog_item(
         actor=principal,
     )
     await session.flush()
+    if previous_canonical_item_id != canonical_item_id or previous_item_pack_id != item_pack_id:
+        from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+        affected_items = {
+            value for value in (previous_canonical_item_id, canonical_item_id) if value is not None
+        }
+        for affected_item_id in affected_items:
+            await enqueue_renormalize(session, canonical_item_id=affected_item_id)
     return item
 
 

@@ -130,6 +130,9 @@ async def put_override(
         override.rate_to_base = payload.rate_to_base
         override.note = payload.note
     await session.flush()
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+    await enqueue_renormalize(session, currency=normalized)
     await session.refresh(override)
     await audit(
         session,

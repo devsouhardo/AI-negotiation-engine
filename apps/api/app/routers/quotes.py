@@ -214,6 +214,9 @@ async def create_quote(
         default_site_id = (await default_site(session, quote.tenant_id)).id
     for line in payload.lines:
         await _add_line(session, quote, line, default_site_id)
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+    await enqueue_renormalize(session, supplier_id=quote.supplier_id)
     await session.refresh(quote)
     await audit(
         session,

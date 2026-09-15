@@ -12,6 +12,7 @@ import app.jobs.cleanup
 import app.jobs.fx
 import app.jobs.handlers
 import app.jobs.import_tabular
+import app.jobs.normalize
 import app.jobs.retention
 import app.jobs.supplier_score
 import app.jobs.tenant_delete

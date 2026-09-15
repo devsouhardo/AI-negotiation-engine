@@ -1,0 +1,196 @@
+"""Batch job that persists deterministic normalization results."""
+
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from hashlib import sha256
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.guard import current_tenant_id
+from app.jobs.queue import enqueue
+from app.jobs.registry import job
+from app.models.price_observation import PriceObservation
+from app.models.quote import QuoteLine, SupplierQuote
+from app.models.tenant_settings import TenantSettings
+from app.rules.types import Unresolved
+from app.services.normalization import fx_for_session, normalize_row
+from app.services.review import route_to_review
+
+_BATCH_SIZE = 500
+_REVIEW_KINDS = {
+    "pack_unconfirmed": "pack_unresolved",
+    "tax_unknown": "tax_unresolved",
+}
+
+Row = PriceObservation | QuoteLine
+
+
+def _uuid_value(value: object, name: str) -> UUID:
+    if isinstance(value, UUID):
+        return value
+    if isinstance(value, str):
+        try:
+            return UUID(value)
+        except ValueError as exc:
+            raise ValueError(f"{name} must be a UUID") from exc
+    raise ValueError(f"{name} must be a UUID")
+
+
+def _uuid_values(value: object) -> list[UUID]:
+    if not isinstance(value, list):
+        raise ValueError("observation_ids must be a list")
+    return [_uuid_value(item, "observation_ids entry") for item in value]
+
+
+async def _load_rows(session: AsyncSession, payload: dict[str, object]) -> list[Row]:
+    """Load one scope in stable order, one row beyond the batch boundary."""
+
+    # Rows without a canonical mapping are intentionally left pending for the
+    # matching workflow; normalization needs the item's base unit and pack.
+    observation_query = select(PriceObservation).where(
+        PriceObservation.canonical_item_id.is_not(None)
+    )
+    quote_query = select(QuoteLine).where(QuoteLine.canonical_item_id.is_not(None))
+    all_pending = payload.get("all_pending") is True
+    observation_ids: list[UUID] | None = None
+    if "observation_ids" in payload:
+        observation_ids = _uuid_values(payload["observation_ids"])
+        observation_query = observation_query.where(PriceObservation.id.in_(observation_ids))
+        quote_query = quote_query.where(QuoteLine.id.in_(observation_ids))
+    elif all_pending:
+        observation_query = observation_query.where(
+            PriceObservation.normalization_status == "pending"
+        )
+        quote_query = quote_query.where(QuoteLine.normalization_status == "pending")
+    else:
+        has_filter = False
+        if "canonical_item_id" in payload:
+            canonical_item_id = _uuid_value(payload["canonical_item_id"], "canonical_item_id")
+            observation_query = observation_query.where(
+                PriceObservation.canonical_item_id == canonical_item_id
+            )
+            quote_query = quote_query.where(QuoteLine.canonical_item_id == canonical_item_id)
+            has_filter = True
+        if "supplier_id" in payload:
+            supplier_id = _uuid_value(payload["supplier_id"], "supplier_id")
+            observation_query = observation_query.where(PriceObservation.supplier_id == supplier_id)
+            quote_query = quote_query.join(SupplierQuote).where(
+                SupplierQuote.supplier_id == supplier_id
+            )
+            has_filter = True
+        if "currency" in payload:
+            currency = payload["currency"]
+            if not isinstance(currency, str):
+                raise ValueError("currency must be text")
+            observation_query = observation_query.where(
+                PriceObservation.currency == currency.upper()
+            )
+            quote_query = quote_query.where(QuoteLine.currency == currency.upper())
+            has_filter = True
+        if not has_filter:
+            raise ValueError("normalization payload has no supported scope")
+
+    observations = (
+        await session.scalars(
+            observation_query.order_by(PriceObservation.created_at, PriceObservation.id).limit(
+                _BATCH_SIZE + 1
+            )
+        )
+    ).all()
+    quote_lines = (
+        await session.scalars(
+            quote_query.order_by(QuoteLine.created_at, QuoteLine.id).limit(_BATCH_SIZE + 1)
+        )
+    ).all()
+    rows: list[Row] = [*observations, *quote_lines]
+    rows.sort(key=lambda row: (row.created_at or datetime.min.replace(tzinfo=UTC), str(row.id)))
+    return rows[: _BATCH_SIZE + 1]
+
+
+async def _route_unresolved(
+    session: AsyncSession,
+    row: Row,
+    result: Unresolved,
+) -> None:
+    """Create one deduplicated human review item per supported blocker."""
+
+    if row.canonical_item_id is None:
+        return
+    for reason in result.reasons:
+        kind = _REVIEW_KINDS.get(reason)
+        if kind is None:
+            continue
+        subject_type = "canonical_item"
+        subject_id = row.canonical_item_id
+        if reason == "pack_unconfirmed" and row.item_pack_id is not None:
+            # The pack confirmation action operates on an item_pack, while
+            # the dedupe key remains canonical-item scoped across its rows.
+            subject_type = "item_pack"
+            subject_id = row.item_pack_id
+        elif reason == "tax_unknown" and isinstance(row, QuoteLine):
+            # Tax confirmation updates the source quote line in place.
+            subject_type = "quote_line"
+            subject_id = row.id
+        await route_to_review(
+            session,
+            kind=kind,
+            subject_type=subject_type,
+            subject_id=subject_id,
+            reason=f"Normalization requires review: {reason}",
+            dedupe_key=f"normalization:{kind}:{row.canonical_item_id}",
+        )
+
+
+async def _enqueue_continuation(session: AsyncSession, rows: Sequence[Row]) -> None:
+    ids = [str(row.id) for row in rows]
+    id_hash = sha256(",".join(ids).encode()).hexdigest()
+    snapshot_date = datetime.now(UTC).date().isoformat()
+    await enqueue(
+        session,
+        "normalize_observations",
+        {"observation_ids": ids},
+        f"normalize:continuation:{id_hash}:{snapshot_date}",
+        tenant_id=current_tenant_id.get(),
+    )
+
+
+@job("normalize_observations")
+async def normalize_observations(session: AsyncSession, payload: dict[str, object]) -> None:
+    """Normalize up to 500 rows and queue continuation/opportunity work."""
+
+    tenant_id = current_tenant_id.get()
+    if tenant_id is None:
+        raise RuntimeError("normalize_observations requires tenant context")
+    settings = await session.scalar(
+        select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
+    )
+    if settings is None:
+        raise RuntimeError(f"tenant settings missing for {tenant_id}")
+
+    rows = await _load_rows(session, payload)
+    batch = rows[:_BATCH_SIZE]
+    remaining = rows[_BATCH_SIZE:]
+    fx = await fx_for_session(session, settings.base_currency)
+    affected_items: set[UUID] = set()
+    for row in batch:
+        result = await normalize_row(session, row, fx, settings.base_currency)
+        if row.canonical_item_id is not None:
+            affected_items.add(row.canonical_item_id)
+        if isinstance(result, Unresolved):
+            await _route_unresolved(session, row, result)
+
+    for item_id in sorted(affected_items, key=str):
+        await enqueue(
+            session,
+            "scan_opportunities",
+            {"canonical_item_id": str(item_id)},
+            f"scan_opportunities:canonical_item:{item_id}",
+            tenant_id=tenant_id,
+        )
+    if remaining:
+        await _enqueue_continuation(session, remaining)
+
+
+__all__ = ["normalize_observations"]

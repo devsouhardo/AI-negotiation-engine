@@ -1,6 +1,6 @@
 """Supplier quotes and the quote lines extracted or entered against them."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self
@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -180,6 +181,37 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
     evidence_offsets: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     extraction_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
 
+    normalized_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    normalization_status: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )
+    normalization_detail: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+    assumptions: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+    unresolved_reasons: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+    confidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    normalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stale: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+
     supplier_quote: Mapped[SupplierQuote] = relationship(back_populates="lines")
 
     __table_args__ = (
@@ -205,6 +237,14 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
             "extraction_confidence IS NULL OR "
             "(extraction_confidence >= 0 AND extraction_confidence <= 1)",
             name="valid_extraction_confidence",
+        ),
+        CheckConstraint(
+            "normalization_status IN ('pending', 'normalized', 'unresolved')",
+            name="normalization_status_valid",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR confidence IN ('verified', 'probable', 'unverified')",
+            name="confidence_valid",
         ),
         Index("ix_quote_line_tenant_canonical_item", "tenant_id", "canonical_item_id"),
         Index("ix_quote_line_tenant_supplier_quote", "tenant_id", "supplier_quote_id"),

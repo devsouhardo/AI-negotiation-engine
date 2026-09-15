@@ -678,6 +678,9 @@ async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummar
     run.status = ImportStatus.DONE.value
     run.finished_at = datetime.now(UTC)
     await _audit_finished(session, run)
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+    await enqueue_renormalize(session)
     await session.flush()
 
     return ImportSummary(

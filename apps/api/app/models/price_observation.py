@@ -79,6 +79,23 @@ class PriceObservation(TenantMixin, TimestampMixin, Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
+    assumptions: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+    unresolved_reasons: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+    confidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    normalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stale: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -109,6 +126,10 @@ class PriceObservation(TenantMixin, TimestampMixin, Base):
         CheckConstraint(
             "normalization_status IN ('pending', 'normalized', 'unresolved')",
             name="ck_price_observation_valid_normalization_status",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR confidence IN ('verified', 'probable', 'unverified')",
+            name="confidence_valid",
         ),
         UniqueConstraint(
             "tenant_id",

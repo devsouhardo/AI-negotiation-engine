@@ -12,10 +12,9 @@ from app.auth.principal import Principal
 from app.db.base import uuid7
 from app.db.guard import current_tenant_id
 from app.errors import Conflict, NotFound, ValidationFailed
-from app.jobs.queue import enqueue
 from app.models.document import Document
 from app.models.item import ItemPack
-from app.models.quote import QuoteLine
+from app.models.quote import QuoteLine, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import Supplier
 from app.schemas.review import (
@@ -87,24 +86,19 @@ async def _enqueue_normalization(
     tenant_id: UUID,
     *,
     canonical_item_id: UUID | None = None,
-    quote_line_id: UUID | None = None,
+    supplier_id: UUID | None = None,
 ) -> None:
-    if canonical_item_id is not None:
-        payload: dict[str, object] = {"canonical_item_id": str(canonical_item_id)}
-        idempotency_key = f"normalize:canonical_item:{canonical_item_id}"
-    elif quote_line_id is not None:
-        payload = {"quote_line_id": str(quote_line_id)}
-        idempotency_key = f"normalize:quote_line:{quote_line_id}"
-    else:
-        raise RuntimeError("normalization requires a canonical item or quote line")
+    del tenant_id
+    if canonical_item_id is None and supplier_id is None:
+        raise RuntimeError("normalization requires a canonical item or supplier")
+    # Import lazily: the normalization job imports this module to route review
+    # items, while review resolution imports this service to enqueue reruns.
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
 
-    # TODO(#231): enqueue the row now; the normalization job handler is not in this checkout yet.
-    await enqueue(
+    await enqueue_renormalize(
         session,
-        "normalize_observations",
-        payload,
-        idempotency_key,
-        tenant_id=tenant_id,
+        canonical_item_id=canonical_item_id,
+        supplier_id=supplier_id,
     )
 
 
@@ -144,12 +138,16 @@ async def _confirm_tax(
     if action.tax_rate is not None:
         line.tax_rate = action.tax_rate
     await session.flush()
-    await _enqueue_normalization(
-        session,
-        item.tenant_id,
-        canonical_item_id=line.canonical_item_id,
-        quote_line_id=line.id,
-    )
+    if line.canonical_item_id is not None:
+        await _enqueue_normalization(
+            session,
+            item.tenant_id,
+            canonical_item_id=line.canonical_item_id,
+        )
+    else:
+        quote = await session.get(SupplierQuote, line.supplier_quote_id)
+        if quote is not None:
+            await _enqueue_normalization(session, item.tenant_id, supplier_id=quote.supplier_id)
 
 
 async def _attribute_supplier(
