@@ -19,6 +19,7 @@ class _Policy:
 
     max_concession_pct: Decimal = Decimal("12")
     min_supplier_score: int = 60
+    spend_high_threshold: Decimal = Decimal("25000")
     payment_terms_max_days: int = 60
     allow_volume_commitments: bool = False
     allow_contract_changes: bool = False

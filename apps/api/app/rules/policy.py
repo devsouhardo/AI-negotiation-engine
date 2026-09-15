@@ -6,7 +6,8 @@ database access: every fact a check needs is passed in as plain data, and a
 proposed action cannot carry its own exception to a limit.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Protocol
 
@@ -20,6 +21,7 @@ class PolicyLimits(Protocol):
 
     max_concession_pct: Decimal
     min_supplier_score: int
+    spend_high_threshold: Decimal
     payment_terms_max_days: int
     allow_volume_commitments: bool
     allow_contract_changes: bool
@@ -30,10 +32,13 @@ class SupplierFacts:
     """The supplier facts the policy engine needs, computed elsewhere.
 
     ``score`` is the latest supplier score from #215; ``None`` means no
-    score has been computed yet, not a perfect or a zero score.
+    score has been computed yet, not a perfect or a zero score.  ``strategic``
+    and ``spend_12m`` are supplier-profile facts consumed by the risk engine.
     """
 
     score: int | None
+    strategic: bool = False
+    spend_12m: Mapping[str, Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +57,8 @@ class ProposedAsk:
     payment_terms_days: int
     volume_commitment_units: Decimal | None = None
     contract_change: bool = False
+    prepayment_terms: bool = False
+    purchase_order_creation: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +75,8 @@ class ProposedAccept:
     counter_price: Decimal
     reference_price: Decimal | None
     terms_days: int
+    prepayment_terms: bool = False
+    purchase_order_creation: bool = False
 
 
 type ProposedAction = ProposedAsk | ProposedSend | ProposedAccept
