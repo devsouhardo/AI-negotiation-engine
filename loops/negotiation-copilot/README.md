@@ -16,7 +16,8 @@ Produces: one merged PR per issue, title equal to the issue title, body ending `
 
 ## Backlog
 - [x] #249 feat(api): policy engine evaluate(proposed_action) — merged PR #417 (run_89f3b4c248a6 / task_4a8ddfc58acb / ctx_a99c7206e715)
-- [ ] #250 feat(api): risk engine assigning low/medium/high/critical tiers (layer 2, blocked on #249 — now closed, ready)
+- [x] #250 feat(api): risk engine assigning low/medium/high/critical tiers — merged PR #420 (run_40f7181219eb / task_5734a5b546da / ctx_174ee56d3f43, codex). Codex worker also touched apps/api/app/rules/policy.py (legitimate: risk tiers need SupplierFacts.strategic/spend_12m and PolicyLimits.spend_high_threshold, additive/backward-compatible) and LOG.md (not legitimate: coordinator-only, stripped in a follow-up commit before merge). worker-release hit `identity_unproven` after the coordinator edited the worktree directly via shell — terminal safely retained, not an error, just not auto-closed.
+- [ ] #255 feat(api): approval engine: create per risk tier, approve/reject endpoints — dispatched (run_40f7181219eb / task_348496ec0556 / ctx_29a87bc19926, sonnet high effort), blockers #250/#251/#167 all closed, awaiting worker_done then CI green before merge
 - [ ] #250 feat(api): risk engine (layer 2, blocked on #249)
 - [ ] #255 feat(api): approval engine (layer 3, blocked on #250 + jabir02's #251)
 - [ ] #253 feat(ai): draft ask generation (layer 7)
