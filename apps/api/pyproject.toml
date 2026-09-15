@@ -19,6 +19,7 @@ dependencies = [
   "sqlalchemy[asyncio]",
   "structlog",
   "uvicorn[standard]",
+  "google-genai>=2.23.0",
 ]
 
 [dependency-groups]
