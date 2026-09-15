@@ -750,6 +750,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Policy
+     * @description Return the current tenant's negotiation policy, creating defaults on first read.
+     */
+    get: operations["get_policy_policy_get"];
+    /**
+     * Put Policy
+     * @description Apply an admin policy patch and return the resulting row.
+     */
+    put: operations["put_policy_policy_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/price-observations": {
     parameters: {
       query?: never;
@@ -2743,6 +2767,70 @@ export interface components {
        * @enum {string}
        */
       period: "year" | "month";
+    };
+    /**
+     * NegotiationPolicyRead
+     * @description Negotiation policy limits returned by the API.
+     */
+    NegotiationPolicyRead: {
+      /** Allow Contract Changes */
+      allow_contract_changes: boolean;
+      /** Allow Volume Commitments */
+      allow_volume_commitments: boolean;
+      /** Auto Send Low Risk */
+      auto_send_low_risk: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Max Concession Pct */
+      max_concession_pct: string;
+      /** Medium Requires Approval */
+      medium_requires_approval: boolean;
+      /** Min Supplier Score */
+      min_supplier_score: number;
+      /** Payment Terms Max Days */
+      payment_terms_max_days: number;
+      /** Spend High Threshold */
+      spend_high_threshold: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * NegotiationPolicyUpdate
+     * @description Optional admin patch for negotiation policy limits.
+     */
+    NegotiationPolicyUpdate: {
+      /** Allow Contract Changes */
+      allow_contract_changes?: boolean | null;
+      /** Allow Volume Commitments */
+      allow_volume_commitments?: boolean | null;
+      /** Auto Send Low Risk */
+      auto_send_low_risk?: boolean | null;
+      /** Max Concession Pct */
+      max_concession_pct?: number | string | null;
+      /** Medium Requires Approval */
+      medium_requires_approval?: boolean | null;
+      /** Min Supplier Score */
+      min_supplier_score?: number | null;
+      /** Payment Terms Max Days */
+      payment_terms_max_days?: number | null;
+      /** Spend High Threshold */
+      spend_high_threshold?: number | string | null;
     };
     /**
      * NormalizationStatus
@@ -6716,6 +6804,95 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ItemPackOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_policy_policy_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationPolicyRead"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  put_policy_policy_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NegotiationPolicyUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationPolicyRead"];
         };
       };
       /** @description Validation Error */

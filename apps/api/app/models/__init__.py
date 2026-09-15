@@ -21,6 +21,7 @@ from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.job import Job
 from app.models.mailbox import MailboxConnection, MailboxStatus
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
+from app.models.negotiation_policy import NegotiationPolicy
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.purchase import (
     PurchaseOrder,
@@ -77,6 +78,7 @@ __all__ = [
     "Membership",
     "Negotiation",
     "NegotiationMessage",
+    "NegotiationPolicy",
     "NegotiationState",
     "NormalizationStatus",
     "PriceObservation",
