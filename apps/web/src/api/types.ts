@@ -202,6 +202,49 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/evidence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Chain
+     * @description Return the ordered evidence chain for one subject.
+     *
+     *     An unknown subject id is not an error: subject ids carry no foreign key,
+     *     so this returns an empty list rather than a 404.
+     */
+    get: operations["get_chain_evidence_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/evidence/{evidence_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Evidence
+     * @description Return one tenant-visible evidence row.
+     */
+    get: operations["get_evidence_evidence__evidence_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/fx/overrides/{currency}": {
     parameters: {
       query?: never;
@@ -2110,6 +2153,34 @@ export interface components {
       | "quarantined"
       | "failed";
     /**
+     * EvidenceItemOut
+     * @description One evidence item as it appears inside a subject's ordered chain.
+     */
+    EvidenceItemOut: {
+      /** Document Id */
+      document_id: string | null;
+      /**
+       * Evidence Id
+       * Format: uuid
+       */
+      evidence_id: string;
+      /** Page */
+      page: number | null;
+      /** Quoted Text */
+      quoted_text: string;
+      role: components["schemas"]["EvidenceRole"];
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string;
+      /** Source Summary */
+      source_summary: {
+        [key: string]: unknown;
+      };
+      source_type: components["schemas"]["EvidenceSourceType"];
+    };
+    /**
      * EvidenceOffsets
      * @description Character offsets of the quoted evidence span within the source document.
      */
@@ -2119,6 +2190,80 @@ export interface components {
       /** Start */
       start: number;
     };
+    /**
+     * EvidenceOut
+     * @description One persisted evidence row.
+     */
+    EvidenceOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Document Id */
+      document_id: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Page */
+      page: number | null;
+      /** Quoted Text */
+      quoted_text: string;
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string;
+      source_type: components["schemas"]["EvidenceSourceType"];
+      /** Span */
+      span: {
+        [key: string]: number;
+      } | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * EvidenceRole
+     * @description The role one piece of evidence plays in a chain.
+     *
+     *     Declaration order is the chain order the plan calls for -- baseline, quote,
+     *     contract, assumption, calc -- and ``services/evidence.py`` sorts on it
+     *     directly via this enum's member order.
+     * @enum {string}
+     */
+    EvidenceRole: "baseline" | "quote" | "contract" | "assumption" | "calc";
+    /**
+     * EvidenceSourceType
+     * @description The source row kind a piece of evidence quotes.
+     * @enum {string}
+     */
+    EvidenceSourceType:
+      | "price_observation"
+      | "quote_line"
+      | "invoice_line"
+      | "contract_constraint"
+      | "document_chunk";
+    /**
+     * EvidenceSubjectType
+     * @description The kind of thing an evidence link attaches evidence to.
+     *
+     *     ``claim`` is not a table: it is an entry inside ``negotiation_message.claims``
+     *     jsonb, identified by a uuid in that array. ``subject_id`` therefore carries
+     *     no foreign key -- the subject set is heterogeneous on purpose.
+     * @enum {string}
+     */
+    EvidenceSubjectType:
+      "opportunity" | "claim" | "savings_event" | "negotiation_message";
     /** ExclusivityConstraint */
     ExclusivityConstraint: {
       /** Clause Ref */
@@ -5216,6 +5361,105 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentColumnsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_chain_evidence_get: {
+    parameters: {
+      query: {
+        subject_type: components["schemas"]["EvidenceSubjectType"];
+        subject_id: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvidenceItemOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_evidence_evidence__evidence_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        evidence_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvidenceOut"];
         };
       };
       /** @description Validation Error */
