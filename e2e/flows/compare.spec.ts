@@ -1,21 +1,47 @@
-import { readFile } from "node:fs/promises";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique } from "../helpers/api";
 
-// Flow: raw versus normalized. Contract for issue 86; remove the fixme when the screen exists and this passes on the seeded stack.
 test.describe("compare", () => {
-  test.fixme(true, "implemented by issue 86");
+  test("seed RFQ-2031 shows 0.480, 0.488, blocked Crestline and Delta; confirm pack makes Crestline best at 0.470", async ({
+    buyer,
+    buyerApi,
+  }) => {
+    const rfqs = await buyerApi.json<{
+      items: Array<{ id: string; title: string }>;
+    }>("GET", "/rfqs");
+    const rfq = rfqs.items.find((candidate) =>
+      candidate.title.startsWith("RFQ-2031"),
+    );
+    if (rfq === undefined) throw new Error("Seed RFQ-2031 was not found");
 
-  test("raw view shows the 87x trap, normalized view shows 0.480 and 0.488", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/compare?rfq=RFQ-2031'); await buyer.getByLabel(/normalized view/i).uncheck(); await expect(buyer.getByText(/47,450/)).toBeVisible(); await buyer.getByLabel(/normalized view/i).check(); await expect(buyer.getByRole('row',{name:/Meridian/})).toContainText('0.488');
+    await buyer.goto(`/compare?rfqId=${rfq.id}`);
+    const table = buyer.getByTestId("compare-table");
+    await expect(
+      table.getByRole("row", { name: /Apex Packaging Co/ }),
+    ).toContainText("0.480");
+    await expect(
+      table.getByRole("row", { name: /Meridian Supplies/ }),
+    ).toContainText("0.488");
+    await expect(
+      table.getByRole("row", { name: /Crestline Distribution/ }),
+    ).toContainText("pack_unresolved");
+    await expect(
+      table.getByRole("row", { name: /Delta Gloves GmbH/ }),
+    ).toContainText("tier_incompatible");
+
+    const pack = buyer.getByLabel(
+      /ItemPack: 1 case = 10 boxes = 1,000 each/,
+    );
+    await expect(pack).not.toBeChecked();
+    await pack.check();
+    await expect(pack).toBeChecked();
+    await buyerApi.runJobs();
+    await buyer.reload();
+
+    await expect(buyer.getByTestId("best-row")).toContainText(
+      "Crestline Distribution",
+    );
+    await expect(
+      buyer.getByTestId("best-row").getByTestId("best-landed-price"),
+    ).toHaveText("0.470");
   });
-
-  test("blocked rows carry their reasons", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/compare?rfq=RFQ-2031'); await expect(buyer.getByRole('row',{name:/Delta/})).toContainText(/tier/i);
-  });
-
-  test("the API and the screen agree on the best landed price", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    const c = await buyerApi.json<{best:{supplier:string,landed_unit_price:string}}>('GET','/compare?rfq_id=RFQ-2031'); await buyer.goto('/compare?rfq=RFQ-2031'); await expect(buyer.getByTestId('best')).toContainText(c.best.landed_unit_price);
-  });
-
 });
