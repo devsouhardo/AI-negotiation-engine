@@ -17,7 +17,7 @@ Produces: one merged PR per issue, title equal to the issue title, body ending `
 
 ## Backlog
 - [x] #233 feat(api): quote comparison API per RFQ and per canonical item — merged PR #422; unblocked #234 and the rest of #236
-- [ ] #234 feat(web): quote comparison screen — dispatched (run_40f7181219eb / task_85817ffcff6b / ctx_d34cc29f7e5b, codex), awaiting worker_done then CI green + real-browser verification before merge
+- [x] #234 feat(web): quote comparison screen — merged PR #423 (run_40f7181219eb / task_85817ffcff6b, codex; retried once on `ctx_3d2129d05a8c` after the first attempt's CORS escalation). Real-browser verification via Chromium confirmed normalized/raw toggle, blocked reasons, inputs table, true-black rendering, no console/network findings once #427 (CORS fix) landed. Named e2e spec (`e2e/flows/compare.spec.ts`) was written but cannot execute until #291 builds `apps/api/app/routers/testing.py` — structural, applies to every web-screen issue before #291, not a defect. A second environment gap (stale `normalize_observations` job idempotency key blocking repeat manual pack-confirmation verification) recorded as [[normalize-job-idempotency-blocks-repeat-local-verification]], not fixed (out of scope, didn't block the actual verification). Coordinator also fixed a real type gap on merge: the branch predated #236's `CompareBaseline.observation_id`/`Comparison.baseline_reason` schema additions, breaking `tsc`.
 
 ## Evidence & analysis
 None yet.
