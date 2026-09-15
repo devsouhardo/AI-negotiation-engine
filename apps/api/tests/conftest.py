@@ -58,9 +58,7 @@ def _settings_values() -> dict[str, object]:
         "DATABASE_URL": database_url_test,
         "DATABASE_URL_POOLED": database_url_test,
         "DATABASE_URL_TEST": database_url_test,
-        "AUTH_JWKS_URL": _env_or(
-            "AUTH_JWKS_URL", "http://auth.example.test/.well-known/jwks.json"
-        ),
+        "AUTH_JWKS_URL": _env_or("AUTH_JWKS_URL", "http://auth.example.test/.well-known/jwks.json"),
         "AUTH_ISSUER": _env_or("AUTH_ISSUER", "http://auth.example.test"),
         "AUTH_AUDIENCE": _env_or("AUTH_AUDIENCE", "http://api.example.test"),
         "AI_MODEL": _env_or("AI_MODEL", "test-model"),
