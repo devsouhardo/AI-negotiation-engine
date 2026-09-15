@@ -94,7 +94,8 @@ jobs:
     outputs:
       previous_image_tag: ${{ steps.previous.outputs.previous_image_tag }}
     env:
-      IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
+      # Own name: the Doppler fetch step injects the config into the job env and must not clobber it.
+      DEPLOY_IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
     steps:
       - uses: actions/checkout@v4
       - name: load environment from Doppler
@@ -115,7 +116,7 @@ jobs:
 
           dokploy_url="${DOKPLOY_URL%/}"
           # Merges into the existing env (the Doppler vault references); never replaces it.
-          previous_image_tag="$(python3 scripts/dokploy_env.py "$COMPOSE_ID" "IMAGE_TAG=$IMAGE_TAG" | sed -n 's/^IMAGE_TAG previous=//p')"
+          previous_image_tag="$(python3 scripts/dokploy_env.py "$COMPOSE_ID" "IMAGE_TAG=$DEPLOY_IMAGE_TAG" | sed -n 's/^IMAGE_TAG previous=//p')"
           printf 'previous_image_tag=%s\n' "$previous_image_tag" >> "$GITHUB_OUTPUT"
           deploy_payload="$(jq -cn --arg compose_id "$COMPOSE_ID" '{composeId: $compose_id}')"
           curl --fail --silent --show-error --output /dev/null \
@@ -169,7 +170,8 @@ jobs:
     environment:
       name: ${{ needs.image.outputs.target_environment }}
     env:
-      IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
+      # Own name: the Doppler fetch step injects the config into the job env and must not clobber it.
+      DEPLOY_IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
     steps:
       - uses: actions/checkout@v4
       - name: load environment from Doppler
@@ -190,7 +192,7 @@ jobs:
           test -n "$WEB_COMPOSE_ID" || { echo "web compose id is required" >&2; exit 1; }
 
           dokploy_url="${DOKPLOY_URL%/}"
-          python3 scripts/dokploy_env.py "$WEB_COMPOSE_ID" "IMAGE_TAG=$IMAGE_TAG" "GIT_SHA=$IMAGE_TAG"
+          python3 scripts/dokploy_env.py "$WEB_COMPOSE_ID" "IMAGE_TAG=$DEPLOY_IMAGE_TAG" "GIT_SHA=$DEPLOY_IMAGE_TAG"
           deploy_payload="$(jq -cn --arg compose_id "$WEB_COMPOSE_ID" '{composeId: $compose_id}')"
           curl --fail --silent --show-error --output /dev/null \
             --header "x-api-key: $DOKPLOY_TOKEN" \
