@@ -14,6 +14,7 @@ dependencies = [
   "openpyxl",
   "pyjwt[crypto]",
   "pydantic-settings",
+  "python-multipart",
   "sentry-sdk[fastapi]",
   "sqlalchemy[asyncio]",
   "structlog",

@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -175,6 +176,13 @@ class Document(TimestampMixin, TenantMixin, Base):
         Index("ix_document_tenant_status", "tenant_id", "status"),
         Index("ix_document_tenant_kind", "tenant_id", "kind"),
         Index("ix_document_tenant_supplier", "tenant_id", "supplier_id"),
+        Index(
+            "document_tenant_message_id_key",
+            "tenant_id",
+            "message_id",
+            unique=True,
+            postgresql_where=text("message_id IS NOT NULL"),
+        ),
     )
 
     @classmethod

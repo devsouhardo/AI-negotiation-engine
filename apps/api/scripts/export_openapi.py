@@ -18,6 +18,8 @@ _DUMMY_SETTINGS = {
     "AUTH_JWKS_URL": "http://auth.example.test/.well-known/jwks.json",
     "AUTH_ISSUER": "http://auth.example.test",
     "AUTH_AUDIENCE": "http://api.example.test",
+    "INBOUND_EMAIL_HMAC_SECRET": "export-inbound-email-secret",
+    "INBOUND_EMAIL_DOMAIN": "ingest.example.test",
     "AI_MODEL": "export-model",
     "ENV": "local",
     "APP_BASE_URL": "http://localhost:8000",

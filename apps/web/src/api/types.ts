@@ -374,6 +374,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/ingest/email": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ingest Email
+     * @description Accept one raw MIME message, deduplicate it, and start its pipeline.
+     */
+    post: operations["ingest_email_ingest_email_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/invoices": {
     parameters: {
       query?: never;
@@ -1399,6 +1419,13 @@ export interface components {
        */
       supplier_id: string;
     };
+    /** Body_ingest_email_ingest_email_post */
+    Body_ingest_email_ingest_email_post: {
+      /** Raw */
+      raw: string;
+      /** Recipient */
+      recipient: string;
+    };
     /**
      * CanonicalItemCreate
      * @description Fields accepted when creating a canonical item.
@@ -2367,6 +2394,19 @@ export interface components {
       | "FOB"
       | "CFR"
       | "CIF";
+    /**
+     * IngestEmailResponse
+     * @description The document an inbound email resolved to, new or already ingested.
+     */
+    IngestEmailResponse: {
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      document_id: string;
+      /** Duplicate */
+      duplicate: boolean;
+    };
     /**
      * InvoiceCreate
      * @description Fields accepted when creating an invoice and its inline lines.
@@ -5731,6 +5771,59 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  ingest_email_ingest_email_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Ingest-Signature"?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_ingest_email_ingest_email_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestEmailResponse"];
         };
       };
       /** @description Validation Error */

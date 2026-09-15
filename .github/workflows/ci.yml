@@ -77,6 +77,8 @@ jobs:
       STORAGE_BUCKET: apron
       STORAGE_ACCESS_KEY: apron
       STORAGE_SECRET_KEY: apronapron
+      INBOUND_EMAIL_HMAC_SECRET: ci-inbound-email-test-secret
+      INBOUND_EMAIL_DOMAIN: ingest.test
       AI_MODEL: test-model
       ENV: local
       APP_BASE_URL: http://api.test
@@ -183,6 +185,8 @@ jobs:
       AUTH_JWKS_URL: http://jwks.test/jwks.json
       AUTH_ISSUER: http://auth.test
       AUTH_AUDIENCE: http://api.test
+      INBOUND_EMAIL_HMAC_SECRET: ci-inbound-email-test-secret
+      INBOUND_EMAIL_DOMAIN: ingest.test
       AI_MODEL: test-model
       ENV: local
       APP_BASE_URL: http://api.test
