@@ -12,12 +12,12 @@ Consumes: open GitHub issues under Epic #140 that are unblocked per `docs/roadma
 Produces: one merged PR per issue, title equal to the issue title, body ending `Closes #n`.
 
 ## Current focus
-#235 (feat(api): evidence model, evidence links and builder API) merged as PR #405. Next: #236 (baseline price selection rules), still blocked on jabir02's #231.
+#235 merged as PR #405. #236 (baseline price selection rules) dispatched 2026-09-15 (run `run_40f7181219eb`, task `task_ed4621808d63`, dispatch `ctx_ce431005a9f6`, sonnet high effort). **BLOCKED, not merged — reported to user 2026-09-15.** The worker delivered `apps/api/app/rules/baseline.py` (15/15 unit tests, `select()` pure) but the issue's own Deliverables also require `apps/api/app/services/baseline.py::for_item` and rewiring `apps/api/app/routers/compare.py` to drop its "latest invoice" stub, plus 2 named API tests (`tests/api/test_compare_baseline.py`, 17 tests total per the issue's Verify block). The worker deferred those, reasoning jabir02's #233 (`GET /compare` per-RFQ endpoint) is still open with nothing to wire into — confirmed true: #233 is OPEN, no PR exists, `apps/api/app/routers/compare.py` does not exist on `main`. So #236's own spec has a premise gap: it assumes #233's stub already exists to replace, but #233 (a hard prerequisite in substance, though not listed in the roadmap's "Waits on" line) hasn't been built. PR #419 is open but not merged and does NOT close #236 — per the roadmap's hard rule (never close on partial credit) and the issue's own "Done when" checklist (compare.py stub removed, 17/17 tests, gloves-seed 0.520 via `GET /compare`), none of which are met yet. #237 stays blocked on #236's real completion, not just PR #419.
 
 ## Backlog
 - [x] #235 feat(api): evidence model, evidence links and builder API — merged PR #405; unblocks jabir02's #238 and #242
-- [ ] #236 feat(api): baseline price selection rules (layer 3, blocked on jabir02's #231 + closed prereqs)
-- [ ] #237 feat(api): cheaper-quote opportunity detector (layer 4, blocked on #236 + jabir02's #229/#230; #235 now closed)
+- [ ] #236 feat(api): baseline price selection rules — PR #419 open (rules/baseline.py + unit tests only), blocked on jabir02's #233 landing before services/baseline.py + routers/compare.py + API tests can be finished; do not merge as "Closes #236" until then
+- [ ] #237 feat(api): cheaper-quote opportunity detector (layer 4, blocked on #236's real completion)
 - [ ] #241 feat(api): opportunity model, scan job and API (layer 5)
 - [ ] #243 feat(api): do-not-cite enforcement in the evidence builder (layer 6, blocked on jabir02's #242; #235 now closed)
 
