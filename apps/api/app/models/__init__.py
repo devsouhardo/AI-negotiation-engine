@@ -43,6 +43,7 @@ from app.models.rfq import Rfq, RfqLine, RfqStatus
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.site import Site
 from app.models.supplier import ContactSource, Supplier, SupplierContact
+from app.models.supplier_score import supplier_score_history
 from app.models.tenant import AppUser, Membership, Role, Tenant
 from app.models.tenant_export import TenantDeletionLog, TenantExport
 from app.models.tenant_settings import TenantSettings
@@ -123,4 +124,5 @@ __all__ = [
     "TenantExport",
     "TenantSettings",
     "WorkerHeartbeat",
+    "supplier_score_history",
 ]

@@ -18,6 +18,7 @@ from app.models.item import CatalogItem
 from app.models.review import ReviewItem, ReviewStatus
 from app.models.supplier import Supplier, SupplierContact
 from app.schemas.supplier import ContactOut
+from app.services.supplier_score import supplier_score_history
 
 
 class Contact(ContactOut):
@@ -30,6 +31,7 @@ class SupplierSummary(BaseModel):
     id: UUID
     name: str
     score: Decimal | None
+    score_components: dict[str, int | None] | None
     do_not_cite: bool
 
 
@@ -172,11 +174,22 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         or 0
     )
 
+    score_components = await session.scalar(
+        select(supplier_score_history.c.components)
+        .where(
+            supplier_score_history.c.tenant_id == current_tenant_id.get(),
+            supplier_score_history.c.supplier_id == supplier_id,
+        )
+        .order_by(supplier_score_history.c.scored_at.desc(), supplier_score_history.c.id.desc())
+        .limit(1)
+    )
+
     return SupplierProfile(
         supplier=SupplierSummary(
             id=supplier.id,
             name=supplier.name,
             score=supplier.score,
+            score_components=score_components,
             do_not_cite=supplier.do_not_cite,
         ),
         spend_12m=spend_12m,

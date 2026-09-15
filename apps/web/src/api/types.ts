@@ -4467,6 +4467,10 @@ export interface components {
       name: string;
       /** Score */
       score: string | null;
+      /** Score Components */
+      score_components: {
+        [key: string]: number | null;
+      } | null;
     };
     /**
      * TaxConvention
