@@ -19,7 +19,8 @@ Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in ever
 | `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE` (api), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `AUTH_DATABASE_URL`, `AUTH_JWT_TTL`, `AUTH_FROM` (auth service), `E2E_*_PASSWORD` | Better Auth service and seeded test users | 148, 014, 021, 138 |
 | `DATABASE_URL*` | the `postgres` service in `infra/dokploy/web.compose.yml` (stg, prd, already set); local compose values are already in dev. `POSTGRES_PASSWORD` lives in the same configs | 134 |
 | `STORAGE_*` (stg, prd) | R2 buckets and tokens | 135 |
-| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `AI_MODEL`, `AI_MODEL_FAST`, `AI_EMBED_MODEL` | Google Cloud project with Vertex AI enabled; model ids chosen by the AI lane | 054, 057 |
+| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Google Cloud project `apron-508204` with Vertex AI enabled; the key is Doppler's rotated secret `VERTEX_SA_KEY` (see Google Cloud below) | 202 |
+| `AI_MODEL`, `AI_MODEL_FAST`, `AI_EMBED_MODEL` | model ids chosen by the AI lane, set only in Doppler | 202, 205 |
 | `NYLAS_CLIENT_ID`, `NYLAS_API_KEY` | Nylas application and API key, see `docs/integrations/nylas.md` | 342 |
 | `RESEND_API_KEY`, `DIGEST_FROM` | Resend | 120 |
 | `SENTRY_DSN` | Sentry projects | 139 |
@@ -28,6 +29,12 @@ Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in ever
 | `AI_PRICING_JSON` | price table per model id, updated when models change | 054 |
 
 Set a value: `doppler secrets set -p apron -c stg BETTER_AUTH_SECRET --no-interactive` (prompts for the value, never on the command line in shell history). Never paste values into chat, tickets or the repo.
+
+## Google Cloud
+
+Vertex AI calls run as the service account `apron-ai@apron-508204.iam.gserviceaccount.com` (`roles/aiplatform.user` on project `apron-508204`, region `GOOGLE_CLOUD_LOCATION`). Its key is never created by hand: each config carries a rotated secret `VERTEX_SA` on the workplace integration "Org-wide GCP Service Account Keys" (type `gcp_service_account_keys`, impersonating `doppler-impersonation@ledger-secrets.iam.gserviceaccount.com`, which holds `roles/iam.serviceAccountKeyAdmin` at the organization). Doppler mints a fresh key every 30 days and exposes it as `VERTEX_SA_KEY` (the key JSON) and `VERTEX_SA_KEY_NAME`; `GOOGLE_SERVICE_ACCOUNT_JSON` is the reference `${VERTEX_SA_KEY}` in every config, and `app/ai/provider.py` builds its credentials from that JSON directly, with no file on disk.
+
+Two project-level settings make the rotation possible and must be kept if the project is ever recreated: the organization policy `iam.disableServiceAccountKeyCreation` is overridden to `enforce: false` on `apron-508204` only, and `doppler-impersonation@ledger-secrets` holds `roles/iam.serviceAccountViewer` on the project. Add another config or project with a rotated secret through the Doppler dashboard (Add Rotated Secret) or `POST /v3/configs/config/rotated_secrets` with `parameters.serviceAccount`.
 
 ## Consumers
 

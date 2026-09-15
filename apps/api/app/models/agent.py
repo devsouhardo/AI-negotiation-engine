@@ -20,14 +20,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TenantMixin, TimestampMixin
 
-_AGENT_RUN_KINDS = (
-    "extract_quote",
-    "classify_document",
-    "draft_ask",
-    "classify_reply",
-    "match_item",
-    "extract_contract",
-)
 _AGENT_RUN_STATUSES = ("ok", "error", "blocked")
 
 
@@ -42,7 +34,8 @@ class AgentRun(TenantMixin, TimestampMixin, Base):
     prompt_version: Mapped[str] = mapped_column(Text, nullable=False)
     input_tokens: Mapped[int] = mapped_column(nullable=False)
     output_tokens: Mapped[int] = mapped_column(nullable=False)
-    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False)
+    # Null when the model id has no entry in AI_PRICING_JSON (see app/ai/pricing.py).
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     subject_type: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -56,10 +49,6 @@ class AgentRun(TenantMixin, TimestampMixin, Base):
     )
 
     __table_args__ = (
-        CheckConstraint(
-            f"kind IN ({', '.join(repr(kind) for kind in _AGENT_RUN_KINDS)})",
-            name="valid_kind",
-        ),
         CheckConstraint(
             f"status IN ({', '.join(repr(status) for status in _AGENT_RUN_STATUSES)})",
             name="valid_status",

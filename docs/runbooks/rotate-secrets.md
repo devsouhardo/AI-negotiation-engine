@@ -59,7 +59,7 @@ environments.
 | `STORAGE_SECRET_KEY` | API and worker R2 or MinIO client | `dev`, `stg`, `prd` | R2 secret key. Create the replacement token before updating Doppler. |
 | `INBOUND_EMAIL_HMAC_SECRET` | API inbound-email signature check | `dev`, `stg`, `prd` | Coordinate the signer and API cutover. The current API has one accepted secret and no dual-secret grace period. |
 | `NYLAS_API_KEY` | API Nylas client | `dev`, `stg`, `prd` | Create a replacement in Nylas, update Doppler, redeploy API and worker, then revoke the old key. |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | API Google credential material | `dev`, `stg`, `prd` | Replace the credential material through the configured Doppler-to-runtime file path. Create the new Google key first and revoke the old key after verification. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | API Google credential material | `dev`, `stg`, `prd` | Rotates itself: it references Doppler's rotated secret `VERTEX_SA_KEY`, re-minted every 30 days by the GCP Service Account Keys integration. To rotate now, trigger the `VERTEX_SA` rotated secret in the Doppler dashboard, then redeploy API and worker. |
 | `RESEND_API_KEY` | API digest mail and auth-service mail | `dev`, `stg`, `prd` | Create a replacement in Resend, update Doppler, redeploy API and auth, then revoke the old key. |
 | `METRICS_TOKEN` | External `/metrics-lite` callers | `dev`, `stg`, `prd` | Update alert and smoke-test consumers in the same change, then redeploy the API. |
 | `SENTRY_DSN` | API Sentry client | `dev`, `stg`, `prd` | Treat as sensitive routing data. Update Doppler and redeploy the API. No real paging is implied by configuring this value. |
@@ -155,10 +155,10 @@ interactive input. Do not put the value in the command line:
 doppler secrets set <secret-name> --project apron --config <dev|stg|prd>
 ```
 
-For `GOOGLE_SERVICE_ACCOUNT_JSON`, preserve the runtime contract from
-`apps/api/.env.example` and [deploy.md](deploy.md): Doppler holds the secret
-material and the entrypoint exposes the configured credential file. Never
-commit or paste that JSON.
+`GOOGLE_SERVICE_ACCOUNT_JSON` is not set by hand: it references the rotated
+secret `VERTEX_SA_KEY` (see `docs/integrations/doppler.md`, Google Cloud), and
+the API reads the key JSON straight from the environment. Never commit or
+paste that JSON.
 
 ### 3. Handle database passwords in the right order
 
