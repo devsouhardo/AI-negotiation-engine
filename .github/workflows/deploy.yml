@@ -94,8 +94,9 @@ jobs:
     outputs:
       previous_image_tag: ${{ steps.previous.outputs.previous_image_tag }}
     env:
-      # Own name: the Doppler fetch step injects the config into the job env and must not clobber it.
-      DEPLOY_IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
+      # github.sha directly: a job-level output not backed by a step arrives empty in
+      # dependent jobs. Own name so the Doppler fetch step cannot clobber it.
+      DEPLOY_IMAGE_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - name: load environment from Doppler
@@ -151,7 +152,7 @@ jobs:
       - name: record deployment
         env:
           DEPLOYMENT_ENV: ${{ needs.image.outputs.target_environment }}
-          DEPLOYMENT_SHA: ${{ needs.image.outputs.image_tag }}
+          DEPLOYMENT_SHA: ${{ github.sha }}
           DEPLOYMENT_ACTOR: ${{ github.actor }}
         run: |
           {
@@ -170,8 +171,9 @@ jobs:
     environment:
       name: ${{ needs.image.outputs.target_environment }}
     env:
-      # Own name: the Doppler fetch step injects the config into the job env and must not clobber it.
-      DEPLOY_IMAGE_TAG: ${{ needs.image.outputs.image_tag }}
+      # github.sha directly: a job-level output not backed by a step arrives empty in
+      # dependent jobs. Own name so the Doppler fetch step cannot clobber it.
+      DEPLOY_IMAGE_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - name: load environment from Doppler
@@ -232,7 +234,7 @@ jobs:
     environment:
       name: ${{ needs.image.outputs.target_environment }}
     env:
-      EXPECTED_SHA: ${{ needs.image.outputs.image_tag }}
+      EXPECTED_SHA: ${{ github.sha }}
       PREVIOUS_IMAGE_TAG: ${{ needs.deploy-api.outputs.previous_image_tag }}
     steps:
       - uses: actions/checkout@v4
