@@ -16,7 +16,10 @@ from app.db.engine import _async_database_url
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # disable_existing_loggers defaults to True, which silently disables every
+    # logger already created by this process (e.g. app.ai.pricing's module-level
+    # LOGGER) that isn't one of alembic.ini's own root/sqlalchemy/alembic loggers.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

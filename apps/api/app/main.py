@@ -1,6 +1,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.jwt import JwksCache
 from app.auth.principal import router as auth_router
@@ -41,8 +42,15 @@ from app.routers.uploads import router as uploads_router
 from app.routers.version import router as version_router
 
 
-def register_middleware(app: FastAPI) -> None:
+def register_middleware(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.WEB_BASE_URL],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 
 def register_handlers(app: FastAPI) -> None:
@@ -104,7 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.jwks_cache = JwksCache(resolved_settings.AUTH_JWKS_URL)
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: resolved_settings
-    register_middleware(application)
+    register_middleware(application, resolved_settings)
     register_handlers(application)
     register_routers(application)
     return application
