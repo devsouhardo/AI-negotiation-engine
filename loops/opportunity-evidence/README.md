@@ -16,7 +16,7 @@ Produces: one merged PR per issue, title equal to the issue title, body ending `
 
 ## Backlog
 - [x] #235 feat(api): evidence model, evidence links and builder API — merged PR #405; unblocks jabir02's #238 and #242
-- [ ] #236 feat(api): baseline price selection rules — PR #419 open (rules/baseline.py + unit tests only), blocked on jabir02's #233 landing before services/baseline.py + routers/compare.py + API tests can be finished; do not merge as "Closes #236" until then
+- [ ] #236 feat(api): baseline price selection rules — #233 merged (PR #422, `quote-comparison` loop), unblocking the rest. Follow-up dispatched into the same worktree/branch (PR #419) 2026-09-15: run `run_40f7181219eb`, task `task_b2a8456c487f`, dispatch `ctx_a361a6d2c69a`, worktree `sou-hardo-236-baseline` (reused, not new). Scope: services/baseline.py::for_item, wire routers/compare.py off #233's interim fallback onto the real rules-based select(), the 2 remaining named API tests (17/17 total). Awaiting worker_done then CI green before merging as "Closes #236".
 - [ ] #237 feat(api): cheaper-quote opportunity detector (layer 4, blocked on #236's real completion)
 - [ ] #241 feat(api): opportunity model, scan job and API (layer 5)
 - [ ] #243 feat(api): do-not-cite enforcement in the evidence builder (layer 6, blocked on jabir02's #242; #235 now closed)
