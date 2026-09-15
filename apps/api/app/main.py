@@ -10,6 +10,7 @@ from app.logging import configure_logging
 from app.middleware import RequestIdMiddleware
 from app.observability.sentry import init_sentry
 from app.routers.approvals import router as approvals_router
+from app.routers.compare import router as compare_router
 from app.routers.contracts import router as contracts_router
 from app.routers.documents import router as documents_router
 from app.routers.evidence import router as evidence_router
@@ -75,6 +76,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(contracts_router)
     app.include_router(rfqs_router)
     app.include_router(quotes_router)
+    app.include_router(compare_router)
     app.include_router(retention_router)
     app.include_router(review_router)
     app.include_router(negotiations_router)

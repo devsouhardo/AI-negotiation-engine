@@ -39,6 +39,7 @@ from app.models.site import Site
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
+from app.services.normalization import fx_for_session, normalize_row
 
 _SEED_NAMESPACE = UUID("8a4d527b-c0e1-5f2f-8e55-a7a6d3b1e189")
 _MESSAGES_PER_ROUND = 2
@@ -787,6 +788,13 @@ DATASET = HarborFreshDataset(
 
 # The mock's Nordic Labels opportunity uses this dated SEK/USD conversion.  It
 # is global reference data, so it is seeded once independently of the tenant.
+#
+# The RFQ-2031 Delta Gloves quote also needs a EUR/USD rate (mock: "EUR @1.09
+# ECB 09-04") to normalize, but that rate is deliberately not added here:
+# this tuple is global, permanent, and shared across the whole test session,
+# and every other seeded-tenant test already tolerates exactly the one SEK
+# row it produces. Comparison tests insert and clean up that EUR/USD rate
+# themselves instead of growing this shared fixture.
 FX_RATES = ((date(2026, 9, 4), "SEK", _d("0.0965")),)
 
 
@@ -1180,7 +1188,7 @@ async def _get_or_add_quote(  # noqa: PLR0913, PLR0917 -- persistence shape mirr
     packs: dict[tuple[str, str], ItemPack],
     catalogs: dict[tuple[str, str], CatalogItem],
     site: Site,
-) -> tuple[SupplierQuote, bool]:
+) -> tuple[SupplierQuote, QuoteLine, bool]:
     supplier = suppliers[spec.supplier]
     quote = await session.scalar(
         select(SupplierQuote).where(
@@ -1228,7 +1236,10 @@ async def _get_or_add_quote(  # noqa: PLR0913, PLR0917 -- persistence shape mirr
             pack_name=spec.pack_name,
             pack_qty_claimed=spec.pack_qty_claimed,
             item_pack_id=None if pack is None else pack.id,
-            quantity=_d("120000"),
+            # The quote's own quantity is the batch the price and freight were
+            # quoted for (its MOQ), not the RFQ's requested annual total: the
+            # mock's freight recalculation ("30/1000 = 0.030") depends on it.
+            quantity=spec.min_quantity,
             min_quantity=spec.min_quantity,
             currency=spec.currency,
             tax_included=spec.tax_included,
@@ -1242,7 +1253,7 @@ async def _get_or_add_quote(  # noqa: PLR0913, PLR0917 -- persistence shape mirr
         line.id = _seed_id(tenant_id, f"quote-line:{spec.reference}:1")
         session.add(line)
         await session.flush()
-    return quote, created
+    return quote, line, created
 
 
 async def _get_or_add_contract(
@@ -1733,8 +1744,9 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
     glove_item = items["ITM-1001"]
     rfq, rfq_line, rfq_created = await _get_or_add_rfq(session, tenant_id, glove_item, site)
     changed |= rfq_created
+    fx = await fx_for_session(session, DATASET.tenant.currency)
     for quote_spec in DATASET.quotes:
-        _, quote_created = await _get_or_add_quote(
+        _, quote_line, quote_created = await _get_or_add_quote(
             session,
             tenant_id,
             quote_spec,
@@ -1747,6 +1759,10 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             site,
         )
         changed |= quote_created
+        # Normalize the RFQ-2031 line for real, the way the normalize job
+        # (#231) would after ingesting a quote, so the comparison service
+        # (#233) has a stored landed price to read rather than compute.
+        await normalize_row(session, quote_line, fx, DATASET.tenant.currency)
 
     for contract_spec in DATASET.contracts:
         _, contract_created = await _get_or_add_contract(

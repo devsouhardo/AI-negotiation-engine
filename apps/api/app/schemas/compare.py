@@ -1,0 +1,124 @@
+"""Typed response schemas for the RFQ / canonical-item comparison screen."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
+CompareStatus = Literal["comparable", "blocked", "pending"]
+
+
+class CompareSupplier(BaseModel):
+    """Supplier identity attached to one comparison row."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+
+
+class CompareRawQuote(BaseModel):
+    """The quote exactly as the supplier wrote it, no adjustment applied."""
+
+    quoted_price: Decimal
+    quoted_unit: str
+    currency: str
+    pack_name: str | None
+    pack_qty_claimed: Decimal | None
+    tax_included: bool | None
+    tax_rate: Decimal | None
+    incoterm: str | None
+    freight_amount: Decimal | None
+    min_quantity: Decimal | None
+    payment_terms: str | None
+
+
+class CompareNormalized(BaseModel):
+    """The stored deterministic normalization result for one row.
+
+    ``unit_price_ex_tax`` and ``freight_per_unit`` are ``None`` today: the
+    normalize job (#231) persists only the landed price, not the full
+    breakdown, so there is nothing stored to read for those two fields yet.
+    """
+
+    unit_price_ex_tax: Decimal | None
+    freight_per_unit: Decimal | None
+    landed_unit_price: Decimal
+    currency: str
+
+
+class CompareAssumption(BaseModel):
+    """A non-blocking assumption carried into a comparable result."""
+
+    code: str
+    detail: str
+
+
+class CompareRow(BaseModel):
+    """One supplier's quote against the baseline, raw and normalized."""
+
+    supplier: CompareSupplier
+    quote_reference: str | None
+    raw: CompareRawQuote
+    naive_number: Decimal
+    naive_saving: Decimal
+    normalized: CompareNormalized | None
+    blocked_reasons: list[str]
+    confidence: str | None
+    assumptions: list[CompareAssumption]
+    delta_pct: Decimal | None
+    status: CompareStatus
+
+
+class CompareInputCell(BaseModel):
+    """One supplier's cell in the normalization-inputs table."""
+
+    value: str | None
+    resolved: bool
+
+
+class CompareInputRow(BaseModel):
+    """One input fact, with a resolved/unresolved cell per supplier."""
+
+    label: str
+    cells: dict[str, CompareInputCell]
+
+
+class CompareBaseline(BaseModel):
+    """The reference price every row is compared against."""
+
+    price: Decimal
+    currency: str
+    source_type: str
+    source_reference: str
+    supplier: CompareSupplier
+    observed_at: date
+    quantity: Decimal | None
+
+
+class Comparison(BaseModel):
+    """The full comparison screen: baseline, rows, best, and inputs."""
+
+    baseline: CompareBaseline | None
+    rows: list[CompareRow]
+    best: CompareRow | None
+    inputs: list[CompareInputRow]
+    annual_volume: Decimal
+    currency: str
+    savings_per_year: Decimal | None
+
+
+__all__ = [
+    "CompareAssumption",
+    "CompareBaseline",
+    "CompareInputCell",
+    "CompareInputRow",
+    "CompareNormalized",
+    "CompareRawQuote",
+    "CompareRow",
+    "CompareStatus",
+    "CompareSupplier",
+    "Comparison",
+]

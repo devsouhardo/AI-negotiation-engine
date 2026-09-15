@@ -1,6 +1,7 @@
 """FX job and tenant override endpoint tests."""
 
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,6 +13,13 @@ from app.models.fx import FxRate
 from app.models.tenant import Tenant
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+# The fixture XML carries only these two dates. Other tests seed their own
+# permanent, global FxRate rows on other dates (e.g. the Harbor Fresh Foods
+# seed's SEK/USD reference rates) that persist in the shared test database
+# regardless of file/execution order, so this scopes the count to what this
+# fixture itself produces instead of the whole table.
+_FIXTURE_DATES = (date(2026, 9, 11), date(2026, 9, 14))
 
 
 @pytest.mark.asyncio
@@ -30,11 +38,13 @@ async def test_job_upserts_from_fixture_xml_idempotently(
         return await fetch_rates(transport=transport)
 
     monkeypatch.setattr(fx_job, "fetch_rates", fixture_fetch)
-    await fx_job.fx_refresh(db, {})
-    first = list((await db.scalars(select(FxRate))).all())
+    query = select(FxRate).where(FxRate.rate_date.in_(_FIXTURE_DATES))
 
     await fx_job.fx_refresh(db, {})
-    second = list((await db.scalars(select(FxRate))).all())
+    first = list((await db.scalars(query)).all())
+
+    await fx_job.fx_refresh(db, {})
+    second = list((await db.scalars(query)).all())
 
     assert len(first) == 5
     assert len(second) == len(first)

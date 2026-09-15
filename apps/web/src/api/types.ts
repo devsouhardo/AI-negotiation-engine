@@ -130,6 +130,26 @@ export interface paths {
     patch: operations["patch_catalog_item_catalog_items__catalog_item_id__patch"];
     trace?: never;
   };
+  "/compare": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Comparison
+     * @description Compare quotes against the baseline for one RFQ or one canonical item.
+     */
+    get: operations["get_comparison_compare_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/contracts": {
     parameters: {
       query?: never;
@@ -1787,6 +1807,165 @@ export interface components {
      * @enum {string}
      */
     ChecklistStatus: "done" | "pending";
+    /**
+     * CompareAssumption
+     * @description A non-blocking assumption carried into a comparable result.
+     */
+    CompareAssumption: {
+      /** Code */
+      code: string;
+      /** Detail */
+      detail: string;
+    };
+    /**
+     * CompareBaseline
+     * @description The reference price every row is compared against.
+     */
+    CompareBaseline: {
+      /** Currency */
+      currency: string;
+      /**
+       * Observed At
+       * Format: date
+       */
+      observed_at: string;
+      /** Price */
+      price: string;
+      /** Quantity */
+      quantity: string | null;
+      /** Source Reference */
+      source_reference: string;
+      /** Source Type */
+      source_type: string;
+      supplier: components["schemas"]["CompareSupplier"];
+    };
+    /**
+     * CompareInputCell
+     * @description One supplier's cell in the normalization-inputs table.
+     */
+    CompareInputCell: {
+      /** Resolved */
+      resolved: boolean;
+      /** Value */
+      value: string | null;
+    };
+    /**
+     * CompareInputRow
+     * @description One input fact, with a resolved/unresolved cell per supplier.
+     */
+    CompareInputRow: {
+      /** Cells */
+      cells: {
+        [key: string]: components["schemas"]["CompareInputCell"];
+      };
+      /** Label */
+      label: string;
+    };
+    /**
+     * CompareNormalized
+     * @description The stored deterministic normalization result for one row.
+     *
+     *     ``unit_price_ex_tax`` and ``freight_per_unit`` are ``None`` today: the
+     *     normalize job (#231) persists only the landed price, not the full
+     *     breakdown, so there is nothing stored to read for those two fields yet.
+     */
+    CompareNormalized: {
+      /** Currency */
+      currency: string;
+      /** Freight Per Unit */
+      freight_per_unit: string | null;
+      /** Landed Unit Price */
+      landed_unit_price: string;
+      /** Unit Price Ex Tax */
+      unit_price_ex_tax: string | null;
+    };
+    /**
+     * CompareRawQuote
+     * @description The quote exactly as the supplier wrote it, no adjustment applied.
+     */
+    CompareRawQuote: {
+      /** Currency */
+      currency: string;
+      /** Freight Amount */
+      freight_amount: string | null;
+      /** Incoterm */
+      incoterm: string | null;
+      /** Min Quantity */
+      min_quantity: string | null;
+      /** Pack Name */
+      pack_name: string | null;
+      /** Pack Qty Claimed */
+      pack_qty_claimed: string | null;
+      /** Payment Terms */
+      payment_terms: string | null;
+      /** Quoted Price */
+      quoted_price: string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      /** Tax Included */
+      tax_included: boolean | null;
+      /** Tax Rate */
+      tax_rate: string | null;
+    };
+    /**
+     * CompareRow
+     * @description One supplier's quote against the baseline, raw and normalized.
+     */
+    CompareRow: {
+      /** Assumptions */
+      assumptions: components["schemas"]["CompareAssumption"][];
+      /** Blocked Reasons */
+      blocked_reasons: string[];
+      /** Confidence */
+      confidence: string | null;
+      /** Delta Pct */
+      delta_pct: string | null;
+      /** Naive Number */
+      naive_number: string;
+      /** Naive Saving */
+      naive_saving: string;
+      normalized: components["schemas"]["CompareNormalized"] | null;
+      /** Quote Reference */
+      quote_reference: string | null;
+      raw: components["schemas"]["CompareRawQuote"];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "comparable" | "blocked" | "pending";
+      supplier: components["schemas"]["CompareSupplier"];
+    };
+    /**
+     * CompareSupplier
+     * @description Supplier identity attached to one comparison row.
+     */
+    CompareSupplier: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /**
+     * Comparison
+     * @description The full comparison screen: baseline, rows, best, and inputs.
+     */
+    Comparison: {
+      /** Annual Volume */
+      annual_volume: string;
+      baseline: components["schemas"]["CompareBaseline"] | null;
+      best: components["schemas"]["CompareRow"] | null;
+      /** Currency */
+      currency: string;
+      /** Inputs */
+      inputs: components["schemas"]["CompareInputRow"][];
+      /** Rows */
+      rows: components["schemas"]["CompareRow"][];
+      /** Savings Per Year */
+      savings_per_year: string | null;
+    };
     /** ConfidentialityConstraint */
     ConfidentialityConstraint: {
       /** Clause Ref */
@@ -5228,6 +5407,56 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_comparison_compare_get: {
+    parameters: {
+      query?: {
+        rfq_id?: string | null;
+        canonical_item_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Comparison"];
         };
       };
       /** @description Validation Error */
