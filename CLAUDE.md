@@ -43,7 +43,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 | Test types, fixtures, cassettes, golden sets | `docs/testing.md` |
 | Every user flow and the spec that proves it | `docs/e2e-flows.md`, `e2e/README.md` |
 | Domain words (canonical item, pack, normalization, confidence, evidence, firewall, stages) | `docs/glossary.md` |
-| Runbooks | `docs/runbooks/` (created by issue 140) |
+| Runbooks, deploying, database | `docs/runbooks/` (`deploy.md`, `database.md`), `docs/integrations/doppler.md` |
 | The work itself | GitHub issues; spec in `plan/issues.yaml`, bodies in `plan/issues/`, sync via `plan/README.md` |
 | Proving a change works before a PR | `/verify` skill in `.claude/skills/verify/SKILL.md` |
 
@@ -66,6 +66,16 @@ make seed    # Harbor Fresh Foods dataset
 ```
 
 Parts that do not exist yet are skipped with a notice; the commands are the contract the issues fill in.
+
+## Deploy (production is live)
+
+- Production runs on Dokploy (`tuiber.com`, project APRON, environment `production`): API compose `infra/dokploy/compose.yml` (migrate, api, worker), web compose `infra/dokploy/web.compose.yml` (web, auth, pgbouncer), Postgres as a Dokploy database service on `pgvector/pgvector:pg18` reached as `POSTGRES_HOST`. Details and ids: `docs/runbooks/deploy.md`, `docs/runbooks/database.md`, `docs/integrations/doppler.md`.
+- To deploy: merge to `main`, then push a `v*` tag. `.github/workflows/deploy.yml` builds the image to GHCR, writes `IMAGE_TAG` into the Dokploy env, deploys the API compose (migrations run first as the `migrate` service), deploys web, and smoke-tests. `main` pushes target staging, which does not exist yet, so they skip.
+- Merge only when CI is green on the exact commit. Never merge a red PR to fix it forward.
+- Doppler `prd` is the only source of configuration. Every `${VAR}` in both compose files must exist in `prd` (blank allowed; blank means unset), or Dokploy's Doppler vault provider fails the deploy. Compose-only values (`API_DOMAIN`, `WEB_DOMAIN`, `POSTGRES_*`, `WORKER_*`) live there too.
+- `IMAGE_TAG` and `GIT_SHA` are pipeline-owned literal lines in the Dokploy env, never Doppler names: the Doppler fetch step injects every prd name into the job env and would overwrite the tag being deployed. Any change to a Dokploy env goes through `scripts/dokploy_env.py`, which merges; `compose.update` replaces the whole env.
+- The runtime image has no repo checkout: anything code reads at runtime must ship inside the `app` package (`pyproject.toml` package-data). `scripts/` and `tests/` are not there.
+- Never change the Postgres image, roles or `DATABASE_URL*` without `docs/runbooks/database.md`; migrations must be reachable from `DATABASE_URL_MIGRATE` as `apron_migrate`.
 
 ## Knowledge base (model: `loops/ARCHITECTURE.md`)
 Artifacts are global, foldered by kind: `signals/` (feedback, ideas, friction, observations; deduped, frequency-counted) and `docs/` (durable knowledge with `kind: doc` frontmatter beside the engineering docs). Committed work starts as a backlog line in the owning loop's README; promote to a `task` kind only once that outgrows the README. `domain:` is a frontmatter field (a list), never a folder. Loops (`loops/*/`) are agent workstreams whose README holds the loop's state: goal, current focus, backlog, a `## Timeline`, and links to its artifacts. Each folder's README is its schema.
