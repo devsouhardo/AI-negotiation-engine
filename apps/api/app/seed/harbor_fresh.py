@@ -613,7 +613,7 @@ INVOICES = (
         "INV-8812",
         "Apex Packaging Co",
         date(2026, 7, 14),
-        None,
+        date(2026, 7, 28),
         "ITM-1001",
         "Nitrile gloves, medium",
         _d("1"),

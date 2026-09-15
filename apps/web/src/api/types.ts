@@ -1825,6 +1825,11 @@ export interface components {
       /** Currency */
       currency: string;
       /**
+       * Observation Id
+       * Format: uuid
+       */
+      observation_id: string;
+      /**
        * Observed At
        * Format: date
        */
@@ -1956,6 +1961,8 @@ export interface components {
       /** Annual Volume */
       annual_volume: string;
       baseline: components["schemas"]["CompareBaseline"] | null;
+      /** Baseline Reason */
+      baseline_reason: string | null;
       best: components["schemas"]["CompareRow"] | null;
       /** Currency */
       currency: string;

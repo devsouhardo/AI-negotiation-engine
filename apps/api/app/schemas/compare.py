@@ -89,6 +89,7 @@ class CompareInputRow(BaseModel):
 class CompareBaseline(BaseModel):
     """The reference price every row is compared against."""
 
+    observation_id: UUID
     price: Decimal
     currency: str
     source_type: str
@@ -102,6 +103,7 @@ class Comparison(BaseModel):
     """The full comparison screen: baseline, rows, best, and inputs."""
 
     baseline: CompareBaseline | None
+    baseline_reason: str | None
     rows: list[CompareRow]
     best: CompareRow | None
     inputs: list[CompareInputRow]

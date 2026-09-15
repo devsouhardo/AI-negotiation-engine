@@ -8,11 +8,11 @@ confidence that comparison deserves (``assess``, #230) -- both depend on
 buyer policy (typical order quantity, cross-site policy) that cannot be
 baked into a stored row ahead of time.
 
-Baseline selection uses the documented pre-#236 fallback: the latest
-normalized invoice observation for the item. #236 shipped a pure
-``rules/baseline.select()`` (PR #419) but not the service/router wiring, so
-there is nothing stored yet to compose against; swap this fallback for that
-selection once #236's service/router deliverables land.
+Baseline selection is ``services.baseline.for_item`` (#236): latest paid
+invoice, same site, same pack, inside a window, then PO, then catalog, else
+``NoBaseline``. That pure rule only returns the chosen observation's id and
+price; this module re-fetches the full row for the supplier, incoterm and
+site fields ``can_compare`` needs.
 """
 
 from dataclasses import dataclass
@@ -33,6 +33,7 @@ from app.models.quote import QuoteLine, SupplierQuote
 from app.models.rfq import Rfq
 from app.models.supplier import Supplier
 from app.models.tenant_settings import TenantSettings
+from app.rules.baseline import NoBaseline
 from app.rules.compare import (
     Blocked,
     BlockReason,
@@ -54,6 +55,7 @@ from app.schemas.compare import (
     CompareSupplier,
     Comparison,
 )
+from app.services import baseline as baseline_service
 
 _PCT_PLACES = Decimal("0.1")
 _HUNDRED = Decimal("100")
@@ -91,7 +93,7 @@ class _Entry:
 class _Baseline:
     observation: PriceObservation
     supplier: Supplier | None
-    invoice_number: str
+    source_reference: str
 
 
 def _delta_pct(price: Decimal, baseline_price: Decimal) -> Decimal | None:
@@ -205,38 +207,35 @@ async def _item_entries(session: AsyncSession, canonical_item_id: UUID) -> list[
     return list(latest.values())
 
 
-async def _baseline(
-    session: AsyncSession, tenant_id: UUID, canonical_item_id: UUID
-) -> _Baseline | None:
-    """The latest normalized invoice observation genuinely backed by an invoice.
+async def _baseline_observation(
+    session: AsyncSession, tenant_id: UUID, observation_id: UUID
+) -> _Baseline:
+    """Re-fetch the full row for the observation ``rules.baseline.select`` chose.
 
-    The seed also carries synthetic monthly observations (source_type
-    ``invoice``, used only to draw a price-trend chart) whose ``source_id``
-    matches no real ``InvoiceLine``. Joining through ``InvoiceLine`` (and
-    ``Invoice``, for its human-readable number) excludes those, so a chart
-    point can never outrank the real invoice as baseline.
+    The pure rule only returns an id and a price; the supplier, incoterm and
+    site fields ``can_compare`` needs live on the row itself. A left join to
+    ``Invoice`` supplies a human-readable reference when the baseline is
+    invoice-sourced; PO and catalog observations have no such record yet, so
+    they fall back to a synthetic label built from the source type.
     """
 
     row = (
         await session.execute(
             select(PriceObservation, Invoice.invoice_number)
-            .join(InvoiceLine, InvoiceLine.id == PriceObservation.source_id)
-            .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+            .outerjoin(InvoiceLine, InvoiceLine.id == PriceObservation.source_id)
+            .outerjoin(Invoice, Invoice.id == InvoiceLine.invoice_id)
             .where(
                 PriceObservation.tenant_id == tenant_id,
-                PriceObservation.canonical_item_id == canonical_item_id,
-                PriceObservation.source_type == SourceType.INVOICE.value,
-                PriceObservation.normalization_status == NormalizationStatus.NORMALIZED.value,
+                PriceObservation.id == observation_id,
             )
-            .order_by(PriceObservation.observed_at.desc())
-            .limit(1)
         )
     ).first()
     if row is None:
-        return None
+        raise NotFound(f"baseline observation {observation_id} was not found")
     observation, invoice_number = row
     supplier = await session.get(Supplier, observation.supplier_id)
-    return _Baseline(observation=observation, supplier=supplier, invoice_number=invoice_number)
+    reference = invoice_number or f"{observation.source_type}:{observation.id}"
+    return _Baseline(observation=observation, supplier=supplier, source_reference=reference)
 
 
 async def _annual_volume(
@@ -439,9 +438,9 @@ async def compare(
 
     as_of = datetime.now(UTC)
     annual_volume = await _annual_volume(session, tenant_id, item_id, as_of)
-    baseline = await _baseline(session, tenant_id, item_id)
+    baseline_result = await baseline_service.for_item(session, item_id, None, as_of.date())
 
-    if baseline is None:
+    if isinstance(baseline_result, NoBaseline):
         no_baseline_rows = [
             _pending_row(entry)
             if entry.line.normalization_status == "pending"
@@ -450,6 +449,7 @@ async def compare(
         ]
         return Comparison(
             baseline=None,
+            baseline_reason=baseline_result.reason,
             rows=no_baseline_rows,
             best=None,
             inputs=_build_inputs(entries, {}),
@@ -458,8 +458,9 @@ async def compare(
             savings_per_year=None,
         )
 
+    baseline = await _baseline_observation(session, tenant_id, baseline_result.observation_id)
     observation = baseline.observation
-    baseline_price = observation.normalized_unit_price or Decimal("0")
+    baseline_price = baseline_result.price
     typical_order_quantity = observation.quantity or Decimal("0")
     baseline_candidate = Candidate(
         normalized=NormalizedPrice(
@@ -509,17 +510,19 @@ async def compare(
 
     return Comparison(
         baseline=CompareBaseline(
+            observation_id=baseline_result.observation_id,
             price=baseline_price,
             currency=base_ccy,
-            source_type=observation.source_type,
-            source_reference=baseline.invoice_number,
+            source_type=baseline_result.source,
+            source_reference=baseline.source_reference,
             supplier=CompareSupplier(
                 id=baseline.supplier.id if baseline.supplier else observation.supplier_id,
                 name=baseline.supplier.name if baseline.supplier else "",
             ),
-            observed_at=observation.observed_at.date(),
+            observed_at=baseline_result.observed_at,
             quantity=observation.quantity,
         ),
+        baseline_reason=None,
         rows=rows,
         best=best,
         inputs=_build_inputs(entries, reasons_by_line),
