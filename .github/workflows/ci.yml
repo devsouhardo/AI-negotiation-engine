@@ -85,7 +85,7 @@ jobs:
       WEB_BASE_URL: http://web.test
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: apron
           POSTGRES_PASSWORD: apron
@@ -193,7 +193,7 @@ jobs:
       WEB_BASE_URL: http://web.test
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: apron
           POSTGRES_PASSWORD: apron

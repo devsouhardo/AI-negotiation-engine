@@ -1,8 +1,8 @@
 # Database Runbook (self-hosted Postgres on Dokploy)
 
 Database operations for the self-hosted stack: service layout, roles, bootstrap, the migration
-path, pooling, password rotation, and backups. Written against `infra/dokploy/web.compose.yml` and
-`infra/postgres/init-prod.sh`. Supersedes any managed-Postgres draft written against a different
+path, pooling, password rotation, and backups. Postgres is a Dokploy database service; pgbouncer
+lives in `infra/dokploy/web.compose.yml`; `infra/postgres/init-prod.sh` holds the bootstrap SQL. Supersedes any managed-Postgres draft written against a different
 provider.
 
 Context: issue #282 (this runbook, roles, pooling), #281 (api/worker Dockerfile and compose stack,
@@ -13,8 +13,8 @@ still open at the time this was written), #285 (deploy pipeline that triggers mi
 
 | Service | Image | Network | Ports | Volume |
 |---|---|---|---|---|
-| `postgres` | `pgvector/pgvector:pg16` | `default` only | none published | `pgdata` |
-| `pgbouncer` | `edoburu/pgbouncer:latest` | `default` only | none published, no Traefik labels | none (config mounted read-only) |
+| Postgres: Dokploy database service `apron-postgres-f6ghfl` (project APRON, environment production), reached as `POSTGRES_HOST` | `pgvector/pgvector:pg18` (set in the service's Docker image field; the stock `postgres:18` lacks `vector`) | `dokploy-network` | none published | Dokploy-managed volume |
+| `pgbouncer` (in `web.compose.yml`) | `edoburu/pgbouncer:latest` | `dokploy-network` | none published, no Traefik labels | none (ini rendered from `POSTGRES_HOST` at start) |
 
 Database `apron`, schema `public` for the API and worker, schema `auth` for Better Auth. One
 database, one region (US, Ashburn). A future EU deployment is a separate stack with its own
@@ -25,7 +25,8 @@ Who connects where:
 | Consumer | Endpoint | Role |
 |---|---|---|
 | API, worker | `pgbouncer:6432` (`DATABASE_URL_POOLED`) | `apron_app` |
-| Alembic (`migrate` one-off, lands with #281) | `postgres:5432` (`DATABASE_URL`) | `apron_migrate` |
+| Alembic (`migrate` one-shot service in `infra/dokploy/compose.yml`) | `postgres:5432` (`DATABASE_URL_MIGRATE`) | `apron_migrate` |
+| API, worker, direct (non-pooled) | `postgres:5432` (`DATABASE_URL`) | `apron_app` |
 | Better Auth (`auth` service) | `postgres:5432` directly, **never** pgbouncer | `apron` |
 | Humans | `docker compose exec postgres psql`, over SSH to the Dokploy host | `apron` (break-glass only) |
 
@@ -116,11 +117,16 @@ REVOKE CREATE ON SCHEMA public FROM apron_app, PUBLIC;
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
-**`infra/postgres/init-prod.sh` runs the same statements automatically, but only when the
-`pgdata` volume is created for the first time** (`POSTGRES_MIGRATE_PASSWORD` and
-`POSTGRES_APP_PASSWORD` supply the passwords via `-v` to `psql`). An **existing** environment's
-volume was already initialized before this script existed, so it must have this block applied by
-hand, exactly once. Check which case you are in with:
+**A Dokploy database service never runs `init-prod.sh`** (only the local compose stack mounts it),
+so apply it by hand once per environment, over SSH on the Dokploy host, with the passwords from
+Doppler in the environment and never on the command line:
+
+```sh
+docker exec -i -e POSTGRES_MIGRATE_PASSWORD -e POSTGRES_APP_PASSWORD \
+  "$(docker ps -q -f name=apron-postgres | head -1)" bash /dev/stdin < infra/postgres/init-prod.sh
+```
+
+(`POSTGRES_USER` and `POSTGRES_DB` are already set in the container.) Check which case you are in with:
 
 ```sh
 psql "$DATABASE_URL_ADMIN" -c "select rolname from pg_roles where rolname in ('apron_app','apron_migrate')"
@@ -142,7 +148,7 @@ compose file, gated by `depends_on: condition: service_completed_successfully`:
     restart: "no"
     environment:
       ENV: ${ENV}
-      DATABASE_URL: ${DATABASE_URL}            # apron_migrate @ postgres:5432, direct
+      DATABASE_URL_MIGRATE: ${DATABASE_URL_MIGRATE}   # apron_migrate @ postgres:5432, direct
     depends_on:
       postgres:
         condition: service_healthy
@@ -188,7 +194,7 @@ file.
 `pgbouncer` sits in front of `postgres`, `pool_mode = transaction`, config at
 `infra/pgbouncer/pgbouncer-prod.ini`. `apps/api/app/db/engine.py` is unchanged by this: `NullPool`
 stays for `ENV=staging`/`production` because the pooler, not SQLAlchemy, owns connection pooling
-there (see the module's own docstring). `postgres:16`'s default `max_connections = 100` cannot
+there (see the module's own docstring). `postgres:18`'s default `max_connections = 100` cannot
 absorb a SQLAlchemy pool per API/worker replica; pgbouncer turns that into one bounded
 `default_pool_size` regardless of how many app containers exist.
 
@@ -233,7 +239,7 @@ up.
 
 ## 8. Rotating the `apron` superuser password
 
-`POSTGRES_PASSWORD` is consumed by the `pgvector/pgvector:pg16` image's entrypoint **only when it
+`POSTGRES_PASSWORD` is consumed by the `pgvector/pgvector:pg18` image's entrypoint **only when it
 initializes an empty `pgdata` volume**. Changing it in Doppler and redeploying does **not** change
 the password inside an already-initialized volume; the running container keeps accepting the old
 password and the new Doppler value is inert until (and unless) the volume is ever recreated.

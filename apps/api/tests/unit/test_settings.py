@@ -81,3 +81,19 @@ def test_unknown_var_rejected() -> None:
         _settings({"_env_file": None, **_valid_settings(APRON_FOO=1)})
 
     assert "APRON_FOO" in str(exc_info.value)
+
+
+def test_blank_optional_env_values_mean_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Doppler keeps every name in every config; an optional setting left blank is None."""
+
+    for name in ("DATABASE_URL_TEST", "DATABASE_URL_MIGRATE", "AI_MODEL_FAST", "SENTRY_DSN"):
+        monkeypatch.setenv(name, "")
+    values = _valid_settings(ENV="production")
+    values.pop("DATABASE_URL_TEST")
+
+    settings = _settings(values)
+
+    assert settings.DATABASE_URL_TEST is None
+    assert settings.DATABASE_URL_MIGRATE is None
+    assert settings.AI_MODEL_FAST is None
+    assert settings.SENTRY_DSN is None

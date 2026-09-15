@@ -47,7 +47,7 @@ jobs:
         run: |
           missing=""
           test -n "$DOPPLER_TOKEN" || missing="DOPPLER_TOKEN_STAGING or DOPPLER_TOKEN_PRODUCTION repository secret"
-          for name in DOKPLOY_URL DOKPLOY_TOKEN DOKPLOY_COMPOSE_ID DATABASE_URL_MIGRATE APP_BASE_URL; do
+          for name in DOKPLOY_URL DOKPLOY_TOKEN DOKPLOY_COMPOSE_ID APP_BASE_URL; do
             test -n "$DOPPLER_TOKEN" && test -z "${!name:-}" && missing="${missing:+$missing, }$name in Doppler"
           done
           if [ -z "$missing" ]; then
@@ -84,40 +84,9 @@ jobs:
           build-args: |
             GIT_SHA=${{ github.sha }}
 
-  migrate:
-    name: migrate database
-    needs: image
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment:
-      name: ${{ needs.image.outputs.target_environment }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: latest
-      - name: load environment from Doppler
-        uses: dopplerhq/secrets-fetch-action@v1.3.0
-        with:
-          doppler-token: ${{ env.DOPPLER_TOKEN }}
-          inject-env-vars: true
-      - name: verify direct migration URL is present
-        run: |
-          set -euo pipefail
-          test -n "${DATABASE_URL_MIGRATE:-}" || {
-            echo "DATABASE_URL_MIGRATE is required from the environment's Doppler config" >&2
-            exit 1
-          }
-      - name: install API dependencies
-        working-directory: apps/api
-        run: uv sync --frozen --no-dev
-      - name: apply Alembic migrations
-        working-directory: apps/api
-        run: uv run alembic upgrade head
-
   deploy-api:
     name: deploy API and worker
-    needs: [image, migrate]
+    needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:

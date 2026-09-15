@@ -3,16 +3,13 @@
 # these services can use its postgres and pgbouncer services.
 # Dokploy: project apron, service type Compose, compose path
 # infra/dokploy/compose.yml.
-# Every ${VAR} comes from Dokploy's environment. Doppler's Dokploy integration
-# fills the application settings for each environment.
+# Every ${VAR} comes from Dokploy's environment, imported from the matching
+# Doppler config (docs/integrations/doppler.md, "Dokploy").
 
 x-api-environment: &api-environment
   DATABASE_URL: ${DATABASE_URL}
   DATABASE_URL_POOLED: ${DATABASE_URL_POOLED}
   DATABASE_URL_MIGRATE: ${DATABASE_URL_MIGRATE}
-  DATABASE_URL_TEST: ${DATABASE_URL_TEST}
-  DATABASE_URL_TEST_POOLED: ${DATABASE_URL_TEST_POOLED}
-  DATABASE_URL_TEST_MIGRATE: ${DATABASE_URL_TEST_MIGRATE}
   AUTH_JWKS_URL: ${AUTH_JWKS_URL}
   AUTH_ISSUER: ${AUTH_ISSUER}
   AUTH_AUDIENCE: ${AUTH_AUDIENCE}
@@ -47,8 +44,24 @@ x-api-environment: &api-environment
   WORKER_POLL_INTERVAL: ${WORKER_POLL_INTERVAL:-1.0}
 
 services:
+  # One-shot: applies Alembic migrations as apron_migrate (DATABASE_URL_MIGRATE,
+  # direct to postgres:5432) and exits. api and worker wait for it to succeed,
+  # so a failed migration stops the deploy instead of starting old-schema code.
+  # Postgres is not reachable from outside dokploy-network, which is why this
+  # runs here and not in the GitHub workflow. See docs/runbooks/database.md.
+  migrate:
+    image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: *api-environment
+    networks:
+      - dokploy-network
+
   api:
     image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     command:
       - uvicorn
       - app.main:app
@@ -75,6 +88,9 @@ services:
 
   worker:
     image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     environment: *api-environment

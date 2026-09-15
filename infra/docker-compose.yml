@@ -1,7 +1,6 @@
 services:
   postgres:
-    # Digest pin (linux/amd64): sha256:eac621400b7b7ff52493883e41e930e3d104695fea5b68cc0c42370cf7880067
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: apron
       POSTGRES_PASSWORD: apron
@@ -9,7 +8,8 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Postgres 18 images keep data under a version subdirectory of this mount.
+      - pgdata:/var/lib/postgresql
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U apron -d apron"]

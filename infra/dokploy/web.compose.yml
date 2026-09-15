@@ -1,6 +1,7 @@
 # Dokploy compose stack for the web domain: the static web image, the Better Auth
-# service under /api/auth on the same origin, Postgres for both auth (schema auth) and the API, and
-# pgbouncer in front of Postgres for the pooled application DSN. See docs/runbooks/database.md.
+# service under /api/auth on the same origin, and pgbouncer in front of Postgres for the pooled
+# application DSN. Postgres itself is a Dokploy database service (pgvector/pgvector:pg18) reached
+# as POSTGRES_HOST on dokploy-network. See docs/runbooks/database.md.
 # Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
 # Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills per environment.
 # This same file runs in two Dokploy environments (staging, production); each environment sets WEB_DOMAIN,
@@ -42,16 +43,12 @@ services:
       AUTH_JWT_TTL: ${AUTH_JWT_TTL}
       RESEND_API_KEY: ${RESEND_API_KEY}
       AUTH_FROM: ${AUTH_FROM}
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/healthz"]
       interval: 10s
       timeout: 5s
       retries: 6
     networks:
-      - default
       - dokploy-network
     labels:
       - traefik.enable=true
@@ -61,62 +58,35 @@ services:
       - traefik.http.routers.apron-auth.priority=100
       - traefik.http.services.apron-auth.loadbalancer.server.port=3001
 
-  postgres:
-    image: pgvector/pgvector:pg16
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: apron
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: apron
-      # Only consumed by init-prod.sh on a FRESH pgdata volume. On an existing volume these are
-      # inert; see docs/runbooks/database.md "Bootstrap" for the by-hand procedure.
-      POSTGRES_MIGRATE_PASSWORD: ${POSTGRES_MIGRATE_PASSWORD}
-      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ../postgres/init-prod.sh:/docker-entrypoint-initdb.d/init-prod.sh:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U apron -d apron"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-    networks:
-      - default
-      - dokploy-network
-
   pgbouncer:
     image: edoburu/pgbouncer:latest
     restart: unless-stopped
     environment:
       PGBOUNCER_APP_PASSWORD: ${PGBOUNCER_APP_PASSWORD}
+      POSTGRES_HOST: ${POSTGRES_HOST}
     volumes:
-      - ../pgbouncer/pgbouncer-prod.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ../pgbouncer/pgbouncer-prod.ini:/etc/pgbouncer/pgbouncer.template.ini:ro
     # userlist.txt is never committed: it is rendered from PGBOUNCER_APP_PASSWORD at container
     # start into the image's own /etc/pgbouncer (not a bind mount), so rotation is Doppler-only.
+    # The ini is rendered the same way so POSTGRES_HOST (the Dokploy database service's
+    # name on dokploy-network) never lives in the repo.
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -eu
         printf '"apron_app" "%s"\n' "$$PGBOUNCER_APP_PASSWORD" > /etc/pgbouncer/userlist.txt
+        sed "s/host=postgres /host=$$POSTGRES_HOST /" /etc/pgbouncer/pgbouncer.template.ini > /etc/pgbouncer/pgbouncer.ini
         exec pgbouncer /etc/pgbouncer/pgbouncer.ini
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U apron_app"]
       interval: 5s
       timeout: 5s
       retries: 12
     networks:
-      - default
       - dokploy-network
     # No `ports:`, no Traefik labels: reachable only from other containers on the
-    # private compose network and the shared dokploy-network (the api/worker
-    # service in infra/dokploy/compose.yml).
+    # shared dokploy-network (the api/worker service in infra/dokploy/compose.yml).
 
 networks:
   dokploy-network:
     external: true
-
-volumes:
-  pgdata:

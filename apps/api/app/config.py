@@ -6,7 +6,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="forbid")
+    # env_ignore_empty: Doppler keeps every name in every config, so an optional
+    # setting arrives as an empty string when it is unset. Treat that as absent.
+    model_config = SettingsConfigDict(env_file=".env", extra="forbid", env_ignore_empty=True)
 
     DATABASE_URL: PostgresDsn
     DATABASE_URL_POOLED: PostgresDsn

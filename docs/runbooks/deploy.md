@@ -2,8 +2,8 @@
 
 The API and worker run from the same runtime image, built by CI and addressed by
 an immutable Git commit tag. Dokploy deploys the image from
-`infra/dokploy/compose.yml`; the web, auth, Postgres and pgbouncer services remain
-in `infra/dokploy/web.compose.yml`. Both compose projects join the external
+`infra/dokploy/compose.yml`; the web, auth and pgbouncer services remain in
+`infra/dokploy/web.compose.yml`, and Postgres is a Dokploy database service. Both compose projects join the external
 `dokploy-network`, so the API and worker use the existing `pgbouncer` service for
 runtime database access.
 
@@ -139,9 +139,14 @@ shell history and logs:
    previously verified image; rollback means restoring the previous SHA and
    redeploying it.
 
-The API and worker commands do not run Alembic. Migrations are an explicit,
-backward-compatible deployment step owned by #285 and must complete before
-application traffic is switched to code requiring the new schema.
+The API and worker commands do not run Alembic. The `migrate` service in
+`infra/dokploy/compose.yml` does: it runs `alembic upgrade head` once per deploy
+as `apron_migrate` over `DATABASE_URL_MIGRATE`, and `api` and `worker` start
+only after it exits successfully (`service_completed_successfully`). Postgres
+is reachable only inside `dokploy-network`, so migrations cannot run from a
+GitHub runner; `.github/workflows/deploy.yml` only updates `IMAGE_TAG` and
+triggers the compose deploy. A failed migration leaves the previous api and
+worker containers running on the old image.
 
 ## Dokploy API call
 

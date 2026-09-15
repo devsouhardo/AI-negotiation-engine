@@ -32,6 +32,9 @@ RUN apk add --no-cache curl
 
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
+# The migrate service runs `alembic upgrade head` here; script_location is the
+# installed app package (app:migrations), so only the ini file is needed.
+COPY apps/api/alembic.ini ./alembic.ini
 
 RUN addgroup --system --gid 10001 apron \
     && adduser --system --uid 10001 --ingroup apron --no-create-home apron
