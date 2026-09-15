@@ -1,8 +1,8 @@
 ---
 kind: signal
 category: friction
-frequency: 1
-sources: [run_681be5edf596, "#215", "#217", "#235", "#248"]
+frequency: 2
+sources: [run_681be5edf596, run_c8f2a442f079, "#215", "#217", "#235", "#248", "#231"]
 domain: [issue-runner, supplier-intelligence, inbound-email, opportunity-evidence, negotiation-copilot]
 status: triaged
 ---
@@ -60,3 +60,4 @@ says to do and this run did not.
 
 ## Timeline
 2026-09-15 | 4-way parallel layer-0 dispatch (#215/#217/#235/#248, run run_681be5edf596): #215's worker hit "can't locate revision" against the shared apron_test database from #217's already-merged migration; per-worktree apron_test_<issue> databases plus full DATABASE_URL* override fixed the pytest path but a subsequent bare `alembic upgrade head` from the coordinator (following the issue's own literal Verify command) still hit the shared `apron` dev database via DATABASE_URL_MIGRATE, stamping it with #235's migration — required overriding all five DATABASE_URL* variables together, not just the three TEST ones, plus a pgbouncer.ini alias per worktree and a container restart.
+2026-09-15 | #231 (run run_c8f2a442f079, single-worktree dispatch, not even parallel): worker's own `alembic upgrade head` failed with `UndefinedTableError: relation "price_observation" does not exist` mid-chain (upgrading 0183->0186), while `alembic current` on the same shared `apron` dev DB claimed revision 0183 already applied — i.e. this machine's one shared Postgres had accumulated corruption from an earlier session/worktree (a table dropped without `alembic_version` being reset) even with no other worker running concurrently at the time. Diagnosed by creating one throwaway isolated database (`CREATE DATABASE apron_verify_231`, dropped immediately after) and running the full migration chain against it instead of the shared one — confirmed clean through the new `0231_normalization` revision, proving the worker's migration itself was sound and the failure was pre-existing environment state, not new corruption. This throwaway-DB check is a faster verification path than the full per-worktree pgbouncer-alias fix above when the goal is only "does this one migration apply cleanly," not "let this worktree run its full Verify block including a bare CLI `alembic upgrade head` against its own isolated environment" — the durable fix (separate compose project or crabbox per worktree) still hasn't been made, so this class of false alarm will keep recurring until it is.
