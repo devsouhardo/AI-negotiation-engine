@@ -1,0 +1,49 @@
+Content-Type: multipart/mixed; boundary="===============6450085920739475950=="
+MIME-Version: 1.0
+From: "Dana Buyer" <dana@harborfresh.example.com>
+To: in+testtenant00000@ingest.example.test
+Subject: FW: Quote for chicken breast pallets
+Message-ID: <outer-outlook-fwd@harborfresh.example.com>
+Date: Tue, 15 Sep 2026 11:00:00 -0400
+
+--===============6450085920739475950==
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+Please see the attached quote from our supplier.
+
+From: attacker@evil.example
+This line is not a real forward header, just a decoy in the body.
+
+--===============6450085920739475950==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="Fwd Quote.eml"
+
+From: Meridian Sales <sales@meridian.example>
+To: dana@harborfresh.example.com
+Subject: Quote for chicken breast pallets
+Message-ID: <quote-meridian-001@meridian.example>
+Date: Mon, 14 Sep 2026 10:00:00 -0400
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============7190172316515253614=="
+
+--===============7190172316515253614==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Attached is our quote for the chicken breast pallets.
+
+--===============7190172316515253614==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="quote.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJWZha2UgcGRmIGNvbnRlbnQgZm9yIHRlc3RzCjEgMCBvYmoKPDwgPj4KZW5kb2Jq
+CiUlRU9GCg==
+
+--===============7190172316515253614==--
+
+--===============6450085920739475950==--

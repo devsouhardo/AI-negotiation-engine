@@ -1,0 +1,28 @@
+From: "Meridian Sales" <sales@meridian.example>
+To: in+testtenant00000@ingest.example.test
+Subject: Quote for canned tomatoes
+Message-ID: <direct-quote-556@meridian.example>
+Date: Thu, 17 Sep 2026 08:00:00 -0400
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============8113248357469641812=="
+
+--===============8113248357469641812==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hi,
+
+Attached is our quote for canned tomatoes.
+
+Thanks.
+
+--===============8113248357469641812==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="quote.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJWZha2UgcGRmIGNvbnRlbnQgZm9yIHRlc3RzCjEgMCBvYmoKPDwgPj4KZW5kb2Jq
+CiUlRU9GCg==
+
+--===============8113248357469641812==--

@@ -1,0 +1,46 @@
+Content-Type: multipart/mixed; boundary="===============7522950737237220978=="
+MIME-Version: 1.0
+From: "Dana Buyer" <dana@harborfresh.example.com>
+To: in+testtenant00000@ingest.example.test
+Subject: Fwd: Quote for frozen shrimp
+Message-ID: <outer-gmail-fwd@harborfresh.example.com>
+Date: Wed, 16 Sep 2026 09:30:00 -0400
+
+--===============7522950737237220978==
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+Forwarding the supplier quote below for review.
+
+--===============7522950737237220978==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="quote.eml"
+
+From: Atlantic Seafoods <sales@atlanticseafoods.example>
+To: dana@harborfresh.example.com
+Subject: Quote for frozen shrimp
+Message-ID: <quote-atlantic-772@atlanticseafoods.example>
+Date: Tue, 15 Sep 2026 14:20:00 -0400
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============4820064438589215279=="
+
+--===============4820064438589215279==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Please find our quote for frozen shrimp attached.
+
+--===============4820064438589215279==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="shrimp-quote.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJWZha2UgcGRmIGNvbnRlbnQgZm9yIHRlc3RzCjEgMCBvYmoKPDwgPj4KZW5kb2Jq
+CiUlRU9GCg==
+
+--===============4820064438589215279==--
+
+--===============7522950737237220978==--

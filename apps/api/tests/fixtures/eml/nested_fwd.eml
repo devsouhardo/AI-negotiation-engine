@@ -1,0 +1,54 @@
+Content-Type: multipart/mixed; boundary="===============5292314465482539681=="
+MIME-Version: 1.0
+From: "Dana Buyer" <dana@harborfresh.example.com>
+To: in+testtenant00000@ingest.example.test
+Subject: FW: FW: Quote for chicken breast pallets
+Message-ID: <outer-nested@harborfresh.example.com>
+Date: Tue, 15 Sep 2026 12:00:00 -0400
+
+--===============5292314465482539681==
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+Please see the twice-forwarded quote below.
+
+--===============5292314465482539681==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="fwd.eml"
+
+Content-Type: multipart/mixed; boundary="===============4115344964489563533=="
+MIME-Version: 1.0
+From: "Midstream Purchasing" <purchasing@midstream.example>
+To: dana@harborfresh.example.com
+Subject: Fwd: Quote for chicken breast pallets
+Message-ID: <intermediate-midstream-1@midstream.example>
+Date: Mon, 14 Sep 2026 10:30:00 -0400
+
+--===============4115344964489563533==
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+Forwarding this along, please review.
+
+--===============4115344964489563533==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="original.eml"
+
+From: Meridian Sales <sales@meridian.example>
+To: purchasing@midstream.example
+Subject: Quote for chicken breast pallets
+Message-ID: <original-meridian-909@meridian.example>
+Date: Fri, 11 Sep 2026 09:00:00 -0400
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Attached is our original quote.
+
+--===============4115344964489563533==--
+
+--===============5292314465482539681==--
