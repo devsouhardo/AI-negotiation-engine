@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "apron-api"
 version = "0.1.0"
@@ -87,3 +91,7 @@ ignore_missing_imports = true
 module = ["tests", "tests.*"]
 strict = false
 check_untyped_defs = true
+
+# Ship non-Python package data (rls_exempt.txt, prompt files) in the wheel.
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

@@ -204,7 +204,7 @@ async def test_fail_writes_global_audit_row_for_tenantless_job(
 
 
 def test_rls_exempt_entry_present_with_reason() -> None:
-    exemptions = Path(__file__).parents[4] / "scripts" / "rls_exempt.txt"
+    exemptions = Path(__file__).parents[2] / "app" / "db" / "rls_exempt.txt"
     lines = [line.split(maxsplit=1) for line in exemptions.read_text().splitlines()]
     assert [fields for fields in lines if fields and fields[0] == "job"] == [
         ["job", "worker dequeues across tenants; handlers open with_tenant themselves"]

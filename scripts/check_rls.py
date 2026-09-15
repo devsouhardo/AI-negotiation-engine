@@ -31,7 +31,7 @@ except ModuleNotFoundError:  # pragma: no cover - used only by minimal local ins
     psycopg = None  # type: ignore[assignment]
 
 
-_EXEMPTIONS_PATH = Path(__file__).with_name("rls_exempt.txt")
+_EXEMPTIONS_PATH = Path(__file__).resolve().parents[1] / "apps" / "api" / "app" / "db" / "rls_exempt.txt"
 _EXEMPTION_FIELDS = 2
 _CHECK_SQL = """
 WITH tenant_tables AS (

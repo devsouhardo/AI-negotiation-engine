@@ -70,6 +70,7 @@ services:
       - --port
       - "8000"
       - --proxy-headers
+      - --forwarded-allow-ips=*
     restart: unless-stopped
     environment: *api-environment
     healthcheck:

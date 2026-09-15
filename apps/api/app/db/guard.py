@@ -35,7 +35,8 @@ __all__ = [
 
 current_tenant_id: ContextVar[UUID | None] = ContextVar("current_tenant_id", default=None)
 
-_EXEMPTIONS_PATH = Path(__file__).resolve().parents[4] / "scripts" / "rls_exempt.txt"
+# Shipped inside the package: the runtime image has no repo checkout.
+_EXEMPTIONS_PATH = Path(__file__).with_name("rls_exempt.txt")
 _EXEMPTION_FIELDS = 2
 
 # The keywords Postgres puts in front of a table name in DML. Matching on these
