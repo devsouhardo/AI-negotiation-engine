@@ -1,6 +1,6 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "apron-api"
@@ -92,6 +92,10 @@ module = ["tests", "tests.*"]
 strict = false
 check_untyped_defs = true
 
-# Ship non-Python package data (rls_exempt.txt, prompt files) in the wheel.
-[tool.hatch.build.targets.wheel]
-packages = ["app"]
+# Ship non-Python package data (rls_exempt.txt, prompt files) in the wheel; the
+# editable install keeps mapping only the app package.
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["**/*.txt", "**/*.md"]
