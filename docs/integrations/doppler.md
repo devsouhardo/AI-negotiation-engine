@@ -33,7 +33,7 @@ Set a value: `doppler secrets set -p apron -c stg BETTER_AUTH_SECRET --no-intera
 
 - Local: `doppler setup` once, then `doppler run -- make dev`, `doppler run -- make e2e`. Personal overrides go in `dev_personal`.
 - Dokploy: Doppler's Dokploy integration writes the config into the environment's variables; compose files reference them as `${NAME}` or the containers read them directly. No Doppler CLI in images.
-- GitHub Actions: environments `staging` and `production` each hold a `DOPPLER_TOKEN` secret; workflows fetch with `dopplerhq/secrets-fetch-action` (see `.github/workflows/ci.yml`, job `doppler-wiring`, which skips itself until the secret exists). Production tokens are used only by tag deploys with the environment's required reviewers (issue 137).
+- GitHub Actions: environments `staging` and `production` each hold a `DOPPLER_TOKEN` secret; workflows fetch with `dopplerhq/secrets-fetch-action` (see `.github/workflows/ci.yml`, job `doppler-wiring`, which skips itself until the secret exists, and `.github/workflows/deploy.yml`, whose `preflight` job skips the whole deploy until both `DOPPLER_TOKEN` and `DOKPLOY_TOKEN` exist in the environment). Production tokens are used only by tag deploys with the environment's required reviewers (issue 137).
 
   Writing environment secrets needs repository admin on `ledgercross-team/APRON`. From a machine logged in to Doppler and to `gh` as an org admin, run once per environment (the token value goes straight from Doppler into GitHub and is never printed):
 
