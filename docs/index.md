@@ -13,6 +13,7 @@ The root `CLAUDE.md` is the map. These are the system of record, one topic per f
 | `solution-plan-overview.html` | Visual explainer of the plan, published at https://ss.iosrank.lol/procurement-negotiator-plan | living |
 | `product-mock.html` | Clickable mock of every screen with the Harbor Fresh Foods dataset, published at https://ss.iosrank.lol/procurement-negotiator-app | reference |
 | `runbooks/` | Operational procedures, each executed once by someone other than its author | issue 140 |
+| `roadmaps/` | Per-developer execution order for the #202-#291 dependency chain, with cross-person sync points | living |
 | `security/` | Subprocessor register, data flows, retention, DPA and NDA templates | issue 025 |
 | `integrations/` | Better Auth, Nylas, Gmail, Doppler setup notes and verification status logs | issues 014, 026 |
 | `onboarding/` | Customer intake checklist | issue 022 |
