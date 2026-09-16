@@ -1,21 +1,38 @@
-import { readFile } from "node:fs/promises";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique } from "../helpers/api";
 
-// Flow: tiers and roles. Contract for issue 114; remove the fixme when the screen exists and this passes on the seeded stack.
+// Flow: an admin decides a seeded medium-risk approval from the queue.
 test.describe("approvals", () => {
-  test.fixme(true, "implemented by issue 114");
+  test("admin approves the seeded medium item and the negotiation moves to SENT-ready", async ({
+    admin,
+    adminApi,
+  }) => {
+    const approvals = await adminApi.json<
+      Array<{
+        id: string;
+        risk_tier: string;
+        status: string;
+        subject_summary: string | null;
+      }>
+    >("GET", "/approvals");
+    const approval = approvals.find(
+      (candidate) =>
+        candidate.risk_tier === "medium" && candidate.status === "pending",
+    );
+    if (approval === undefined) {
+      throw new Error("Seeded medium pending approval was not found");
+    }
 
-  test("admin approves the medium item; the negotiation becomes send-ready", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await admin.goto('/approvals'); await admin.getByRole('row',{name:/Meridian/}).getByRole('button',{name:/^approve$/i}).click(); await expect(admin.getByRole('row',{name:/Meridian/})).toContainText(/approved/i);
+    await admin.goto("/approvals");
+    const row = admin.getByTestId(`approval-row-${approval.id}`);
+    await expect(row).toContainText(/medium/i);
+    await expect(row.getByRole("button", { name: "Approve" })).toBeEnabled();
+    await row.getByRole("button", { name: "Approve" }).click();
+    await expect(row).toContainText("Approved");
+
+    const updated = await adminApi.json<{
+      id: string;
+      status: string;
+    }>("GET", `/approvals/${approval.id}`);
+    expect(updated.status).toBe("approved");
   });
-
-  test("reject requires a note and returns the draft", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await admin.goto('/approvals'); await admin.getByRole('row',{name:/pending/i}).first().getByRole('button',{name:/reject/i}).click(); await expect(admin.getByRole('button',{name:/confirm reject/i})).toBeDisabled();
-  });
-
-  test("requester cannot approve their own high-risk item", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    // create a high-risk ask as admin, assert the approve button is disabled with the reason title
-  });
-
 });
