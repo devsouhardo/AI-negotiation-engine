@@ -12,7 +12,7 @@ Consumes: open GitHub issues under Epic #136 / spec epic E07 (`plan/issues.yaml`
 Produces: one merged PR per issue, title equal to the issue title, body ending `Closes #n`.
 
 ## Current focus
-#204 (PDF text extraction with page and bbox spans) dispatched via orchestration to a codex worker 2026-09-16. Blocked-by #190 confirmed closed. #208 (review queue, needed for the no-text-layer routing path) already merged.
+#204 (PDF text extraction with page and bbox spans) dispatched via orchestration to a codex worker 2026-09-16. Blocked-by #190 confirmed closed. #208 (review queue, needed for the no-text-layer routing path) already merged. First dispatch (`ctx_0b80421c4a2b`) failed immediately with codex's refresh token revoked (`your refresh token was revoked, please log out and sign in again`) — no code written, worktree stayed clean; released (retained, `identity_unproven`, benign — terminal already closed). Retried on the same still-`ready` task with a fresh codex worker: `run_42d55da5d0f8` / `task_27ab4d0b0cbd` / `ctx_40362999870c`, worktree `apron-204-pdf-extract-r2`.
 
 ## Backlog
 - [ ] #202 feat(ai): provider abstraction with structured outputs, retries, cost and agent_run logging — code merged (PR #402/#409) but issue intentionally left open pending a real Vertex AI cassette recording (see issue-runner loop notes); not this loop's to close
