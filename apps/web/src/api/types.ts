@@ -1575,6 +1575,8 @@ export interface components {
      * @description One approval row, with the display fields the queue needs.
      */
     ApprovalOut: {
+      /** Allowed Actions */
+      allowed_actions: ("approve" | "reject")[];
       /**
        * Created At
        * Format: date-time

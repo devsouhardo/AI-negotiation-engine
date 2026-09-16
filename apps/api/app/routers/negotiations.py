@@ -63,7 +63,7 @@ async def submit_negotiation(
     negotiation = await _negotiation_or_404(session, negotiation_id)
     message = _current_draft_message(negotiation)
     approval = await approvals_service.request(session, message, principal)
-    return await serialize_approval(session, approval)
+    return await serialize_approval(session, approval, principal)
 
 
 __all__ = ["router"]

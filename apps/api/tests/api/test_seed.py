@@ -7,9 +7,10 @@ import pytest
 from app.config import Settings
 from app.db.engine import _async_database_url
 from app.db.tenant import with_tenant
+from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
-from app.models.negotiation import Negotiation
+from app.models.negotiation import Negotiation, RiskTier
 from app.models.quote import SupplierQuote
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier, SupplierContact
@@ -142,8 +143,18 @@ async def test_counts_match_dataset(seeded_session: tuple[AsyncSession, Tenant])
                     )
                 ).all()
             )
-            == 1
+            == 2
         )
+        pending_approvals = (
+            await session.scalars(
+                select(Approval).where(
+                    Approval.tenant_id == tenant.id,
+                    Approval.status == ApprovalStatus.PENDING.value,
+                )
+            )
+        ).all()
+        assert len(pending_approvals) == 1
+        assert pending_approvals[0].risk_tier == RiskTier.MEDIUM.value
         realized = (
             await session.scalars(
                 select(SavingsEvent).where(

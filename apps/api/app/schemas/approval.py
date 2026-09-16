@@ -1,6 +1,7 @@
 """Typed request and response schemas for the approval engine."""
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,7 @@ class ApprovalOut(BaseModel):
     policy_result: dict[str, object]
     why_this_tier: list[str]
     subject_summary: str | None
+    allowed_actions: list[Literal["approve", "reject"]]
     created_at: datetime
     updated_at: datetime
 

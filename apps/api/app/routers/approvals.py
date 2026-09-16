@@ -42,7 +42,9 @@ async def _subject_summary(session: AsyncSession, approval: Approval) -> str | N
     return f"{supplier_name}, {item_name}, {ask}"
 
 
-async def serialize_approval(session: AsyncSession, approval: Approval) -> ApprovalOut:
+async def serialize_approval(
+    session: AsyncSession, approval: Approval, actor: Principal
+) -> ApprovalOut:
     reasons = cast("list[str]", approval.risk_assessment.get("reasons", []))
     return ApprovalOut(
         id=approval.id,
@@ -58,6 +60,7 @@ async def serialize_approval(session: AsyncSession, approval: Approval) -> Appro
         policy_result=approval.policy_result,
         why_this_tier=reasons,
         subject_summary=await _subject_summary(session, approval),
+        allowed_actions=approvals_service.allowed_actions(approval, actor),
         created_at=approval.created_at,
         updated_at=approval.updated_at,
     )
@@ -77,13 +80,12 @@ async def _approval_or_404(session: AsyncSession, approval_id: UUID) -> Approval
 
 @router.get("", response_model=list[ApprovalOut])
 async def list_approvals(
-    _: Annotated[Principal, Depends(current_principal)],
+    principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: ApprovalStatus | None = None,
 ) -> list[ApprovalOut]:
     """List approvals for the tenant, optionally filtered by status."""
 
-    del _
     filters = [Approval.tenant_id == current_tenant_id.get()]
     if status is not None:
         filters.append(Approval.status == status.value)
@@ -94,20 +96,19 @@ async def list_approvals(
             .order_by(Approval.created_at.desc(), Approval.id.desc())
         )
     ).all()
-    return [await serialize_approval(session, approval) for approval in rows]
+    return [await serialize_approval(session, approval, principal) for approval in rows]
 
 
 @router.get("/{approval_id}", response_model=ApprovalOut)
 async def get_approval(
     approval_id: UUID,
-    _: Annotated[Principal, Depends(current_principal)],
+    principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> ApprovalOut:
     """Return one approval or a tenant-scoped 404."""
 
-    del _
     approval = await _approval_or_404(session, approval_id)
-    return await serialize_approval(session, approval)
+    return await serialize_approval(session, approval, principal)
 
 
 @router.post("/{approval_id}/approve", response_model=ApprovalOut)
@@ -120,7 +121,7 @@ async def approve_approval(
 
     approval = await _approval_or_404(session, approval_id)
     updated = await approvals_service.decide(session, approval, "approve", principal, None)
-    return await serialize_approval(session, updated)
+    return await serialize_approval(session, updated, principal)
 
 
 @router.post("/{approval_id}/reject", response_model=ApprovalOut)
@@ -134,7 +135,7 @@ async def reject_approval(
 
     approval = await _approval_or_404(session, approval_id)
     updated = await approvals_service.decide(session, approval, "reject", principal, payload.reason)
-    return await serialize_approval(session, updated)
+    return await serialize_approval(session, updated, principal)
 
 
 __all__ = ["router"]

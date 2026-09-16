@@ -254,17 +254,35 @@ async def request(session: AsyncSession, message: NegotiationMessage, actor: Pri
     return approval
 
 
-def _check_decision_allowed(approval: Approval, actor: Principal) -> None:
-    tier = RiskTier(approval.risk_tier)
-    permission = _TIER_PERMISSION[tier]
-    if not has(actor, permission):
-        raise Forbidden(f"requires {permission.value}")
+def allowed_actions(approval: Approval, actor: Principal) -> list[Decision]:
+    """Decisions ``actor`` may take on ``approval`` right now.
 
+    The single source of truth for who may approve or reject a row: the API
+    serializes this onto every ``ApprovalOut`` so the web client never
+    re-derives permission or self-decision rules on its own (a client-side
+    copy would drift from this the first time either rule changes).
+    """
+
+    if approval.status != ApprovalStatus.PENDING.value:
+        return []
+    tier = RiskTier(approval.risk_tier)
+    if not has(actor, _TIER_PERMISSION[tier]):
+        return []
     is_requester = approval.requested_by == actor.user_id
     if is_requester and tier in (RiskTier.HIGH, RiskTier.CRITICAL):
-        raise Forbidden("a requester cannot decide their own high or critical approval")
+        return []
     if is_requester and tier is RiskTier.MEDIUM and actor.role is not Role.ADMIN:
-        raise Forbidden("a requester cannot decide their own medium approval")
+        return []
+    return ["approve", "reject"]
+
+
+def _check_decision_allowed(approval: Approval, actor: Principal, decision: Decision) -> None:
+    if decision not in allowed_actions(approval, actor):
+        tier = RiskTier(approval.risk_tier)
+        permission = _TIER_PERMISSION[tier]
+        if not has(actor, permission):
+            raise Forbidden(f"requires {permission.value}")
+        raise Forbidden(f"actor may not {decision} this {tier.value} approval")
 
 
 async def decide(
@@ -289,7 +307,7 @@ async def decide(
             title="Reject reason is required",
         )
 
-    _check_decision_allowed(approval, actor)
+    _check_decision_allowed(approval, actor, decision)
 
     message = await session.get(NegotiationMessage, approval.subject_id)
     if message is None:
@@ -327,4 +345,4 @@ async def decide(
     return approval
 
 
-__all__ = ["Decision", "decide", "request"]
+__all__ = ["Decision", "allowed_actions", "decide", "request"]

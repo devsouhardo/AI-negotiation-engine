@@ -25,6 +25,7 @@ from app.config import get_settings
 from app.db.engine import get_migrate_engine
 from app.db.session import SessionLocal
 from app.db.tenant import with_tenant
+from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.enums import LineType
 from app.models.fx import FxRate
@@ -1385,6 +1386,80 @@ async def _get_or_add_negotiation(  # noqa: PLR0913, PLR0917 -- persistence shap
     return negotiation, created
 
 
+_PENDING_APPROVAL_MOCK_ID = "NEG-0140"
+
+
+async def _get_or_add_pending_medium_approval(
+    session: AsyncSession,
+    tenant_id: UUID,
+    supplier: Supplier,
+    item: CanonicalItem,
+    owner: AppUser,
+) -> bool:
+    """A live PENDING/medium approval so the approvals screen has a real row.
+
+    #262's e2e spec ("admin approves the seeded medium item") and #255's own
+    web consumers need at least one approval actually waiting on a human
+    decision; `DATASET.negotiation` is deliberately CLOSED and carries none.
+    """
+
+    negotiation_id = _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}")
+    negotiation = await session.scalar(
+        select(Negotiation).where(
+            Negotiation.tenant_id == tenant_id,
+            Negotiation.id == negotiation_id,
+        )
+    )
+    if negotiation is not None:
+        return False
+
+    negotiation = Negotiation.new(
+        tenant_id=tenant_id,
+        supplier_id=supplier.id,
+        canonical_item_id=item.id,
+        owner_user_id=owner.id,
+        currency="USD",
+        state=NegotiationState.WAITING_APPROVAL,
+        round=1,
+        target_price=_d("4.55"),
+        walk_away_price=_d("4.70"),
+        risk_tier=RiskTier.MEDIUM,
+    )
+    negotiation.id = negotiation_id
+    session.add(negotiation)
+    await session.flush()
+
+    message = NegotiationMessage.new(
+        tenant_id=tenant_id,
+        negotiation_id=negotiation.id,
+        round=1,
+        direction="out",
+        status="draft",
+        body="Requesting 4.55/unit, in line with the last three renewals.",
+        claims=[{"type": "price_ask", "reference_price": "4.55", "payment_terms_days": 30}],
+        firewall_result={"ok": True},
+    )
+    message.id = _seed_id(tenant_id, f"negotiation-message:{_PENDING_APPROVAL_MOCK_ID}:0")
+    session.add(message)
+    await session.flush()
+
+    approval = Approval.new(
+        tenant_id=tenant_id,
+        subject_type="negotiation_message",
+        subject_id=message.id,
+        risk_tier=RiskTier.MEDIUM,
+        requested_by=owner.id,
+        reason="",
+        policy_result={"ok": True, "violations": []},
+        risk_assessment={"tier": "medium", "reasons": ["ordinary_price_delivery_or_terms_ask"]},
+        status=ApprovalStatus.PENDING,
+    )
+    approval.id = _seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")
+    session.add(approval)
+    await session.flush()
+    return True
+
+
 async def _get_or_add_savings(  # noqa: PLR0913, PLR0917 -- persistence shape mirrors savings model
     session: AsyncSession,
     tenant_id: UUID,
@@ -1445,12 +1520,21 @@ async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
     rfq_id = _seed_id(tenant_id, "rfq:RFQ-2031")
     negotiation_id = _seed_id(tenant_id, f"negotiation:{DATASET.negotiation.mock_id}")
     savings_id = _seed_id(tenant_id, f"savings:{DATASET.savings.mock_id}")
+    pending_negotiation_id = _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}")
+    pending_approval_id = _seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")
 
     await session.execute(delete(SavingsEvent).where(SavingsEvent.id == savings_id))
     await session.execute(
         delete(NegotiationMessage).where(NegotiationMessage.negotiation_id == negotiation_id)
     )
     await session.execute(delete(Negotiation).where(Negotiation.id == negotiation_id))
+    await session.execute(delete(Approval).where(Approval.id == pending_approval_id))
+    await session.execute(
+        delete(NegotiationMessage).where(
+            NegotiationMessage.negotiation_id == pending_negotiation_id
+        )
+    )
+    await session.execute(delete(Negotiation).where(Negotiation.id == pending_negotiation_id))
     await session.execute(
         delete(ContractConstraint).where(ContractConstraint.contract_id.in_(contract_ids))
     )
@@ -1780,6 +1864,14 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         owner,
     )
     changed |= negotiation_created
+    pending_approval_created = await _get_or_add_pending_medium_approval(
+        session,
+        tenant_id,
+        suppliers[DATASET.negotiation.supplier],
+        items[DATASET.negotiation.item_id],
+        owner,
+    )
+    changed |= pending_approval_created
     baseline = observations["invoice:INV-8790"]
     _, savings_created = await _get_or_add_savings(
         session,
