@@ -59,6 +59,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "CSV",
     "FX",
     "Dockerfile",
+    "PDF",
 }
 
 

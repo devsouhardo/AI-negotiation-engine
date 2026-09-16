@@ -26,6 +26,7 @@ from scripts.check_pr_title import validate  # type: ignore[import-not-found]  #
         "feat(integrations): CSV and XLSX parser with encoding, delimiter and header detection",
         "feat(integrations): FX service: ECB daily rates job, tenant override, pure convert()",
         "chore(infra): Dockerfile, GHCR image and Dokploy compose stack for api and worker",
+        "feat(integrations): PDF text extraction with page and bbox spans",
     ],
 )
 def test_valid_titles(title: str) -> None:
