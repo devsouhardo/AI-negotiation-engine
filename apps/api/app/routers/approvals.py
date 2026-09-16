@@ -15,7 +15,7 @@ from app.models.approval import Approval, ApprovalStatus
 from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation, NegotiationMessage, RiskTier
 from app.models.supplier import Supplier
-from app.schemas.approval import ApprovalOut, ApprovalRejectRequest
+from app.schemas.approval import ApprovalApproveRequest, ApprovalOut, ApprovalRejectRequest
 from app.services import approvals as approvals_service
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -116,11 +116,13 @@ async def approve_approval(
     approval_id: UUID,
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
+    payload: ApprovalApproveRequest | None = None,
 ) -> ApprovalOut:
     """Approve a pending approval; role and self-decision rules live in the service."""
 
     approval = await _approval_or_404(session, approval_id)
-    updated = await approvals_service.decide(session, approval, "approve", principal, None)
+    note = payload.note if payload is not None else None
+    updated = await approvals_service.decide(session, approval, "approve", principal, note)
     return await serialize_approval(session, updated, principal)
 
 

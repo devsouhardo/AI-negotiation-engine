@@ -1571,6 +1571,14 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * ApprovalApproveRequest
+     * @description An approval's note is optional, unlike a rejection's.
+     */
+    ApprovalApproveRequest: {
+      /** Note */
+      note?: string | null;
+    };
+    /**
      * ApprovalOut
      * @description One approval row, with the display fields the queue needs.
      */
@@ -5214,7 +5222,12 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json":
+          components["schemas"]["ApprovalApproveRequest"] | null;
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {

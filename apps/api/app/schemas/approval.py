@@ -18,6 +18,14 @@ class ApprovalRejectRequest(BaseModel):
     reason: str = Field(min_length=1)
 
 
+class ApprovalApproveRequest(BaseModel):
+    """An approval's note is optional, unlike a rejection's."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = None
+
+
 class ApprovalOut(BaseModel):
     """One approval row, with the display fields the queue needs."""
 
@@ -41,4 +49,4 @@ class ApprovalOut(BaseModel):
     updated_at: datetime
 
 
-__all__ = ["ApprovalOut", "ApprovalRejectRequest"]
+__all__ = ["ApprovalApproveRequest", "ApprovalOut", "ApprovalRejectRequest"]

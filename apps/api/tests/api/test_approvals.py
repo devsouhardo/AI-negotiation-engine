@@ -390,3 +390,56 @@ async def test_audit_rows_for_request_and_decision(
     actions = [row.action for row in rows]
     assert "approval.requested" in actions
     assert "approval.decided" in actions
+
+
+async def test_approve_stores_optional_note(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "approve-note")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(
+        db,
+        negotiation,
+        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+    )
+
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+    approval_id = submitted.json()["id"]
+
+    approve = await client.post(
+        f"/approvals/{approval_id}/approve",
+        headers=auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id),
+        json={"note": "Matches last quarter's terms"},
+    )
+
+    assert approve.status_code == 200
+    body = approve.json()
+    assert body["status"] == "approved"
+    assert body["reason"] == "Matches last quarter's terms"
+
+
+async def test_approve_without_a_note_leaves_reason_blank(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "approve-no-note")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(
+        db,
+        negotiation,
+        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+    )
+
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+    approval_id = submitted.json()["id"]
+
+    approve = await client.post(
+        f"/approvals/{approval_id}/approve",
+        headers=auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id),
+    )
+
+    assert approve.status_code == 200
+    body = approve.json()
+    assert body["status"] == "approved"
+    assert body["reason"] == ""

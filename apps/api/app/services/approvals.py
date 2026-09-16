@@ -322,6 +322,8 @@ async def decide(
 
     if decision == "approve":
         approval.status = ApprovalStatus.APPROVED.value
+        if reason is not None and reason.strip():
+            approval.reason = reason
         message.status = "approved"
         await transition(session, negotiation, Event.APPROVE, actor)
     else:
