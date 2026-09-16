@@ -34,11 +34,20 @@ describe("supplier controls", () => {
     expect(adminToggle).toBeEnabled();
   });
 
-  it("score below minimum remains plain until the policy endpoint exists", () => {
-    render(<SupplierScore score="55" />);
+  it("score below the policy minimum is red, at or above it plain", () => {
+    render(
+      <>
+        <SupplierScore score="55" minimum={60} />
+        <SupplierScore score="60" minimum={60} />
+        <SupplierScore score="55" />
+      </>,
+    );
 
-    const score = screen.getByText("55");
-    expect(score).not.toHaveClass("text-bad");
-    expect(score).toHaveTextContent("55");
+    expect(screen.getByText("55", { selector: ".text-bad" })).toHaveAttribute(
+      "title",
+      "Below policy minimum 60",
+    );
+    expect(screen.getByText("60")).not.toHaveClass("text-bad");
+    expect(screen.getAllByText("55")).toHaveLength(2);
   });
 });

@@ -14,6 +14,7 @@ from app.db.tenant import with_tenant
 from app.models.fx import FxRate
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
+from app.models.negotiation_policy import NegotiationPolicy
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.rfq import Rfq
@@ -76,6 +77,9 @@ async def seeded_tenant(
                     await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
                     await session.execute(
                         delete(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+                    )
+                    await session.execute(
+                        delete(NegotiationPolicy).where(NegotiationPolicy.tenant_id == tenant.id)
                     )
                 await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
                 await session.commit()

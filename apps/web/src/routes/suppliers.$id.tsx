@@ -8,7 +8,7 @@ import type { components } from "@/api/types";
 import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
-import { SupplierScore } from "./suppliers.index";
+import { SupplierScore, usePolicy } from "./suppliers.index";
 
 type Supplier = components["schemas"]["SupplierOut"];
 type SupplierProfile = components["schemas"]["SupplierProfile"];
@@ -50,6 +50,7 @@ export function SupplierDetailPage(): ReactElement {
     document.title = "Supplier · APRON";
   }, []);
 
+  const scoreMinimum = usePolicy().data?.min_supplier_score;
   const supplierQuery = useQuery({
     queryKey: ["supplier", id],
     queryFn: async (): Promise<Supplier> => {
@@ -118,7 +119,7 @@ export function SupplierDetailPage(): ReactElement {
         <div>
           <p className="text-xs text-mut">Score</p>
           <p className="text-base">
-            <SupplierScore score={supplier.score} />
+            <SupplierScore score={supplier.score} minimum={scoreMinimum} />
           </p>
         </div>
       </div>

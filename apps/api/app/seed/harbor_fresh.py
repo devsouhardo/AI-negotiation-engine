@@ -1,8 +1,8 @@
 """Harbor Fresh Foods dataset and its idempotent loader.
 
 The values in this module are copied from ``docs/product-mock.html``.  The
-mock has a few presentation-only fields (spend, category labels, and policy
-display values) that have no corresponding ledger columns; they remain in the
+mock has a few presentation-only fields (spend and category labels) that
+have no corresponding ledger columns; they remain in the
 typed constants so the source data is reviewable, while only representable
 facts are persisted.
 """
@@ -32,6 +32,7 @@ from app.models.fx import FxRate
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
+from app.models.negotiation_policy import NegotiationPolicy
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.quote import QuoteLine, QuoteStatus, SupplierQuote
 from app.models.rfq import Rfq, RfqLine, RfqStatus
@@ -941,6 +942,28 @@ async def _get_or_add_settings(
     return settings, True
 
 
+async def _get_or_add_policy(
+    session: AsyncSession, tenant_id: UUID
+) -> tuple[NegotiationPolicy, bool]:
+    policy = await session.scalar(
+        select(NegotiationPolicy).where(NegotiationPolicy.tenant_id == tenant_id)
+    )
+    if policy is not None:
+        return policy, False
+    policy = NegotiationPolicy.new(tenant_id)
+    policy.id = _seed_id(tenant_id, "negotiation-policy")
+    policy.max_concession_pct = DATASET.policy.max_concession
+    policy.min_supplier_score = int(DATASET.policy.min_score)
+    policy.spend_high_threshold = DATASET.policy.spend_high
+    policy.payment_terms_max_days = DATASET.policy.payment_terms_max
+    policy.allow_volume_commitments = DATASET.policy.volume_commit
+    policy.auto_send_low_risk = DATASET.policy.auto_send_low
+    policy.medium_requires_approval = DATASET.policy.medium_needs_approval
+    session.add(policy)
+    await session.flush()
+    return policy, True
+
+
 async def _get_or_add_item(
     session: AsyncSession, tenant_id: UUID, spec: ItemSeed
 ) -> tuple[CanonicalItem, bool]:
@@ -1592,9 +1615,10 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         changed = True
 
     settings, settings_created = await _get_or_add_settings(session, tenant_id)
+    policy, policy_created = await _get_or_add_policy(session, tenant_id)
     site, site_created = await _get_or_add_site(session, tenant_id)
-    del settings
-    changed |= settings_created or site_created
+    del settings, policy
+    changed |= settings_created or policy_created or site_created
 
     suppliers: dict[str, Supplier] = {}
     for supplier_spec in DATASET.suppliers:

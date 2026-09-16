@@ -13,6 +13,7 @@ from app.db.engine import _async_database_url
 from app.db.tenant import with_tenant
 from app.models.fx import FxRate
 from app.models.item import CanonicalItem, ItemPack
+from app.models.negotiation_policy import NegotiationPolicy
 from app.models.quote import QuoteLine, QuoteStatus, SupplierQuote
 from app.models.rfq import Rfq
 from app.models.supplier import Supplier, SupplierContact
@@ -88,6 +89,9 @@ async def seeded_tenant(
                     await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
                     await session.execute(
                         delete(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+                    )
+                    await session.execute(
+                        delete(NegotiationPolicy).where(NegotiationPolicy.tenant_id == tenant.id)
                     )
                 await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
                 await session.commit()

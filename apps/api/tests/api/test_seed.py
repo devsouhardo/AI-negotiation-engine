@@ -1,8 +1,10 @@
 """The Harbor Fresh Foods seed is complete, repeatable, and safe to reset."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from decimal import Decimal
 from uuid import uuid4
 
+import httpx
 import pytest
 from app.config import Settings
 from app.db.engine import _async_database_url
@@ -11,6 +13,7 @@ from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, RiskTier
+from app.models.negotiation_policy import NegotiationPolicy
 from app.models.quote import SupplierQuote
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier, SupplierContact
@@ -65,6 +68,9 @@ async def seeded_session(
                     await session.execute(delete(Supplier).where(Supplier.tenant_id == tenant.id))
                     await session.execute(
                         delete(TenantSettings).where(TenantSettings.tenant_id == tenant.id)
+                    )
+                    await session.execute(
+                        delete(NegotiationPolicy).where(NegotiationPolicy.tenant_id == tenant.id)
                     )
                 await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
                 await session.commit()
@@ -270,6 +276,31 @@ async def test_catalog_items_have_stable_supplier_sku(
             await session.scalars(select(CatalogItem).where(CatalogItem.tenant_id == tenant.id))
         ).all()
         assert {item.id: item.supplier_sku for item in items_again} == skus
+
+
+async def test_policy_endpoint_returns_seeded_score_minimum(
+    seeded_session: tuple[AsyncSession, Tenant],
+    client: httpx.AsyncClient,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        seeded = await session.scalar(
+            select(NegotiationPolicy).where(NegotiationPolicy.tenant_id == tenant.id)
+        )
+    # The seed writes the row itself; GET /policy must not be what creates it.
+    assert seeded is not None
+    assert seeded.min_supplier_score == 60
+    assert seeded.spend_high_threshold == Decimal("25000")
+
+    response = await client.get(
+        "/policy", headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == str(seeded.id)
+    assert body["min_supplier_score"] == 60
 
 
 async def test_reset_preserves_tenant_settings(

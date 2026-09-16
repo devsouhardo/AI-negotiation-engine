@@ -16,6 +16,7 @@ import { isAdmin, useRole } from "@/lib/auth";
 
 type Supplier = components["schemas"]["SupplierOut"];
 type SupplierProfile = components["schemas"]["SupplierProfile"];
+type NegotiationPolicy = components["schemas"]["NegotiationPolicyRead"];
 
 const NOT_AVAILABLE = "\u2003";
 
@@ -45,13 +46,37 @@ function missingField(title: string): ReactElement {
   return <span title={title}>{NOT_AVAILABLE}</span>;
 }
 
+// Reads the tenant's negotiation policy; the score minimum colors supplier scores.
+export function usePolicy() {
+  return useQuery({
+    queryKey: ["policy"],
+    queryFn: async (): Promise<NegotiationPolicy> => {
+      const { data } = await apiClient.GET("/policy");
+      if (data === undefined) throw new Error("The API returned no policy");
+      return data;
+    },
+  });
+}
+
 export function SupplierScore({
   score,
+  minimum,
 }: {
   score: string | null;
+  minimum?: number | undefined;
 }): ReactElement {
-  // TODO(#391): color below minimum once GET /policy exists.
-  return <span>{score === null ? NOT_AVAILABLE : formatDecimal(score)}</span>;
+  if (score === null) return <span>{NOT_AVAILABLE}</span>;
+  const belowMinimum = minimum !== undefined && Number(score) < minimum;
+  return (
+    <span
+      className={belowMinimum ? "text-bad" : undefined}
+      title={
+        belowMinimum ? `Below policy minimum ${String(minimum)}` : undefined
+      }
+    >
+      {formatDecimal(score)}
+    </span>
+  );
 }
 
 export const Route = createFileRoute("/suppliers/")({
@@ -84,6 +109,7 @@ export function SuppliersPage(): ReactElement {
     () => suppliersQuery.data ?? [],
     [suppliersQuery.data],
   );
+  const scoreMinimum = usePolicy().data?.min_supplier_score;
   const profileQueries = useQueries({
     queries: suppliers.map((supplier) => ({
       queryKey: ["supplier-profile", supplier.id],
@@ -221,7 +247,10 @@ export function SuppliersPage(): ReactElement {
                       </a>
                     </td>
                     <td className="py-3 pr-4 text-right">
-                      <SupplierScore score={supplier.score} />
+                      <SupplierScore
+                        score={supplier.score}
+                        minimum={scoreMinimum}
+                      />
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 text-right">
                       {profile === undefined
