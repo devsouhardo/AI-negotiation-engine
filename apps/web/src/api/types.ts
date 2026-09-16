@@ -4667,6 +4667,20 @@ export interface components {
      */
     Role: "admin" | "buyer";
     /**
+     * ScoreWeights
+     * @description Tenant-visible supplier score weights; rules/supplier_score.py renormalises them.
+     */
+    ScoreWeights: {
+      /** Accuracy */
+      accuracy: number;
+      /** Compliance */
+      compliance: number;
+      /** Price */
+      price: number;
+      /** Responsiveness */
+      responsiveness: number;
+    };
+    /**
      * SiteCreate
      * @description Fields accepted when creating a site.
      */
@@ -4992,6 +5006,18 @@ export interface components {
       region_locked_at: string | null;
       /** Retention Days */
       retention_days: number;
+      /**
+       * Score Weights
+       * @default {
+       *       "accuracy": 25,
+       *       "compliance": 15,
+       *       "price": 40,
+       *       "responsiveness": 20
+       *     }
+       */
+      score_weights: {
+        [key: string]: number;
+      };
       /** Single Site */
       single_site: boolean;
       tax_default: components["schemas"]["TaxDefault"];
@@ -5031,6 +5057,7 @@ export interface components {
       region?: components["schemas"]["Region"] | null;
       /** Retention Days */
       retention_days?: number | null;
+      score_weights?: components["schemas"]["ScoreWeights"] | null;
       /** Single Site */
       single_site?: boolean | null;
       tax_default?: components["schemas"]["TaxDefault"] | null;

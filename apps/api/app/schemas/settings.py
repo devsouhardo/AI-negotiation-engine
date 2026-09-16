@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.tenant_settings import DEFAULT_WON_DEFINITION
+from app.models.tenant_settings import DEFAULT_SCORE_WEIGHTS, DEFAULT_WON_DEFINITION
 
 
 class Region(StrEnum):
@@ -68,6 +68,25 @@ def _complete_checklist(value: object) -> dict[object, object]:
     return complete
 
 
+class ScoreWeights(BaseModel):
+    """Tenant-visible supplier score weights; rules/supplier_score.py renormalises them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    price: int = Field(ge=0)
+    accuracy: int = Field(ge=0)
+    responsiveness: int = Field(ge=0)
+    compliance: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def reject_all_zero(self) -> Self:
+        """A total of zero has no meaningful renormalisation."""
+
+        if self.price + self.accuracy + self.responsiveness + self.compliance == 0:
+            raise ValueError("score_weights must not all be zero")
+        return self
+
+
 class TenantSettingsRead(BaseModel):
     """Settings returned by the API, including derived lock and full checklist."""
 
@@ -86,6 +105,7 @@ class TenantSettingsRead(BaseModel):
     single_site: bool
     compare_across_sites: bool = False
     checklist: dict[ChecklistItem, ChecklistStatus]
+    score_weights: dict[str, int] = DEFAULT_SCORE_WEIGHTS
     created_at: datetime
     updated_at: datetime
 
@@ -121,6 +141,7 @@ class TenantSettingsUpdate(BaseModel):
     single_site: bool | None = None
     compare_across_sites: bool | None = None
     checklist: dict[ChecklistItem, ChecklistStatus] | None = None
+    score_weights: ScoreWeights | None = None
 
     _CURRENCY_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Z]{3}$")
 
@@ -141,6 +162,7 @@ __all__ = [
     "ChecklistItem",
     "ChecklistStatus",
     "Region",
+    "ScoreWeights",
     "TaxDefault",
     "TenantSettingsRead",
     "TenantSettingsUpdate",

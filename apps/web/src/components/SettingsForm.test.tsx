@@ -19,6 +19,7 @@ const createSettings = (overrides?: Partial<Settings>): Settings => ({
   single_site: false,
   compare_across_sites: false,
   checklist: {},
+  score_weights: { price: 40, accuracy: 25, responsiveness: 20, compliance: 15 },
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
   ...overrides,

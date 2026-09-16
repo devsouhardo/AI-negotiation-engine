@@ -95,6 +95,8 @@ async def update_settings(
         checklist = dict(settings.checklist)
         checklist.update({item.value: status.value for item, status in patch.checklist.items()})
         settings.checklist = checklist
+    if patch.score_weights is not None:
+        settings.score_weights = patch.score_weights.model_dump()
 
     await session.flush()
     # ``updated_at`` is a server-generated value and SQLAlchemy expires it

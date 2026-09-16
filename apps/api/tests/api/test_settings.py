@@ -9,10 +9,12 @@ import pytest
 from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
+from app.jobs.supplier_score import _tenant_weights
 from app.models.audit import AuditLog
 from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
+from app.rules.supplier_score import Weights
 from app.services.settings import lock_region
 from fastapi import FastAPI
 from sqlalchemy import delete, select
@@ -246,6 +248,42 @@ async def test_put_invalid_422(
 
     assert response.status_code == 422
     assert response.json()["type"] == "validation_error"
+
+
+@pytest.mark.asyncio
+async def test_score_weights_round_trip_and_job_reads_them(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "score-weights", TenantIds.first)
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    default = await client.get("/settings", headers=headers)
+    assert default.json()["score_weights"] == {
+        "price": 40,
+        "accuracy": 25,
+        "responsiveness": 20,
+        "compliance": 15,
+    }
+
+    new_weights = {"price": 50, "accuracy": 30, "responsiveness": 10, "compliance": 10}
+    updated = await client.put("/settings", headers=headers, json={"score_weights": new_weights})
+    assert updated.status_code == 200
+    assert updated.json()["score_weights"] == new_weights
+    assert (await client.get("/settings", headers=headers)).json()["score_weights"] == new_weights
+
+    async with with_tenant(db, tenant.id):
+        assert await _tenant_weights(db, tenant.id) == Weights(**new_weights)
+
+    for bad in (
+        {"price": 0, "accuracy": 0, "responsiveness": 0, "compliance": 0},
+        {"price": -1, "accuracy": 25, "responsiveness": 20, "compliance": 15},
+        {"price": 40, "accuracy": 25},
+        {"price": 40, "accuracy": 25, "responsiveness": 20, "compliance": 15, "extra": 1},
+    ):
+        rejected = await client.put("/settings", headers=headers, json={"score_weights": bad})
+        assert rejected.status_code == 422, bad
 
 
 @pytest.mark.asyncio

@@ -106,4 +106,4 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
         )
 
 
-__all__ = ["DEFAULT_WON_DEFINITION", "TenantSettings"]
+__all__ = ["DEFAULT_SCORE_WEIGHTS", "DEFAULT_WON_DEFINITION", "TenantSettings"]
