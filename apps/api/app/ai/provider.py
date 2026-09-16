@@ -360,7 +360,11 @@ class Provider:
         models = self.client().aio.models
         for attempt in range(_MAX_ATTEMPTS):
             try:
-                return await models.generate_content(model=model, contents=contents, config=config)
+                return await models.generate_content(
+                    model=model,
+                    contents=cast("genai_types.ContentListUnion", contents),
+                    config=config,
+                )
             except Exception as error:
                 if not _is_retryable(error) or attempt == _MAX_ATTEMPTS - 1:
                     raise
