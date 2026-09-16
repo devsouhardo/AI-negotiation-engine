@@ -1,8 +1,8 @@
 ---
 kind: signal
 category: friction
-frequency: 1
-sources: [issue-234, "PR #423"]
+frequency: 2
+sources: [issue-234, "PR #423", issue-262, "PR #429"]
 domain: [quote-comparison, issue-runner]
 status: open
 ---
@@ -15,3 +15,4 @@ Candidate fix: automate this linking step, either in `make seed` (seed both side
 
 ## Timeline
 2026-09-16 | #234's worker (quote comparison screen) escalated: real-browser verification blocked by 403 tenant_not_provisioned. Root-caused to the placeholder auth_org_id, fixed with a one-off UPDATE per the onboard-tenant runbook, reported to and approved by the user first since the runbook warns against reattaching an existing tenant to a new org without an approved decision (this was dev seed data, not a real customer tenant, so approved).
+2026-09-16 | Hit again independently while verifying #262 (approvals screen) in a separate isolated worktree/database, confirming this is not a one-off but a real, reproducible gap in `make seed` itself, not specific to any one issue's environment. Same one-off `UPDATE tenant SET auth_org_id = ...` fix applied against that throwaway verification database only (never committed, never touched shared infra). The candidate fix below is now confirmed worth doing rather than a hypothesis — two independent screen-verification runs have hit it the same way.
