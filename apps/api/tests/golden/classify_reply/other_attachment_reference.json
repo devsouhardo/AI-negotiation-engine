@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "other"
+  },
+  "last_sent": "Could you send updated pricing for the full catalog?",
+  "reply": "Please see the attached spreadsheet for our updated pricing.",
+  "subject": "Re: Catalog pricing"
+}

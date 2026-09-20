@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "other"
+  },
+  "last_sent": "Please review our revised terms and let us know by Friday.",
+  "reply": "Thanks, we'll review internally and get back to you by Friday.",
+  "subject": "Re: Revised terms"
+}

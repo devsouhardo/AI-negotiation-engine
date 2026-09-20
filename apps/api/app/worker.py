@@ -8,6 +8,7 @@ to finish before the process exits.
 import asyncio
 import signal
 
+import app.jobs.classify_reply
 import app.jobs.cleanup
 import app.jobs.fx
 import app.jobs.handlers

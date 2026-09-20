@@ -16,11 +16,14 @@ from app.errors import Conflict, NotFound, ValidationFailed
 from app.jobs.queue import enqueue
 from app.models.document import Document, DocumentStatus, set_status_and_audit
 from app.models.item import ItemPack
+from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
+from app.rules.types import NormalizedPrice
 from app.schemas.review import (
     AttributeSupplierAction,
+    ClassifyReplyManualAction,
     ConfirmPackAction,
     ConfirmTaxAction,
     DiscardAction,
@@ -29,6 +32,7 @@ from app.schemas.review import (
 )
 from app.services.audit import audit, snapshot
 from app.services.items import confirm_pack
+from app.services.negotiation_fsm import Event, transition
 
 
 async def route_to_review(  # noqa: PLR0913 -- public routing helper contract
@@ -224,6 +228,62 @@ async def _mark_sender_trusted(
     await session.flush()
 
 
+async def _apply_manual_classification(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: ClassifyReplyManualAction,
+    actor: Principal,
+) -> None:
+    if item.subject_type != "negotiation_message":
+        raise _invalid_action(item, action)
+    message = await session.get(NegotiationMessage, item.subject_id)
+    if message is None:
+        raise NotFound(f"Negotiation message {item.subject_id} was not found")
+    negotiation = await session.get(Negotiation, message.negotiation_id)
+    if negotiation is None:
+        raise NotFound(f"Negotiation {message.negotiation_id} was not found")
+
+    # Import lazily: the classify_reply job imports this module to route
+    # review items, while manual resolution imports the job's normalization
+    # helper to land on the same landed price the automated path would use.
+    from app.jobs.classify_reply import normalize_reply_price  # noqa: PLC0415
+
+    kind_event = {
+        "accept": Event.CLASSIFY_ACCEPT,
+        "counter": Event.CLASSIFY_COUNTER,
+        "reject": Event.CLASSIFY_REJECT,
+    }
+
+    classification: dict[str, object] = {"kind": action.kind, "source": "manual"}
+    if action.currency is not None:
+        classification["currency"] = action.currency
+    if action.terms_days is not None:
+        classification["terms_days"] = action.terms_days
+    if action.incoterm is not None:
+        classification["incoterm"] = action.incoterm
+    if action.counter_price is not None:
+        currency = action.currency or negotiation.currency
+        normalized = await normalize_reply_price(
+            session,
+            negotiation,
+            action.counter_price,
+            currency,
+            datetime.now(UTC).date(),
+            action.incoterm,
+        )
+        classification["counter_price"] = (
+            str(normalized.landed_unit_price)
+            if isinstance(normalized, NormalizedPrice)
+            else str(action.counter_price)
+        )
+    message.classification = classification
+    await session.flush()
+
+    event = kind_event.get(action.kind)
+    if event is not None:
+        await transition(session, negotiation, event, actor, message=message)
+
+
 async def resolve(
     session: AsyncSession,
     item: ReviewItem,
@@ -244,6 +304,7 @@ async def resolve(
         "confirm_tax": ReviewKind.TAX_UNRESOLVED.value,
         "attribute_supplier": ReviewKind.SENDER_MISMATCH.value,
         "mark_sender_trusted": ReviewKind.SENDER_MISMATCH.value,
+        "classify_reply_manual": ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,
         "discard": None,
     }[action.action]
     if valid_kind is not None and item.kind != valid_kind:
@@ -258,6 +319,8 @@ async def resolve(
         await _attribute_supplier(session, item, action)
     elif isinstance(action, MarkSenderTrustedAction):
         await _mark_sender_trusted(session, item, action, actor)
+    elif isinstance(action, ClassifyReplyManualAction):
+        await _apply_manual_classification(session, item, action, actor)
     elif isinstance(action, DiscardAction):
         pass
 

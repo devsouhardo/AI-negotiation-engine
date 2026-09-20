@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "1.15",
+    "kind": "counter"
+  },
+  "last_sent": "Would you accept Net 45 terms at the current price?",
+  "reply": "We can do Net 45, but only if the price moves to $1.15/unit.",
+  "subject": "Re: Payment terms"
+}

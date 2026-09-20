@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "3.75",
+    "kind": "accept"
+  },
+  "last_sent": "Would $3.75/unit work for this batch?",
+  "reply": "Yes, $3.75/unit works for us.",
+  "subject": "Re: Batch pricing"
+}

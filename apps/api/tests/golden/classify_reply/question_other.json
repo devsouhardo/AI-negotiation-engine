@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "other"
+  },
+  "last_sent": "Could you offer $2.50/unit FOB for the pallets, Net 30?",
+  "reply": "Happy to look into this - can you confirm the delivery site and required lead time first?",
+  "subject": "Re: Pallets quote"
+}

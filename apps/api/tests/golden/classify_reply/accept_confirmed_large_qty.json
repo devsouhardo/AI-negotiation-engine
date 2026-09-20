@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "0.60",
+    "kind": "accept"
+  },
+  "last_sent": "Can you confirm $0.60/unit DAP for 50,000 units, Net 30?",
+  "reply": "Confirmed at $0.60/unit DAP for 50,000 units, Net 30.",
+  "subject": "Re: Large order confirmation"
+}

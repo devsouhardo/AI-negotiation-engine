@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "1.05",
+    "kind": "counter"
+  },
+  "last_sent": "Can you offer $1.10/unit for 1,000+ units?",
+  "reply": "For 1,000+ units we can do $1.05/unit, Net 30.",
+  "subject": "Re: Volume pricing"
+}

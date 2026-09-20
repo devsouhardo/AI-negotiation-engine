@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "reject"
+  },
+  "last_sent": "Would you be able to match $1.10/case for canned tomatoes, Net 30?",
+  "reply": "Unfortunately we can't go below our list price on this item. Thanks for considering us.",
+  "subject": "Re: Canned tomatoes pricing"
+}

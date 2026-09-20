@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "reject"
+  },
+  "last_sent": "Can you hold last quarter's price of $3.50/unit?",
+  "reply": "Raw material costs have gone up, so we can't hold that price this quarter. Sorry.",
+  "subject": "Re: Price hold request"
+}

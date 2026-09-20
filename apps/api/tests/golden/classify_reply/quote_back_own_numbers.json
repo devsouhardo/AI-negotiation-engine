@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "accept"
+  },
+  "last_sent": "Our target is $0.40/lb FOB, Net 30 for the chicken order.",
+  "reply": "> Our target is $0.40/lb FOB, Net 30 for the chicken order.\n\nConfirmed, that works for us.",
+  "subject": "Re: Chicken order pricing"
+}

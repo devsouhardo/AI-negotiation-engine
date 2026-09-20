@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "other"
+  },
+  "last_sent": "Just checking in on our open quote request.",
+  "reply": "Note that as of next month our list prices will increase 4% across the board; happy to lock in current pricing if you order this week.",
+  "subject": "Re: Pricing update notice"
+}

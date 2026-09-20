@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "0.99",
+    "kind": "counter"
+  },
+  "last_sent": "We're asking for GBP0.90/unit DDP, Net 15.",
+  "reply": "We can do GBP0.99/unit DDP, Net 15.",
+  "subject": "Re: UK delivery pricing"
+}

@@ -1912,6 +1912,30 @@ export interface components {
      */
     ChecklistStatus: "done" | "pending";
     /**
+     * ClassifyReplyManualAction
+     * @description Apply a human's classification of a supplier reply the model could not.
+     */
+    ClassifyReplyManualAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "classify_reply_manual";
+      /** Counter Price */
+      counter_price?: number | string | null;
+      /** Currency */
+      currency?: string | null;
+      /** Incoterm */
+      incoterm?: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "accept" | "counter" | "reject" | "other";
+      /** Terms Days */
+      terms_days?: number | null;
+    };
+    /**
      * CompareAssumption
      * @description A non-blocking assumption carried into a comparable result.
      */
@@ -9442,6 +9466,7 @@ export interface operations {
           | components["schemas"]["ConfirmTaxAction"]
           | components["schemas"]["AttributeSupplierAction"]
           | components["schemas"]["MarkSenderTrustedAction"]
+          | components["schemas"]["ClassifyReplyManualAction"]
           | components["schemas"]["DiscardAction"];
       };
     };

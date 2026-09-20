@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "reject"
+  },
+  "last_sent": "Could you match our competitor's offer of $0.90/unit?",
+  "reply": "We're not able to match that price at this time.",
+  "subject": "Re: Competitor pricing"
+}

@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "1.25",
+    "kind": "counter"
+  },
+  "last_sent": "Could you do $1.20/unit, Net 30 on the replacement parts?",
+  "reply": "We could manage $1.25/unit, Net 30.",
+  "subject": "Re: Replacement parts"
+}

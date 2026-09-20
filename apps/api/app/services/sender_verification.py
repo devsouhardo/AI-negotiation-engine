@@ -129,6 +129,13 @@ async def verify_document_sender(session: AsyncSession, document_id: UUID) -> Se
             idempotency_key=f"classify_document:{document.id}",
             tenant_id=tenant_id,
         )
+        await enqueue(
+            session,
+            "classify_reply",
+            {"document_id": str(document.id)},
+            idempotency_key=f"classify_reply:{document.id}",
+            tenant_id=tenant_id,
+        )
 
     await session.flush()
     return verdict

@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "0.40",
+    "kind": "accept"
+  },
+  "last_sent": "Would $0.40/unit FOB, Net 30 work?",
+  "reply": "Yes, $0.40/unit FOB Net 30 works for us.",
+  "subject": "Re: Pricing confirmation"
+}

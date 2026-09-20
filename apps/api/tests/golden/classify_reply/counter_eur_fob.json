@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "0.52",
+    "kind": "counter"
+  },
+  "last_sent": "We're asking for EUR0.45/unit FOB, Net 60 on the gloves order.",
+  "reply": "We can offer EUR0.52/unit FOB, Net 60 for this order.",
+  "subject": "Re: Nitrile gloves pricing"
+}

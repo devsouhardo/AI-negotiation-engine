@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": null,
+    "kind": "counter"
+  },
+  "last_sent": "Could you offer 5% off list price for this order?",
+  "reply": "We could manage a 3% discount off list for this order.",
+  "subject": "Re: Discount request"
+}

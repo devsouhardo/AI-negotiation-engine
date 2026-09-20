@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "0.455",
+    "kind": "accept"
+  },
+  "last_sent": "Can you confirm 0.455 DAP Newark, Net 45 for 120k units?",
+  "reply": "0.455 DAP Newark Net 45 confirmed for 120k units.",
+  "subject": "Re: Confirming pricing"
+}

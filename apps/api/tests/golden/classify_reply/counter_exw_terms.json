@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "2.10",
+    "kind": "counter"
+  },
+  "last_sent": "We're proposing $2.00/unit EXW, Net 30 for the fixtures.",
+  "reply": "We can offer $2.10/unit EXW, Net 45.",
+  "subject": "Re: Fixtures pricing"
+}

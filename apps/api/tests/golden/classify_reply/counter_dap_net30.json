@@ -1,0 +1,9 @@
+{
+  "expected": {
+    "counter_price": "0.468",
+    "kind": "counter"
+  },
+  "last_sent": "Hi, following up on the chicken breast pallets - could you do $0.40/lb DAP, Net 30 for 120,000 units?",
+  "reply": "Thanks for reaching out. The best we can do is 0.468 DAP, Net 30 for that volume.",
+  "subject": "Re: Chicken breast pallets - quote"
+}

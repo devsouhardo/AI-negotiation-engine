@@ -55,11 +55,25 @@ class DiscardAction(BaseModel):
     action: Literal["discard"]
 
 
+class ClassifyReplyManualAction(BaseModel):
+    """Apply a human's classification of a supplier reply the model could not."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["classify_reply_manual"]
+    kind: Literal["accept", "counter", "reject", "other"]
+    counter_price: Decimal | None = Field(default=None, gt=0)
+    currency: str | None = None
+    terms_days: int | None = Field(default=None, ge=0)
+    incoterm: str | None = None
+
+
 ResolveAction = Annotated[
     ConfirmPackAction
     | ConfirmTaxAction
     | AttributeSupplierAction
     | MarkSenderTrustedAction
+    | ClassifyReplyManualAction
     | DiscardAction,
     Field(discriminator="action"),
 ]
@@ -89,6 +103,7 @@ class ReviewItemOut(BaseModel):
 
 __all__ = [
     "AttributeSupplierAction",
+    "ClassifyReplyManualAction",
     "ConfirmPackAction",
     "ConfirmTaxAction",
     "DiscardAction",

@@ -90,6 +90,8 @@ class ParsedEmail:
     text: str
     attachments: tuple[Attachment, ...]
     forward_kind: Literal["none", "attached", "inline", "nested"]
+    in_reply_to: str | None = None
+    references: tuple[str, ...] = ()
 
 
 class _TextExtractor(HTMLParser):
@@ -132,6 +134,12 @@ def _parse_message_id(header: object) -> str | None:
         return None
     message_id = str(header).strip()
     return message_id or None
+
+
+def _parse_references(header: object) -> tuple[str, ...]:
+    if header is None:
+        return ()
+    return tuple(str(header).split())
 
 
 def _sanitize_filename(filename: str | None, ordinal: int) -> str:
@@ -236,6 +244,11 @@ def parse_eml(raw: bytes) -> ParsedEmail:
     subject = str(msg.get("Subject", "") or "")
     text = _extract_text(msg)
     attachments = _extract_attachments(msg)
+    # In-Reply-To/References identify what THIS message (the outer one) is
+    # replying to; a forward's embedded original message never carries that
+    # relationship, so these always come from the outer headers.
+    in_reply_to = _parse_message_id(msg.get("In-Reply-To"))
+    references = _parse_references(msg.get("References"))
 
     rfc822_parts = [part for part in msg.walk() if part.get_content_type() == "message/rfc822"]
     if rfc822_parts:
@@ -253,6 +266,8 @@ def parse_eml(raw: bytes) -> ParsedEmail:
             text=text,
             attachments=attachments,
             forward_kind="nested" if len(rfc822_parts) > 1 else "attached",
+            in_reply_to=in_reply_to,
+            references=references,
         )
 
     inline_from = _detect_inline_forward(text)
@@ -267,6 +282,8 @@ def parse_eml(raw: bytes) -> ParsedEmail:
             text=text,
             attachments=attachments,
             forward_kind="inline",
+            in_reply_to=in_reply_to,
+            references=references,
         )
 
     return ParsedEmail(
@@ -279,6 +296,8 @@ def parse_eml(raw: bytes) -> ParsedEmail:
         text=text,
         attachments=attachments,
         forward_kind="none",
+        in_reply_to=in_reply_to,
+        references=references,
     )
 
 
@@ -369,6 +388,10 @@ async def store_parsed(
         "forward_kind": parsed.forward_kind,
         "forwarded_by": _sender_meta(parsed.forwarded_by),
         "attachment_document_ids": [str(child_id) for child_id in linked_ids],
+        "text": parsed.text,
+        "in_reply_to": parsed.in_reply_to,
+        "references": list(parsed.references),
+        "subject": parsed.subject,
     }
     if len(parsed.text) >= _MAX_TEXT_CHARS:
         document.meta["text_truncated"] = True
