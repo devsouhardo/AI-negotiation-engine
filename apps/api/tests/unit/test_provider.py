@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from app.ai.errors import CassetteMissing, ModelRefused, ModelUnavailable, SchemaMismatch
+from app.ai.prompts import load
+from app.ai.prompts.schemas import PingResponse
 from app.ai.provider import (
     MARKER_LINE,
     Prompt,
@@ -333,23 +335,13 @@ async def test_unknown_model_pricing_gives_null_cost_and_warning(
     assert "unknown" in caplog.text.lower()
 
 
-class Pong(BaseModel):
-    reply: str
-
-
-PING = Prompt(
-    name="ping",
-    version="v1",
-    system_text="You are a connectivity check. Answer the user's greeting in one short sentence.",
-)
-
-
 async def test_ping_cassette_replays(settings: Settings) -> None:
     """Replays the committed ping cassette recorded once against Vertex AI.
 
     Re-record it live (Doppler supplies the project, region and service account):
 
-        AI_CASSETTES=record doppler run -- uv run pytest tests/unit/test_provider.py -k ping
+        doppler run --project apron --config dev -- env AI_CASSETTES=record \
+            uv run pytest tests/unit/test_provider.py -k ping
     """
 
     mode = os.environ.get("AI_CASSETTES") or "replay"
@@ -366,7 +358,11 @@ async def test_ping_cassette_replays(settings: Settings) -> None:
     )
 
     result = await gateway.complete_structured(
-        prompt=PING, schema=Pong, user_blocks=[TrustedText("ping")], subject=None, case="ping"
+        prompt=load("ping"),
+        schema=PingResponse,
+        user_blocks=[TrustedText("ping")],
+        subject=None,
+        case="ping",
     )
 
     assert result.value.reply

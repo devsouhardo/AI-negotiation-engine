@@ -19,6 +19,7 @@ dependencies = [
   "pyjwt[crypto]",
   "pydantic-settings",
   "python-multipart",
+  "pyyaml",
   "sentry-sdk[fastapi]",
   "sqlalchemy[asyncio]",
   "structlog",
@@ -37,6 +38,7 @@ dev = [
   "pytest-asyncio",
   "reportlab>=5.0.1",
   "ruff",
+  "syrupy",
 ]
 
 [tool.pytest.ini_options]
