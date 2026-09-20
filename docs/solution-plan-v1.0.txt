@@ -470,8 +470,12 @@ Won definition Supplier-written confirmation; manual agreed price
 allowed with buyer evidence. 
 Retention 365 days default; minimum 30 days where policy 
 permits. 
-Data residency Default US; region-pinned tenant configuration 
-where required. 
+Data residency Default US; region-pinned tenant configuration
+where required. Current exception: Google Cloud Vertex AI runs on the global
+endpoint, not a pinned US region, because the Gemini 3.x models this
+deployment calls are not yet served from any pinned region for this project;
+see docs/security/subprocessors.md for the authoritative current position and
+the pending pilot notification under docs/security/change-checklist.md.
 Autonomy Human sends supplier messages in MVP. 
 Supplier pricing confidentiality Do not cite unless explicitly permitted. 
 Weekly digest Enabled by default. 
