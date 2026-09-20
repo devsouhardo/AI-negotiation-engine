@@ -33,6 +33,7 @@ from app.rules.confidence import assess
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 from app.services import baseline as baseline_service
 from app.services import evidence as evidence_service
+from app.services import savings as savings_service
 from app.services.audit import Actor, audit, snapshot
 
 __all__ = ["Detected", "reconcile", "run_detectors", "scan_item", "title_for", "upsert"]
@@ -594,6 +595,10 @@ async def upsert(
         after=cast("dict[str, object]", snapshot(opportunity)),
         actor=actor,
     )
+    # #264: identified_savings is computed once, right here, and never
+    # recomputed -- a later rescan only updates the opportunity row above,
+    # never this savings event.
+    await savings_service.mark_identified(session, opportunity, actor=actor)
     await _build_evidence_chain(session, opportunity, detected, actor=actor)
     return opportunity
 

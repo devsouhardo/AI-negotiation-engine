@@ -20,6 +20,7 @@ from app.models.negotiation_policy import NegotiationPolicy
 from app.models.opportunity import Opportunity
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
+from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
@@ -436,6 +437,11 @@ async def seeded_tenant(
                         delete(EvidenceLink).where(EvidenceLink.tenant_id == tenant.id)
                     )
                     await session.execute(delete(Evidence).where(Evidence.tenant_id == tenant.id))
+                    # #264: scanning now creates a savings_event per identified
+                    # opportunity, which foreign-keys to it -- delete first.
+                    await session.execute(
+                        delete(SavingsEvent).where(SavingsEvent.tenant_id == tenant.id)
+                    )
                     await session.execute(
                         delete(Opportunity).where(Opportunity.tenant_id == tenant.id)
                     )

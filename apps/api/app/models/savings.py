@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TenantMixin, TimestampMixin, uuid7
+from app.models.opportunity import OpportunityConfidence
 
 if TYPE_CHECKING:
     from app.models.approval import Approval
@@ -71,6 +72,12 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
         default=SavingsStage.IDENTIFIED.value,
         server_default=SavingsStage.IDENTIFIED.value,
     )
+    confidence: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default=OpportunityConfidence.VERIFIED.value,
+        server_default=OpportunityConfidence.VERIFIED.value,
+    )
 
     canonical_item: Mapped["CanonicalItem"] = relationship()
     supplier: Mapped["Supplier"] = relationship()
@@ -82,6 +89,10 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
         CheckConstraint(
             "status IN ('identified', 'asked', 'agreed', 'realized', 'cancelled')",
             name="valid_status",
+        ),
+        CheckConstraint(
+            "confidence IN ('verified', 'probable')",
+            name="valid_confidence",
         ),
         CheckConstraint(
             "realized_price IS NULL OR agreed_price IS NOT NULL",
@@ -130,6 +141,7 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
         invoice_ids: list[UUID] | None = None,
         approval_id: UUID | None = None,
         status: SavingsStage = SavingsStage.IDENTIFIED,
+        confidence: OpportunityConfidence | str = OpportunityConfidence.VERIFIED,
     ) -> Self:
         """Build a savings event with an application-generated UUID."""
 
@@ -160,6 +172,9 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
             invoice_ids=[] if invoice_ids is None else invoice_ids,
             approval_id=approval_id,
             status=status.value,
+            confidence=(
+                confidence.value if isinstance(confidence, OpportunityConfidence) else confidence
+            ),
         )
 
 

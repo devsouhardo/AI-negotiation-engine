@@ -16,7 +16,7 @@ from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine
-from app.models.savings import SavingsEvent, SavingsStage
+from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
 from app.rules.reassess import Recommendation, currency_minor_unit, reassess
@@ -591,14 +591,13 @@ async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request f
             agreed_savings=savings_delta,
             evidence_ids=evidence_ids,
             approval_id=None if approval is None else approval.id,
+            actor=actor,
         )
         if opportunity is not None:
             opportunity.status = OpportunityStatus.WON.value
         updated = await transition(session, locked, Event.CLOSE_WON, actor, note=note)
     else:
-        savings_event.status = SavingsStage.CANCELLED.value
-        session.add(savings_event)
-        await session.flush()
+        await savings_service.cancel(session, savings_event, "negotiation_lost", actor=actor)
         if opportunity is not None:
             opportunity.status = OpportunityStatus.LOST.value
         updated = await transition(session, locked, Event.CLOSE_LOST, actor, note=note)
