@@ -3302,6 +3302,22 @@ export interface components {
       /** Warnings */
       warnings: string[];
     };
+    /**
+     * MarkSenderTrustedAction
+     * @description Mark a sender as trusted for a known supplier, update contact, and re-enqueue parsing.
+     */
+    MarkSenderTrustedAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "mark_sender_trusted";
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+    };
     /** MinVolumeConstraint */
     MinVolumeConstraint: {
       /** Clause Ref */
@@ -8962,6 +8978,7 @@ export interface operations {
           | components["schemas"]["ConfirmPackAction"]
           | components["schemas"]["ConfirmTaxAction"]
           | components["schemas"]["AttributeSupplierAction"]
+          | components["schemas"]["MarkSenderTrustedAction"]
           | components["schemas"]["DiscardAction"];
       };
     };

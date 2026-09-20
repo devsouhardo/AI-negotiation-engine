@@ -35,7 +35,13 @@ from app.config import get_settings
 from app.db.base import uuid7
 from app.integrations.storage import get_storage
 from app.jobs.queue import enqueue
-from app.models.document import Document, DocumentKind, DocumentStatus, set_status_and_audit
+from app.models.document import (
+    Document,
+    DocumentKind,
+    DocumentSource,
+    DocumentStatus,
+    set_status_and_audit,
+)
 from app.services.audit import audit
 
 _MAX_TEXT_CHARS = 200_000
@@ -369,6 +375,15 @@ async def store_parsed(
 
     if document.status == DocumentStatus.RECEIVED.value:
         await set_status_and_audit(session, document, DocumentStatus.PARSED)
+
+    if document.kind == DocumentKind.EMAIL.value or document.source == DocumentSource.EMAIL.value:
+        await enqueue(
+            session,
+            "verify_sender",
+            {"document_id": str(document.id)},
+            idempotency_key=f"verify_sender:{document.id}",
+            tenant_id=tenant_id,
+        )
 
     await audit(
         session,

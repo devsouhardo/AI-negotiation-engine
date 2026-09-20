@@ -65,6 +65,10 @@ def _settings_values() -> dict[str, object]:
         "ENV": _env_or("ENV", "local"),
         "APP_BASE_URL": _env_or("APP_BASE_URL", "http://localhost:8000"),
         "WEB_BASE_URL": _env_or("WEB_BASE_URL", "http://localhost:5173"),
+        "INBOUND_EMAIL_HMAC_SECRET": _env_or(
+            "INBOUND_EMAIL_HMAC_SECRET", "test-inbound-email-secret-key"
+        ),
+        "INBOUND_EMAIL_DOMAIN": _env_or("INBOUND_EMAIL_DOMAIN", "inbound.example.test"),
     }
 
 

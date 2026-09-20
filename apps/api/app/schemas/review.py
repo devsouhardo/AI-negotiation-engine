@@ -38,6 +38,15 @@ class AttributeSupplierAction(BaseModel):
     supplier_id: UUID
 
 
+class MarkSenderTrustedAction(BaseModel):
+    """Mark a sender as trusted for a known supplier, update contact, and re-enqueue parsing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["mark_sender_trusted"]
+    supplier_id: UUID
+
+
 class DiscardAction(BaseModel):
     """Dismiss a review item without applying a domain change."""
 
@@ -47,7 +56,11 @@ class DiscardAction(BaseModel):
 
 
 ResolveAction = Annotated[
-    ConfirmPackAction | ConfirmTaxAction | AttributeSupplierAction | DiscardAction,
+    ConfirmPackAction
+    | ConfirmTaxAction
+    | AttributeSupplierAction
+    | MarkSenderTrustedAction
+    | DiscardAction,
     Field(discriminator="action"),
 ]
 
@@ -79,6 +92,7 @@ __all__ = [
     "ConfirmPackAction",
     "ConfirmTaxAction",
     "DiscardAction",
+    "MarkSenderTrustedAction",
     "ResolveAction",
     "ReviewItemOut",
 ]

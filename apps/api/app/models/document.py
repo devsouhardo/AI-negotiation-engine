@@ -138,6 +138,12 @@ class Document(TimestampMixin, TenantMixin, Base):
         default=DocumentStatus.RECEIVED,
         server_default=DocumentStatus.RECEIVED.value,
     )
+    sender_status: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="unchecked",
+        server_default="unchecked",
+    )
     parent_document_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("document.id", ondelete="SET NULL"), nullable=True
     )
@@ -173,7 +179,12 @@ class Document(TimestampMixin, TenantMixin, Base):
             ")",
             name="valid_status",
         ),
+        CheckConstraint(
+            "sender_status IN ('unchecked', 'verified', 'unknown', 'mismatch')",
+            name="valid_sender_status",
+        ),
         Index("ix_document_tenant_status", "tenant_id", "status"),
+        Index("ix_document_tenant_sender_status", "tenant_id", "sender_status"),
         Index("ix_document_tenant_kind", "tenant_id", "kind"),
         Index("ix_document_tenant_supplier", "tenant_id", "supplier_id"),
         Index(
@@ -260,6 +271,9 @@ def set_status(
     current = DocumentStatus(document.status)
     target = DocumentStatus(new)
     if target in _OPEN_TRANSITION_STATUSES:
+        document.status = target.value
+    elif current == DocumentStatus.QUARANTINED and target == DocumentStatus.RECEIVED:
+        # Deliberate re-entry transition when quarantined document is resolved
         document.status = target.value
     elif target in _LINEAR_STATUSES:
         if current not in _LINEAR_STATUSES:

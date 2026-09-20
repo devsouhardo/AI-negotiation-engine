@@ -6,22 +6,25 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import Principal
 from app.db.base import uuid7
 from app.db.guard import current_tenant_id
 from app.errors import Conflict, NotFound, ValidationFailed
-from app.models.document import Document
+from app.jobs.queue import enqueue
+from app.models.document import Document, DocumentStatus, set_status_and_audit
 from app.models.item import ItemPack
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
-from app.models.supplier import Supplier
+from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.schemas.review import (
     AttributeSupplierAction,
     ConfirmPackAction,
     ConfirmTaxAction,
     DiscardAction,
+    MarkSenderTrustedAction,
     ResolveAction,
 )
 from app.services.audit import audit, snapshot
@@ -167,6 +170,60 @@ async def _attribute_supplier(
     await session.flush()
 
 
+async def _mark_sender_trusted(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: MarkSenderTrustedAction,
+    actor: Principal,
+) -> None:
+    if item.subject_type != "document":
+        raise _invalid_action(item, action)
+    document = await session.scalar(select(Document).where(Document.id == item.subject_id))
+    if document is None:
+        raise NotFound(f"Document {item.subject_id} was not found")
+    supplier = await session.scalar(select(Supplier).where(Supplier.id == action.supplier_id))
+    if supplier is None:
+        raise NotFound(f"Supplier {action.supplier_id} was not found")
+
+    document.sender_status = "verified"
+    document.supplier_id = supplier.id
+    await set_status_and_audit(
+        session,
+        document,
+        DocumentStatus.RECEIVED,
+        reason="sender_mismatch resolved: mark_sender_trusted",
+        actor=actor,
+    )
+
+    original_from = document.meta.get("original_from")
+    if isinstance(original_from, dict) and "address" in original_from:
+        addr = str(original_from["address"]).strip().lower()
+        if addr:
+            display_name = str(original_from.get("display_name") or "").strip() or None
+            contact = SupplierContact.new(
+                tenant_id=item.tenant_id,
+                supplier_id=supplier.id,
+                email=addr,
+                name=display_name,
+                source=ContactSource.EMAIL,
+            )
+            try:
+                async with session.begin_nested():
+                    session.add(contact)
+                    await session.flush()
+            except IntegrityError:
+                pass
+
+    await enqueue(
+        session,
+        "parse_document",
+        {"document_id": str(document.id)},
+        idempotency_key=f"parse_document:{document.id}:retry",
+        tenant_id=item.tenant_id,
+    )
+    await session.flush()
+
+
 async def resolve(
     session: AsyncSession,
     item: ReviewItem,
@@ -186,6 +243,7 @@ async def resolve(
         "confirm_pack": ReviewKind.PACK_UNRESOLVED.value,
         "confirm_tax": ReviewKind.TAX_UNRESOLVED.value,
         "attribute_supplier": ReviewKind.SENDER_MISMATCH.value,
+        "mark_sender_trusted": ReviewKind.SENDER_MISMATCH.value,
         "discard": None,
     }[action.action]
     if valid_kind is not None and item.kind != valid_kind:
@@ -198,6 +256,8 @@ async def resolve(
         await _confirm_tax(session, item, action)
     elif isinstance(action, AttributeSupplierAction):
         await _attribute_supplier(session, item, action)
+    elif isinstance(action, MarkSenderTrustedAction):
+        await _mark_sender_trusted(session, item, action, actor)
     elif isinstance(action, DiscardAction):
         pass
 
