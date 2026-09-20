@@ -2,21 +2,26 @@
 
 import dataclasses
 from decimal import Decimal, InvalidOperation
-from typing import cast
+from typing import Literal, cast
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import Principal
 from app.errors import Conflict, NotFound, ValidationFailed
+from app.models.approval import Approval
+from app.models.document import Document
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine
-from app.models.savings import SavingsEvent
+from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
 from app.rules.reassess import Recommendation, currency_minor_unit, reassess
+from app.rules.savings import agreed as agreed_savings_of
+from app.services import savings as savings_service
 from app.services.audit import audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 from app.services.policy import get_or_create_policy
@@ -380,8 +385,255 @@ async def accept_counter(
     return updated, message
 
 
+def _is_written_confirmation(message: NegotiationMessage) -> bool:
+    """Whether one inbound message is usable written evidence of acceptance."""
+
+    classification = message.classification or {}
+    if classification.get("kind") == "accept" and classification.get("quoted_span"):
+        return True
+    return classification.get("written_confirmation") is True
+
+
+def _confirmation_message(
+    negotiation: Negotiation, confirmation_message_id: UUID | None
+) -> NegotiationMessage | None:
+    """The inbound message that stands as written confirmation, if any.
+
+    Picks the caller's explicit ``confirmation_message_id`` when given (only
+    if it is actually usable evidence), otherwise the latest one.
+    """
+
+    candidates = [
+        message
+        for message in negotiation.messages
+        if message.direction == "in" and _is_written_confirmation(message)
+    ]
+    if confirmation_message_id is not None:
+        return next((m for m in candidates if m.id == confirmation_message_id), None)
+    return candidates[-1] if candidates else None
+
+
+def _message_price(message: NegotiationMessage) -> Decimal | None:
+    raw = (message.classification or {}).get("counter_price")
+    if not isinstance(raw, str):
+        return None
+    try:
+        price = Decimal(raw)
+    except InvalidOperation:
+        return None
+    return price if price.is_finite() and price > 0 else None
+
+
+def _latest_counter_price(negotiation: Negotiation) -> Decimal | None:
+    for message in reversed(negotiation.messages):
+        if message.direction == "in" and (message.classification or {}).get("kind") == "counter":
+            return _message_price(message)
+    return None
+
+
+def _price_range(
+    negotiation: Negotiation, counter_price: Decimal | None
+) -> tuple[Decimal, Decimal]:
+    """The counter-or-target range a manually recorded agreed price must fall in."""
+
+    high = counter_price if counter_price is not None else negotiation.walk_away_price
+    bounds = [value for value in (negotiation.target_price, high) if value is not None]
+    if len(bounds) < 2:  # noqa: PLR2004 -- both a low and a high bound are required, not a count
+        raise Conflict(
+            "Negotiation has no target and walk-away prices",
+            type="negotiation_targets_missing",
+            title="Negotiation targets are required",
+        )
+    return min(bounds), max(bounds)
+
+
+async def _sent_ask_approval(session: AsyncSession, negotiation: Negotiation) -> Approval | None:
+    """The approval that authorised the negotiation's most recently sent ask."""
+
+    sent_ids = [
+        message.id
+        for message in negotiation.messages
+        if message.direction == "out" and message.status == "sent"
+    ]
+    if not sent_ids:
+        return None
+    return cast(
+        "Approval | None",
+        await session.scalar(
+            select(Approval)
+            .where(
+                Approval.tenant_id == negotiation.tenant_id,
+                Approval.subject_type == "negotiation_message",
+                Approval.subject_id.in_(sent_ids),
+            )
+            .order_by(Approval.created_at.desc(), Approval.id.desc())
+            .limit(1)
+        ),
+    )
+
+
+async def _resolve_won_evidence(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    *,
+    agreed_price: Decimal | None,
+    confirmation_message_id: UUID | None,
+    manual_evidence_document_id: UUID | None,
+) -> tuple[Decimal, list[UUID]]:
+    """The agreed price and its evidence ids, or a 422 if won has no real evidence."""
+
+    confirmation = _confirmation_message(negotiation, confirmation_message_id)
+    evidence_ids: list[UUID]
+    resolved_price: Decimal | None
+
+    if confirmation is not None:
+        resolved_price = agreed_price if agreed_price is not None else _message_price(confirmation)
+        evidence_ids = [confirmation.id]
+    elif manual_evidence_document_id is not None and agreed_price is not None:
+        document = await session.get(Document, manual_evidence_document_id)
+        if document is None or document.tenant_id != negotiation.tenant_id:
+            raise NotFound(f"Document {manual_evidence_document_id} was not found")
+        resolved_price = agreed_price
+        evidence_ids = [manual_evidence_document_id]
+    else:
+        resolved_price = None
+        evidence_ids = []
+
+    if resolved_price is None:
+        raise ValidationFailed(
+            "won requires a written confirmation message, or manual evidence with an agreed price",
+            type="won_requires_confirmation",
+            title="Won requires confirmation",
+        )
+
+    if agreed_price is not None:
+        low, high = _price_range(negotiation, _latest_counter_price(negotiation))
+        if not (low <= resolved_price <= high):
+            raise ValidationFailed(
+                "agreed_price must fall within the counter or target range",
+                type="manual_price_out_of_range",
+                title="Manual price out of range",
+            )
+
+    return resolved_price, evidence_ids
+
+
+async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request field
+    session: AsyncSession,
+    negotiation: Negotiation,
+    *,
+    outcome: Literal["won", "lost"],
+    agreed_price: Decimal | None,
+    confirmation_message_id: UUID | None,
+    manual_evidence_document_id: UUID | None,
+    note: str | None,
+    actor: Principal,
+) -> tuple[Negotiation, SavingsEvent]:
+    """Close a negotiation, recording the agreed savings event fields when won.
+
+    Won never proceeds without written or uploaded evidence (golden rule 6):
+    a written confirmation message, or a manually uploaded document paired
+    with an agreed price inside the counter-or-target range. The agreed
+    savings figure always comes from ``rules.savings.agreed``, never
+    recomputed by hand; realized value is untouched here, that is #265's job.
+    """
+
+    locked = await session.scalar(
+        select(Negotiation)
+        .where(Negotiation.id == negotiation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise NotFound(f"Negotiation {negotiation.id} was not found")
+
+    savings_event = await session.scalar(
+        select(SavingsEvent).where(
+            SavingsEvent.tenant_id == locked.tenant_id,
+            SavingsEvent.negotiation_id == locked.id,
+        )
+    )
+    if savings_event is None:
+        raise Conflict(
+            f"Negotiation {locked.id} has no savings event",
+            type="savings_event_missing",
+            title="Savings event is required",
+        )
+
+    opportunity: Opportunity | None = None
+    before_opportunity: dict[str, object] | None = None
+    if locked.opportunity_id is not None:
+        opportunity = await session.get(Opportunity, locked.opportunity_id)
+        if opportunity is not None:
+            before_opportunity = cast("dict[str, object]", snapshot(opportunity))
+
+    before_savings = cast("dict[str, object]", snapshot(savings_event))
+
+    if outcome == "won":
+        resolved_price, evidence_ids = await _resolve_won_evidence(
+            session,
+            locked,
+            agreed_price=agreed_price,
+            confirmation_message_id=confirmation_message_id,
+            manual_evidence_document_id=manual_evidence_document_id,
+        )
+        approval = await _sent_ask_approval(session, locked)
+        savings_delta = agreed_savings_of(
+            savings_event.baseline_price,
+            resolved_price,
+            savings_event.quantity,
+            savings_event.currency,
+        )
+        await savings_service.mark_agreed(
+            session,
+            savings_event,
+            agreed_price=resolved_price,
+            agreed_savings=savings_delta,
+            evidence_ids=evidence_ids,
+            approval_id=None if approval is None else approval.id,
+        )
+        if opportunity is not None:
+            opportunity.status = OpportunityStatus.WON.value
+        updated = await transition(session, locked, Event.CLOSE_WON, actor, note=note)
+    else:
+        savings_event.status = SavingsStage.CANCELLED.value
+        session.add(savings_event)
+        await session.flush()
+        if opportunity is not None:
+            opportunity.status = OpportunityStatus.LOST.value
+        updated = await transition(session, locked, Event.CLOSE_LOST, actor, note=note)
+
+    await session.flush()
+    await session.refresh(updated)
+    await session.refresh(savings_event)
+
+    if opportunity is not None:
+        await session.refresh(opportunity)
+        await audit(
+            session,
+            action=f"opportunity.{outcome}",
+            entity_type="opportunity",
+            entity_id=opportunity.id,
+            before=before_opportunity,
+            after=cast("dict[str, object]", snapshot(opportunity)),
+            actor=actor,
+        )
+    await audit(
+        session,
+        action="savings_event.close",
+        entity_type="savings_event",
+        entity_id=savings_event.id,
+        before=before_savings,
+        after=cast("dict[str, object]", snapshot(savings_event)),
+        actor=actor,
+    )
+
+    return updated, savings_event
+
+
 __all__ = [
     "accept_counter",
+    "close",
     "create_from_opportunity",
     "reassess_counter",
     "set_target",

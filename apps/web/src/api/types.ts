@@ -977,6 +977,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/negotiations/{negotiation_id}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Close Negotiation
+     * @description Close a negotiation won or lost, recording the agreed savings when won.
+     */
+    post: operations["close_negotiation_negotiations__negotiation_id__close_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/negotiations/{negotiation_id}/reassess": {
     parameters: {
       query?: never;
@@ -1782,6 +1802,10 @@ export interface components {
        * Format: uuid
        */
       canonical_item_id: string;
+      /** Closed At */
+      closed_at: string | null;
+      /** Closed Outcome */
+      closed_outcome: string | null;
       /**
        * Created At
        * Format: date-time
@@ -2124,6 +2148,109 @@ export interface components {
       kind: "accept" | "counter" | "reject" | "other";
       /** Terms Days */
       terms_days?: number | null;
+    };
+    /**
+     * CloseNegotiationOut
+     * @description Negotiation state plus the savings event fields the close call set.
+     */
+    CloseNegotiationOut: {
+      /** Agreed Price */
+      agreed_price: string | null;
+      /** Agreed Savings */
+      agreed_savings: string | null;
+      /** Approval Id */
+      approval_id: string | null;
+      /** Baseline Price */
+      baseline_price: string | null;
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Closed At */
+      closed_at: string | null;
+      /** Closed Outcome */
+      closed_outcome: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Evidence Ids */
+      evidence_ids: string[];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Name */
+      item_name?: string | null;
+      /** Opportunity Id */
+      opportunity_id: string | null;
+      /** Owner Name */
+      owner_name?: string | null;
+      /**
+       * Owner User Id
+       * Format: uuid
+       */
+      owner_user_id: string;
+      /** Reference Price */
+      reference_price: string | null;
+      /** Risk Tier */
+      risk_tier: string | null;
+      /** Round */
+      round: number;
+      /**
+       * Savings Event Id
+       * Format: uuid
+       */
+      savings_event_id: string;
+      /** Savings Status */
+      savings_status: string;
+      /** State */
+      state: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name?: string | null;
+      /** Target Price */
+      target_price: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Walk Away Price */
+      walk_away_price: string | null;
+    };
+    /**
+     * CloseRequest
+     * @description Outcome and evidence for closing one negotiation.
+     */
+    CloseRequest: {
+      /** Agreed Price */
+      agreed_price?: number | string | null;
+      /** Confirmation Message Id */
+      confirmation_message_id?: string | null;
+      /** Manual Evidence Document Id */
+      manual_evidence_document_id?: string | null;
+      /** Note */
+      note?: string | null;
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      outcome: "won" | "lost";
     };
     /**
      * CompareAssumption
@@ -3688,6 +3815,10 @@ export interface components {
        * Format: uuid
        */
       canonical_item_id: string;
+      /** Closed At */
+      closed_at: string | null;
+      /** Closed Outcome */
+      closed_outcome: string | null;
       /**
        * Created At
        * Format: date-time
@@ -3795,6 +3926,10 @@ export interface components {
        * Format: uuid
        */
       canonical_item_id: string;
+      /** Closed At */
+      closed_at: string | null;
+      /** Closed Outcome */
+      closed_outcome: string | null;
       /**
        * Created At
        * Format: date-time
@@ -8728,6 +8863,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AcceptCounterOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  close_negotiation_negotiations__negotiation_id__close_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CloseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CloseNegotiationOut"];
         };
       };
       /** @description Validation Error */

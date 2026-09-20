@@ -92,6 +92,8 @@ class NegotiationOut(BaseModel):
     baseline_price: Decimal | None
     currency: str
     risk_tier: str | None
+    closed_outcome: str | None
+    closed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -114,6 +116,29 @@ class AcceptCounterOut(NegotiationOut):
     """Negotiation state plus the supplier message accepted in writing."""
 
     written_confirmation_message_id: UUID
+
+
+class CloseRequest(BaseModel):
+    """Outcome and evidence for closing one negotiation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["won", "lost"]
+    agreed_price: Decimal | None = None
+    confirmation_message_id: UUID | None = None
+    manual_evidence_document_id: UUID | None = None
+    note: str | None = None
+
+
+class CloseNegotiationOut(NegotiationOut):
+    """Negotiation state plus the savings event fields the close call set."""
+
+    savings_event_id: UUID
+    savings_status: str
+    agreed_price: Decimal | None
+    agreed_savings: Decimal | None
+    evidence_ids: list[UUID]
+    approval_id: UUID | None
 
 
 class NegotiationPage(BaseModel):
@@ -210,6 +235,8 @@ def _row_out(
         baseline_price=negotiation.baseline_price,
         currency=negotiation.currency,
         risk_tier=negotiation.risk_tier,
+        closed_outcome=negotiation.closed_outcome,
+        closed_at=negotiation.closed_at,
         created_at=negotiation.created_at,
         updated_at=negotiation.updated_at,
     )
@@ -313,6 +340,40 @@ async def accept_negotiation_counter(
     return AcceptCounterOut(
         **_row_out(updated, supplier, item, owner).model_dump(),
         written_confirmation_message_id=message.id,
+    )
+
+
+@router.post("/negotiations/{negotiation_id}/close", response_model=CloseNegotiationOut)
+async def close_negotiation(
+    negotiation_id: UUID,
+    payload: CloseRequest,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CloseNegotiationOut:
+    """Close a negotiation won or lost, recording the agreed savings when won."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    updated, savings_event = await negotiations_service.close(
+        session,
+        negotiation,
+        outcome=payload.outcome,
+        agreed_price=payload.agreed_price,
+        confirmation_message_id=payload.confirmation_message_id,
+        manual_evidence_document_id=payload.manual_evidence_document_id,
+        note=payload.note,
+        actor=principal,
+    )
+    supplier = await session.get(Supplier, updated.supplier_id)
+    item = await session.get(CanonicalItem, updated.canonical_item_id)
+    owner = await session.get(AppUser, updated.owner_user_id)
+    return CloseNegotiationOut(
+        **_row_out(updated, supplier, item, owner).model_dump(),
+        savings_event_id=savings_event.id,
+        savings_status=savings_event.status,
+        agreed_price=savings_event.agreed_price,
+        agreed_savings=savings_event.agreed_savings,
+        evidence_ids=savings_event.evidence_ids,
+        approval_id=savings_event.approval_id,
     )
 
 
