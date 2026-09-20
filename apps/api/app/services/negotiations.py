@@ -1,7 +1,7 @@
 """Create and target tenant-scoped negotiations from verified opportunities."""
 
 import dataclasses
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import cast
 
 from sqlalchemy import select
@@ -9,13 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import Principal
 from app.errors import Conflict, NotFound, ValidationFailed
-from app.models.negotiation import Negotiation
+from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine
 from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
+from app.rules.reassess import Recommendation, currency_minor_unit, reassess
 from app.services.audit import audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 from app.services.policy import get_or_create_policy
@@ -237,4 +238,151 @@ async def set_target(
     return await transition(session, locked, Event.SET_TARGET, actor)
 
 
-__all__ = ["create_from_opportunity", "set_target"]
+async def _latest_counter_message(
+    session: AsyncSession, negotiation: Negotiation
+) -> NegotiationMessage:
+    """Return the latest checked inbound counter for a COUNTER negotiation."""
+
+    message = await session.scalar(
+        select(NegotiationMessage)
+        .where(
+            NegotiationMessage.negotiation_id == negotiation.id,
+            NegotiationMessage.direction == "in",
+        )
+        .order_by(NegotiationMessage.created_at.desc(), NegotiationMessage.id.desc())
+        .limit(1)
+    )
+    if message is None or (message.classification or {}).get("kind") != "counter":
+        raise Conflict(
+            "Negotiation has no supplier counter message",
+            type="counter_message_missing",
+            title="Counter message is required",
+        )
+    return message
+
+
+def _counter_price(message: NegotiationMessage) -> Decimal:
+    """Parse the normalized counter price stored by reply classification."""
+
+    raw = (message.classification or {}).get("counter_price")
+    if not isinstance(raw, str):
+        raise Conflict(
+            "Counter message has no usable price",
+            type="counter_price_missing",
+            title="Counter price is required",
+        )
+    try:
+        price = Decimal(raw)
+    except InvalidOperation as exc:
+        raise Conflict(
+            "Counter message has no usable price",
+            type="counter_price_missing",
+            title="Counter price is required",
+        ) from exc
+    if not price.is_finite() or price <= 0:
+        raise Conflict(
+            "Counter message has no usable price",
+            type="counter_price_missing",
+            title="Counter price is required",
+        )
+    return price
+
+
+async def reassess_counter(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    actor: Principal,
+) -> tuple[Negotiation, Recommendation]:
+    """Recommend the next buyer action and apply only a new ask round."""
+
+    locked = await session.scalar(
+        select(Negotiation)
+        .where(Negotiation.id == negotiation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise NotFound(f"Negotiation {negotiation.id} was not found")
+
+    message = await _latest_counter_message(session, locked)
+    counter = _counter_price(message)
+    if locked.target_price is None or locked.walk_away_price is None:
+        raise Conflict(
+            "Negotiation has no target and walk-away prices",
+            type="negotiation_targets_missing",
+            title="Negotiation targets are required",
+        )
+    if locked.reference_price is None:
+        raise Conflict(
+            "Negotiation has no reference price",
+            type="negotiation_reference_missing",
+            title="Negotiation reference is required",
+        )
+
+    supplier = await session.get(Supplier, locked.supplier_id)
+    if supplier is None:
+        raise NotFound(f"Supplier {locked.supplier_id} was not found")
+    policy = await get_or_create_policy(session, locked.tenant_id)
+    raw_terms = (message.classification or {}).get("terms_days")
+    payment_terms_days = int(raw_terms) if isinstance(raw_terms, (int, str)) else 0
+    recommendation = reassess(
+        counter,
+        locked.target_price,
+        locked.walk_away_price,
+        locked.reference_price,
+        policy,
+        locked.round,
+        supplier=_supplier_facts(supplier),
+        payment_terms_days=payment_terms_days,
+        minor_unit=currency_minor_unit(locked.currency),
+    )
+
+    # Recommendations to accept or escalate are buyer decisions. Only an
+    # ask-again recommendation creates a new target and starts the next round.
+    if recommendation.action == "ask_again" and recommendation.proposed_target is not None:
+        locked.target_price = recommendation.proposed_target
+        await session.flush()
+        locked = await transition(
+            session,
+            locked,
+            Event.REASSESS,
+            actor,
+            message=message,
+            recommendation=recommendation,
+        )
+    return locked, recommendation
+
+
+async def accept_counter(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    actor: Principal,
+) -> tuple[Negotiation, NegotiationMessage]:
+    """Record buyer acceptance of the latest counter as written evidence."""
+
+    locked = await session.scalar(
+        select(Negotiation)
+        .where(Negotiation.id == negotiation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise NotFound(f"Negotiation {negotiation.id} was not found")
+
+    message = await _latest_counter_message(session, locked)
+    locked.target_price = _counter_price(message)
+    classification = dict(message.classification or {})
+    classification["written_confirmation"] = True
+    classification["written_confirmation_reference"] = str(message.id)
+    message.classification = classification
+    await session.flush()
+    updated = await transition(session, locked, Event.ACCEPT_COUNTER, actor, message=message)
+    return updated, message
+
+
+__all__ = [
+    "accept_counter",
+    "create_from_opportunity",
+    "reassess_counter",
+    "set_target",
+]

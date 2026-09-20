@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
@@ -94,6 +94,26 @@ class NegotiationOut(BaseModel):
     risk_tier: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class ReassessmentOut(BaseModel):
+    """A deterministic counter recommendation and resulting negotiation facts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["accept", "ask_again", "escalate"]
+    proposed_target: Decimal | None
+    reasons: list[str]
+    state: str
+    round: int
+    target_price: Decimal | None
+    walk_away_price: Decimal | None
+
+
+class AcceptCounterOut(NegotiationOut):
+    """Negotiation state plus the supplier message accepted in writing."""
+
+    written_confirmation_message_id: UUID
 
 
 class NegotiationPage(BaseModel):
@@ -249,6 +269,51 @@ async def set_negotiation_target(
     item = await session.get(CanonicalItem, updated.canonical_item_id)
     owner = await session.get(AppUser, updated.owner_user_id)
     return _row_out(updated, supplier, item, owner)
+
+
+@router.post("/negotiations/{negotiation_id}/reassess", response_model=ReassessmentOut)
+async def reassess_negotiation(
+    negotiation_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ReassessmentOut:
+    """Recommend the next action after a counter; only a new ask starts a round."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    updated, recommendation = await negotiations_service.reassess_counter(
+        session, negotiation, principal
+    )
+    return ReassessmentOut(
+        action=recommendation.action,
+        proposed_target=recommendation.proposed_target,
+        reasons=list(recommendation.reasons),
+        state=updated.state,
+        round=updated.round,
+        target_price=updated.target_price,
+        walk_away_price=updated.walk_away_price,
+    )
+
+
+@router.post(
+    "/negotiations/{negotiation_id}/accept-counter",
+    response_model=AcceptCounterOut,
+)
+async def accept_negotiation_counter(
+    negotiation_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> AcceptCounterOut:
+    """Accept a counter only after the buyer explicitly clicks the action."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    updated, message = await negotiations_service.accept_counter(session, negotiation, principal)
+    supplier = await session.get(Supplier, updated.supplier_id)
+    item = await session.get(CanonicalItem, updated.canonical_item_id)
+    owner = await session.get(AppUser, updated.owner_user_id)
+    return AcceptCounterOut(
+        **_row_out(updated, supplier, item, owner).model_dump(),
+        written_confirmation_message_id=message.id,
+    )
 
 
 @router.get("/negotiations", response_model=NegotiationPage)
