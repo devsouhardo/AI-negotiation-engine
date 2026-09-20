@@ -1,0 +1,25 @@
+{
+  "currency": "USD",
+  "round": 1,
+  "target": "0.455",
+  "buyer_name": "Priya Shah",
+  "tenant_name": "Harbor Fresh Foods",
+  "evidence": [
+    {
+      "evidence_id": "9ae192c8-9308-4c8c-a7ca-95caec110725",
+      "role": "baseline",
+      "quoted_text": "0.52 per unit, observed 2026-03-01",
+      "source_summary": {
+        "normalized_unit_price": "0.52"
+      }
+    },
+    {
+      "evidence_id": "14c0b1a6-df43-49cd-ae15-65d017bcf3de",
+      "role": "quote",
+      "quoted_text": "Meridian quoted 0.488 landed per unit, DAP Newark",
+      "source_summary": {
+        "normalized_unit_price": "0.488"
+      }
+    }
+  ]
+}

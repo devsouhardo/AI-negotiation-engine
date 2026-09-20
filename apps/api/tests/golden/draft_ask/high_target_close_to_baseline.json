@@ -1,0 +1,17 @@
+{
+  "currency": "USD",
+  "round": 1,
+  "target": "0.50",
+  "buyer_name": "Alex Kim",
+  "tenant_name": "Northgate Retail Group",
+  "evidence": [
+    {
+      "evidence_id": "7571929e-3c94-480b-8415-6e6382e45b23",
+      "role": "baseline",
+      "quoted_text": "0.52 per unit, observed 2026-05-11",
+      "source_summary": {
+        "normalized_unit_price": "0.52"
+      }
+    }
+  ]
+}

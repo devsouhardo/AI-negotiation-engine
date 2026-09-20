@@ -1,0 +1,25 @@
+{
+  "currency": "GBP",
+  "round": 1,
+  "target": "2.35",
+  "buyer_name": "Alex Kim",
+  "tenant_name": "Northgate Retail Group",
+  "evidence": [
+    {
+      "evidence_id": "21e920c3-9b45-4887-9779-797065da2f76",
+      "role": "baseline",
+      "quoted_text": "2.60 per unit, observed 2026-02-14",
+      "source_summary": {
+        "normalized_unit_price": "2.60"
+      }
+    },
+    {
+      "evidence_id": "a2836315-39fb-4499-895e-b8858d65586b",
+      "role": "quote",
+      "quoted_text": "Quoted at 2.48 per unit, DDP",
+      "source_summary": {
+        "normalized_unit_price": "2.48"
+      }
+    }
+  ]
+}

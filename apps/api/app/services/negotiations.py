@@ -8,7 +8,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import draft_ask as draft_ask_ai
+from app.ai.provider import Provider
 from app.auth.principal import Principal
+from app.db.base import uuid7
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.approval import Approval
 from app.models.document import Document
@@ -19,8 +22,10 @@ from app.models.quote import QuoteLine
 from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
+from app.rules.draft_checks import claims_reference_allowed_evidence, numbers_outside_claims
 from app.rules.reassess import Recommendation, currency_minor_unit, reassess
 from app.rules.savings import agreed as agreed_savings_of
+from app.services import evidence as evidence_service
 from app.services import savings as savings_service
 from app.services.audit import audit, snapshot
 from app.services.negotiation_fsm import Event, transition
@@ -241,6 +246,97 @@ async def set_target(
     locked.walk_away_price = walk_away
     await session.flush()
     return await transition(session, locked, Event.SET_TARGET, actor)
+
+
+async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-request field
+    session: AsyncSession,
+    negotiation: Negotiation,
+    provider: Provider,
+    actor: Principal,
+    *,
+    buyer_name: str,
+    tenant_name: str,
+) -> tuple[Negotiation, NegotiationMessage]:
+    """Draft the next supplier-facing ask; block it rather than editing a bad claim.
+
+    The walk-away price never reaches this call: only ``target_price`` and the
+    evidence ``build_for_message`` already allowed (golden rule 2) go to the
+    model. ``draft_checks`` then verifies the model's own output -- every
+    number in ``body`` covered by a claim, every claim citing a listed id --
+    before the message is ever marked ``draft`` instead of ``blocked``.
+    """
+
+    locked = await session.scalar(
+        select(Negotiation)
+        .where(Negotiation.id == negotiation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise NotFound(f"Negotiation {negotiation.id} was not found")
+    if locked.target_price is None:
+        raise Conflict(
+            "Negotiation has no target price",
+            type="negotiation_target_missing",
+            title="Negotiation target is required",
+        )
+
+    evidence = await evidence_service.build_for_message(session, locked)
+    message_id = uuid7()
+    result = await draft_ask_ai.draft(
+        provider,
+        locked,
+        evidence,
+        locked.target_price,
+        locked.round,
+        buyer_name,
+        tenant_name,
+        subject_id=message_id,
+        case=str(message_id),
+    )
+    drafted = result.value
+
+    outside = numbers_outside_claims(drafted.body, drafted.claims)
+    disallowed_ids = {
+        claim.evidence_id
+        for claim in claims_reference_allowed_evidence(
+            drafted.claims, draft_ask_ai.allowed_evidence_ids(evidence)
+        )
+    }
+    disallowed = [claim for claim in drafted.claims if claim.evidence_id in disallowed_ids]
+    ok = not outside and not disallowed
+    firewall_result: dict[str, object] = {
+        "ok": ok,
+        "numbers_outside_claims": outside,
+        "disallowed_claims": [claim.model_dump(mode="json") for claim in disallowed],
+    }
+
+    message = NegotiationMessage(
+        id=message_id,
+        tenant_id=locked.tenant_id,
+        negotiation_id=locked.id,
+        round=locked.round,
+        direction="out",
+        status="draft" if ok else "blocked",
+        body=drafted.body,
+        claims=[claim.model_dump(mode="json") for claim in drafted.claims],
+        firewall_result=firewall_result,
+    )
+    session.add(message)
+    await session.flush()
+
+    updated = await transition(session, locked, Event.DRAFT, actor, message=message)
+
+    await audit(
+        session,
+        action="negotiation_message.draft",
+        entity_type="negotiation_message",
+        entity_id=message.id,
+        after=cast("dict[str, object]", snapshot(message)),
+        actor=actor,
+    )
+
+    return updated, message
 
 
 async def _latest_counter_message(
@@ -634,6 +730,7 @@ __all__ = [
     "accept_counter",
     "close",
     "create_from_opportunity",
+    "draft_ask",
     "reassess_counter",
     "set_target",
 ]

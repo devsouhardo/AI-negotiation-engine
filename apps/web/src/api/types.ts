@@ -997,6 +997,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/negotiations/{negotiation_id}/draft": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Draft Negotiation Ask
+     * @description Draft the next ask; a blocked draft still transitions and awaits a redraft.
+     */
+    post: operations["draft_negotiation_ask_negotiations__negotiation_id__draft_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/negotiations/{negotiation_id}/reassess": {
     parameters: {
       query?: never;
@@ -8916,6 +8936,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CloseNegotiationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  draft_negotiation_ask_negotiations__negotiation_id__draft_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationMessageOut"];
         };
       };
       /** @description Validation Error */

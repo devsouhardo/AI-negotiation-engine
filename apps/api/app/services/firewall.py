@@ -9,7 +9,6 @@ vote on whether that claim is correct.
 """
 
 import dataclasses
-from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
@@ -31,12 +30,10 @@ from app.rules.claim_verify import (
     recalculate,
 )
 from app.services.audit import audit
-from app.services.evidence import EvidenceItem, build_chain
+from app.services.evidence import EvidenceItem, build_chain, price_from_summary
 from app.services.review import route_to_review
 
 __all__ = ["CheckedClaim", "ClaimStatus", "FirewallResult", "check"]
-
-_PRICE_FIELDS = ("normalized_unit_price", "unit_price", "quoted_price")
 
 
 class ClaimStatus(StrEnum):
@@ -67,14 +64,6 @@ class FirewallResult:
     claims: tuple[CheckedClaim, ...]
 
 
-def _price_from_summary(summary: Mapping[str, object]) -> Decimal | None:
-    for key in _PRICE_FIELDS:
-        value = summary.get(key)
-        if isinstance(value, Decimal):
-            return value
-    return None
-
-
 def _resolved_derivation(claim: Claim, chain: list[EvidenceItem]) -> Claim:
     """Overwrite a derived claim's price inputs with values read from its evidence chain.
 
@@ -87,7 +76,7 @@ def _resolved_derivation(claim: Claim, chain: list[EvidenceItem]) -> Claim:
         return claim
     inputs = dict(claim.derivation.inputs)
     for item in chain:
-        price = _price_from_summary(item.source_summary)
+        price = price_from_summary(item.source_summary)
         if price is None:
             continue
         if item.role is EvidenceRole.BASELINE:

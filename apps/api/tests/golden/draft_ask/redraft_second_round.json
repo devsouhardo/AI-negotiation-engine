@@ -1,0 +1,17 @@
+{
+  "currency": "USD",
+  "round": 2,
+  "target": "0.47",
+  "buyer_name": "Marcus Webb",
+  "tenant_name": "Harbor Fresh Foods",
+  "evidence": [
+    {
+      "evidence_id": "cb358983-7d32-4dcf-86a6-2adccdb57235",
+      "role": "quote",
+      "quoted_text": "Meridian's counter was 0.49 per unit",
+      "source_summary": {
+        "normalized_unit_price": "0.49"
+      }
+    }
+  ]
+}

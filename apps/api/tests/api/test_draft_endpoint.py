@@ -1,0 +1,435 @@
+"""POST /negotiations/{id}/draft: draft, post-check and transition."""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Literal, cast
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from app.ai.prompts.schemas import Claim as DraftClaim
+from app.ai.prompts.schemas import Draft
+from app.ai.provider import Provider
+from app.db.tenant import tenant_session, with_tenant
+from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
+from app.models.item import CanonicalItem
+from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
+from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityKind
+from app.models.price_observation import PriceObservation, SourceType
+from app.models.supplier import Supplier
+from app.models.tenant import AppUser, Tenant
+from app.routers.negotiations import get_provider
+from app.services import evidence as evidence_service
+from fastapi import Depends, FastAPI
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    from google import genai
+
+
+class _FakeModels:
+    def __init__(self, parsed: Draft) -> None:
+        self._parsed = parsed
+        self.calls: list[dict[str, object]] = []
+
+    async def generate_content(self, **kwargs: object) -> object:
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            parsed=self._parsed,
+            candidates=[SimpleNamespace(finish_reason="STOP")],
+            usage_metadata=SimpleNamespace(
+                prompt_token_count=100,
+                candidates_token_count=50,
+                thoughts_token_count=0,
+            ),
+        )
+
+
+class _FakeClient:
+    def __init__(self, parsed: Draft) -> None:
+        self.models = _FakeModels(parsed)
+        self.aio = SimpleNamespace(models=self.models)
+
+
+def _rendered_text(call: dict[str, object]) -> str:
+    """Every text part of one captured ``generate_content`` call, joined."""
+
+    contents = cast("list[object]", call["contents"])
+    texts = [part.text for content in contents for part in content.parts]  # type: ignore[attr-defined]
+    system = call["config"].system_instruction  # type: ignore[attr-defined]
+    return "\n".join([*texts, str(system)])
+
+
+def _install_fake_provider(app: FastAPI, draft: Draft) -> _FakeModels:
+    """Override the router's provider dependency with a fake model client."""
+
+    client = _FakeClient(draft)
+    session_dep = Depends(tenant_session)
+
+    def _fake_get_provider(session: AsyncSession = session_dep) -> Provider:
+        return Provider(client=cast("genai.Client", client), session=session, cassette_mode="off")
+
+    app.dependency_overrides[get_provider] = _fake_get_provider
+    return client.models
+
+
+async def _tenant(db: AsyncSession, label: str) -> Tenant:
+    suffix = uuid4().hex[:10]
+    tenant = Tenant.new(f"DraftAsk {label} {suffix}", f"draft-ask-{label}-{suffix}")
+    user = AppUser(
+        id=uuid4(),
+        auth_user_id=f"draft-ask-user-{suffix}",
+        email=f"{suffix}@example.test",
+        name="Draft Ask Test User",
+    )
+    db.add_all([tenant, user])
+    await db.flush()
+    await db.commit()
+    return tenant
+
+
+async def _suppliers(db: AsyncSession, tenant: Tenant) -> tuple[Supplier, Supplier]:
+    async with with_tenant(db, tenant.id):
+        apex = Supplier.new(tenant_id=tenant.id, name="Apex Packaging", normalized_name="apex")
+        meridian = Supplier.new(
+            tenant_id=tenant.id, name="Meridian Foods", normalized_name="meridian"
+        )
+        db.add_all([apex, meridian])
+        await db.flush()
+        return apex, meridian
+
+
+async def _negotiation(  # noqa: PLR0913 -- every keyword is a distinct fixture fact
+    db: AsyncSession,
+    tenant: Tenant,
+    *,
+    recipient: Supplier,
+    target_price: Decimal,
+    walk_away_price: Decimal,
+    state: NegotiationState = NegotiationState.TARGET_SET,
+    round: int = 1,
+) -> Negotiation:
+    async with with_tenant(db, tenant.id):
+        user = (await db.execute(select(AppUser))).scalars().first()
+        item = CanonicalItem.new(tenant_id=tenant.id, name="Nitrile gloves", base_unit="each")
+        db.add(item)
+        await db.flush()
+        opportunity = Opportunity.new(
+            tenant_id=tenant.id,
+            kind=OpportunityKind.CHEAPER_QUOTE,
+            supplier_id=recipient.id,
+            alternative_type="quote_line",
+            alternative_id=uuid4(),
+            confidence=OpportunityConfidence.PROBABLE,
+            currency="USD",
+            annual_volume=Decimal("1000"),
+            dedupe_key=f"draft-ask-{uuid4().hex}",
+            last_scanned_at=datetime(2026, 3, 1, tzinfo=UTC),
+        )
+        db.add(opportunity)
+        await db.flush()
+        negotiation = Negotiation.new(
+            tenant_id=tenant.id,
+            supplier_id=recipient.id,
+            canonical_item_id=item.id,
+            owner_user_id=user.id,  # type: ignore[union-attr]
+            currency="USD",
+            opportunity_id=opportunity.id,
+            state=state,
+            round=round,
+            target_price=target_price,
+            walk_away_price=walk_away_price,
+            reference_price=Decimal("0.520"),
+        )
+        db.add(negotiation)
+        await db.flush()
+        return negotiation
+
+
+async def _price_evidence(
+    db: AsyncSession, tenant: Tenant, supplier: Supplier, *, quoted_price: Decimal
+) -> UUID:
+    async with with_tenant(db, tenant.id):
+        item = (await db.execute(select(CanonicalItem))).scalars().first()
+        observation = PriceObservation.new(
+            tenant_id=tenant.id,
+            canonical_item_id=item.id,  # type: ignore[union-attr]
+            supplier_id=supplier.id,
+            source_type=SourceType.INVOICE,
+            source_id=uuid4(),
+            observed_at=datetime(2026, 3, 1, tzinfo=UTC),
+            quoted_price=quoted_price,
+            quoted_unit="each",
+            currency="USD",
+            tax_included=False,
+        )
+        db.add(observation)
+        await db.flush()
+        evidence = await evidence_service.create(
+            db,
+            source_type=EvidenceSourceType.PRICE_OBSERVATION,
+            source_id=observation.id,
+            quoted_text=f"{quoted_price} per unit",
+        )
+        return evidence.id
+
+
+async def _link_opportunity(
+    db: AsyncSession,
+    tenant: Tenant,
+    *,
+    opportunity_id: UUID,
+    evidence_id: UUID,
+    role: EvidenceRole,
+) -> None:
+    async with with_tenant(db, tenant.id):
+        await evidence_service.link(
+            db,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=opportunity_id,
+            evidence_id=evidence_id,
+            role=role,
+        )
+
+
+def _headers(
+    tenant: Tenant,
+    auth_headers: Callable[..., dict[str, str]],
+    *,
+    user_id: str,
+    role: Literal["admin", "buyer"] = "buyer",
+) -> dict[str, str]:
+    return auth_headers(tenant.id, role, user_id=user_id, org_id=tenant.auth_org_id)
+
+
+async def _setup(
+    db: AsyncSession, label: str, *, target_price: Decimal = Decimal("0.455")
+) -> tuple[Tenant, Negotiation, UUID]:
+    """A tenant, a TARGET_SET negotiation, and Meridian's own quote evidence."""
+
+    tenant = await _tenant(db, label)
+    _apex, meridian = await _suppliers(db, tenant)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        recipient=meridian,
+        target_price=target_price,
+        walk_away_price=Decimal("0.489"),
+    )
+    opportunity_id = negotiation.opportunity_id
+    assert opportunity_id is not None
+    quote_evidence_id = await _price_evidence(db, tenant, meridian, quoted_price=Decimal("0.468"))
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=quote_evidence_id,
+        role=EvidenceRole.QUOTE,
+    )
+    return tenant, negotiation, quote_evidence_id
+
+
+def _ok_draft(quote_evidence_id: UUID, target_price: Decimal) -> Draft:
+    return Draft(
+        subject="Pricing proposal",
+        body=(
+            f"You quoted 0.468 per unit. Our target is {target_price} per unit; "
+            "please confirm you can meet it."
+        ),
+        claims=[
+            DraftClaim(
+                text="You quoted 0.468 per unit",
+                evidence_id=f"E-{quote_evidence_id}",
+                number="0.468",
+                kind="quoted",
+            ),
+            DraftClaim(
+                text=f"Our target is {target_price} per unit",
+                evidence_id="E-target",
+                number=str(target_price),
+                kind="target",
+            ),
+        ],
+    )
+
+
+@pytest.mark.asyncio
+async def test_draft_creates_message_and_transitions(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, quote_evidence_id = await _setup(db, "create")
+    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "draft"
+    assert body["direction"] == "out"
+    assert body["round"] == 1
+    assert body["firewall_result"]["ok"] is True
+
+    async with with_tenant(db, tenant.id):
+        updated = await db.get(Negotiation, negotiation.id)
+        message = await db.scalar(
+            select(NegotiationMessage).where(NegotiationMessage.id == UUID(body["id"]))
+        )
+    assert updated is not None
+    assert updated.state == NegotiationState.ASK_DRAFTED.value
+    assert message is not None
+    assert message.direction == "out"
+
+
+@pytest.mark.asyncio
+async def test_apex_baseline_absent_when_do_not_cite(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "do-not-cite")
+    apex, meridian = await _suppliers(db, tenant)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        recipient=meridian,
+        target_price=Decimal("0.455"),
+        walk_away_price=Decimal("0.489"),
+    )
+    opportunity_id = negotiation.opportunity_id
+    assert opportunity_id is not None
+    apex_evidence_id = await _price_evidence(db, tenant, apex, quoted_price=Decimal("0.611"))
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=apex_evidence_id,
+        role=EvidenceRole.BASELINE,
+    )
+    quote_evidence_id = await _price_evidence(db, tenant, meridian, quoted_price=Decimal("0.468"))
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=quote_evidence_id,
+        role=EvidenceRole.QUOTE,
+    )
+    models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    assert len(models.calls) == 1
+    rendered = _rendered_text(models.calls[0])
+    assert "0.611" not in rendered
+    assert str(apex_evidence_id) not in rendered
+
+
+@pytest.mark.asyncio
+async def test_walk_away_never_in_prompt(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, quote_evidence_id = await _setup(db, "walk-away")
+    models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    assert len(models.calls) == 1
+    rendered = _rendered_text(models.calls[0])
+    assert "0.489" not in rendered
+
+
+@pytest.mark.asyncio
+async def test_model_added_number_blocks_draft(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, _quote_evidence_id = await _setup(db, "extra-number")
+    bad_draft = Draft(
+        subject="Pricing proposal",
+        body="Our target is 0.455 per unit, and we also expect a 12% volume discount.",
+        claims=[
+            DraftClaim(
+                text="Our target is 0.455 per unit",
+                evidence_id="E-target",
+                number="0.455",
+                kind="target",
+            )
+        ],
+    )
+    _install_fake_provider(app, bad_draft)
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "blocked"
+    assert body["firewall_result"]["ok"] is False
+    assert "12%" in body["firewall_result"]["numbers_outside_claims"]
+
+    async with with_tenant(db, tenant.id):
+        updated = await db.get(Negotiation, negotiation.id)
+    assert updated is not None
+    assert updated.state == NegotiationState.ASK_DRAFTED.value
+
+
+@pytest.mark.asyncio
+async def test_redraft_allowed_from_ask_drafted(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, quote_evidence_id = await _setup(db, "redraft")
+    headers = _headers(tenant, auth_headers, user_id="draft-buyer")
+    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+    first = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    assert first.status_code == 200
+
+    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.460")))
+    second = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+
+    assert second.status_code == 200
+    assert second.json()["status"] == "draft"
+    assert second.json()["id"] != first.json()["id"]
+
+    async with with_tenant(db, tenant.id):
+        updated = await db.get(Negotiation, negotiation.id)
+        out_messages = (
+            await db.scalars(
+                select(NegotiationMessage).where(
+                    NegotiationMessage.negotiation_id == negotiation.id,
+                    NegotiationMessage.direction == "out",
+                )
+            )
+        ).all()
+    assert updated is not None
+    assert updated.state == NegotiationState.ASK_DRAFTED.value
+    assert len(out_messages) == 2
+
+
+__all__: list[str] = []

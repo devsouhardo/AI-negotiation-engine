@@ -1,0 +1,25 @@
+{
+  "currency": "EUR",
+  "round": 1,
+  "target": "0.90",
+  "buyer_name": "Marcus Webb",
+  "tenant_name": "Delta Grain Traders",
+  "evidence": [
+    {
+      "evidence_id": "0e957f4d-73cd-4ca5-b658-11450358324d",
+      "role": "baseline",
+      "quoted_text": "1.05 per unit, observed 2026-04-02",
+      "source_summary": {
+        "normalized_unit_price": "1.05"
+      }
+    },
+    {
+      "evidence_id": "4bd433c6-5a40-4e1c-9c15-b35b91a30552",
+      "role": "quote",
+      "quoted_text": "Current quote is 0.98 per unit, FOB",
+      "source_summary": {
+        "normalized_unit_price": "0.98"
+      }
+    }
+  ]
+}

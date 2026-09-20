@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.provider import Provider
 from app.auth.deps import require
 from app.auth.permissions import Permission
 from app.auth.principal import Principal, current_principal
@@ -22,7 +23,7 @@ from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.negotiation_policy import NegotiationPolicy
 from app.models.opportunity import Opportunity
 from app.models.supplier import Supplier
-from app.models.tenant import AppUser
+from app.models.tenant import AppUser, Tenant
 from app.routers.approvals import serialize_approval
 from app.schemas.approval import ApprovalOut
 from app.services import approvals as approvals_service
@@ -174,6 +175,12 @@ async def _negotiation_or_404(session: AsyncSession, negotiation_id: UUID) -> Ne
     return negotiation
 
 
+def get_provider(session: Annotated[AsyncSession, Depends(tenant_session)]) -> Provider:
+    """Build the provider used by AI-backed negotiation endpoints; a test seam."""
+
+    return Provider(session=session)
+
+
 async def _opportunity_or_404(session: AsyncSession, opportunity_id: UUID) -> Opportunity:
     opportunity = await session.scalar(
         select(Opportunity).where(
@@ -296,6 +303,51 @@ async def set_negotiation_target(
     item = await session.get(CanonicalItem, updated.canonical_item_id)
     owner = await session.get(AppUser, updated.owner_user_id)
     return _row_out(updated, supplier, item, owner)
+
+
+def _message_out(message: NegotiationMessage) -> NegotiationMessageOut:
+    return NegotiationMessageOut(
+        id=message.id,
+        round=message.round,
+        direction=message.direction,
+        status=message.status,
+        body=message.body,
+        claims=message.claims,
+        firewall_result=message.firewall_result,
+        message_id=message.message_id,
+        in_reply_to=message.in_reply_to,
+        sent_at=message.sent_at,
+        classification=message.classification,
+    )
+
+
+@router.post("/negotiations/{negotiation_id}/draft", response_model=NegotiationMessageOut)
+async def draft_negotiation_ask(
+    negotiation_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    provider: Annotated[Provider, Depends(get_provider)],
+) -> NegotiationMessageOut:
+    """Draft the next ask; a blocked draft still transitions and awaits a redraft."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    user = await session.get(AppUser, principal.user_id)
+    tenant = await session.get(Tenant, negotiation.tenant_id)
+    buyer_name = (
+        (user.name if user is not None else None)
+        or (user.email if user is not None else None)
+        or "Buyer"
+    )
+    tenant_name = tenant.name if tenant is not None else ""
+    _, message = await negotiations_service.draft_ask(
+        session,
+        negotiation,
+        provider,
+        principal,
+        buyer_name=buyer_name,
+        tenant_name=tenant_name,
+    )
+    return _message_out(message)
 
 
 @router.post("/negotiations/{negotiation_id}/reassess", response_model=ReassessmentOut)
@@ -425,22 +477,7 @@ async def get_negotiation(
     item = await session.get(CanonicalItem, negotiation.canonical_item_id)
     owner = await session.get(AppUser, negotiation.owner_user_id)
     policy = await get_or_create_policy(session, negotiation.tenant_id)
-    messages = [
-        NegotiationMessageOut(
-            id=message.id,
-            round=message.round,
-            direction=message.direction,
-            status=message.status,
-            body=message.body,
-            claims=message.claims,
-            firewall_result=message.firewall_result,
-            message_id=message.message_id,
-            in_reply_to=message.in_reply_to,
-            sent_at=message.sent_at,
-            classification=message.classification,
-        )
-        for message in negotiation.messages
-    ]
+    messages = [_message_out(message) for message in negotiation.messages]
     message_ids = [message.id for message in negotiation.messages]
     approval_filters = [Approval.subject_id == negotiation.id]
     if message_ids:

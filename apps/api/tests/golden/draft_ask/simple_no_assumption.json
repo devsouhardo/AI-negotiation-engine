@@ -1,0 +1,17 @@
+{
+  "currency": "USD",
+  "round": 1,
+  "target": "1.10",
+  "buyer_name": "Dana Ruiz",
+  "tenant_name": "Coastal Produce Co",
+  "evidence": [
+    {
+      "evidence_id": "8829a3f2-bc5f-48b8-9cc9-b001c5e694ab",
+      "role": "quote",
+      "quoted_text": "Supplier's list price is 1.25 per unit",
+      "source_summary": {
+        "quoted_price": "1.25"
+      }
+    }
+  ]
+}

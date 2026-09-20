@@ -28,4 +28,26 @@ class ReplyClassification(BaseModel):
     quoted_span: str | None = None
 
 
-__all__ = ["PingResponse", "ReplyClassification"]
+class Claim(BaseModel):
+    """One factual statement inside a drafted ask, tied to the evidence it came from.
+
+    ``evidence_id`` names one of the ``[E-<id>]`` items the prompt listed --
+    never a number the model computed on its own: ``app/rules/draft_checks.py``
+    is the only place that is verified.
+    """
+
+    text: str
+    evidence_id: str
+    number: str | None = None
+    kind: Literal["quoted", "derived", "target"]
+
+
+class Draft(BaseModel):
+    """The model's structured draft ask: subject, body and every claim in it."""
+
+    subject: str
+    body: str
+    claims: list[Claim] = Field(default_factory=list)
+
+
+__all__ = ["Claim", "Draft", "PingResponse", "ReplyClassification"]

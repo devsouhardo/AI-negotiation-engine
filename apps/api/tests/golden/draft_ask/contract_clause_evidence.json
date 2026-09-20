@@ -1,0 +1,25 @@
+{
+  "currency": "USD",
+  "round": 1,
+  "target": "0.30",
+  "buyer_name": "Priya Shah",
+  "tenant_name": "Harbor Fresh Foods",
+  "evidence": [
+    {
+      "evidence_id": "0c766b1f-7d52-4dfc-8073-2394604316bf",
+      "role": "baseline",
+      "quoted_text": "0.34 per unit, observed 2026-01-10",
+      "source_summary": {
+        "normalized_unit_price": "0.34"
+      }
+    },
+    {
+      "evidence_id": "5fdc3025-9f26-4e29-8d4b-6a97791c0177",
+      "role": "contract",
+      "quoted_text": "Existing contract caps annual price increases at 3%",
+      "source_summary": {
+        "cap_pct": "0.03"
+      }
+    }
+  ]
+}

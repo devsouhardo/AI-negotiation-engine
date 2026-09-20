@@ -6,9 +6,10 @@ are always copied verbatim from the source row as ``Decimal`` -- this module
 never computes or recomputes a number.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import TypedDict, cast
 from uuid import UUID
 
@@ -42,12 +43,51 @@ __all__ = [
     "build_for_message",
     "create",
     "link",
+    "price_from_summary",
     "sort_chain",
 ]
 
 _REASON_SUPPLIER_DO_NOT_CITE = "supplier_do_not_cite"
 _REASON_CONTRACT_CONFIDENTIALITY = "contract_confidentiality"
 _REASON_DERIVED_FROM_CONFIDENTIAL = "derived_from_confidential"
+_PRICE_FIELDS = ("normalized_unit_price", "unit_price", "quoted_price")
+
+
+def price_from_summary(source_summary: Mapping[str, object]) -> Decimal | None:
+    """The first populated Decimal price field in a source summary, in priority order.
+
+    Only ever returns a value that was already a genuine ``Decimal`` on the
+    source row -- never a string or other JSON-native type coerced into one --
+    so a caller that embeds this number in a model prompt or a trusted UI
+    surface can never be handed anything but a verbatim database number.
+    """
+
+    for key in _PRICE_FIELDS:
+        value = source_summary.get(key)
+        if isinstance(value, Decimal):
+            return value
+    return None
+
+
+def _contract_numeric_fields(constraint: ContractConstraint) -> dict[str, object]:
+    """A validated Decimal fact from a constraint's typed ``value``, if any.
+
+    ``value`` is arbitrary JSONB, schema-checked at write time
+    (``app/schemas/contract.py``) but never re-validated here: this only
+    accepts a field that parses cleanly as a plain ``Decimal`` and discards
+    everything else, so a malformed or unexpected ``value`` never smuggles
+    free text into what is supposed to be a numeric-only fact.
+    """
+
+    if constraint.kind != ConstraintKind.PRICE_ADJUSTMENT.value:
+        return {}
+    cap_pct = constraint.value.get("cap_pct")
+    if cap_pct is None:
+        return {}
+    try:
+        return {"cap_pct": Decimal(str(cap_pct))}
+    except InvalidOperation:
+        return {}
 
 
 class Span(TypedDict):
@@ -169,6 +209,7 @@ def _source_summary(source_type: EvidenceSourceType, source_row: object) -> dict
             "kind": constraint.kind,
             "clause_text": constraint.clause_text,
             "page": constraint.page,
+            **_contract_numeric_fields(constraint),
         }
     if source_type is EvidenceSourceType.QUOTE_LINE:
         quote_line = cast("QuoteLine", source_row)
