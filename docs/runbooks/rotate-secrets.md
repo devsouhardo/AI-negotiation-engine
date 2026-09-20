@@ -57,7 +57,7 @@ environments.
 | `DATABASE_URL_TEST_MIGRATE` | API test migration harness | `dev` | Optional direct test migration URL. It is not a production runtime credential. |
 | `STORAGE_ACCESS_KEY` | API and worker R2 or MinIO client | `dev`, `stg`, `prd` | R2 access key. Create the replacement token before updating Doppler. |
 | `STORAGE_SECRET_KEY` | API and worker R2 or MinIO client | `dev`, `stg`, `prd` | R2 secret key. Create the replacement token before updating Doppler. |
-| `INBOUND_EMAIL_HMAC_SECRET` | API inbound-email signature check | `dev`, `stg`, `prd` | Coordinate the signer and API cutover. The current API has one accepted secret and no dual-secret grace period. |
+| `INBOUND_EMAIL_HMAC_SECRET` | API inbound-email check and Cloudflare Email Worker | `dev`, `stg`, `prd` | Coordinate the Cloudflare Email Worker signer and API cutover (see [`docs/integrations/email-routing.md`](../integrations/email-routing.md)). The current API has one accepted secret and no dual-secret grace period; worker secret is updated via `wrangler secret put`. |
 | `NYLAS_API_KEY` | API Nylas client | `dev`, `stg`, `prd` | Create a replacement in Nylas, update Doppler, redeploy API and worker, then revoke the old key. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | API Google credential material | `dev`, `stg`, `prd` | Rotates itself: it references Doppler's rotated secret `VERTEX_SA_KEY`, re-minted every 30 days by the GCP Service Account Keys integration. To rotate now, trigger the `VERTEX_SA` rotated secret in the Doppler dashboard, then redeploy API and worker. |
 | `RESEND_API_KEY` | API digest mail and auth-service mail | `dev`, `stg`, `prd` | Create a replacement in Resend, update Doppler, redeploy API and auth, then revoke the old key. |
@@ -201,6 +201,22 @@ cutover and API redeploy in one maintenance window, pause or queue delivery at
 the sender if that facility exists, then send a signed test message and verify
 the document appears. If the sender cannot pause and retry, stop and request a
 dual-secret implementation before rotating in a no-downtime requirement.
+
+The production inbound sender is the Cloudflare Email Worker (`apron-email-worker`).
+Cloudflare Workers do not read Doppler directly at runtime; their secrets are
+injected via Wrangler. When rotating `INBOUND_EMAIL_HMAC_SECRET` in Doppler,
+pipe the new secret to the worker's environment before or immediately upon API
+redeployment:
+
+```sh
+doppler secrets get -p apron -c <stg|prd> INBOUND_EMAIL_HMAC_SECRET --plain | \
+  wrangler secret put INBOUND_EMAIL_HMAC_SECRET --env <staging|production>
+```
+
+A secret mismatch causes the API to reject inbound emails with HTTP 401, which
+the worker treats as a permanent error and bounces to the sender. See
+[`docs/integrations/email-routing.md`](../integrations/email-routing.md) for full
+DNS, worker configuration and local testing details.
 
 ### 5. Redeploy and verify consumers
 

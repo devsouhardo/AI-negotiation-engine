@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth fmt lint api-install api-types web-install install
+.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth check-email-worker fmt lint api-install api-types web-install install email-worker-test email-worker-deploy
 
 dev:
 	@docker compose -f infra/docker-compose.yml up -d --wait; \
@@ -38,6 +38,7 @@ test:
 	@$(MAKE) test-api
 	@$(MAKE) test-web
 	@test -f apps/auth/package.json && pnpm -C apps/auth run test || echo "auth: skipped"
+	@test -f infra/email-worker/package.json && $(MAKE) email-worker-test || echo "email-worker: skipped"
 
 test-api:
 	@cd apps/api && uv run pytest -q tests/unit tests/api -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
@@ -75,6 +76,7 @@ check:
 	@$(MAKE) check-api
 	@$(MAKE) check-web
 	@$(MAKE) check-auth
+	@$(MAKE) check-email-worker
 	@cd apps/api && uv run python ../../scripts/check_rls.py
 	@$(MAKE) lint
 
@@ -86,6 +88,16 @@ check-web:
 
 check-auth:
 	@if [ -f apps/auth/tsconfig.json ]; then pnpm -C apps/auth run check; else echo "auth: skipped, no tsconfig yet"; fi
+
+check-email-worker:
+	@if [ -f infra/email-worker/tsconfig.json ]; then pnpm --dir=infra/email-worker run check; else echo "email-worker: skipped, no tsconfig yet"; fi
+
+email-worker-test:
+	pnpm --dir=infra/email-worker vitest run
+
+email-worker-deploy:
+	@test -n "$(ENV)" || (echo "usage: make email-worker-deploy ENV=staging|production" >&2; exit 1)
+	pnpm --dir=infra/email-worker wrangler deploy --env $(ENV)
 
 fmt:
 	cd apps/api && uv run ruff format . && uv run ruff check --fix .

@@ -11,6 +11,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.egg-info/
 test-results/
 playwright-report/
 verification/
@@ -24,3 +25,6 @@ evidence/
 .cbx-*.sandbox
 .cbx-*.doppler
 .playwright-cli/
+.wrangler/
+.dev.vars
+.dev.vars.*

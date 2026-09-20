@@ -1,0 +1,18 @@
+name = "apron-email-worker"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+
+# Secrets (never commit or define in vars):
+# - INBOUND_EMAIL_HMAC_SECRET: shared HMAC secret with the API
+# - API_BASE_URL: base URL for the API endpoint (e.g. https://api-staging.example.com)
+#
+# Provisioning / rotation:
+#   doppler secrets get -p apron -c stg INBOUND_EMAIL_HMAC_SECRET --plain | wrangler secret put INBOUND_EMAIL_HMAC_SECRET --env staging
+#   printf '%s\n' "https://api-staging.example.com" | wrangler secret put API_BASE_URL --env staging
+#   (and the matching prd / production commands)
+
+[env.staging]
+vars = { INGEST_DOMAIN = "ingest-staging.apron.dev" }
+
+[env.production]
+vars = { INGEST_DOMAIN = "ingest.apron.dev" }
