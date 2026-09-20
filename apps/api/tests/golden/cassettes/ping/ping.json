@@ -1,0 +1,38 @@
+{
+  "model": "<redacted>",
+  "request": {
+    "max_output_tokens": 4096,
+    "parts": [
+      "ping"
+    ],
+    "prompt_name": "ping",
+    "prompt_version": "v1",
+    "response_schema": {
+      "properties": {
+        "reply": {
+          "title": "Reply",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reply"
+      ],
+      "title": "Pong",
+      "type": "object"
+    },
+    "system_instruction": "You are a connectivity check. Answer the user's greeting in one short sentence.",
+    "thinking_budget": null,
+    "tier": "pro"
+  },
+  "request_hash": "bf0fa597ffb443ac9209dad5e18cd8e397b04cbb1aa537a13b0daaa6b26dd33d",
+  "response": {
+    "finish_reason": "STOP",
+    "parsed": {
+      "reply": "Hello, I am online."
+    },
+    "usage": {
+      "input_tokens": 24,
+      "output_tokens": 1024
+    }
+  }
+}
