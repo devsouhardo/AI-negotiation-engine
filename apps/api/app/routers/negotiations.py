@@ -1,24 +1,120 @@
 """Negotiation lifecycle endpoints that are not part of the FSM itself."""
 
+from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require
 from app.auth.permissions import Permission
-from app.auth.principal import Principal
+from app.auth.principal import Principal, current_principal
 from app.db.guard import current_tenant_id
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound
+from app.models.approval import Approval
+from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation, NegotiationMessage
+from app.models.negotiation_policy import NegotiationPolicy
+from app.models.opportunity import Opportunity
+from app.models.supplier import Supplier
+from app.models.tenant import AppUser
 from app.routers.approvals import serialize_approval
 from app.schemas.approval import ApprovalOut
 from app.services import approvals as approvals_service
+from app.services import negotiations as negotiations_service
+from app.services.policy import get_or_create_policy
 
-router = APIRouter(prefix="/negotiations", tags=["negotiations"])
+router = APIRouter(tags=["negotiations"])
+
+
+class TargetRequest(BaseModel):
+    """Target and walk-away prices for one negotiation round."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_price: Decimal
+    walk_away_price: Decimal
+
+
+class NegotiationMessageOut(BaseModel):
+    """Message and firewall facts needed by the negotiation workspace."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    round: int
+    direction: str
+    status: str
+    body: str
+    claims: list[object]
+    firewall_result: dict[str, object] | None
+    message_id: str | None
+    in_reply_to: str | None
+    sent_at: datetime | None
+    classification: dict[str, object] | None
+
+
+class NegotiationPolicySummary(BaseModel):
+    """Policy limits plus the deterministic floor for this quote."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_concession_pct: Decimal
+    min_supplier_score: int
+    payment_terms_max_days: int
+    policy_floor: Decimal | None
+
+
+class NegotiationOut(BaseModel):
+    """Compact negotiation row returned by create, list, and target routes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tenant_id: UUID
+    opportunity_id: UUID | None
+    supplier_id: UUID
+    supplier_name: str | None = None
+    canonical_item_id: UUID
+    item_name: str | None = None
+    owner_user_id: UUID
+    owner_name: str | None = None
+    state: str
+    round: int
+    target_price: Decimal | None
+    walk_away_price: Decimal | None
+    reference_price: Decimal | None
+    baseline_price: Decimal | None
+    currency: str
+    risk_tier: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class NegotiationPage(BaseModel):
+    """Paginated negotiation rows."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[NegotiationOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class NegotiationDetailOut(NegotiationOut):
+    """A negotiation workspace payload."""
+
+    messages: list[NegotiationMessageOut]
+    approvals: list[ApprovalOut]
+    policy_floor: Decimal | None
+    policy_summary: NegotiationPolicySummary
+    evidence_exclusions_count: int
 
 
 async def _negotiation_or_404(session: AsyncSession, negotiation_id: UUID) -> Negotiation:
@@ -31,6 +127,18 @@ async def _negotiation_or_404(session: AsyncSession, negotiation_id: UUID) -> Ne
     if negotiation is None:
         raise NotFound(f"Negotiation {negotiation_id} was not found")
     return negotiation
+
+
+async def _opportunity_or_404(session: AsyncSession, opportunity_id: UUID) -> Opportunity:
+    opportunity = await session.scalar(
+        select(Opportunity).where(
+            Opportunity.id == opportunity_id,
+            Opportunity.tenant_id == current_tenant_id.get(),
+        )
+    )
+    if opportunity is None:
+        raise NotFound(f"Opportunity {opportunity_id} was not found")
+    return opportunity
 
 
 def _current_draft_message(negotiation: Negotiation) -> NegotiationMessage:
@@ -52,7 +160,196 @@ def _current_draft_message(negotiation: Negotiation) -> NegotiationMessage:
     return candidates[-1]
 
 
-@router.post("/{negotiation_id}/submit", response_model=ApprovalOut)
+def _policy_floor(reference_price: Decimal | None, policy: NegotiationPolicy) -> Decimal | None:
+    if reference_price is None:
+        return None
+    return reference_price * (Decimal("100") - policy.max_concession_pct) / Decimal("100")
+
+
+def _row_out(
+    negotiation: Negotiation,
+    supplier: Supplier | None,
+    item: CanonicalItem | None,
+    owner: AppUser | None,
+) -> NegotiationOut:
+    return NegotiationOut(
+        id=negotiation.id,
+        tenant_id=negotiation.tenant_id,
+        opportunity_id=negotiation.opportunity_id,
+        supplier_id=negotiation.supplier_id,
+        supplier_name=None if supplier is None else supplier.name,
+        canonical_item_id=negotiation.canonical_item_id,
+        item_name=None if item is None else item.name,
+        owner_user_id=negotiation.owner_user_id,
+        owner_name=None if owner is None else owner.name,
+        state=negotiation.state,
+        round=negotiation.round,
+        target_price=negotiation.target_price,
+        walk_away_price=negotiation.walk_away_price,
+        reference_price=negotiation.reference_price,
+        baseline_price=negotiation.baseline_price,
+        currency=negotiation.currency,
+        risk_tier=negotiation.risk_tier,
+        created_at=negotiation.created_at,
+        updated_at=negotiation.updated_at,
+    )
+
+
+def _excluded_claim_count(message: NegotiationMessage) -> int:
+    if message.firewall_result is None:
+        return 0
+    raw_claims = message.firewall_result.get("claims", [])
+    if not isinstance(raw_claims, list):
+        return 0
+    return sum(
+        1 for claim in raw_claims if isinstance(claim, dict) and claim.get("status") == "excluded"
+    )
+
+
+@router.post(
+    "/opportunities/{opportunity_id}/negotiate",
+    response_model=NegotiationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_negotiation(
+    opportunity_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationOut:
+    """Create a negotiation only from an open, verified opportunity."""
+
+    opportunity = await _opportunity_or_404(session, opportunity_id)
+    negotiation = await negotiations_service.create_from_opportunity(
+        session, opportunity, principal
+    )
+    supplier = await session.get(Supplier, negotiation.supplier_id)
+    item = await session.get(CanonicalItem, negotiation.canonical_item_id)
+    owner = await session.get(AppUser, negotiation.owner_user_id)
+    return _row_out(negotiation, supplier, item, owner)
+
+
+@router.post("/negotiations/{negotiation_id}/target", response_model=NegotiationOut)
+async def set_negotiation_target(
+    negotiation_id: UUID,
+    payload: TargetRequest,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationOut:
+    """Validate target and walk-away against ordering and tenant policy."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    updated = await negotiations_service.set_target(
+        session,
+        negotiation,
+        payload.target_price,
+        payload.walk_away_price,
+        principal,
+    )
+    supplier = await session.get(Supplier, updated.supplier_id)
+    item = await session.get(CanonicalItem, updated.canonical_item_id)
+    owner = await session.get(AppUser, updated.owner_user_id)
+    return _row_out(updated, supplier, item, owner)
+
+
+@router.get("/negotiations", response_model=NegotiationPage)
+async def list_negotiations(
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationPage:
+    """List this tenant's negotiations for the workspace table."""
+
+    tenant_id = current_tenant_id.get()
+    total = int(
+        await session.scalar(
+            select(func.count()).select_from(Negotiation).where(Negotiation.tenant_id == tenant_id)
+        )
+        or 0
+    )
+    rows = (
+        await session.execute(
+            select(Negotiation, Supplier, CanonicalItem, AppUser)
+            .join(Supplier, Supplier.id == Negotiation.supplier_id)
+            .join(CanonicalItem, CanonicalItem.id == Negotiation.canonical_item_id)
+            .join(AppUser, AppUser.id == Negotiation.owner_user_id)
+            .where(Negotiation.tenant_id == tenant_id)
+            .order_by(Negotiation.created_at.desc(), Negotiation.id.desc())
+        )
+    ).all()
+    return NegotiationPage(
+        items=[
+            _row_out(negotiation, supplier, item, owner)
+            for negotiation, supplier, item, owner in rows
+        ],
+        total=total,
+        limit=total,
+        offset=0,
+    )
+
+
+@router.get("/negotiations/{negotiation_id}", response_model=NegotiationDetailOut)
+async def get_negotiation(
+    negotiation_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationDetailOut:
+    """Return messages, approvals, policy summary, and firewall exclusions."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    supplier = await session.get(Supplier, negotiation.supplier_id)
+    item = await session.get(CanonicalItem, negotiation.canonical_item_id)
+    owner = await session.get(AppUser, negotiation.owner_user_id)
+    policy = await get_or_create_policy(session, negotiation.tenant_id)
+    messages = [
+        NegotiationMessageOut(
+            id=message.id,
+            round=message.round,
+            direction=message.direction,
+            status=message.status,
+            body=message.body,
+            claims=message.claims,
+            firewall_result=message.firewall_result,
+            message_id=message.message_id,
+            in_reply_to=message.in_reply_to,
+            sent_at=message.sent_at,
+            classification=message.classification,
+        )
+        for message in negotiation.messages
+    ]
+    message_ids = [message.id for message in negotiation.messages]
+    approval_filters = [Approval.subject_id == negotiation.id]
+    if message_ids:
+        approval_filters.append(Approval.subject_id.in_(message_ids))
+    approvals = (
+        await session.scalars(
+            select(Approval)
+            .where(
+                Approval.tenant_id == negotiation.tenant_id,
+                or_(*approval_filters),
+            )
+            .order_by(Approval.created_at.asc(), Approval.id.asc())
+        )
+    ).all()
+    serialized_approvals = [
+        await serialize_approval(session, approval, principal) for approval in approvals
+    ]
+    exclusions = sum(_excluded_claim_count(message) for message in negotiation.messages)
+    floor = _policy_floor(negotiation.reference_price, policy)
+    return NegotiationDetailOut(
+        **_row_out(negotiation, supplier, item, owner).model_dump(),
+        messages=messages,
+        approvals=serialized_approvals,
+        policy_floor=floor,
+        policy_summary=NegotiationPolicySummary(
+            max_concession_pct=policy.max_concession_pct,
+            min_supplier_score=policy.min_supplier_score,
+            payment_terms_max_days=policy.payment_terms_max_days,
+            policy_floor=floor,
+        ),
+        evidence_exclusions_count=exclusions,
+    )
+
+
+@router.post("/negotiations/{negotiation_id}/submit", response_model=ApprovalOut)
 async def submit_negotiation(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],

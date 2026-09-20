@@ -917,6 +917,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/negotiations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Negotiations
+     * @description List this tenant's negotiations for the workspace table.
+     */
+    get: operations["list_negotiations_negotiations_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/negotiations/{negotiation_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Negotiation
+     * @description Return messages, approvals, policy summary, and firewall exclusions.
+     */
+    get: operations["get_negotiation_negotiations__negotiation_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/negotiations/{negotiation_id}/submit": {
     parameters: {
       query?: never;
@@ -931,6 +971,26 @@ export interface paths {
      * @description Submit the current draft ask: compute risk and policy, then route its approval.
      */
     post: operations["submit_negotiation_negotiations__negotiation_id__submit_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/negotiations/{negotiation_id}/target": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Set Negotiation Target
+     * @description Validate target and walk-away against ordering and tenant policy.
+     */
+    post: operations["set_negotiation_target_negotiations__negotiation_id__target_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -991,6 +1051,26 @@ export interface paths {
      * @description Dismiss an opportunity with a reason. Status changes only, never deletes.
      */
     post: operations["dismiss_opportunity_opportunities__opportunity_id__dismiss_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/opportunities/{opportunity_id}/negotiate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Negotiation
+     * @description Create a negotiation only from an open, verified opportunity.
+     */
+    post: operations["create_negotiation_opportunities__opportunity_id__negotiate_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -3485,6 +3565,194 @@ export interface components {
       period: "year" | "month";
     };
     /**
+     * NegotiationDetailOut
+     * @description A negotiation workspace payload.
+     */
+    NegotiationDetailOut: {
+      /** Approvals */
+      approvals: components["schemas"]["ApprovalOut"][];
+      /** Baseline Price */
+      baseline_price: string | null;
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Evidence Exclusions Count */
+      evidence_exclusions_count: number;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Name */
+      item_name?: string | null;
+      /** Messages */
+      messages: components["schemas"]["NegotiationMessageOut"][];
+      /** Opportunity Id */
+      opportunity_id: string | null;
+      /** Owner Name */
+      owner_name?: string | null;
+      /**
+       * Owner User Id
+       * Format: uuid
+       */
+      owner_user_id: string;
+      /** Policy Floor */
+      policy_floor: string | null;
+      policy_summary: components["schemas"]["NegotiationPolicySummary"];
+      /** Reference Price */
+      reference_price: string | null;
+      /** Risk Tier */
+      risk_tier: string | null;
+      /** Round */
+      round: number;
+      /** State */
+      state: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name?: string | null;
+      /** Target Price */
+      target_price: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Walk Away Price */
+      walk_away_price: string | null;
+    };
+    /**
+     * NegotiationMessageOut
+     * @description Message and firewall facts needed by the negotiation workspace.
+     */
+    NegotiationMessageOut: {
+      /** Body */
+      body: string;
+      /** Claims */
+      claims: unknown[];
+      /** Classification */
+      classification: {
+        [key: string]: unknown;
+      } | null;
+      /** Direction */
+      direction: string;
+      /** Firewall Result */
+      firewall_result: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** In Reply To */
+      in_reply_to: string | null;
+      /** Message Id */
+      message_id: string | null;
+      /** Round */
+      round: number;
+      /** Sent At */
+      sent_at: string | null;
+      /** Status */
+      status: string;
+    };
+    /**
+     * NegotiationOut
+     * @description Compact negotiation row returned by create, list, and target routes.
+     */
+    NegotiationOut: {
+      /** Baseline Price */
+      baseline_price: string | null;
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Name */
+      item_name?: string | null;
+      /** Opportunity Id */
+      opportunity_id: string | null;
+      /** Owner Name */
+      owner_name?: string | null;
+      /**
+       * Owner User Id
+       * Format: uuid
+       */
+      owner_user_id: string;
+      /** Reference Price */
+      reference_price: string | null;
+      /** Risk Tier */
+      risk_tier: string | null;
+      /** Round */
+      round: number;
+      /** State */
+      state: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name?: string | null;
+      /** Target Price */
+      target_price: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Walk Away Price */
+      walk_away_price: string | null;
+    };
+    /**
+     * NegotiationPage
+     * @description Paginated negotiation rows.
+     */
+    NegotiationPage: {
+      /** Items */
+      items: components["schemas"]["NegotiationOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
      * NegotiationPolicyRead
      * @description Negotiation policy limits returned by the API.
      */
@@ -3525,6 +3793,20 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /**
+     * NegotiationPolicySummary
+     * @description Policy limits plus the deterministic floor for this quote.
+     */
+    NegotiationPolicySummary: {
+      /** Max Concession Pct */
+      max_concession_pct: string;
+      /** Min Supplier Score */
+      min_supplier_score: number;
+      /** Payment Terms Max Days */
+      payment_terms_max_days: number;
+      /** Policy Floor */
+      policy_floor: string | null;
     };
     /**
      * NegotiationPolicyUpdate
@@ -5175,6 +5457,16 @@ export interface components {
       score_components: {
         [key: string]: number | null;
       } | null;
+    };
+    /**
+     * TargetRequest
+     * @description Target and walk-away prices for one negotiation round.
+     */
+    TargetRequest: {
+      /** Target Price */
+      target_price: number | string;
+      /** Walk Away Price */
+      walk_away_price: number | string;
     };
     /**
      * TaxConvention
@@ -8190,6 +8482,93 @@ export interface operations {
       };
     };
   };
+  list_negotiations_negotiations_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationPage"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_negotiation_negotiations__negotiation_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationDetailOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   submit_negotiation_negotiations__negotiation_id__submit_post: {
     parameters: {
       query?: never;
@@ -8208,6 +8587,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApprovalOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  set_negotiation_target_negotiations__negotiation_id__target_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TargetRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationOut"];
         };
       };
       /** @description Validation Error */
@@ -8363,6 +8795,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OpportunityOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_negotiation_opportunities__opportunity_id__negotiate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        opportunity_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationOut"];
         };
       };
       /** @description Validation Error */

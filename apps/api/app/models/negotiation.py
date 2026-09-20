@@ -58,6 +58,8 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
     round: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     target_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     walk_away_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    reference_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    baseline_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
     risk_tier: Mapped[str | None] = mapped_column(Text, nullable=True)
     owner_user_id: Mapped[UUID] = mapped_column(ForeignKey("app_user.id"), nullable=False)
@@ -101,6 +103,8 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
         round: int = 1,
         target_price: Decimal | None = None,
         walk_away_price: Decimal | None = None,
+        reference_price: Decimal | None = None,
+        baseline_price: Decimal | None = None,
         risk_tier: RiskTier | None = None,
         closed_outcome: str | None = None,
         closed_at: datetime | None = None,
@@ -117,6 +121,8 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
             round=round,
             target_price=target_price,
             walk_away_price=walk_away_price,
+            reference_price=reference_price,
+            baseline_price=baseline_price,
             currency=currency,
             risk_tier=risk_tier.value if risk_tier is not None else None,
             owner_user_id=owner_user_id,
