@@ -16,6 +16,7 @@ import app.jobs.import_tabular
 import app.jobs.normalize
 import app.jobs.parse_document
 import app.jobs.pipeline
+import app.jobs.realize_savings
 import app.jobs.retention
 import app.jobs.scan_opportunities
 import app.jobs.supplier_score

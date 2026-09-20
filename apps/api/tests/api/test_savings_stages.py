@@ -7,14 +7,13 @@ These numbers -- and 120,000 as the annual volume that produces them -- match
 """
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 from app.db.tenant import with_tenant
 from app.errors import Conflict, Forbidden
-from app.jobs.match_invoices import call_mark_realized
 from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation
 from app.models.opportunity import Opportunity
@@ -26,6 +25,7 @@ from app.rules.savings import agreed as agreed_savings_of
 from app.rules.savings import realized as realized_savings_of
 from app.schemas.savings import SavingsEventPatch
 from app.services import opportunities as opportunities_service
+from app.services import realization as realization_service
 from app.services import savings as savings_service
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -284,19 +284,20 @@ async def test_agreed_computes_6240(db: AsyncSession) -> None:
 
 
 async def test_realized_only_via_matcher_module(db: AsyncSession) -> None:
-    """mark_realized refuses any caller but app.jobs.match_invoices."""
+    """mark_realized refuses any caller but app.services.realization."""
 
     tenant, supplier, item, baseline_observation = await _fixture(db, "realized")
 
     async with with_tenant(db, tenant.id):
+        agreed_at = datetime.now(UTC)
         savings_event = _savings_event(
             tenant,
             item,
             supplier,
             baseline_observation,
             status=SavingsStage.AGREED,
-            asked_at=datetime.now(UTC),
-            agreed_at=datetime.now(UTC),
+            asked_at=agreed_at,
+            agreed_at=agreed_at,
             agreed_price=AGREED_PRICE,
             agreed_savings=AGREED_SAVINGS,
         )
@@ -312,13 +313,30 @@ async def test_realized_only_via_matcher_module(db: AsyncSession) -> None:
                 invoice_ids=[uuid4()],
             )
 
-        updated = await call_mark_realized(
-            db,
-            savings_event,
-            realized_price=AGREED_PRICE,
+        invoice_observation = PriceObservation.new(
+            tenant_id=tenant.id,
+            canonical_item_id=item.id,
+            supplier_id=supplier.id,
+            source_type=SourceType.INVOICE,
+            source_id=uuid4(),
+            observed_at=agreed_at + timedelta(days=1),
+            quoted_price=AGREED_PRICE,
+            quoted_unit="each",
+            currency="USD",
             quantity=Decimal("10000"),
-            invoice_ids=[uuid4()],
         )
+        invoice_observation.normalized_unit_price = AGREED_PRICE
+        invoice_observation.normalization_status = "normalized"
+        invoice_observation.confidence = "verified"
+        db.add(invoice_observation)
+        await db.flush()
+
+        matched = await realization_service.match(db, invoice_observation)
+        assert matched is not None
+        assert matched.id == savings_event.id
+
+        updated = await realization_service.apply(db, matched, invoice_observation)
+        assert updated is not None
 
     expected = realized_savings_of(BASELINE_PRICE, AGREED_PRICE, Decimal("10000"), "USD")
     assert updated.status == SavingsStage.REALIZED.value

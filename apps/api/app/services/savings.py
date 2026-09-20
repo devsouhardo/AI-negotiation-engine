@@ -5,9 +5,9 @@ Every write to ``SavingsEvent.status`` goes through ``next_status`` in
 and every write is audited. ``mark_identified`` is the exception: it builds
 the row at creation time, so there is no prior stage to check.
 
-``mark_realized`` is callable only from the invoice/PO matcher module (#265,
-not yet built): the caller-module check below is the enforced boundary,
-matching this issue's own ``test_realized_only_via_matcher_module``.
+``mark_realized`` is callable only from ``app.services.realization`` (#265),
+the invoice/PO matcher: the caller-module check below is the enforced
+boundary, matching this issue's own ``test_realized_only_via_matcher_module``.
 """
 
 import inspect
@@ -33,7 +33,7 @@ from app.services.audit import Actor, audit, snapshot
 
 __all__ = ["cancel", "mark_agreed", "mark_asked", "mark_identified", "mark_realized"]
 
-_MATCHER_MODULE = "app.jobs.match_invoices"
+_MATCHER_MODULE = "app.services.realization"
 
 
 def _require_tenant() -> UUID:
@@ -197,7 +197,7 @@ async def mark_agreed(  # noqa: PLR0913 -- every keyword is a distinct agreed-st
 
 
 def _assert_matcher_caller() -> None:
-    """Only a call that passes through ``app.jobs.match_invoices`` (#265) may reach here.
+    """Only a call that passes through ``app.services.realization`` (#265) may reach here.
 
     Scans the whole call stack rather than a fixed frame depth: the matcher
     job is free to call ``mark_realized`` through its own helpers without

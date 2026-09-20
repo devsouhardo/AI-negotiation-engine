@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.guard import current_tenant_id
 from app.jobs.queue import enqueue
 from app.jobs.registry import job
-from app.models.price_observation import PriceObservation
+from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.tenant_settings import TenantSettings
 from app.rules.types import Unresolved
@@ -19,6 +19,7 @@ from app.services.normalization import fx_for_session, normalize_row
 from app.services.review import route_to_review
 
 _BATCH_SIZE = 500
+_REALIZABLE_SOURCE_TYPES = {SourceType.INVOICE.value, SourceType.PO.value}
 _REVIEW_KINDS = {
     "pack_unconfirmed": "pack_unresolved",
     "tax_unknown": "tax_unresolved",
@@ -174,12 +175,15 @@ async def normalize_observations(session: AsyncSession, payload: dict[str, objec
     remaining = rows[_BATCH_SIZE:]
     fx = await fx_for_session(session, settings.base_currency)
     affected_items: set[UUID] = set()
+    realizable_ids: list[UUID] = []
     for row in batch:
         result = await normalize_row(session, row, fx, settings.base_currency)
         if row.canonical_item_id is not None:
             affected_items.add(row.canonical_item_id)
         if isinstance(result, Unresolved):
             await _route_unresolved(session, row, result)
+        elif isinstance(row, PriceObservation) and row.source_type in _REALIZABLE_SOURCE_TYPES:
+            realizable_ids.append(row.id)
 
     for item_id in sorted(affected_items, key=str):
         await enqueue(
@@ -187,6 +191,16 @@ async def normalize_observations(session: AsyncSession, payload: dict[str, objec
             "scan_opportunities",
             {"canonical_item_id": str(item_id)},
             f"scan_opportunities:canonical_item:{item_id}",
+            tenant_id=tenant_id,
+        )
+    if realizable_ids:
+        ids = sorted(str(i) for i in realizable_ids)
+        id_hash = sha256(",".join(ids).encode()).hexdigest()
+        await enqueue(
+            session,
+            "realize_savings",
+            {"observation_ids": ids},
+            f"realize_savings:{id_hash}",
             tenant_id=tenant_id,
         )
     if remaining:

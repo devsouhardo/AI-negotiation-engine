@@ -31,6 +31,7 @@ CRON_SCHEDULES: list[CronSchedule] = [
     {"name": "fx_refresh", "schedule": "30 16 * * *", "tenant_fanout": False},
     {"name": "weekly_digest", "schedule": "0 7 * * 1", "tenant_fanout": True},
     {"name": "scan_opportunities", "schedule": "0 2 * * *", "tenant_fanout": False},
+    {"name": "realize_savings", "schedule": "0 1 * * *", "tenant_fanout": False},
     {"name": "supplier_score", "schedule": "0 4 * * *", "tenant_fanout": False},
     {"name": "contract_alerts", "schedule": "0 5 * * *", "tenant_fanout": False},
     {"name": "job_cleanup", "schedule": "0 6 * * *", "tenant_fanout": False},
