@@ -937,6 +937,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/opportunities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Opportunities
+     * @description List opportunities, savings desc, unverified rows last.
+     */
+    get: operations["list_opportunities_opportunities_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/opportunities/{opportunity_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Opportunity
+     * @description Return one opportunity with its full ordered evidence chain.
+     */
+    get: operations["get_opportunity_opportunities__opportunity_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/opportunities/{opportunity_id}/dismiss": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Dismiss Opportunity
+     * @description Dismiss an opportunity with a reason. Status changes only, never deletes.
+     */
+    post: operations["dismiss_opportunity_opportunities__opportunity_id__dismiss_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/packs/{pack_id}/confirm": {
     parameters: {
       query?: never;
@@ -3484,6 +3544,158 @@ export interface components {
       state?: string | null;
     };
     /**
+     * OpportunityConfidence
+     * @description The same three-level confidence used across comparisons (#230).
+     * @enum {string}
+     */
+    OpportunityConfidence: "verified" | "probable" | "unverified";
+    /**
+     * OpportunityDetailOut
+     * @description The list row plus the full ordered evidence chain (#235).
+     */
+    OpportunityDetailOut: {
+      /**
+       * Alternative Id
+       * Format: uuid
+       */
+      alternative_id: string;
+      /** Alternative Type */
+      alternative_type: string;
+      /** Annual Volume */
+      annual_volume: string;
+      /** Baseline Observation Id */
+      baseline_observation_id: string | null;
+      confidence: components["schemas"]["OpportunityConfidence"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Dismiss Reason */
+      dismiss_reason: string | null;
+      /** Evidence Chain */
+      evidence_chain: components["schemas"]["EvidenceItemOut"][];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Identified Savings */
+      identified_savings: string | null;
+      item: components["schemas"]["OpportunityItemOut"] | null;
+      kind: components["schemas"]["OpportunityKind"];
+      /**
+       * Last Scanned At
+       * Format: date-time
+       */
+      last_scanned_at: string;
+      status: components["schemas"]["OpportunityStatus"];
+      supplier: components["schemas"]["OpportunitySupplierOut"];
+      /** Title */
+      title: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /** OpportunityDismiss */
+    OpportunityDismiss: {
+      /** Reason */
+      reason: string;
+    };
+    /** OpportunityItemOut */
+    OpportunityItemOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /**
+     * OpportunityKind
+     * @description The deterministic detector that produced an opportunity.
+     * @enum {string}
+     */
+    OpportunityKind:
+      | "cheaper_quote"
+      | "contract_breach"
+      | "anomaly"
+      | "consolidation"
+      | "terms";
+    /**
+     * OpportunityOut
+     * @description One opportunity row, as it appears in the list.
+     */
+    OpportunityOut: {
+      /** Annual Volume */
+      annual_volume: string;
+      confidence: components["schemas"]["OpportunityConfidence"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /** Dismiss Reason */
+      dismiss_reason: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Identified Savings */
+      identified_savings: string | null;
+      item: components["schemas"]["OpportunityItemOut"] | null;
+      kind: components["schemas"]["OpportunityKind"];
+      /**
+       * Last Scanned At
+       * Format: date-time
+       */
+      last_scanned_at: string;
+      status: components["schemas"]["OpportunityStatus"];
+      supplier: components["schemas"]["OpportunitySupplierOut"];
+      /** Title */
+      title: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /** OpportunityPage */
+    OpportunityPage: {
+      /** Items */
+      items: components["schemas"]["OpportunityOut"][];
+      /** Limit */
+      limit: number;
+      /** Offset */
+      offset: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * OpportunityStatus
+     * @description Lifecycle states. Opportunities are never deleted, only re-statused.
+     * @enum {string}
+     */
+    OpportunityStatus: "open" | "dismissed" | "negotiating" | "won" | "lost";
+    /** OpportunitySupplierOut */
+    OpportunitySupplierOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /**
      * PackConfirm
      * @description Optional replacement quantity supplied when confirming a pack.
      */
@@ -3545,7 +3757,8 @@ export interface components {
       | "jobs.admin"
       | "review.resolve"
       | "negotiation.write"
-      | "document.write";
+      | "document.write"
+      | "opportunity.dismiss";
     /**
      * PermissionsResponse
      * @description Permissions granted to the authenticated principal's role.
@@ -7971,6 +8184,161 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApprovalOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_opportunities_opportunities_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["OpportunityStatus"] | null;
+        kind?: components["schemas"]["OpportunityKind"] | null;
+        confidence?: components["schemas"]["OpportunityConfidence"] | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpportunityPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_opportunity_opportunities__opportunity_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        opportunity_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpportunityDetailOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  dismiss_opportunity_opportunities__opportunity_id__dismiss_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        opportunity_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OpportunityDismiss"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpportunityOut"];
         };
       };
       /** @description Validation Error */

@@ -16,6 +16,7 @@ import app.jobs.normalize
 import app.jobs.parse_document
 import app.jobs.pipeline
 import app.jobs.retention
+import app.jobs.scan_opportunities
 import app.jobs.supplier_score
 import app.jobs.tenant_delete
 import app.jobs.tenant_export  # noqa: F401 -- side-effect import registers job handlers

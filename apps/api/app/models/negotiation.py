@@ -48,6 +48,7 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenant.id"), index=True, nullable=False)
     supplier_id: Mapped[UUID] = mapped_column(ForeignKey("supplier.id"), nullable=False)
     canonical_item_id: Mapped[UUID] = mapped_column(ForeignKey("canonical_item.id"), nullable=False)
+    opportunity_id: Mapped[UUID | None] = mapped_column(ForeignKey("opportunity.id"), nullable=True)
     state: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -95,6 +96,7 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
         canonical_item_id: UUID,
         owner_user_id: UUID,
         currency: str,
+        opportunity_id: UUID | None = None,
         state: NegotiationState = NegotiationState.INITIATED,
         round: int = 1,
         target_price: Decimal | None = None,
@@ -110,6 +112,7 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
             tenant_id=tenant_id,
             supplier_id=supplier_id,
             canonical_item_id=canonical_item_id,
+            opportunity_id=opportunity_id,
             state=state.value,
             round=round,
             target_price=target_price,

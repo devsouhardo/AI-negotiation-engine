@@ -39,6 +39,7 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
     canonical_item_id: Mapped[UUID] = mapped_column(ForeignKey("canonical_item.id"), nullable=False)
     supplier_id: Mapped[UUID] = mapped_column(ForeignKey("supplier.id"), nullable=False)
     negotiation_id: Mapped[UUID | None] = mapped_column(ForeignKey("negotiation.id"), nullable=True)
+    opportunity_id: Mapped[UUID | None] = mapped_column(ForeignKey("opportunity.id"), nullable=True)
     baseline_price: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
     baseline_source: Mapped[str] = mapped_column(Text, nullable=False)
     baseline_observation_id: Mapped[UUID] = mapped_column(
@@ -114,6 +115,7 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
         quantity: Decimal,
         currency: str,
         negotiation_id: UUID | None = None,
+        opportunity_id: UUID | None = None,
         target_price: Decimal | None = None,
         agreed_price: Decimal | None = None,
         realized_price: Decimal | None = None,
@@ -137,6 +139,7 @@ class SavingsEvent(TenantMixin, TimestampMixin, Base):
             canonical_item_id=canonical_item_id,
             supplier_id=supplier_id,
             negotiation_id=negotiation_id,
+            opportunity_id=opportunity_id,
             baseline_price=baseline_price,
             baseline_source=baseline_source,
             baseline_observation_id=baseline_observation_id,

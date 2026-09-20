@@ -26,6 +26,7 @@ from app.routers.jobs import router as jobs_router
 from app.routers.mailboxes import router as mailboxes_router
 from app.routers.metrics import router as metrics_router
 from app.routers.negotiations import router as negotiations_router
+from app.routers.opportunities import router as opportunities_router
 from app.routers.policy import router as policy_router
 from app.routers.price_observations import router as price_observations_router
 from app.routers.purchase_orders import router as purchase_orders_router
@@ -88,6 +89,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(retention_router)
     app.include_router(review_router)
     app.include_router(negotiations_router)
+    app.include_router(opportunities_router)
     app.include_router(approvals_router)
     app.include_router(uploads_router)
     app.include_router(tenant_admin_router)

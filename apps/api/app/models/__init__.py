@@ -29,6 +29,12 @@ from app.models.job import Job
 from app.models.mailbox import MailboxConnection, MailboxStatus
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
 from app.models.negotiation_policy import NegotiationPolicy
+from app.models.opportunity import (
+    Opportunity,
+    OpportunityConfidence,
+    OpportunityKind,
+    OpportunityStatus,
+)
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.purchase import (
     PurchaseOrder,
@@ -94,6 +100,10 @@ __all__ = [
     "NegotiationPolicy",
     "NegotiationState",
     "NormalizationStatus",
+    "Opportunity",
+    "OpportunityConfidence",
+    "OpportunityKind",
+    "OpportunityStatus",
     "PriceObservation",
     "PurchaseOrder",
     "PurchaseOrderLine",

@@ -96,6 +96,7 @@ async def test_me_permissions_lists_role_permissions(
             "approval.decide.medium",
             "document.write",
             "negotiation.write",
+            "opportunity.dismiss",
             "review.resolve",
         ]
     }

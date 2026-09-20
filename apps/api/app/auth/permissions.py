@@ -26,6 +26,7 @@ class Permission(StrEnum):
     REVIEW_RESOLVE = "review.resolve"
     NEGOTIATION_WRITE = "negotiation.write"
     DOCUMENT_WRITE = "document.write"
+    OPPORTUNITY_DISMISS = "opportunity.dismiss"
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
@@ -36,6 +37,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.REVIEW_RESOLVE,
             Permission.NEGOTIATION_WRITE,
             Permission.DOCUMENT_WRITE,
+            Permission.OPPORTUNITY_DISMISS,
         }
     ),
 }
