@@ -2175,7 +2175,7 @@ export interface components {
      * @description The source from which a supplier contact was learned.
      * @enum {string}
      */
-    ContactSource: "manual" | "email" | "csv" | "graph";
+    ContactSource: "manual" | "email" | "csv" | "graph" | "inbound";
     /**
      * ContractConstraintOut
      * @description A persisted structured constraint.

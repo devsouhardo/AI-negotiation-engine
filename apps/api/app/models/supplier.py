@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     Text,
     UniqueConstraint,
@@ -28,6 +29,7 @@ class ContactSource(StrEnum):
     EMAIL = "email"
     CSV = "csv"
     GRAPH = "graph"
+    INBOUND = "inbound"
 
 
 class Supplier(TenantMixin, TimestampMixin, Base):
@@ -96,13 +98,14 @@ class SupplierContact(TenantMixin, TimestampMixin, Base):
         Text, nullable=False, default=ContactSource.MANUAL.value, server_default="manual"
     )
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     supplier: Mapped[Supplier] = relationship(back_populates="contacts")
 
     __table_args__ = (
         Index("ix_supplier_contact_tenant_email", "tenant_id", "email"),
         CheckConstraint(
-            "source IN ('manual', 'email', 'csv', 'graph')",
+            "source IN ('manual', 'email', 'csv', 'graph', 'inbound')",
             name="valid_source",
         ),
         UniqueConstraint(
