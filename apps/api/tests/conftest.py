@@ -69,6 +69,10 @@ def _settings_values() -> dict[str, object]:
             "INBOUND_EMAIL_HMAC_SECRET", "test-inbound-email-secret-key"
         ),
         "INBOUND_EMAIL_DOMAIN": _env_or("INBOUND_EMAIL_DOMAIN", "inbound.example.test"),
+        "STORAGE_ENDPOINT": _env_or("STORAGE_ENDPOINT", "http://localhost:9000"),
+        "STORAGE_BUCKET": _env_or("STORAGE_BUCKET", "apron-test"),
+        "STORAGE_ACCESS_KEY": _env_or("STORAGE_ACCESS_KEY", "apron"),
+        "STORAGE_SECRET_KEY": _env_or("STORAGE_SECRET_KEY", "apronapron"),
     }
 
 

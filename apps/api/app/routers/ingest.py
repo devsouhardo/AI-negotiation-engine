@@ -7,15 +7,19 @@ the recipient has been resolved, and hands off to
 ``app.integrations.email_inbound`` for everything past that resolution.
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.principal import Principal, current_principal
 from app.config import Settings, get_settings
 from app.db.session import get_session
+from app.db.tenant import tenant_session
 from app.errors import AppError
 from app.integrations.email_inbound import (
     MAX_EMAIL_BYTES,
@@ -25,9 +29,20 @@ from app.integrations.email_inbound import (
     verify_signature,
 )
 from app.logging import get_logger
+from app.models.document import Document
 
 router = APIRouter(tags=["ingest"])
 logger = get_logger()
+
+
+class IngestStatsResponse(BaseModel):
+    """Inbound message counts for the current month."""
+
+    manual_forward_count_this_month: int = 0
+    email_count_this_month: int = 0
+    gmail_count_this_month: int = 0
+    total_count_this_month: int = 0
+    by_source: dict[str, int] = {}
 
 
 class IngestEmailResponse(BaseModel):
@@ -95,6 +110,39 @@ async def ingest_email(  # noqa: PLR0913, PLR0917 -- HMAC header plus the multip
     if result.duplicate:
         response.status_code = 200
     return IngestEmailResponse(document_id=result.document_id, duplicate=result.duplicate)
+
+
+@router.get("/ingest/stats", response_model=IngestStatsResponse)
+async def get_ingest_stats(
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> IngestStatsResponse:
+    """Return inbound email counts for the current month for the authenticated tenant."""
+
+    now = datetime.now(UTC)
+    start_of_month = datetime(now.year, now.month, 1, tzinfo=UTC)
+
+    stmt = (
+        select(Document.source, func.count(Document.id))
+        .where(
+            Document.tenant_id == principal.tenant_id,
+            Document.created_at >= start_of_month,
+        )
+        .group_by(Document.source)
+    )
+    rows = (await session.execute(stmt)).all()
+    counts: dict[str, int] = {str(source): int(count) for source, count in rows}
+    manual_forward = counts.get("email", 0)
+    gmail = counts.get("gmail", 0)
+    total = sum(counts.values())
+
+    return IngestStatsResponse(
+        manual_forward_count_this_month=manual_forward,
+        email_count_this_month=manual_forward,
+        gmail_count_this_month=gmail,
+        total_count_this_month=total,
+        by_source=counts,
+    )
 
 
 __all__ = ["router"]

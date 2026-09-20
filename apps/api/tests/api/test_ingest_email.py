@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import os
+from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -347,3 +348,46 @@ async def test_from_header_never_used_for_tenant(
             select(func.count()).select_from(Document).where(Document.tenant_id == tenant_b.id)
         )
         assert count == 0
+
+
+@pytest.mark.asyncio
+async def test_get_ingest_stats_unauthenticated_401(client: httpx.AsyncClient) -> None:
+    response = await client.get("/ingest/stats")
+    assert response.status_code == 401
+    assert response.json()["type"] == "unauthenticated"
+
+
+@pytest.mark.asyncio
+async def test_get_ingest_stats_returns_counts_for_current_tenant(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    settings: Settings,
+    storage: Storage,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "stats")
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    # Initial stats should be 0
+    response = await client.get("/ingest/stats", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["manual_forward_count_this_month"] == 0
+    assert body["total_count_this_month"] == 0
+
+    # Ingest an email
+    ingest_res = await _post_email(
+        client,
+        recipient=_recipient(tenant, settings),
+        raw=DIRECT_EML,
+        signature=_sign(DIRECT_EML, settings),
+    )
+    assert ingest_res.status_code == 201
+
+    # Ingest stats should reflect 1 email
+    response_after = await client.get("/ingest/stats", headers=headers)
+    assert response_after.status_code == 200
+    body_after = response_after.json()
+    assert body_after["manual_forward_count_this_month"] == 1
+    assert body_after["email_count_this_month"] == 1
+    assert body_after["total_count_this_month"] == 1

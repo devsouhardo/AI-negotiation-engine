@@ -537,6 +537,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/ingest/stats": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Ingest Stats
+     * @description Return inbound email counts for the current month for the authenticated tenant.
+     */
+    get: operations["get_ingest_stats_ingest_stats_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/invoices": {
     parameters: {
       query?: never;
@@ -2931,6 +2951,39 @@ export interface components {
       duplicate: boolean;
     };
     /**
+     * IngestStatsResponse
+     * @description Inbound message counts for the current month.
+     */
+    IngestStatsResponse: {
+      /**
+       * By Source
+       * @default {}
+       */
+      by_source: {
+        [key: string]: number;
+      };
+      /**
+       * Email Count This Month
+       * @default 0
+       */
+      email_count_this_month: number;
+      /**
+       * Gmail Count This Month
+       * @default 0
+       */
+      gmail_count_this_month: number;
+      /**
+       * Manual Forward Count This Month
+       * @default 0
+       */
+      manual_forward_count_this_month: number;
+      /**
+       * Total Count This Month
+       * @default 0
+       */
+      total_count_this_month: number;
+    };
+    /**
      * InvoiceCreate
      * @description Fields accepted when creating an invoice and its inline lines.
      */
@@ -5012,6 +5065,10 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Ingest Address */
+      ingest_address?: string | null;
+      /** Ingest Key */
+      ingest_key?: string | null;
       region: components["schemas"]["Region"];
       /**
        * Region Locked
@@ -6763,6 +6820,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_ingest_stats_ingest_stats_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestStatsResponse"];
         };
       };
       /** @description Client error */

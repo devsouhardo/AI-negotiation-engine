@@ -106,6 +106,8 @@ class TenantSettingsRead(BaseModel):
     compare_across_sites: bool = False
     checklist: dict[ChecklistItem, ChecklistStatus]
     score_weights: dict[str, int] = DEFAULT_SCORE_WEIGHTS
+    ingest_key: str | None = None
+    ingest_address: str | None = None
     created_at: datetime
     updated_at: datetime
 

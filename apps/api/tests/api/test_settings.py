@@ -377,3 +377,23 @@ async def test_cross_tenant_isolation(
         assert rows == []
     finally:
         await _delete_committed_tenant(engine, tenant_a.id)
+
+
+@pytest.mark.asyncio
+async def test_get_settings_returns_formatted_ingest_key(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    settings: Settings,
+) -> None:
+    tenant = await _tenant(db, "ingest-key", TenantIds.first)
+
+    response = await client.get(
+        "/settings", headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    expected_address = f"in+{tenant.ingest_key}@{settings.INBOUND_EMAIL_DOMAIN}"
+    assert body.get("ingest_key") == expected_address
+    assert body.get("ingest_address") == expected_address
