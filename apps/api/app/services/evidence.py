@@ -17,8 +17,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import NotFound, ValidationFailed
-from app.models.contract import Contract, ContractConstraint
-from app.models.document import DocumentChunk
+from app.models.contract import ConstraintKind, Contract, ContractConstraint
+from app.models.document import Document, DocumentChunk
 from app.models.evidence import (
     Evidence,
     EvidenceLink,
@@ -27,18 +27,27 @@ from app.models.evidence import (
     EvidenceSubjectType,
 )
 from app.models.invoice import Invoice, InvoiceLine
+from app.models.negotiation import Negotiation
 from app.models.price_observation import PriceObservation
-from app.models.quote import QuoteLine
+from app.models.quote import QuoteLine, SupplierQuote
+from app.models.supplier import Supplier
 from app.services.audit import Actor, audit, snapshot
 
 __all__ = [
     "EvidenceItem",
+    "Excluded",
+    "MessageEvidence",
     "Span",
     "build_chain",
+    "build_for_message",
     "create",
     "link",
     "sort_chain",
 ]
+
+_REASON_SUPPLIER_DO_NOT_CITE = "supplier_do_not_cite"
+_REASON_CONTRACT_CONFIDENTIALITY = "contract_confidentiality"
+_REASON_DERIVED_FROM_CONFIDENTIAL = "derived_from_confidential"
 
 
 class Span(TypedDict):
@@ -392,3 +401,141 @@ async def build_chain(
             )
         )
     return sort_chain(items)
+
+
+@dataclass(frozen=True, slots=True)
+class Excluded:
+    """One evidence item withheld from a supplier-facing message, and why."""
+
+    evidence_id: UUID
+    supplier_id: UUID | None
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class MessageEvidence:
+    """The evidence one supplier-facing message may cite, and what was withheld.
+
+    The UI shows only ``len(excluded)`` and never a withheld supplier's name to
+    the recipient (plan section 10): the reason strings here are for internal
+    review, not the message itself.
+    """
+
+    allowed: list[EvidenceItem]
+    excluded: list[Excluded]
+
+
+async def _source_supplier_id(
+    session: AsyncSession, source_type: EvidenceSourceType, source_id: UUID
+) -> UUID | None:
+    """The supplier that owns an evidence item's source row, if any."""
+
+    if source_type is EvidenceSourceType.PRICE_OBSERVATION:
+        observation = await session.get(PriceObservation, source_id)
+        return observation.supplier_id if observation is not None else None
+    if source_type is EvidenceSourceType.QUOTE_LINE:
+        line = await session.get(QuoteLine, source_id)
+        quote = await session.get(SupplierQuote, line.supplier_quote_id) if line else None
+        return quote.supplier_id if quote is not None else None
+    if source_type is EvidenceSourceType.INVOICE_LINE:
+        invoice_line = await session.get(InvoiceLine, source_id)
+        invoice = await session.get(Invoice, invoice_line.invoice_id) if invoice_line else None
+        return invoice.supplier_id if invoice is not None else None
+    if source_type is EvidenceSourceType.CONTRACT_CONSTRAINT:
+        constraint = await session.get(ContractConstraint, source_id)
+        contract = await session.get(Contract, constraint.contract_id) if constraint else None
+        return contract.supplier_id if contract is not None else None
+    chunk = await session.get(DocumentChunk, source_id)
+    document = await session.get(Document, chunk.document_id) if chunk else None
+    return document.supplier_id if document is not None else None
+
+
+async def _confidential_contract_ids(session: AsyncSession) -> set[UUID]:
+    rows = await session.execute(
+        select(ContractConstraint.contract_id).where(
+            ContractConstraint.kind == ConstraintKind.CONFIDENTIALITY.value
+        )
+    )
+    return set(rows.scalars().all())
+
+
+async def _exclusion(
+    session: AsyncSession,
+    item: EvidenceItem,
+    *,
+    recipient_supplier_id: UUID,
+    confidential_contract_ids: set[UUID],
+) -> tuple[UUID | None, str | None]:
+    """Whether ``item`` must stay out of a message to ``recipient_supplier_id``, and why."""
+
+    if item.source_type is EvidenceSourceType.CONTRACT_CONSTRAINT:
+        constraint = await session.get(ContractConstraint, item.source_id)
+        if constraint is not None and constraint.contract_id in confidential_contract_ids:
+            contract = await session.get(Contract, constraint.contract_id)
+            supplier_id = contract.supplier_id if contract is not None else None
+            if supplier_id != recipient_supplier_id:
+                return supplier_id, _REASON_CONTRACT_CONFIDENTIALITY
+
+    supplier_id = await _source_supplier_id(session, item.source_type, item.source_id)
+    if supplier_id is None or supplier_id == recipient_supplier_id:
+        return None, None
+
+    supplier = await session.get(Supplier, supplier_id)
+    if supplier is not None and supplier.do_not_cite:
+        return supplier_id, _REASON_SUPPLIER_DO_NOT_CITE
+    return None, None
+
+
+async def build_for_message(session: AsyncSession, negotiation: Negotiation) -> MessageEvidence:
+    """Assemble the evidence one negotiation's next supplier-facing message may cite.
+
+    Reads the opportunity's evidence chain (built by #235/#440) and splits it
+    into what may be sent to ``negotiation.supplier_id`` and what must not,
+    per plan section 10: exclusion happens here, in code, never by asking a
+    model to withhold anything. Buyer-facing screens read ``build_chain``
+    directly and are unaffected -- this function is only for supplier-facing
+    drafts (#253).
+    """
+
+    if negotiation.opportunity_id is None:
+        return MessageEvidence(allowed=[], excluded=[])
+
+    chain = await build_chain(session, EvidenceSubjectType.OPPORTUNITY, negotiation.opportunity_id)
+    confidential_contract_ids = await _confidential_contract_ids(session)
+
+    allowed: list[EvidenceItem] = []
+    excluded: list[Excluded] = []
+    calc_items: list[EvidenceItem] = []
+    any_excluded = False
+
+    for item in chain:
+        if item.role is EvidenceRole.CALC:
+            calc_items.append(item)
+            continue
+        supplier_id, reason = await _exclusion(
+            session,
+            item,
+            recipient_supplier_id=negotiation.supplier_id,
+            confidential_contract_ids=confidential_contract_ids,
+        )
+        if reason is None:
+            allowed.append(item)
+        else:
+            excluded.append(
+                Excluded(evidence_id=item.evidence_id, supplier_id=supplier_id, reason=reason)
+            )
+            any_excluded = True
+
+    for item in calc_items:
+        if any_excluded:
+            excluded.append(
+                Excluded(
+                    evidence_id=item.evidence_id,
+                    supplier_id=None,
+                    reason=_REASON_DERIVED_FROM_CONFIDENTIAL,
+                )
+            )
+        else:
+            allowed.append(item)
+
+    return MessageEvidence(allowed=allowed, excluded=excluded)
