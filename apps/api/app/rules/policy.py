@@ -36,7 +36,7 @@ class SupplierFacts:
     and ``spend_12m`` are supplier-profile facts consumed by the risk engine.
     """
 
-    score: int | None
+    score: Decimal | int | None
     strategic: bool = False
     spend_12m: Mapping[str, Decimal] = field(default_factory=dict)
 
@@ -237,6 +237,13 @@ def evaluate(
     return PolicyResult(ok=not violations, violations=tuple(violations))
 
 
+def evaluate_supplier(policy: PolicyLimits, supplier: SupplierFacts) -> PolicyResult:
+    """Check the supplier-score gate without inventing a proposed action."""
+
+    violations = tuple(_score_violations(supplier, policy))
+    return PolicyResult(ok=not violations, violations=violations)
+
+
 __all__ = [
     "PolicyContext",
     "PolicyLimits",
@@ -247,4 +254,5 @@ __all__ = [
     "SupplierFacts",
     "Violation",
     "evaluate",
+    "evaluate_supplier",
 ]

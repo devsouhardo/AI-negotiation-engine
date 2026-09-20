@@ -14,6 +14,7 @@ from app.db.tenant import tenant_session
 from app.errors import NotFound
 from app.models.evidence import EvidenceSubjectType
 from app.models.item import CanonicalItem
+from app.models.negotiation_policy import NegotiationPolicy
 from app.models.opportunity import (
     Opportunity,
     OpportunityConfidence,
@@ -21,6 +22,7 @@ from app.models.opportunity import (
     OpportunityStatus,
 )
 from app.models.supplier import Supplier
+from app.rules.policy import SupplierFacts, evaluate_supplier
 from app.schemas.evidence import EvidenceItemOut
 from app.schemas.opportunity import (
     OpportunityDetailOut,
@@ -33,14 +35,43 @@ from app.schemas.opportunity import (
 from app.services.audit import audit, snapshot
 from app.services.evidence import build_chain
 from app.services.opportunities import title_for
+from app.services.policy import get_or_create_policy
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
 
 
+def _display_score(score: object) -> str:
+    return str(score).rstrip("0").rstrip(".")
+
+
+def _negotiation_eligibility(
+    supplier: Supplier, policy: NegotiationPolicy
+) -> tuple[bool, str | None]:
+    result = evaluate_supplier(policy, SupplierFacts(score=supplier.score))
+    if result.ok:
+        return True, None
+    violation = result.violations[0]
+    if violation.code == "supplier_score_unknown":
+        return (
+            False,
+            f"Supplier score is unavailable. Policy requires a score of at least "
+            f"{policy.min_supplier_score}.",
+        )
+    return (
+        False,
+        f"Supplier score {_display_score(supplier.score)} is below the policy minimum of "
+        f"{policy.min_supplier_score}.",
+    )
+
+
 def _to_out(
-    opportunity: Opportunity, supplier: Supplier, item: CanonicalItem | None
+    opportunity: Opportunity,
+    supplier: Supplier,
+    item: CanonicalItem | None,
+    policy: NegotiationPolicy,
 ) -> OpportunityOut:
     item_name = item.name if item is not None else "unknown item"
+    can_negotiate, negotiate_block_reason = _negotiation_eligibility(supplier, policy)
     return OpportunityOut(
         id=opportunity.id,
         kind=OpportunityKind(opportunity.kind),
@@ -52,6 +83,8 @@ def _to_out(
         identified_savings=opportunity.identified_savings,
         currency=opportunity.currency,
         annual_volume=opportunity.annual_volume,
+        can_negotiate=can_negotiate,
+        negotiate_block_reason=negotiate_block_reason,
         dismiss_reason=opportunity.dismiss_reason,
         last_scanned_at=opportunity.last_scanned_at,
         created_at=opportunity.created_at,
@@ -77,7 +110,7 @@ async def _row_or_404(
 
 @router.get("", response_model=OpportunityPage)
 async def list_opportunities(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
-    _: Annotated[Principal, Depends(current_principal)],
+    principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: OpportunityStatus | None = None,
     kind: OpportunityKind | None = None,
@@ -116,8 +149,11 @@ async def list_opportunities(  # noqa: PLR0913, PLR0917 -- list filters plus pag
             .offset(offset)
         )
     ).all()
+    policy = await get_or_create_policy(session, principal.tenant_id)
     return OpportunityPage(
-        items=[_to_out(opportunity, supplier, item) for opportunity, supplier, item in rows],
+        items=[
+            _to_out(opportunity, supplier, item, policy) for opportunity, supplier, item in rows
+        ],
         total=total,
         limit=limit,
         offset=offset,
@@ -127,14 +163,15 @@ async def list_opportunities(  # noqa: PLR0913, PLR0917 -- list filters plus pag
 @router.get("/{opportunity_id}", response_model=OpportunityDetailOut)
 async def get_opportunity(
     opportunity_id: UUID,
-    _: Annotated[Principal, Depends(current_principal)],
+    principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> OpportunityDetailOut:
     """Return one opportunity with its full ordered evidence chain."""
 
     opportunity, supplier, item = await _row_or_404(session, opportunity_id)
     chain = await build_chain(session, EvidenceSubjectType.OPPORTUNITY, opportunity.id)
-    base = _to_out(opportunity, supplier, item)
+    policy = await get_or_create_policy(session, principal.tenant_id)
+    base = _to_out(opportunity, supplier, item, policy)
     return OpportunityDetailOut(
         **base.model_dump(),
         baseline_observation_id=opportunity.baseline_observation_id,
@@ -168,7 +205,8 @@ async def dismiss_opportunity(
         after=cast("dict[str, object]", snapshot(opportunity)),
         actor=principal,
     )
-    return _to_out(opportunity, supplier, item)
+    policy = await get_or_create_policy(session, principal.tenant_id)
+    return _to_out(opportunity, supplier, item, policy)
 
 
 __all__ = ["router"]

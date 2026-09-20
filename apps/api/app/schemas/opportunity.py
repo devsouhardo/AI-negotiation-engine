@@ -45,6 +45,8 @@ class OpportunityOut(BaseModel):
     identified_savings: Decimal | None
     currency: str
     annual_volume: Decimal
+    can_negotiate: bool
+    negotiate_block_reason: str | None
     dismiss_reason: str | None
     last_scanned_at: datetime
     created_at: datetime

@@ -26,6 +26,7 @@ import { Route as DocumentsIndexRouteImport } from './routes/documents.index'
 import { Route as DocumentsUploadRouteImport } from './routes/documents.upload'
 import { Route as ItemsIndexRouteImport } from './routes/items.index'
 import { Route as ItemsIdRouteImport } from './routes/items.$id'
+import { Route as OpportunitiesIndexRouteImport } from './routes/opportunities.index'
 import { Route as SetupEmailRouteImport } from './routes/setup_.email'
 import { Route as SetupMailboxesRouteImport } from './routes/setup_.mailboxes'
 import { Route as SuppliersIndexRouteImport } from './routes/suppliers.index'
@@ -118,6 +119,11 @@ const ItemsIdRoute = ItemsIdRouteImport.update({
   path: '/items/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OpportunitiesIndexRoute = OpportunitiesIndexRouteImport.update({
+  id: '/opportunities/',
+  path: '/opportunities/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SetupEmailRoute = SetupEmailRouteImport.update({
   id: '/setup_/email',
   path: '/setup/email',
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/suppliers/$id': typeof SuppliersIdRoute
   '/documents/': typeof DocumentsIndexRoute
   '/items/': typeof ItemsIndexRoute
+  '/opportunities/': typeof OpportunitiesIndexRoute
   '/suppliers/': typeof SuppliersIndexRoute
   '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
@@ -196,6 +203,7 @@ export interface FileRoutesByTo {
   '/suppliers/$id': typeof SuppliersIdRoute
   '/documents': typeof DocumentsIndexRoute
   '/items': typeof ItemsIndexRoute
+  '/opportunities': typeof OpportunitiesIndexRoute
   '/suppliers': typeof SuppliersIndexRoute
   '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
@@ -222,6 +230,7 @@ export interface FileRoutesById {
   '/suppliers/$id': typeof SuppliersIdRoute
   '/documents/': typeof DocumentsIndexRoute
   '/items/': typeof ItemsIndexRoute
+  '/opportunities/': typeof OpportunitiesIndexRoute
   '/suppliers/': typeof SuppliersIndexRoute
   '/documents/$id/map': typeof DocumentsIdMapRoute
   '/integrations/mailbox/callback': typeof IntegrationsMailboxCallbackRoute
@@ -249,6 +258,7 @@ export interface FileRouteTypes {
     | '/suppliers/$id'
     | '/documents/'
     | '/items/'
+    | '/opportunities/'
     | '/suppliers/'
     | '/documents/$id/map'
     | '/integrations/mailbox/callback'
@@ -274,6 +284,7 @@ export interface FileRouteTypes {
     | '/suppliers/$id'
     | '/documents'
     | '/items'
+    | '/opportunities'
     | '/suppliers'
     | '/documents/$id/map'
     | '/integrations/mailbox/callback'
@@ -299,6 +310,7 @@ export interface FileRouteTypes {
     | '/suppliers/$id'
     | '/documents/'
     | '/items/'
+    | '/opportunities/'
     | '/suppliers/'
     | '/documents/$id/map'
     | '/integrations/mailbox/callback'
@@ -325,6 +337,7 @@ export interface RootRouteChildren {
   SuppliersIdRoute: typeof SuppliersIdRoute
   DocumentsIndexRoute: typeof DocumentsIndexRoute
   ItemsIndexRoute: typeof ItemsIndexRoute
+  OpportunitiesIndexRoute: typeof OpportunitiesIndexRoute
   SuppliersIndexRoute: typeof SuppliersIndexRoute
   DocumentsIdMapRoute: typeof DocumentsIdMapRoute
   IntegrationsMailboxCallbackRoute: typeof IntegrationsMailboxCallbackRoute
@@ -451,6 +464,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ItemsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/opportunities/': {
+      id: '/opportunities/'
+      path: '/opportunities'
+      fullPath: '/opportunities/'
+      preLoaderRoute: typeof OpportunitiesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/setup_/email': {
       id: '/setup_/email'
       path: '/setup/email'
@@ -517,6 +537,7 @@ const rootRouteChildren: RootRouteChildren = {
   SuppliersIdRoute: SuppliersIdRoute,
   DocumentsIndexRoute: DocumentsIndexRoute,
   ItemsIndexRoute: ItemsIndexRoute,
+  OpportunitiesIndexRoute: OpportunitiesIndexRoute,
   SuppliersIndexRoute: SuppliersIndexRoute,
   DocumentsIdMapRoute: DocumentsIdMapRoute,
   IntegrationsMailboxCallbackRoute: IntegrationsMailboxCallbackRoute,

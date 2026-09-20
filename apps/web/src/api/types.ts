@@ -3871,6 +3871,8 @@ export interface components {
       annual_volume: string;
       /** Baseline Observation Id */
       baseline_observation_id: string | null;
+      /** Can Negotiate */
+      can_negotiate: boolean;
       confidence: components["schemas"]["OpportunityConfidence"];
       /**
        * Created At
@@ -3897,6 +3899,8 @@ export interface components {
        * Format: date-time
        */
       last_scanned_at: string;
+      /** Negotiate Block Reason */
+      negotiate_block_reason: string | null;
       status: components["schemas"]["OpportunityStatus"];
       supplier: components["schemas"]["OpportunitySupplierOut"];
       /** Title */
@@ -3940,6 +3944,8 @@ export interface components {
     OpportunityOut: {
       /** Annual Volume */
       annual_volume: string;
+      /** Can Negotiate */
+      can_negotiate: boolean;
       confidence: components["schemas"]["OpportunityConfidence"];
       /**
        * Created At
@@ -3964,6 +3970,8 @@ export interface components {
        * Format: date-time
        */
       last_scanned_at: string;
+      /** Negotiate Block Reason */
+      negotiate_block_reason: string | null;
       status: components["schemas"]["OpportunityStatus"];
       supplier: components["schemas"]["OpportunitySupplierOut"];
       /** Title */

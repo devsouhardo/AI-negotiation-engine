@@ -168,6 +168,8 @@ async def test_unverified_row_has_null_savings_even_if_db_value_set() -> None:
         "identified_savings": Decimal("999.99"),
         "currency": "USD",
         "annual_volume": Decimal("1000"),
+        "can_negotiate": False,
+        "negotiate_block_reason": "Supplier score is unavailable.",
         "dismiss_reason": None,
         "last_scanned_at": datetime.now(UTC),
         "created_at": datetime.now(UTC),
@@ -177,6 +179,8 @@ async def test_unverified_row_has_null_savings_even_if_db_value_set() -> None:
     out = OpportunityOut.model_validate(data)
 
     assert out.identified_savings is None
+    assert out.can_negotiate is False
+    assert out.negotiate_block_reason == "Supplier score is unavailable."
 
 
 @pytest.mark.asyncio
@@ -233,6 +237,43 @@ async def test_dismiss_with_reason_and_audit(
             )
         )
     assert audit_row is not None
+
+
+@pytest.mark.asyncio
+async def test_opportunity_negotiation_eligibility_uses_supplier_score_policy(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, _, alt_supplier, item, baseline_observation, quote_line = await _fixture(
+        db, "eligibility"
+    )
+    detected = _detected(item, alt_supplier, baseline_observation, quote_line)
+    async with with_tenant(db, tenant.id):
+        alt_supplier.score = Decimal("55")
+        db.add(NegotiationPolicy.new(tenant.id))
+        opportunity = await opportunities_service.upsert(db, detected)
+
+    blocked = await client.get(
+        f"/opportunities/{opportunity.id}", headers=_headers(tenant, auth_headers)
+    )
+
+    assert blocked.status_code == 200
+    assert blocked.json()["can_negotiate"] is False
+    assert blocked.json()["negotiate_block_reason"] == (
+        "Supplier score 55 is below the policy minimum of 60."
+    )
+
+    async with with_tenant(db, tenant.id):
+        alt_supplier.score = Decimal("74")
+
+    allowed = await client.get(
+        f"/opportunities/{opportunity.id}", headers=_headers(tenant, auth_headers)
+    )
+
+    assert allowed.status_code == 200
+    assert allowed.json()["can_negotiate"] is True
+    assert allowed.json()["negotiate_block_reason"] is None
 
 
 @pytest.mark.asyncio

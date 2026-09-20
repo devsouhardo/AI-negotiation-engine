@@ -166,6 +166,7 @@ def _source_summary(source_type: EvidenceSourceType, source_row: object) -> dict
         return {
             "supplier_quote_id": quote_line.supplier_quote_id,
             "quoted_price": quote_line.quoted_price,
+            "normalized_unit_price": quote_line.normalized_unit_price,
             "currency": quote_line.currency,
             "tax_included": quote_line.tax_included,
             "incoterm": quote_line.incoterm,
