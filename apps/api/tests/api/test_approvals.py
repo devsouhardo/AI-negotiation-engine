@@ -70,6 +70,7 @@ async def _draft_message(
     db: AsyncSession,
     negotiation: Negotiation,
     *,
+    body: str = "Draft ask",
     claims: list[object] | None = None,
     firewall_result: dict[str, object] | None = None,
 ) -> NegotiationMessage:
@@ -80,7 +81,7 @@ async def _draft_message(
             round=negotiation.round,
             direction="out",
             status="draft",
-            body="Draft ask",
+            body=body,
             claims=[] if claims is None else claims,
             firewall_result={"ok": True} if firewall_result is None else firewall_result,
         )
@@ -320,11 +321,20 @@ async def test_blocked_draft_cannot_submit_409(
     tenant = await _tenant(db, "blocked-409")
     owner_id = await _owner_user_id(client, tenant, auth_headers)
     negotiation = await _negotiation(db, tenant, owner_id)
-    await _draft_message(db, negotiation, claims=[], firewall_result={"ok": False})
+    # No claim accounts for 0.61, so a real recheck blocks this -- submit must
+    # never trust a stale, pre-set firewall_result instead of recomputing it.
+    await _draft_message(
+        db,
+        negotiation,
+        body="We also expect an extra 0.61 discount.",
+        claims=[],
+        firewall_result={"ok": False},
+    )
 
     response = await _submit(client, negotiation, tenant, auth_headers)
 
     assert response.status_code == 409
+    assert response.json()["type"] == "draft_blocked"
 
 
 async def test_policy_and_risk_stored_on_approval(

@@ -1005,12 +1005,36 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    put?: never;
+    /**
+     * Edit Negotiation Draft
+     * @description Apply the buyer's own edit to the current draft; a block still returns 200.
+     */
+    put: operations["edit_negotiation_draft_negotiations__negotiation_id__draft_put"];
     /**
      * Draft Negotiation Ask
      * @description Draft the next ask; a blocked draft still transitions and awaits a redraft.
      */
     post: operations["draft_negotiation_ask_negotiations__negotiation_id__draft_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/negotiations/{negotiation_id}/draft/recheck": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Recheck Negotiation Draft
+     * @description Re-run the firewall on the current draft without changing its body.
+     */
+    post: operations["recheck_negotiation_draft_negotiations__negotiation_id__draft_recheck_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1049,6 +1073,11 @@ export interface paths {
     /**
      * Submit Negotiation
      * @description Submit the current draft ask: compute risk and policy, then route its approval.
+     *
+     *     The firewall is always rechecked here first (#254): a draft's stored
+     *     ``firewall_result`` can go stale between drafting and submit (evidence
+     *     removed, a supplier's do-not-cite flag flipped), and no submit path may
+     *     trust a result it did not just recompute.
      */
     post: operations["submit_negotiation_negotiations__negotiation_id__submit_post"];
     delete?: never;
@@ -2971,6 +3000,20 @@ export interface components {
       | "review"
       | "quarantined"
       | "failed";
+    /**
+     * DraftEditRequest
+     * @description The buyer's own edit to a drafted ask's body, with an optional claim baseline.
+     */
+    DraftEditRequest: {
+      /** Body */
+      body: string;
+      /** Claims */
+      claims?:
+        | {
+            [key: string]: unknown;
+          }[]
+        | null;
+    };
     /**
      * EvidenceItemOut
      * @description One evidence item as it appears inside a subject's ordered chain.
@@ -5285,6 +5328,23 @@ export interface components {
       reason: string | null;
       /** Row Number */
       row_number: number;
+    };
+    /**
+     * RemoveClaimAction
+     * @description Remove one firewall-blocked claim's sentence span from a drafted message.
+     *
+     *     ``claim_text`` names the checked claim to remove -- the claim's own
+     *     ``text`` for a claim tied to (bad) evidence, or the orphan token text for
+     *     an unclaimed number, since an orphan has no claim id of its own.
+     */
+    RemoveClaimAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "remove_claim";
+      /** Claim Text */
+      claim_text: string;
     };
     /** RenewalConstraint */
     RenewalConstraint: {
@@ -8967,7 +9027,109 @@ export interface operations {
       };
     };
   };
+  edit_negotiation_draft_negotiations__negotiation_id__draft_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DraftEditRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationMessageOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   draft_negotiation_ask_negotiations__negotiation_id__draft_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationMessageOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  recheck_negotiation_draft_negotiations__negotiation_id__draft_recheck_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -10444,6 +10606,7 @@ export interface operations {
           | components["schemas"]["AttributeSupplierAction"]
           | components["schemas"]["MarkSenderTrustedAction"]
           | components["schemas"]["ClassifyReplyManualAction"]
+          | components["schemas"]["RemoveClaimAction"]
           | components["schemas"]["DiscardAction"];
       };
     };

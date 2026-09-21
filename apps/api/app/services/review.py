@@ -28,6 +28,7 @@ from app.schemas.review import (
     ConfirmTaxAction,
     DiscardAction,
     MarkSenderTrustedAction,
+    RemoveClaimAction,
     ResolveAction,
 )
 from app.services.audit import audit, snapshot
@@ -284,6 +285,26 @@ async def _apply_manual_classification(
         await transition(session, negotiation, event, actor, message=message)
 
 
+async def _remove_claim(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: RemoveClaimAction,
+    actor: Principal,
+) -> None:
+    if item.subject_type != "negotiation_message":
+        raise _invalid_action(item, action)
+    message = await session.get(NegotiationMessage, item.subject_id)
+    if message is None:
+        raise NotFound(f"Negotiation message {item.subject_id} was not found")
+
+    # Import lazily: app.services.drafts imports app.services.firewall, which
+    # imports this module for route_to_review -- a top-level import here
+    # would cycle.
+    from app.services import drafts  # noqa: PLC0415
+
+    await drafts.remove_claim(session, message, action.claim_text, actor)
+
+
 async def resolve(
     session: AsyncSession,
     item: ReviewItem,
@@ -299,15 +320,17 @@ async def resolve(
             title="Review item is not open",
         )
 
-    valid_kind = {
-        "confirm_pack": ReviewKind.PACK_UNRESOLVED.value,
-        "confirm_tax": ReviewKind.TAX_UNRESOLVED.value,
-        "attribute_supplier": ReviewKind.SENDER_MISMATCH.value,
-        "mark_sender_trusted": ReviewKind.SENDER_MISMATCH.value,
-        "classify_reply_manual": ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,
+    kinds_by_action: dict[str, tuple[str, ...] | None] = {
+        "confirm_pack": (ReviewKind.PACK_UNRESOLVED.value,),
+        "confirm_tax": (ReviewKind.TAX_UNRESOLVED.value,),
+        "attribute_supplier": (ReviewKind.SENDER_MISMATCH.value,),
+        "mark_sender_trusted": (ReviewKind.SENDER_MISMATCH.value,),
+        "classify_reply_manual": (ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,),
+        "remove_claim": (ReviewKind.FIREWALL_BLOCKED.value, ReviewKind.FABRICATED_NUMBER.value),
         "discard": None,
-    }[action.action]
-    if valid_kind is not None and item.kind != valid_kind:
+    }
+    valid_kinds = kinds_by_action[action.action]
+    if valid_kinds is not None and item.kind not in valid_kinds:
         raise _invalid_action(item, action)
 
     before = snapshot(item)
@@ -321,6 +344,8 @@ async def resolve(
         await _mark_sender_trusted(session, item, action, actor)
     elif isinstance(action, ClassifyReplyManualAction):
         await _apply_manual_classification(session, item, action, actor)
+    elif isinstance(action, RemoveClaimAction):
+        await _remove_claim(session, item, action, actor)
     elif isinstance(action, DiscardAction):
         pass
 

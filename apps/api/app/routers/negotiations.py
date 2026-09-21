@@ -27,10 +27,20 @@ from app.models.tenant import AppUser, Tenant
 from app.routers.approvals import serialize_approval
 from app.schemas.approval import ApprovalOut
 from app.services import approvals as approvals_service
+from app.services import drafts as drafts_service
 from app.services import negotiations as negotiations_service
 from app.services.policy import get_or_create_policy
 
 router = APIRouter(tags=["negotiations"])
+
+
+class DraftEditRequest(BaseModel):
+    """The buyer's own edit to a drafted ask's body, with an optional claim baseline."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    body: str
+    claims: list[dict[str, object]] | None = None
 
 
 class TargetRequest(BaseModel):
@@ -350,6 +360,37 @@ async def draft_negotiation_ask(
     return _message_out(message)
 
 
+@router.put("/negotiations/{negotiation_id}/draft", response_model=NegotiationMessageOut)
+async def edit_negotiation_draft(
+    negotiation_id: UUID,
+    payload: DraftEditRequest,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationMessageOut:
+    """Apply the buyer's own edit to the current draft; a block still returns 200."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    message = _current_draft_message(negotiation)
+    updated = await drafts_service.apply_edit(
+        session, message, payload.body, payload.claims, principal
+    )
+    return _message_out(updated)
+
+
+@router.post("/negotiations/{negotiation_id}/draft/recheck", response_model=NegotiationMessageOut)
+async def recheck_negotiation_draft(
+    negotiation_id: UUID,
+    _: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationMessageOut:
+    """Re-run the firewall on the current draft without changing its body."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    message = _current_draft_message(negotiation)
+    updated = await drafts_service.recheck(session, message)
+    return _message_out(updated)
+
+
 @router.post("/negotiations/{negotiation_id}/reassess", response_model=ReassessmentOut)
 async def reassess_negotiation(
     negotiation_id: UUID,
@@ -518,10 +559,25 @@ async def submit_negotiation(
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> ApprovalOut:
-    """Submit the current draft ask: compute risk and policy, then route its approval."""
+    """Submit the current draft ask: compute risk and policy, then route its approval.
+
+    The firewall is always rechecked here first (#254): a draft's stored
+    ``firewall_result`` can go stale between drafting and submit (evidence
+    removed, a supplier's do-not-cite flag flipped), and no submit path may
+    trust a result it did not just recompute.
+    """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
     message = _current_draft_message(negotiation)
+    message = await drafts_service.recheck(session, message)
+    if message.firewall_result is None or message.firewall_result.get("ok") is not True:
+        claims = (message.firewall_result or {}).get("claims", [])
+        raise Conflict(
+            "Draft is blocked by the evidence firewall",
+            type="draft_blocked",
+            title="Draft is blocked",
+            extensions={"claims": claims},
+        )
     approval = await approvals_service.request(session, message, principal)
     return await serialize_approval(session, approval, principal)
 

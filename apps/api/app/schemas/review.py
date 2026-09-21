@@ -68,12 +68,27 @@ class ClassifyReplyManualAction(BaseModel):
     incoterm: str | None = None
 
 
+class RemoveClaimAction(BaseModel):
+    """Remove one firewall-blocked claim's sentence span from a drafted message.
+
+    ``claim_text`` names the checked claim to remove -- the claim's own
+    ``text`` for a claim tied to (bad) evidence, or the orphan token text for
+    an unclaimed number, since an orphan has no claim id of its own.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["remove_claim"]
+    claim_text: str
+
+
 ResolveAction = Annotated[
     ConfirmPackAction
     | ConfirmTaxAction
     | AttributeSupplierAction
     | MarkSenderTrustedAction
     | ClassifyReplyManualAction
+    | RemoveClaimAction
     | DiscardAction,
     Field(discriminator="action"),
 ]
@@ -108,6 +123,7 @@ __all__ = [
     "ConfirmTaxAction",
     "DiscardAction",
     "MarkSenderTrustedAction",
+    "RemoveClaimAction",
     "ResolveAction",
     "ReviewItemOut",
 ]
