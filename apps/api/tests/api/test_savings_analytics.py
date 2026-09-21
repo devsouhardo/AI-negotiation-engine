@@ -1,0 +1,339 @@
+"""Savings funnel analytics API tests."""
+
+from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from app.db.tenant import with_tenant
+from app.models.item import CanonicalItem
+from app.models.price_observation import PriceObservation, SourceType
+from app.models.savings import SavingsEvent, SavingsStage
+from app.models.supplier import Supplier
+from app.models.tenant import Tenant
+from app.models.tenant_settings import TenantSettings
+from app.schemas.savings import SavingsEventRead, SavingsSummary
+from sqlalchemy.ext.asyncio import AsyncSession
+
+
+@pytest.fixture(autouse=True)
+async def _close_request_transaction(db: AsyncSession) -> AsyncIterator[None]:
+    """Close the committed helper/request session before schema teardown."""
+
+    yield
+    await db.rollback()
+
+
+async def _tenant(db: AsyncSession, label: str) -> tuple[Tenant, Supplier, CanonicalItem, UUID]:
+    suffix = uuid4().hex[:10]
+    tenant = Tenant.new(
+        name=f"Savings {label} {suffix}",
+        auth_org_id=f"org-savings-{label}-{suffix}",
+        slug=f"savings-{label}-{suffix}",
+    )
+    db.add(tenant)
+    await db.commit()
+    supplier = Supplier.new(
+        tenant_id=tenant.id,
+        name=f"Supplier {label}",
+        normalized_name=f"supplier-{label}",
+    )
+    item = CanonicalItem.new(tenant_id=tenant.id, name=f"Item {label}", base_unit="each")
+    settings = TenantSettings.new(tenant.id)
+    async with with_tenant(db, tenant.id):
+        observation = PriceObservation.new(
+            tenant_id=tenant.id,
+            canonical_item_id=item.id,
+            supplier_id=supplier.id,
+            source_type=SourceType.INVOICE,
+            source_id=uuid4(),
+            observed_at=datetime(2026, 9, 1, tzinfo=UTC),
+            quoted_price=Decimal("1"),
+            quoted_unit="each",
+            quantity=Decimal("1"),
+            currency="USD",
+        )
+        observation.normalized_unit_price = Decimal("1")
+        observation.normalization_status = "normalized"
+        db.add_all((supplier, item, settings))
+        await db.flush()
+        db.add(observation)
+        await db.flush()
+    return tenant, supplier, item, observation.id
+
+
+async def _event(  # noqa: PLR0913 -- fixture mirrors all persisted stage amounts
+    db: AsyncSession,
+    tenant: Tenant,
+    supplier: Supplier,
+    item: CanonicalItem,
+    observation_id: UUID,
+    *,
+    status: SavingsStage,
+    confidence: str = "verified",
+    identified: str | None = None,
+    agreed: str | None = None,
+    realized: str | None = None,
+    month: int = 9,
+) -> SavingsEvent:
+    event_at = datetime(2026, month, 10, tzinfo=UTC)
+    event = SavingsEvent.new(
+        tenant_id=tenant.id,
+        canonical_item_id=item.id,
+        supplier_id=supplier.id,
+        baseline_price=Decimal("1"),
+        baseline_source="invoice",
+        baseline_observation_id=observation_id,
+        baseline_date=event_at.date(),
+        quantity=Decimal("1"),
+        currency="USD",
+        identified_savings=None if identified is None else Decimal(identified),
+        agreed_savings=None if agreed is None else Decimal(agreed),
+        realized_savings=None if realized is None else Decimal(realized),
+        identified_at=event_at if status != SavingsStage.CANCELLED else None,
+        asked_at=event_at
+        if status in {SavingsStage.ASKED, SavingsStage.AGREED, SavingsStage.REALIZED}
+        else None,
+        agreed_at=event_at if status in {SavingsStage.AGREED, SavingsStage.REALIZED} else None,
+        realized_at=event_at if status == SavingsStage.REALIZED else None,
+        status=status,
+        confidence=confidence,
+    )
+    db.add(event)
+    await db.flush()
+    return event
+
+
+def _headers(auth_headers: Callable[..., dict[str, str]], tenant: Tenant) -> dict[str, str]:
+    return auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+
+@pytest.mark.asyncio
+async def test_summary_funnel_counts_event_in_every_reached_stage(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, supplier, item, observation_id = await _tenant(db, "funnel")
+    async with with_tenant(db, tenant.id):
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.REALIZED,
+            identified="100",
+            agreed="30",
+            realized="20",
+        )
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="20",
+        )
+    response = await client.get("/savings/summary", headers=_headers(auth_headers, tenant))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["identified"] == "120.000000"
+    assert body["asked"] == "100.000000"
+    assert body["agreed"] == "30.000000"
+    assert body["realized"] == "20.000000"
+
+
+@pytest.mark.asyncio
+async def test_probable_separated(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, supplier, item, observation_id = await _tenant(db, "probable")
+    async with with_tenant(db, tenant.id):
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="40",
+            confidence="probable",
+        )
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="10",
+        )
+    response = await client.get("/savings/summary", headers=_headers(auth_headers, tenant))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["identified"] == "10.000000"
+    assert body["identified_probable"] == "40.000000"
+
+
+@pytest.mark.asyncio
+async def test_cancelled_excluded(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, supplier, item, observation_id = await _tenant(db, "cancelled")
+    async with with_tenant(db, tenant.id):
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.CANCELLED,
+            identified="999",
+            agreed="999",
+            realized="999",
+        )
+    response = await client.get("/savings/summary", headers=_headers(auth_headers, tenant))
+    assert response.status_code == 200
+    body = response.json()
+    assert all(
+        Decimal(body[field]) == Decimal("0")
+        for field in ("identified", "identified_probable", "asked", "agreed", "realized")
+    ), body
+
+
+def test_schema_has_no_total_field() -> None:
+    assert "total" not in SavingsSummary.model_fields
+    assert "net" not in SavingsSummary.model_fields
+    assert set(SavingsSummary.model_fields) == {
+        "identified",
+        "identified_probable",
+        "asked",
+        "agreed",
+        "realized",
+        "currency",
+        "period",
+    }
+
+
+@pytest.mark.asyncio
+async def test_by_supplier_and_month(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, supplier, item, observation_id = await _tenant(db, "breakdown")
+    async with with_tenant(db, tenant.id):
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.REALIZED,
+            identified="100",
+            agreed="50",
+            realized="25",
+            month=9,
+        )
+    headers = _headers(auth_headers, tenant)
+    supplier_response = await client.get("/savings/by?dimension=supplier", headers=headers)
+    month_response = await client.get("/savings/by?dimension=month", headers=headers)
+    assert supplier_response.status_code == month_response.status_code == 200
+    supplier_row = supplier_response.json()["rows"][0]
+    assert supplier_row["supplier_id"] == str(supplier.id)
+    assert supplier_row["identified"] == "100.000000"
+    month_row = month_response.json()["rows"][0]
+    assert month_row["month"] == "2026-09"
+    assert month_row["realized"] == "25.000000"
+
+
+@pytest.mark.asyncio
+async def test_events_csv_columns(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, supplier, item, observation_id = await _tenant(db, "csv")
+    async with with_tenant(db, tenant.id):
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="15",
+        )
+    response = await client.get("/savings/events.csv", headers=_headers(auth_headers, tenant))
+    assert response.status_code == 200
+    columns = response.text.splitlines()[0].split(",")
+    assert columns == list(SavingsEventRead.model_fields)
+    assert "total" not in columns
+    assert "net" not in columns
+
+
+@pytest.mark.asyncio
+async def test_seed_summary_matches_mock_figures(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, supplier, item, observation_id = await _tenant(db, "mock")
+    async with with_tenant(db, tenant.id):
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="16800",
+        )
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.ASKED,
+            identified="31400",
+            month=9,
+        )
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.AGREED,
+            identified="0",
+            agreed="12900",
+            month=9,
+        )
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.REALIZED,
+            identified="0",
+            agreed="0",
+            realized="6150",
+            month=9,
+        )
+    response = await client.get("/savings/summary", headers=_headers(auth_headers, tenant))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["identified"] == "48200.000000"
+    assert body["asked"] == "31400.000000"
+    assert body["agreed"] == "12900.000000"
+    assert body["realized"] == "6150.000000"

@@ -1,0 +1,524 @@
+"""SQL-only savings funnel analytics.
+
+Savings amounts are persisted by the opportunity/realization writers after
+normalization. Historical FX rows are joined through correlated SQL lookups at
+the event's stage baseline date, so no live provider call or Python-side
+aggregation can change a report.
+"""
+
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from typing import Any, Literal, cast
+from uuid import UUID
+
+from sqlalchemy import Date, String, case, func, literal, select, text, union_all
+from sqlalchemy import cast as sql_cast
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.selectable import Select
+
+from app.db.guard import current_tenant_id
+from app.models.fx import FxOverride, FxRate
+from app.models.item import CanonicalItem
+from app.models.opportunity import OpportunityConfidence
+from app.models.savings import SavingsEvent, SavingsStage
+from app.models.supplier import Supplier
+from app.models.tenant_settings import TenantSettings
+from app.schemas.savings import (
+    SavingsByResponse,
+    SavingsByRow,
+    SavingsEventRead,
+    SavingsPeriod,
+    SavingsSummary,
+)
+
+Dimension = Literal["supplier", "item", "month"]
+SqlCondition = Any
+SqlValue = Any
+
+_REACHED: dict[str, tuple[str, ...]] = {
+    "identified": tuple(stage.value for stage in SavingsStage if stage != SavingsStage.CANCELLED),
+    "asked": tuple(
+        stage.value for stage in (SavingsStage.ASKED, SavingsStage.AGREED, SavingsStage.REALIZED)
+    ),
+    "agreed": tuple(stage.value for stage in (SavingsStage.AGREED, SavingsStage.REALIZED)),
+    "realized": (SavingsStage.REALIZED.value,),
+}
+_ZERO = Decimal("0")
+_ONE = Decimal("1")
+_FX_LOOKBACK_DAYS = 7
+
+
+def _tenant_id() -> UUID:
+    tenant_id = current_tenant_id.get()
+    if tenant_id is None:
+        raise RuntimeError("savings analytics requires with_tenant()")
+    return tenant_id
+
+
+def _period_bounds(
+    period_from: date | None, period_to: date | None
+) -> tuple[datetime | None, datetime | None]:
+    """Turn inclusive dates into UTC datetime bounds for timestamp columns."""
+
+    lower = None if period_from is None else datetime.combine(period_from, time.min, tzinfo=UTC)
+    upper = (
+        None
+        if period_to is None
+        else datetime.combine(period_to + timedelta(days=1), time.min, tzinfo=UTC)
+    )
+    return lower, upper
+
+
+def _date_filter(
+    timestamp_column: SqlValue,
+    period_from: date | None,
+    period_to: date | None,
+) -> list[SqlCondition]:
+    lower, upper = _period_bounds(period_from, period_to)
+    filters: list[SqlCondition] = [timestamp_column.is_not(None)]
+    if lower is not None:
+        filters.append(timestamp_column >= lower)
+    if upper is not None:
+        filters.append(timestamp_column < upper)
+    return filters
+
+
+async def _base_currency(session: AsyncSession, tenant_id: UUID) -> str:
+    currency = await session.scalar(
+        select(TenantSettings.base_currency).where(TenantSettings.tenant_id == tenant_id)
+    )
+    return str(currency or "USD")
+
+
+def _ecb_rate(
+    *,
+    currency: SqlValue,
+    on_date: SqlValue,
+) -> SqlValue:
+    """Build a correlated SQL lookup for the persisted ECB rate snapshot."""
+
+    return (
+        select(FxRate.rate)
+        .where(
+            FxRate.quote == currency,
+            FxRate.rate_date <= on_date,
+            FxRate.rate_date >= on_date - text(f"INTERVAL '{_FX_LOOKBACK_DAYS} days'"),
+        )
+        .order_by(FxRate.rate_date.desc())
+        .limit(1)
+        .correlate(SavingsEvent)
+        .scalar_subquery()
+    )
+
+
+def _override_rate(
+    *,
+    tenant_id: UUID,
+    currency: SqlValue,
+    on_date: SqlValue,
+) -> SqlValue:
+    """Build a correlated SQL lookup for a persisted tenant fallback rate."""
+
+    return (
+        select(FxOverride.rate_to_base)
+        .where(
+            FxOverride.tenant_id == tenant_id,
+            FxOverride.currency == currency,
+            FxOverride.valid_from <= on_date,
+        )
+        .order_by(FxOverride.valid_from.desc())
+        .limit(1)
+        .correlate(SavingsEvent)
+        .scalar_subquery()
+    )
+
+
+def _converted_amount(
+    *,
+    amount_column: SqlValue,
+    baseline_column: SqlValue,
+    tenant_id: UUID,
+    base_currency: str,
+) -> SqlValue:
+    """Convert one stored amount using only SQL-visible historical FX rows.
+
+    ``FxRate`` follows the pure FX rule's EUR triangulation contract.  A tenant
+    override is a direct ``currency -> base`` rate and takes precedence for
+    conversion into the tenant base, matching ``fx_for_session``.
+    ``baseline_column`` is identified_at for identified/asked and agreed_at
+    (falling back to identified_at) for agreed/realized.
+    """
+
+    baseline_date = sql_cast(baseline_column, Date)
+    source_currency = SavingsEvent.currency
+    source_is_base = source_currency == base_currency
+    source_is_eur = source_currency == "EUR"
+    source_rate = case(
+        (source_is_eur, literal(_ONE)),
+        else_=_ecb_rate(currency=source_currency, on_date=baseline_date),
+    )
+    base_rate = (
+        literal(_ONE)
+        if base_currency == "EUR"
+        else _ecb_rate(currency=literal(base_currency), on_date=baseline_date)
+    )
+    direct_override = _override_rate(
+        tenant_id=tenant_id,
+        currency=source_currency,
+        on_date=baseline_date,
+    )
+    ecb_converted = amount_column / source_rate * base_rate
+    override_converted = amount_column * direct_override
+    return case(
+        (source_is_base, amount_column),
+        (direct_override.is_not(None), override_converted),
+        else_=ecb_converted,
+    )
+
+
+def _stage_filter(
+    timestamp_column: SqlValue,
+    status_values: Sequence[str],
+    period_from: date | None,
+    period_to: date | None,
+) -> list[SqlCondition]:
+    return [
+        SavingsEvent.status.in_(status_values),
+        *_date_filter(timestamp_column, period_from, period_to),
+    ]
+
+
+async def summary(
+    session: AsyncSession,
+    *,
+    period_from: date | None = None,
+    period_to: date | None = None,
+) -> SavingsSummary:
+    """Return four independent funnel sums from one SQL aggregate query."""
+
+    tenant_id = _tenant_id()
+    base_currency = await _base_currency(session, tenant_id)
+    identified_filters = _stage_filter(
+        SavingsEvent.identified_at,
+        _REACHED["identified"],
+        period_from,
+        period_to,
+    )
+    asked_filters = _stage_filter(
+        SavingsEvent.asked_at,
+        _REACHED["asked"],
+        period_from,
+        period_to,
+    )
+    agreed_filters = _stage_filter(
+        SavingsEvent.agreed_at,
+        _REACHED["agreed"],
+        period_from,
+        period_to,
+    )
+    realized_filters = _stage_filter(
+        SavingsEvent.realized_at,
+        _REACHED["realized"],
+        period_from,
+        period_to,
+    )
+    probable_filters = [
+        *identified_filters,
+        SavingsEvent.confidence != OpportunityConfidence.VERIFIED.value,
+    ]
+    verified_identified_filters = [
+        *identified_filters,
+        SavingsEvent.confidence == OpportunityConfidence.VERIFIED.value,
+    ]
+    identified_amount = _converted_amount(
+        amount_column=SavingsEvent.identified_savings,
+        baseline_column=SavingsEvent.identified_at,
+        tenant_id=tenant_id,
+        base_currency=base_currency,
+    )
+    agreed_amount = _converted_amount(
+        amount_column=SavingsEvent.agreed_savings,
+        baseline_column=func.coalesce(SavingsEvent.agreed_at, SavingsEvent.identified_at),
+        tenant_id=tenant_id,
+        base_currency=base_currency,
+    )
+    realized_amount = _converted_amount(
+        amount_column=SavingsEvent.realized_savings,
+        baseline_column=func.coalesce(SavingsEvent.agreed_at, SavingsEvent.identified_at),
+        tenant_id=tenant_id,
+        base_currency=base_currency,
+    )
+    statement = select(
+        func.coalesce(
+            func.sum(identified_amount).filter(*verified_identified_filters), _ZERO
+        ).label("identified"),
+        func.coalesce(func.sum(identified_amount).filter(*probable_filters), _ZERO).label(
+            "identified_probable"
+        ),
+        # There is no separate asked amount on the ledger row.  The amount
+        # identified at the time of the ask is the stage's persisted value.
+        func.coalesce(func.sum(identified_amount).filter(*asked_filters), _ZERO).label("asked"),
+        func.coalesce(func.sum(agreed_amount).filter(*agreed_filters), _ZERO).label("agreed"),
+        func.coalesce(func.sum(realized_amount).filter(*realized_filters), _ZERO).label("realized"),
+    ).where(SavingsEvent.tenant_id == tenant_id)
+    row = (await session.execute(statement)).mappings().one()
+    return SavingsSummary(
+        identified=cast("Decimal", row["identified"]),
+        identified_probable=cast("Decimal", row["identified_probable"]),
+        asked=cast("Decimal", row["asked"]),
+        agreed=cast("Decimal", row["agreed"]),
+        realized=cast("Decimal", row["realized"]),
+        currency=base_currency,
+        period=SavingsPeriod(from_=period_from, to=period_to),
+    )
+
+
+def _dimension_columns(
+    dimension: Dimension,
+    timestamp_column: SqlValue,
+) -> tuple[SqlValue, SqlValue, SqlValue, SqlValue]:
+    supplier_id = sql_cast(Supplier.id, String)
+    item_id = sql_cast(CanonicalItem.id, String)
+    if dimension == "supplier":
+        return supplier_id, Supplier.name, supplier_id, item_id
+    if dimension == "item":
+        return item_id, CanonicalItem.name, supplier_id, item_id
+    month = func.to_char(timestamp_column, "YYYY-MM")
+    return month, month, literal(None, type_=String), literal(None, type_=String)
+
+
+def _breakdown_stage(  # noqa: PLR0913 -- each SQL stage input is distinct
+    *,
+    tenant_id: UUID,
+    dimension: Dimension,
+    stage_name: str,
+    amount_column: SqlValue,
+    timestamp_column: SqlValue,
+    status_values: Sequence[str],
+    period_from: date | None,
+    period_to: date | None,
+    baseline_column: SqlValue,
+    base_currency: str,
+    confidence: str | None = None,
+) -> Select[Any]:
+    group_key, group_label, supplier_id, item_id = _dimension_columns(dimension, timestamp_column)
+    converted_amount = _converted_amount(
+        amount_column=amount_column,
+        baseline_column=baseline_column,
+        tenant_id=tenant_id,
+        base_currency=base_currency,
+    )
+    filters: list[SqlCondition] = [
+        SavingsEvent.tenant_id == tenant_id,
+        Supplier.tenant_id == tenant_id,
+        CanonicalItem.tenant_id == tenant_id,
+        *_stage_filter(timestamp_column, status_values, period_from, period_to),
+    ]
+    if confidence == "verified":
+        filters.append(SavingsEvent.confidence == OpportunityConfidence.VERIFIED.value)
+    elif confidence == "probable":
+        filters.append(SavingsEvent.confidence != OpportunityConfidence.VERIFIED.value)
+    return (
+        select(
+            sql_cast(group_key, String).label("group_key"),
+            sql_cast(group_label, String).label("group_label"),
+            sql_cast(supplier_id, String).label("supplier_id"),
+            sql_cast(item_id, String).label("item_id"),
+            literal(stage_name, type_=String).label("stage"),
+            converted_amount.label("amount"),
+        )
+        .select_from(SavingsEvent)
+        .join(Supplier, Supplier.id == SavingsEvent.supplier_id)
+        .join(CanonicalItem, CanonicalItem.id == SavingsEvent.canonical_item_id)
+        .where(*filters)
+    )
+
+
+async def by_dimension(
+    session: AsyncSession,
+    *,
+    dimension: Dimension,
+    period_from: date | None = None,
+    period_to: date | None = None,
+) -> SavingsByResponse:
+    """Return SQL-grouped stage rows for supplier, item, or month."""
+
+    tenant_id = _tenant_id()
+    base_currency = await _base_currency(session, tenant_id)
+    selects: list[Select[Any]] = [
+        _breakdown_stage(
+            tenant_id=tenant_id,
+            dimension=dimension,
+            stage_name="identified",
+            amount_column=SavingsEvent.identified_savings,
+            timestamp_column=SavingsEvent.identified_at,
+            status_values=_REACHED["identified"],
+            period_from=period_from,
+            period_to=period_to,
+            baseline_column=SavingsEvent.identified_at,
+            base_currency=base_currency,
+            confidence="verified",
+        ),
+        _breakdown_stage(
+            tenant_id=tenant_id,
+            dimension=dimension,
+            stage_name="identified_probable",
+            amount_column=SavingsEvent.identified_savings,
+            timestamp_column=SavingsEvent.identified_at,
+            status_values=_REACHED["identified"],
+            period_from=period_from,
+            period_to=period_to,
+            baseline_column=SavingsEvent.identified_at,
+            base_currency=base_currency,
+            confidence="probable",
+        ),
+        _breakdown_stage(
+            tenant_id=tenant_id,
+            dimension=dimension,
+            stage_name="asked",
+            amount_column=SavingsEvent.identified_savings,
+            timestamp_column=SavingsEvent.asked_at,
+            status_values=_REACHED["asked"],
+            period_from=period_from,
+            period_to=period_to,
+            baseline_column=SavingsEvent.identified_at,
+            base_currency=base_currency,
+        ),
+        _breakdown_stage(
+            tenant_id=tenant_id,
+            dimension=dimension,
+            stage_name="agreed",
+            amount_column=SavingsEvent.agreed_savings,
+            timestamp_column=SavingsEvent.agreed_at,
+            status_values=_REACHED["agreed"],
+            period_from=period_from,
+            period_to=period_to,
+            baseline_column=func.coalesce(SavingsEvent.agreed_at, SavingsEvent.identified_at),
+            base_currency=base_currency,
+        ),
+        _breakdown_stage(
+            tenant_id=tenant_id,
+            dimension=dimension,
+            stage_name="realized",
+            amount_column=SavingsEvent.realized_savings,
+            timestamp_column=SavingsEvent.realized_at,
+            status_values=_REACHED["realized"],
+            period_from=period_from,
+            period_to=period_to,
+            baseline_column=func.coalesce(SavingsEvent.agreed_at, SavingsEvent.identified_at),
+            base_currency=base_currency,
+        ),
+    ]
+    unioned: Any = union_all(*selects).subquery("savings_stages")
+
+    def stage_amount(name: str) -> ColumnElement[Decimal]:
+        return cast(
+            "ColumnElement[Decimal]",
+            func.coalesce(
+                func.sum(case((unioned.c.stage == name, unioned.c.amount), else_=_ZERO)), _ZERO
+            ).label(name),
+        )
+
+    statement = (
+        select(
+            unioned.c.group_key,
+            unioned.c.group_label,
+            unioned.c.supplier_id,
+            unioned.c.item_id,
+            stage_amount("identified"),
+            stage_amount("identified_probable"),
+            stage_amount("asked"),
+            stage_amount("agreed"),
+            stage_amount("realized"),
+        )
+        .group_by(
+            unioned.c.group_key,
+            unioned.c.group_label,
+            unioned.c.supplier_id,
+            unioned.c.item_id,
+        )
+        .order_by(unioned.c.group_key, unioned.c.group_label)
+    )
+    result_rows = (await session.execute(statement)).mappings().all()
+    rows = [
+        SavingsByRow(
+            key=str(row["group_key"]),
+            label=str(row["group_label"]),
+            month=str(row["group_key"]) if dimension == "month" else None,
+            supplier_id=(None if row["supplier_id"] is None else UUID(str(row["supplier_id"]))),
+            item_id=(None if row["item_id"] is None else UUID(str(row["item_id"]))),
+            identified=cast("Decimal", row["identified"]),
+            identified_probable=cast("Decimal", row["identified_probable"]),
+            asked=cast("Decimal", row["asked"]),
+            agreed=cast("Decimal", row["agreed"]),
+            realized=cast("Decimal", row["realized"]),
+        )
+        for row in result_rows
+    ]
+    return SavingsByResponse(
+        dimension=dimension,
+        currency=base_currency,
+        period=SavingsPeriod(from_=period_from, to=period_to),
+        rows=rows,
+    )
+
+
+async def events(
+    session: AsyncSession,
+    *,
+    status: SavingsStage | None = None,
+    supplier_id: UUID | None = None,
+) -> list[SavingsEventRead]:
+    """Return flat event rows for the JSON and CSV endpoints."""
+
+    tenant_id = _tenant_id()
+    filters: list[SqlCondition] = [
+        SavingsEvent.tenant_id == tenant_id,
+        Supplier.tenant_id == tenant_id,
+        CanonicalItem.tenant_id == tenant_id,
+    ]
+    if status is not None:
+        filters.append(SavingsEvent.status == status.value)
+    if supplier_id is not None:
+        filters.append(SavingsEvent.supplier_id == supplier_id)
+    statement = (
+        select(
+            SavingsEvent.id,
+            SavingsEvent.supplier_id,
+            Supplier.name.label("supplier_name"),
+            SavingsEvent.canonical_item_id.label("item_id"),
+            CanonicalItem.name.label("item_name"),
+            SavingsEvent.status,
+            SavingsEvent.confidence,
+            SavingsEvent.baseline_date,
+            SavingsEvent.baseline_source,
+            SavingsEvent.baseline_price,
+            SavingsEvent.target_price,
+            SavingsEvent.agreed_price,
+            SavingsEvent.realized_price,
+            SavingsEvent.quantity,
+            SavingsEvent.currency,
+            SavingsEvent.identified_savings,
+            SavingsEvent.agreed_savings,
+            SavingsEvent.realized_savings,
+            SavingsEvent.identified_at,
+            SavingsEvent.asked_at,
+            SavingsEvent.agreed_at,
+            SavingsEvent.realized_at,
+            SavingsEvent.evidence_ids,
+            SavingsEvent.invoice_ids,
+            SavingsEvent.approval_id,
+        )
+        .select_from(SavingsEvent)
+        .join(Supplier, Supplier.id == SavingsEvent.supplier_id)
+        .join(CanonicalItem, CanonicalItem.id == SavingsEvent.canonical_item_id)
+        .where(*filters)
+        .order_by(SavingsEvent.created_at, SavingsEvent.id)
+    )
+    result_rows = (await session.execute(statement)).mappings().all()
+    return [SavingsEventRead.model_validate(row) for row in result_rows]
+
+
+__all__ = ["by_dimension", "events", "summary"]

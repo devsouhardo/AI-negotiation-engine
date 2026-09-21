@@ -1578,6 +1578,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/savings/by": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Savings Breakdown
+     * @description Group each stage by supplier, item, or its own stage month.
+     */
+    get: operations["get_savings_breakdown_savings_by_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/savings/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Savings Events
+     * @description List tenant savings events with optional status and supplier filters.
+     */
+    get: operations["get_savings_events_savings_events_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/savings/events.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Savings Events Csv
+     * @description Export the event table using the same flat columns as JSON.
+     */
+    get: operations["get_savings_events_csv_savings_events_csv_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/savings/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Savings Summary
+     * @description Return identified, asked, agreed, and realized funnel amounts.
+     */
+    get: operations["get_savings_summary_savings_summary_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/settings": {
     parameters: {
       query?: never;
@@ -5610,6 +5690,152 @@ export interface components {
      * @enum {string}
      */
     Role: "admin" | "buyer";
+    /**
+     * SavingsByResponse
+     * @description Breakdown rows returned by one of the supported dimensions.
+     */
+    SavingsByResponse: {
+      /** Currency */
+      currency: string;
+      /** Dimension */
+      dimension: string;
+      period: components["schemas"]["SavingsPeriod"];
+      /** Rows */
+      rows: components["schemas"]["SavingsByRow"][];
+    };
+    /**
+     * SavingsByRow
+     * @description One SQL-grouped row for a supplier, item, or calendar month.
+     */
+    SavingsByRow: {
+      /** Agreed */
+      agreed: string;
+      /** Asked */
+      asked: string;
+      /** Identified */
+      identified: string;
+      /** Identified Probable */
+      identified_probable: string;
+      /** Item Id */
+      item_id?: string | null;
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Month */
+      month?: string | null;
+      /** Realized */
+      realized: string;
+      /** Supplier Id */
+      supplier_id?: string | null;
+    };
+    /**
+     * SavingsDimension
+     * @description Supported SQL grouping dimensions.
+     * @enum {string}
+     */
+    SavingsDimension: "supplier" | "item" | "month";
+    /**
+     * SavingsEventRead
+     * @description Flat event columns shared by JSON and CSV exports.
+     */
+    SavingsEventRead: {
+      /** Agreed At */
+      agreed_at: string | null;
+      /** Agreed Price */
+      agreed_price: string | null;
+      /** Agreed Savings */
+      agreed_savings: string | null;
+      /** Approval Id */
+      approval_id: string | null;
+      /** Asked At */
+      asked_at: string | null;
+      /**
+       * Baseline Date
+       * Format: date
+       */
+      baseline_date: string;
+      /** Baseline Price */
+      baseline_price: string;
+      /** Baseline Source */
+      baseline_source: string;
+      confidence: components["schemas"]["OpportunityConfidence"];
+      /** Currency */
+      currency: string;
+      /** Evidence Ids */
+      evidence_ids: string[];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Identified At */
+      identified_at: string | null;
+      /** Identified Savings */
+      identified_savings: string | null;
+      /** Invoice Ids */
+      invoice_ids: string[];
+      /**
+       * Item Id
+       * Format: uuid
+       */
+      item_id: string;
+      /** Item Name */
+      item_name: string;
+      /** Quantity */
+      quantity: string;
+      /** Realized At */
+      realized_at: string | null;
+      /** Realized Price */
+      realized_price: string | null;
+      /** Realized Savings */
+      realized_savings: string | null;
+      status: components["schemas"]["SavingsStage"];
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name: string;
+      /** Target Price */
+      target_price: string | null;
+    };
+    /**
+     * SavingsPeriod
+     * @description Inclusive date bounds applied independently to each reached stage.
+     */
+    SavingsPeriod: {
+      /** From */
+      from?: string | null;
+      /** To */
+      to?: string | null;
+    };
+    /**
+     * SavingsStage
+     * @description The independent lifecycle stages for one savings event.
+     * @enum {string}
+     */
+    SavingsStage: "identified" | "asked" | "agreed" | "realized" | "cancelled";
+    /**
+     * SavingsSummary
+     * @description Independent funnel amounts, never a cross-stage aggregate.
+     */
+    SavingsSummary: {
+      /** Agreed */
+      agreed: string;
+      /** Asked */
+      asked: string;
+      /** Currency */
+      currency: string;
+      /** Identified */
+      identified: string;
+      /** Identified Probable */
+      identified_probable: string;
+      period: components["schemas"]["SavingsPeriod"];
+      /** Realized */
+      realized: string;
+    };
     /**
      * ScoreWeights
      * @description Tenant-visible supplier score weights; rules/supplier_score.py renormalises them.
@@ -10822,6 +11048,207 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RfqLineOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_savings_breakdown_savings_by_get: {
+    parameters: {
+      query: {
+        dimension: components["schemas"]["SavingsDimension"];
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SavingsByResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_savings_events_savings_events_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["SavingsStage"] | null;
+        supplier_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SavingsEventRead"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_savings_events_csv_savings_events_csv_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["SavingsStage"] | null;
+        supplier_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_savings_summary_savings_summary_get: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SavingsSummary"];
         };
       };
       /** @description Validation Error */

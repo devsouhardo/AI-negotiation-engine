@@ -35,6 +35,7 @@ from app.routers.quotes import router as quotes_router
 from app.routers.retention import router as retention_router
 from app.routers.review import router as review_router
 from app.routers.rfqs import router as rfqs_router
+from app.routers.savings import router as savings_router
 from app.routers.settings import router as settings_router
 from app.routers.sites import router as sites_router
 from app.routers.suppliers import router as suppliers_router
@@ -84,6 +85,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(suppliers_router)
     app.include_router(contracts_router)
     app.include_router(rfqs_router)
+    app.include_router(savings_router)
     app.include_router(quotes_router)
     app.include_router(compare_router)
     app.include_router(retention_router)
