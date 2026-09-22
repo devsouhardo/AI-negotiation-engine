@@ -1,17 +1,27 @@
 """Approval engine: submit routing per risk tier, approve/reject, role checks."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
+from app.ai import draft_ask as draft_ask_ai
+from app.ai.prompts.schemas import Claim as DraftClaim
+from app.ai.prompts.schemas import Draft
+from app.ai.provider import Provider, Result, Tier
 from app.db.tenant import with_tenant
 from app.models.approval import Approval
 from app.models.audit import AuditLog
+from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
 from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
+from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityKind
+from app.models.price_observation import PriceObservation, SourceType
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
+from app.services import evidence as evidence_service
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +32,146 @@ async def _tenant(db: AsyncSession, label: str) -> Tenant:
     db.add(tenant)
     await db.flush()
     return tenant
+
+
+def _price_claims(reference_price: str, target_price: str = "50") -> list[object]:
+    """Claims in the persisted rules-layer shape produced by ``draft_ask``."""
+
+    return [
+        {"kind": "present", "number": reference_price},
+        {"kind": "target", "number": target_price},
+    ]
+
+
+async def _real_pipeline_negotiation(
+    db: AsyncSession,
+    tenant: Tenant,
+    owner_user_id: UUID,
+    *,
+    quoted_price: Decimal,
+    target_price: Decimal,
+) -> tuple[Negotiation, UUID]:
+    """Create the opportunity/evidence chain consumed by the real draft path."""
+
+    async with with_tenant(db, tenant.id):
+        supplier = Supplier.new(
+            tenant_id=tenant.id, name="Acme Supply", normalized_name=f"acme-{uuid4().hex[:6]}"
+        )
+        supplier.score = Decimal("80")
+        item = CanonicalItem.new(tenant_id=tenant.id, name="Widget", base_unit="each")
+        db.add_all([supplier, item])
+        await db.flush()
+
+        opportunity = Opportunity.new(
+            tenant_id=tenant.id,
+            kind=OpportunityKind.CHEAPER_QUOTE,
+            supplier_id=supplier.id,
+            canonical_item_id=item.id,
+            alternative_type="quote_line",
+            alternative_id=uuid4(),
+            confidence=OpportunityConfidence.PROBABLE,
+            currency="USD",
+            annual_volume=Decimal("1000"),
+            dedupe_key=f"approval-{uuid4().hex}",
+            last_scanned_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        db.add(opportunity)
+        await db.flush()
+
+        observation = PriceObservation.new(
+            tenant_id=tenant.id,
+            canonical_item_id=item.id,
+            supplier_id=supplier.id,
+            source_type=SourceType.QUOTE,
+            source_id=uuid4(),
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+            quoted_price=quoted_price,
+            quoted_unit="each",
+            currency="USD",
+            tax_included=False,
+        )
+        db.add(observation)
+        await db.flush()
+        evidence = await evidence_service.create(
+            db,
+            source_type=EvidenceSourceType.PRICE_OBSERVATION,
+            source_id=observation.id,
+            quoted_text=f"{quoted_price} per unit",
+        )
+        await evidence_service.link(
+            db,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=opportunity.id,
+            evidence_id=evidence.id,
+            role=EvidenceRole.QUOTE,
+        )
+
+        negotiation = Negotiation.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            canonical_item_id=item.id,
+            owner_user_id=owner_user_id,
+            currency="USD",
+            opportunity_id=opportunity.id,
+            state=NegotiationState.TARGET_SET,
+            target_price=target_price,
+        )
+        db.add(negotiation)
+        await db.flush()
+    return negotiation, evidence.id
+
+
+def _patch_draft_provider(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    quote_evidence_id: UUID,
+    quoted_price: Decimal,
+    target_price: Decimal,
+) -> None:
+    async def _fake_draft(  # noqa: PLR0913, PLR0917 -- mirrors the draft gateway signature
+        provider: Provider,
+        negotiation: Negotiation,
+        evidence: object,
+        target: Decimal,
+        round: int,
+        buyer_name: str,
+        tenant_name: str,
+        *,
+        subject_id: UUID,
+        tier: Tier = "pro",
+        case: str | None = None,
+    ) -> Result[Draft]:
+        del provider, negotiation, evidence, target, round, buyer_name
+        del tenant_name, subject_id, tier, case
+        return Result(
+            value=Draft(
+                subject="Pricing proposal",
+                body=(
+                    f"Your quoted price is {quoted_price} per unit. "
+                    f"Please meet our target of {target_price} per unit."
+                ),
+                claims=[
+                    DraftClaim(
+                        text=f"Your quoted price is {quoted_price} per unit",
+                        evidence_id=f"E-{quote_evidence_id}",
+                        number=str(quoted_price),
+                        kind="quoted",
+                    ),
+                    DraftClaim(
+                        text=f"our target of {target_price} per unit",
+                        evidence_id="E-target",
+                        number=str(target_price),
+                        kind="target",
+                    ),
+                ],
+            ),
+            model="",
+            input_tokens=0,
+            output_tokens=0,
+            cost_usd=None,
+        )
+
+    monkeypatch.setattr(draft_ask_ai, "draft", _fake_draft)
 
 
 async def _owner_user_id(
@@ -130,7 +280,7 @@ async def test_submit_medium_creates_pending_and_waits(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     response = await _submit(client, negotiation, tenant, auth_headers)
@@ -140,6 +290,84 @@ async def test_submit_medium_creates_pending_and_waits(
     assert body["risk_tier"] == "medium"
     assert body["status"] == "pending"
     assert await _negotiation_state(db, tenant, negotiation.id) == NegotiationState.WAITING_APPROVAL
+
+
+async def test_real_drafted_ask_above_concession_limit_requires_human(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tenant = await _tenant(db, "real-high-concession")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation, quote_evidence_id = await _real_pipeline_negotiation(
+        db,
+        tenant,
+        owner_id,
+        quoted_price=Decimal("100"),
+        target_price=Decimal("80"),
+    )
+    _patch_draft_provider(
+        monkeypatch,
+        quote_evidence_id=quote_evidence_id,
+        quoted_price=Decimal("100"),
+        target_price=Decimal("80"),
+    )
+    admin_headers = auth_headers(
+        tenant.id, "admin", user_id="policy-admin", org_id=tenant.auth_org_id
+    )
+    policy = await client.put(
+        "/policy", headers=admin_headers, json={"max_concession_pct": "10.00"}
+    )
+    assert policy.status_code == 200
+
+    headers = auth_headers(tenant.id, "buyer", user_id="draft-buyer", org_id=tenant.auth_org_id)
+    draft = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    assert draft.status_code == 200
+    assert {claim["kind"] for claim in draft.json()["claims"]} == {"present", "target"}
+
+    submitted = await client.post(f"/negotiations/{negotiation.id}/submit", headers=headers)
+
+    assert submitted.status_code == 200
+    body = submitted.json()
+    assert body["risk_tier"] == "high"
+    assert "concession_above_limit" in body["why_this_tier"]
+    assert body["status"] == "pending"
+
+
+async def test_real_in_policy_price_ask_is_medium(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tenant = await _tenant(db, "real-medium-price-ask")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation, quote_evidence_id = await _real_pipeline_negotiation(
+        db,
+        tenant,
+        owner_id,
+        quoted_price=Decimal("100"),
+        target_price=Decimal("95"),
+    )
+    _patch_draft_provider(
+        monkeypatch,
+        quote_evidence_id=quote_evidence_id,
+        quoted_price=Decimal("100"),
+        target_price=Decimal("95"),
+    )
+
+    headers = auth_headers(tenant.id, "buyer", user_id="draft-buyer", org_id=tenant.auth_org_id)
+    draft = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    assert draft.status_code == 200
+
+    submitted = await client.post(f"/negotiations/{negotiation.id}/submit", headers=headers)
+
+    assert submitted.status_code == 200
+    body = submitted.json()
+    assert body["risk_tier"] == "medium"
+    assert body["risk_tier"] != "low"
+    assert body["status"] == "pending"
 
 
 async def test_submit_low_auto_when_policy_allows(
@@ -168,7 +396,7 @@ async def test_submit_medium_auto_when_policy_does_not_require(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
     admin_headers = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
     put_response = await client.put(
@@ -193,7 +421,7 @@ async def test_high_requires_admin_buyer_403(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "100", "payment_terms_days": 30}],
+        claims=_price_claims("100"),
     )
 
     submitted = await _submit(client, negotiation, tenant, auth_headers, user_id="requester")
@@ -219,7 +447,7 @@ async def test_requester_cannot_approve_own_high(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "100", "payment_terms_days": 30}],
+        claims=_price_claims("100"),
     )
 
     submitted = await _submit(
@@ -239,13 +467,13 @@ async def test_requester_cannot_approve_own_high(
     assert approve.status_code == 403
 
 
-async def test_critical_never_auto(
+async def test_high_never_auto_even_when_policy_allows(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
     tenant = await _tenant(db, "critical-never-auto")
     owner_id = await _owner_user_id(client, tenant, auth_headers)
     negotiation = await _negotiation(db, tenant, owner_id)
-    await _draft_message(db, negotiation, claims=[{"type": "contract_change"}])
+    await _draft_message(db, negotiation, claims=_price_claims("100"))
     admin_headers = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
     await client.put(
         "/policy",
@@ -257,7 +485,7 @@ async def test_critical_never_auto(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["risk_tier"] == "critical"
+    assert body["risk_tier"] == "high"
     assert body["status"] == "pending"
 
 
@@ -270,7 +498,7 @@ async def test_reject_returns_to_draft_with_reason(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     submitted = await _submit(client, negotiation, tenant, auth_headers)
@@ -300,7 +528,7 @@ async def test_reject_requires_reason(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     submitted = await _submit(client, negotiation, tenant, auth_headers)
@@ -346,7 +574,7 @@ async def test_policy_and_risk_stored_on_approval(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     response = await _submit(client, negotiation, tenant, auth_headers)
@@ -375,7 +603,7 @@ async def test_audit_rows_for_request_and_decision(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     submitted = await _submit(client, negotiation, tenant, auth_headers)
@@ -411,7 +639,7 @@ async def test_approve_stores_optional_note(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     submitted = await _submit(client, negotiation, tenant, auth_headers)
@@ -438,7 +666,7 @@ async def test_approve_without_a_note_leaves_reason_blank(
     await _draft_message(
         db,
         negotiation,
-        claims=[{"type": "price_ask", "reference_price": "52", "payment_terms_days": 30}],
+        claims=_price_claims("52"),
     )
 
     submitted = await _submit(client, negotiation, tenant, auth_headers)

@@ -26,6 +26,7 @@ from app.models.supplier import Supplier
 from app.models.tenant import Role
 from app.rules import policy as policy_rules
 from app.rules import risk as risk_rules
+from app.rules.claim_verify import ClaimKind
 from app.services.audit import audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 from app.services.policy import get_or_create_policy
@@ -58,37 +59,34 @@ class _ClaimFacts:
 def _read_claims(claims: list[object]) -> _ClaimFacts:
     reference_price: Decimal | None = None
     payment_terms_days = 0
+    has_ask = False
+    # Every persisted rules-layer claim has a validated number, so a non-empty
+    # claims list is the numeric signal used by the risk fallback.
+    has_numeric_claims = bool(claims)
+
+    # ClaimKind currently carries only present/derived/target and no action
+    # metadata for payment terms, contract, volume, prepayment, PO or contract
+    # citation facts. Keep those facts explicitly unset until the negotiation
+    # context gains real signals; do not infer them from untrusted claim text.
     volume_commitment_units: Decimal | None = None
     contract_change = False
     prepayment_terms = False
     purchase_order_creation = False
-    has_ask = False
-    has_numeric_claims = False
     cites_contract = False
 
     for raw in claims:
         if not isinstance(raw, dict):
             continue
-        claim_type = raw.get("type")
-        if claim_type == "price_ask":
+        kind = raw.get("kind")
+        if kind == ClaimKind.TARGET.value:
             has_ask = True
-            has_numeric_claims = True
-            if raw.get("reference_price") is not None:
-                reference_price = Decimal(str(raw["reference_price"]))
-            if raw.get("payment_terms_days") is not None:
-                payment_terms_days = int(cast("int", raw["payment_terms_days"]))
-        elif claim_type == "contract_change":
-            contract_change = True
-        elif claim_type == "volume_commitment":
-            volume_commitment_units = Decimal(str(raw.get("units", "0")))
-        elif claim_type == "prepayment_terms":
-            prepayment_terms = True
-        elif claim_type == "purchase_order_creation":
-            purchase_order_creation = True
-        elif claim_type == "contract_citation":
-            cites_contract = True
-        elif claim_type == "numeric_claim":
-            has_numeric_claims = True
+        elif kind == ClaimKind.PRESENT.value and reference_price is None:
+            # The current claim JSON has no evidence-role field. A present
+            # claim is the only persisted signal for the supplier quote's
+            # baseline, and draft_ask() validates its number before storing it.
+            number = raw.get("number")
+            if number is not None:
+                reference_price = Decimal(str(number))
 
     return _ClaimFacts(
         reference_price=reference_price,
@@ -109,8 +107,8 @@ def _build_action(
     """Build the typed action and message facts a submitted draft carries.
 
     A message with no ask and no numeric claim is informational (a
-    ``ProposedSend``); anything that changes price, terms or contract state is
-    a price ask (a ``ProposedAsk``) against the negotiation's current target.
+    ``ProposedSend``); a target claim is a price ask (a ``ProposedAsk``)
+    against the negotiation's current target.
     """
 
     facts = _read_claims(message.claims)
@@ -151,8 +149,8 @@ def _build_action(
 def _supplier_facts(supplier: Supplier) -> policy_rules.SupplierFacts:
     # ponytail: strategic and spend_12m default to unset/empty until a
     # strategic-supplier field and spend history are wired to negotiations;
-    # only concession, contract, prepayment, PO and contract-citation
-    # triggers are reachable through submit today.
+    # only the concession trigger is currently reachable through submit;
+    # unsupported commitment signals remain explicitly unset in _read_claims.
     return policy_rules.SupplierFacts(
         score=int(supplier.score) if supplier.score is not None else None,
         strategic=False,
