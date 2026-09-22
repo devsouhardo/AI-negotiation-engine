@@ -293,10 +293,13 @@ async def _find_catalog_item(
         statement = select(CatalogItem).where(
             CatalogItem.tenant_id == tenant_id,
             CatalogItem.supplier_id == supplier_id,
-            CatalogItem.supplier_sku.is_(None),
             func.lower(CatalogItem.description) == description.strip().lower(),
         )
-    return cast("CatalogItem | None", await session.scalar(statement))
+        # An import without a SKU can still identify a catalog item whose
+        # existing mapping came from an item-master row with a SKU. Prefer a
+        # legacy null-SKU match when both exist, then make the choice stable.
+        statement = statement.order_by(CatalogItem.supplier_sku.is_(None).desc(), CatalogItem.id)
+    return cast("CatalogItem | None", await session.scalar(statement.limit(1)))
 
 
 async def _get_or_create_catalog_item(
@@ -341,6 +344,7 @@ async def apply_po_row(
     tenant_id: UUID,
     row: NormalizedRow,
     row_id: UUID,
+    source_type: SourceType,
 ) -> tuple[str, UUID, ImportRowOutcome]:
     """Upsert a PO header, append one line, and record its price observation."""
 
@@ -395,9 +399,9 @@ async def apply_po_row(
 
     observation = PriceObservation.new(
         tenant_id=tenant_id,
-        canonical_item_id=None,
+        canonical_item_id=catalog_item.canonical_item_id,
         supplier_id=supplier.id,
-        source_type=SourceType.CSV,
+        source_type=source_type,
         source_id=row_id,
         observed_at=datetime.combine(row.header_date, time.min, tzinfo=UTC),
         quoted_price=row.unit_price,
@@ -420,6 +424,7 @@ async def apply_invoice_row(
     tenant_id: UUID,
     row: NormalizedRow,
     row_id: UUID,
+    source_type: SourceType,
 ) -> tuple[str, UUID, ImportRowOutcome]:
     """Upsert an invoice header, append one line, and record its price observation."""
 
@@ -468,9 +473,9 @@ async def apply_invoice_row(
 
     observation = PriceObservation.new(
         tenant_id=tenant_id,
-        canonical_item_id=None,
+        canonical_item_id=catalog_item.canonical_item_id,
         supplier_id=supplier.id,
-        source_type=SourceType.CSV,
+        source_type=source_type,
         source_id=row_id,
         observed_at=datetime.combine(row.header_date, time.min, tzinfo=UTC),
         quoted_price=row.unit_price,
@@ -573,7 +578,11 @@ async def _process_row(  # noqa: PLR0913, PLR0917 -- one keyword per row-process
                     )
                     applier = apply_po_row if template == Template.PO else apply_invoice_row
                     entity_type, entity_id, outcome = await applier(
-                        session, run.tenant_id, normalized, row_id
+                        session,
+                        run.tenant_id,
+                        normalized,
+                        row_id,
+                        SourceType.PO if template == Template.PO else SourceType.INVOICE,
                     )
                 session.add(
                     ImportRow.new(

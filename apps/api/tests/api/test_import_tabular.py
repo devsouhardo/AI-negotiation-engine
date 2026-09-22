@@ -3,6 +3,7 @@
 import hashlib
 import os
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -13,16 +14,20 @@ from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
 from app.integrations.storage import Storage, get_storage
+from app.jobs.normalize import normalize_observations
+from app.jobs.realize_savings import realize_savings as realize_savings_job
 from app.models.document import Document
 from app.models.import_mapping import ImportMapping
 from app.models.import_run import ImportRow, ImportRun, ImportStatus
 from app.models.invoice import Invoice, InvoiceLine
-from app.models.item import CatalogItem
+from app.models.item import CanonicalItem, CatalogItem
 from app.models.job import Job
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.purchase import PurchaseOrder, PurchaseOrderLine
+from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
+from app.models.tenant_settings import TenantSettings
 from app.services.import_tabular import run_import
 from fastapi import FastAPI
 from sqlalchemy import Select, func, select
@@ -134,13 +139,19 @@ async def _document(
     db: AsyncSession, storage: Storage, tenant: Tenant, fixture_name: str
 ) -> Document:
     data = (FIXTURES / fixture_name).read_bytes()
-    key = f"t/{tenant.id}/doc/{uuid4()}/{fixture_name}"
+    return await _document_data(db, storage, tenant, fixture_name, data)
+
+
+async def _document_data(
+    db: AsyncSession, storage: Storage, tenant: Tenant, filename: str, data: bytes
+) -> Document:
+    key = f"t/{tenant.id}/doc/{uuid4()}/{filename}"
     storage.put_bytes(key, data, "text/csv")
     async with with_tenant(db, tenant.id):
         document = Document.new(
             tenant_id=tenant.id,
             storage_key=key,
-            filename=fixture_name,
+            filename=filename,
             mime="text/csv",
             size=len(data),
             sha256=hashlib.sha256(data + tenant.id.bytes).hexdigest(),
@@ -148,6 +159,34 @@ async def _document(
         db.add(document)
         await db.flush()
     return document
+
+
+async def _mapped_catalog_item(  # noqa: PLR0913 -- test fixture inputs
+    db: AsyncSession,
+    tenant: Tenant,
+    *,
+    supplier_name: str,
+    supplier_sku: str,
+    description: str,
+    item_name: str = "Nitrile gloves",
+) -> tuple[Supplier, CanonicalItem, CatalogItem]:
+    async with with_tenant(db, tenant.id):
+        supplier = Supplier.new(
+            tenant_id=tenant.id,
+            name=supplier_name,
+            normalized_name=supplier_name.lower(),
+        )
+        item = CanonicalItem.new(tenant_id=tenant.id, name=item_name, base_unit="each")
+        catalog_item = CatalogItem.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            supplier_sku=supplier_sku,
+            description=description,
+            canonical_item_id=item.id,
+        )
+        db.add_all([supplier, item, catalog_item])
+        await db.flush()
+    return supplier, item, catalog_item
 
 
 async def _mapping(
@@ -289,11 +328,188 @@ async def test_po_import_creates_rows(db: AsyncSession, storage: Storage) -> Non
             ).all()
         )
         assert len(observations) == 12
-        assert all(obs.source_type == SourceType.CSV.value for obs in observations)
+        assert all(obs.source_type == SourceType.PO.value for obs in observations)
         assert all(
             obs.normalization_status == NormalizationStatus.PENDING.value for obs in observations
         )
         assert all(obs.canonical_item_id is None for obs in observations)
+
+
+@pytest.mark.asyncio
+async def test_import_links_catalog_mapping_and_template_source_type(
+    db: AsyncSession, storage: Storage
+) -> None:
+    tenant = await _tenant(db, "mapped-source")
+    description = "Nitrile gloves box of 100"
+    _po_supplier, item, _po_catalog = await _mapped_catalog_item(
+        db,
+        tenant,
+        supplier_name="Northwind Traders",
+        supplier_sku="SKU-1",
+        description=description,
+    )
+    _invoice_supplier, invoice_item, _invoice_catalog = await _mapped_catalog_item(
+        db,
+        tenant,
+        supplier_name="Acme Distribution",
+        supplier_sku="ACME-1",
+        description=description,
+        item_name="Nitrile gloves invoice",
+    )
+    po_document = await _document(db, storage, tenant, "import_netsuite_po.csv")
+    invoice_document = await _document(db, storage, tenant, "import_netsuite_invoice_two_lines.csv")
+    po_mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    invoice_mapping = await _mapping(db, tenant, template="invoice", column_map=_INVOICE_COLUMN_MAP)
+    po_run = await _run(db, tenant, po_document, po_mapping)
+    invoice_run = await _run(db, tenant, invoice_document, invoice_mapping)
+
+    async with with_tenant(db, tenant.id):
+        po_summary = await run_import(db, po_run.id)
+        invoice_summary = await run_import(db, invoice_run.id)
+        observations = (
+            await db.scalars(
+                select(PriceObservation).where(
+                    PriceObservation.tenant_id == tenant.id,
+                    PriceObservation.canonical_item_id.in_((item.id, invoice_item.id)),
+                )
+            )
+        ).all()
+
+    assert po_summary.inserted == 12
+    assert invoice_summary.inserted == 1
+    assert {observation.source_type for observation in observations} == {
+        SourceType.PO.value,
+        SourceType.INVOICE.value,
+    }
+    po_observation = next(
+        observation
+        for observation in observations
+        if observation.source_type == SourceType.PO.value
+    )
+    invoice_observation = next(
+        observation
+        for observation in observations
+        if observation.source_type == SourceType.INVOICE.value
+    )
+    assert po_observation.canonical_item_id == item.id
+    assert invoice_observation.canonical_item_id == invoice_item.id
+
+
+@pytest.mark.asyncio
+async def test_imported_mapped_observation_is_normalized(
+    db: AsyncSession, storage: Storage
+) -> None:
+    tenant = await _tenant(db, "mapped-normalize")
+    _, item, _ = await _mapped_catalog_item(
+        db,
+        tenant,
+        supplier_name="Northwind Traders",
+        supplier_sku="SKU-1",
+        description="Nitrile gloves box of 100",
+    )
+    async with with_tenant(db, tenant.id):
+        db.add(TenantSettings.new(tenant.id))
+        await db.flush()
+    document = await _document(db, storage, tenant, "import_netsuite_po.csv")
+    mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    run = await _run(db, tenant, document, mapping)
+
+    async with with_tenant(db, tenant.id):
+        await run_import(db, run.id)
+        observation = await db.scalar(
+            select(PriceObservation).where(
+                PriceObservation.tenant_id == tenant.id,
+                PriceObservation.canonical_item_id == item.id,
+            )
+        )
+        assert observation is not None
+        await normalize_observations(db, {"observation_ids": [str(observation.id)]})
+        await db.refresh(observation)
+
+    assert observation.normalization_status == NormalizationStatus.NORMALIZED.value
+    assert observation.normalized_unit_price == Decimal("48.000000")
+    assert observation.confidence == "verified"
+
+
+@pytest.mark.asyncio
+async def test_import_normalize_realize_chain(db: AsyncSession, storage: Storage) -> None:
+    tenant = await _tenant(db, "mapped-realize")
+    supplier, item, _ = await _mapped_catalog_item(
+        db,
+        tenant,
+        supplier_name="Northwind Traders",
+        supplier_sku="SKU-1",
+        description="Nitrile gloves box of 100",
+    )
+    async with with_tenant(db, tenant.id):
+        db.add(TenantSettings.new(tenant.id))
+        await db.flush()
+
+    po_data = (
+        b"PO Number,Order Date,Vendor,Vendor SKU,Description,Qty,Rate,Currency\n"
+        b"PO-BASELINE,2026-08-01,Northwind Traders,SKU-1,Nitrile gloves box of 100,10,48.00,USD\n"
+    )
+    invoice_data = (
+        b"Invoice Number,Issued Date,Vendor,Description,Qty,Rate,Currency\n"
+        b"INV-LATER,2026-09-15,Northwind Traders,Nitrile gloves box of 100,10,45.00,USD\n"
+    )
+    po_document = await _document_data(db, storage, tenant, "baseline.csv", po_data)
+    invoice_document = await _document_data(db, storage, tenant, "later-invoice.csv", invoice_data)
+    po_mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    invoice_mapping = await _mapping(db, tenant, template="invoice", column_map=_INVOICE_COLUMN_MAP)
+    po_run = await _run(db, tenant, po_document, po_mapping)
+    invoice_run = await _run(db, tenant, invoice_document, invoice_mapping)
+
+    async with with_tenant(db, tenant.id):
+        await run_import(db, po_run.id)
+        baseline = await db.scalar(
+            select(PriceObservation).where(
+                PriceObservation.tenant_id == tenant.id,
+                PriceObservation.source_type == SourceType.PO.value,
+            )
+        )
+        assert baseline is not None
+        await normalize_observations(db, {"observation_ids": [str(baseline.id)]})
+        await db.refresh(baseline)
+        assert baseline.normalization_status == NormalizationStatus.NORMALIZED.value
+
+        event = SavingsEvent.new(
+            tenant_id=tenant.id,
+            canonical_item_id=item.id,
+            supplier_id=supplier.id,
+            baseline_price=Decimal("48.00"),
+            baseline_source=SourceType.PO.value,
+            baseline_observation_id=baseline.id,
+            baseline_date=baseline.observed_at.date(),
+            quantity=Decimal("10"),
+            currency="USD",
+            agreed_price=Decimal("45.00"),
+            agreed_savings=Decimal("30.00"),
+            agreed_at=datetime(2026, 8, 2, tzinfo=UTC),
+            status=SavingsStage.AGREED,
+        )
+        db.add(event)
+        await db.flush()
+
+        await run_import(db, invoice_run.id)
+        invoice_observation = await db.scalar(
+            select(PriceObservation).where(
+                PriceObservation.tenant_id == tenant.id,
+                PriceObservation.source_type == SourceType.INVOICE.value,
+            )
+        )
+        assert invoice_observation is not None
+        assert invoice_observation.canonical_item_id == item.id
+        await normalize_observations(db, {"observation_ids": [str(invoice_observation.id)]})
+        await db.refresh(invoice_observation)
+        assert invoice_observation.normalization_status == NormalizationStatus.NORMALIZED.value
+
+        await realize_savings_job(db, {"observation_ids": [str(invoice_observation.id)]})
+        await db.refresh(event)
+
+    assert event.status == SavingsStage.REALIZED.value
+    assert event.realized_price == Decimal("45.000000")
+    assert event.realized_savings == Decimal("30.00")
 
 
 @pytest.mark.asyncio
