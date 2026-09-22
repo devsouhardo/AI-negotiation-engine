@@ -10,6 +10,7 @@
       "role": "quote",
       "quoted_text": "Meridian's counter was 0.49 per unit",
       "source_summary": {
+        "quoted_price": "0.49",
         "normalized_unit_price": "0.49"
       }
     }

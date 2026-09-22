@@ -18,6 +18,7 @@
       "role": "quote",
       "quoted_text": "Current quote is 0.98 per unit, FOB",
       "source_summary": {
+        "quoted_price": "0.98",
         "normalized_unit_price": "0.98"
       }
     }

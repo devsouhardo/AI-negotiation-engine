@@ -10,6 +10,7 @@
       "role": "quote",
       "quoted_text": "Supplier's current price is 5.10 per unit",
       "source_summary": {
+        "quoted_price": "5.10",
         "normalized_unit_price": "5.10"
       }
     }

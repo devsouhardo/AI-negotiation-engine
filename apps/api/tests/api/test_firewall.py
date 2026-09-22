@@ -99,7 +99,12 @@ async def _baseline_evidence(
 
 
 async def _quote_evidence(
-    db: AsyncSession, tenant: Tenant, *, quoted_price: Decimal, quoted_text: str | None = None
+    db: AsyncSession,
+    tenant: Tenant,
+    *,
+    quoted_price: Decimal,
+    normalized_unit_price: Decimal | None = None,
+    quoted_text: str | None = None,
 ) -> UUID:
     async with with_tenant(db, tenant.id):
         supplier = (await db.execute(select(Supplier))).scalars().first()
@@ -121,6 +126,7 @@ async def _quote_evidence(
             currency="USD",
             tax_included=False,
         )
+        line.normalized_unit_price = normalized_unit_price
         db.add(line)
         await db.flush()
         evidence = await evidence_service.create(
@@ -169,6 +175,46 @@ async def test_all_claims_verified_ok(db: AsyncSession) -> None:
 
     assert result.ok is True
     assert result.claims[0].status is firewall.ClaimStatus.OK
+
+
+@pytest.mark.asyncio
+async def test_derived_landed_price_recalculated_from_normalized_quote(db: AsyncSession) -> None:
+    tenant = await _tenant(db, "derived-landed")
+    _, message = await _negotiation(db, tenant)
+    evidence_id = await _quote_evidence(
+        db,
+        tenant,
+        quoted_price=Decimal("0.550000"),
+        normalized_unit_price=Decimal("0.488333"),
+        quoted_text="Supplier quoted 0.550000 per unit before tax and freight.",
+    )
+    claim_id = uuid7()
+    await _link(db, tenant, claim_id=claim_id, evidence_id=evidence_id, role=EvidenceRole.QUOTE)
+
+    claim = Claim(
+        id=claim_id,
+        text="the landed price is 0.49 per unit",
+        number=Decimal("0.49"),
+        evidence_id=evidence_id,
+        kind=ClaimKind.DERIVED,
+        derivation=Derivation(
+            op="landed_price",
+            inputs={"price": Decimal("999.999")},
+            currency="USD",
+        ),
+    )
+    async with with_tenant(db, tenant.id):
+        result = await firewall.check(
+            db,
+            message_text="The landed price is 0.49 per unit.",
+            claims=[claim],
+            context=FirewallContext(negotiation_message_id=message.id),
+        )
+
+    assert claim.kind is ClaimKind.DERIVED
+    assert result.ok is True
+    assert result.claims[0].status is firewall.ClaimStatus.OK
+    assert result.claims[0].recalculated == Decimal("0.49")
 
 
 @pytest.mark.asyncio

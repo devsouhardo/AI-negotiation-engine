@@ -16,13 +16,16 @@ originate outside the tenant, so none of them is ever interpolated into a
 ``TrustedText`` block: that would smuggle a supplier-authored string into a
 block the model is told to trust, exactly the golden-rule-4 hole the
 evidence firewall (#242/#243) exists to close. Only a genuine ``Decimal``
-already sitting on the source row -- read with
+already sitting on the source row reaches a trusted line. Quote evidence is
+the direct-quote exception: its line uses only the source row's raw
+``quoted_price`` so a ``quoted``/present claim can pass the firewall's
+literal source-text check. Other roles use
 ``app.services.evidence.price_from_summary``, the same field-priority lookup
-``app/services/firewall.py`` uses -- ever reaches a trusted line. Every
-allowed item's ``quoted_text`` is still given to the model, but only inside
-an ``UntrustedText`` block, so the prompt's own instructions (never cite a
-number from an untrusted block unless a trusted line states it too) are the
-only thing standing between that text and a claim.
+``app/services/firewall.py`` uses for deterministic derived calculations.
+Every allowed item's ``quoted_text`` is still given to the model, but only
+inside an ``UntrustedText`` block, so the prompt's own instructions (never
+cite a number from an untrusted block unless a trusted line states it too)
+are the only thing standing between that text and a claim.
 """
 
 from decimal import Decimal
@@ -40,7 +43,7 @@ TARGET_EVIDENCE_ID = "E-target"
 # A fixed, code-written phrase per role -- never a source row's own text.
 _ROLE_LABELS: dict[EvidenceRole, str] = {
     EvidenceRole.BASELINE: "baseline landed unit price",
-    EvidenceRole.QUOTE: "supplier quote landed unit price",
+    EvidenceRole.QUOTE: "supplier quoted unit price",
     EvidenceRole.CONTRACT: "contract price-adjustment cap",
     EvidenceRole.ASSUMPTION: "assumed landed unit price",
     EvidenceRole.CALC: "calculated landed unit price",
@@ -54,14 +57,22 @@ def _evidence_label(item: EvidenceItem) -> str:
 def _evidence_number(item: EvidenceItem) -> Decimal | None:
     """The one genuine ``Decimal`` fact ``item`` contributes, if any.
 
-    A price field, in the same priority order ``app/services/firewall.py``
-    recalculates from; for a contract item with no price field, the
-    price-adjustment cap ``app.services.evidence`` already validated into a
-    plain ``Decimal`` at evidence-build time. Anything else -- a document
-    chunk backing an assumption or calc item with no numeric field of its
-    own -- contributes no trusted line at all, rather than one built from
-    its free text.
+    Quote evidence is shown as a literal supplier quote, so it must use only
+    the source row's raw ``quoted_price``. In particular, never fall through
+    to a normalized or invoice ``unit_price`` here: those values are derived
+    facts and cannot pass a present claim's raw-source verification. All
+    other price-bearing roles use the shared priority lookup that the
+    firewall's derived recalculation path uses; for a contract item with no
+    price field, the price-adjustment cap ``app.services.evidence`` already
+    validated into a plain ``Decimal`` at evidence-build time. Anything else
+    -- a document chunk backing an assumption or calc item with no numeric
+    field of its own -- contributes no trusted line at all, rather than one
+    built from its free text.
     """
+
+    if item.role is EvidenceRole.QUOTE:
+        quoted_price = item.source_summary.get("quoted_price")
+        return quoted_price if isinstance(quoted_price, Decimal) else None
 
     price = price_from_summary(item.source_summary)
     if price is not None:

@@ -16,9 +16,10 @@
     {
       "evidence_id": "14c0b1a6-df43-49cd-ae15-65d017bcf3de",
       "role": "quote",
-      "quoted_text": "Meridian quoted 0.488 landed per unit, DAP Newark",
+      "quoted_text": "Meridian quoted 0.550000 per unit, DAP Newark",
       "source_summary": {
-        "normalized_unit_price": "0.488"
+        "quoted_price": "0.550000",
+        "normalized_unit_price": "0.488333"
       }
     }
   ]

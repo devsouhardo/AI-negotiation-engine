@@ -150,7 +150,12 @@ async def _negotiation(  # noqa: PLR0913 -- every keyword is a distinct fixture 
 
 
 async def _price_evidence(
-    db: AsyncSession, tenant: Tenant, supplier: Supplier, *, quoted_price: Decimal
+    db: AsyncSession,
+    tenant: Tenant,
+    supplier: Supplier,
+    *,
+    quoted_price: Decimal,
+    normalized_unit_price: Decimal | None = None,
 ) -> UUID:
     async with with_tenant(db, tenant.id):
         item = (await db.execute(select(CanonicalItem))).scalars().first()
@@ -166,6 +171,7 @@ async def _price_evidence(
             currency="USD",
             tax_included=False,
         )
+        observation.normalized_unit_price = normalized_unit_price
         db.add(observation)
         await db.flush()
         evidence = await evidence_service.create(
@@ -254,6 +260,78 @@ def _ok_draft(quote_evidence_id: UUID, target_price: Decimal) -> Draft:
             ),
         ],
     )
+
+
+def _raw_quote_draft(quote_evidence_id: UUID, target_price: Decimal) -> Draft:
+    return Draft(
+        subject="Pricing proposal",
+        body=(
+            f"You quoted 0.550000 per unit. Our target is {target_price} per unit; "
+            "please confirm you can meet it."
+        ),
+        claims=[
+            DraftClaim(
+                text="You quoted 0.550000 per unit",
+                evidence_id=f"E-{quote_evidence_id}",
+                number="0.550000",
+                kind="quoted",
+            ),
+            DraftClaim(
+                text=f"Our target is {target_price} per unit",
+                evidence_id="E-target",
+                number=str(target_price),
+                kind="target",
+            ),
+        ],
+    )
+
+
+@pytest.mark.asyncio
+async def test_normalized_quote_draft_uses_raw_price_for_present_claim(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "raw-quote")
+    _apex, meridian = await _suppliers(db, tenant)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        recipient=meridian,
+        target_price=Decimal("0.455"),
+        walk_away_price=Decimal("0.489"),
+    )
+    opportunity_id = negotiation.opportunity_id
+    assert opportunity_id is not None
+    quote_evidence_id = await _price_evidence(
+        db,
+        tenant,
+        meridian,
+        quoted_price=Decimal("0.550000"),
+        normalized_unit_price=Decimal("0.488333"),
+    )
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=quote_evidence_id,
+        role=EvidenceRole.QUOTE,
+    )
+    models = _install_fake_provider(app, _raw_quote_draft(quote_evidence_id, Decimal("0.455")))
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "draft"
+    assert body["firewall_result"]["ok"] is True
+    rendered = _rendered_text(models.calls[0])
+    assert "supplier quoted unit price: 0.550000 USD per unit" in rendered
+    assert "supplier quote landed unit price: 0.488333 USD per unit" not in rendered
 
 
 @pytest.mark.asyncio
