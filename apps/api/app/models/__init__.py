@@ -48,6 +48,7 @@ from app.models.realization_link import RealizationLink
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.rfq import Rfq, RfqLine, RfqStatus
 from app.models.savings import SavingsEvent, SavingsStage
+from app.models.send_attempt import SendAttempt
 from app.models.site import Site
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.models.supplier_score import supplier_score_history
@@ -124,6 +125,7 @@ __all__ = [
     "Role",
     "SavingsEvent",
     "SavingsStage",
+    "SendAttempt",
     "Site",
     "SourceType",
     "Supplier",

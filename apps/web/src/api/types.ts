@@ -1041,6 +1041,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/negotiations/{negotiation_id}/mark-sent": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Mark Negotiation Sent
+     * @description Record the buyer's own confirmation that the mailto: draft was sent.
+     */
+    post: operations["mark_negotiation_sent_negotiations__negotiation_id__mark_sent_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/negotiations/{negotiation_id}/reassess": {
     parameters: {
       query?: never;
@@ -1055,6 +1075,26 @@ export interface paths {
      * @description Recommend the next action after a counter; only a new ask starts a round.
      */
     post: operations["reassess_negotiation_negotiations__negotiation_id__reassess_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/negotiations/{negotiation_id}/send": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send Negotiation Message
+     * @description Hand back the buyer's mailto: draft for the current round's ask.
+     */
+    post: operations["send_negotiation_message_negotiations__negotiation_id__send_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -3915,6 +3955,92 @@ export interface components {
        */
       supplier_id: string;
     };
+    /**
+     * MarkSentOut
+     * @description Negotiation state plus the message the buyer just confirmed sending.
+     */
+    MarkSentOut: {
+      /** Baseline Price */
+      baseline_price: string | null;
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Closed At */
+      closed_at: string | null;
+      /** Closed Outcome */
+      closed_outcome: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Currency */
+      currency: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Name */
+      item_name?: string | null;
+      /**
+       * Message Id
+       * Format: uuid
+       */
+      message_id: string;
+      /** Message Status */
+      message_status: string;
+      /** Opportunity Id */
+      opportunity_id: string | null;
+      /** Owner Name */
+      owner_name?: string | null;
+      /**
+       * Owner User Id
+       * Format: uuid
+       */
+      owner_user_id: string;
+      /** Reference Price */
+      reference_price: string | null;
+      /** Risk Tier */
+      risk_tier: string | null;
+      /** Round */
+      round: number;
+      /** Sent At */
+      sent_at: string | null;
+      /** State */
+      state: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name?: string | null;
+      /** Target Price */
+      target_price: string | null;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Walk Away Price */
+      walk_away_price: string | null;
+    };
+    /**
+     * MarkSentRequest
+     * @description The buyer's own confirmation that they sent the mailto: draft.
+     */
+    MarkSentRequest: {
+      /** External Message Id */
+      external_message_id?: string | null;
+    };
     /** MinVolumeConstraint */
     MinVolumeConstraint: {
       /** Clause Ref */
@@ -5849,6 +5975,19 @@ export interface components {
       price: number;
       /** Responsiveness */
       responsiveness: number;
+    };
+    /**
+     * SendOut
+     * @description The typed send tool's own result: a mailto: handoff for the buyer.
+     */
+    SendOut: {
+      /** Mailto */
+      mailto: string;
+      /**
+       * Mode
+       * @constant
+       */
+      mode: "mailto";
     };
     /**
      * SiteCreate
@@ -9404,6 +9543,59 @@ export interface operations {
       };
     };
   };
+  mark_negotiation_sent_negotiations__negotiation_id__mark_sent_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MarkSentRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MarkSentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   reassess_negotiation_negotiations__negotiation_id__reassess_post: {
     parameters: {
       query?: never;
@@ -9422,6 +9614,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReassessmentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  send_negotiation_message_negotiations__negotiation_id__send_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SendOut"];
         };
       };
       /** @description Validation Error */

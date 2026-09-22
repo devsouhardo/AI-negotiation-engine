@@ -160,7 +160,8 @@ class NegotiationMessage(TenantMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("direction IN ('out', 'in')", name="valid_direction"),
         CheckConstraint(
-            "status IN ('draft', 'blocked', 'approved', 'sent', 'received')",
+            "status IN ('draft', 'blocked', 'approved', 'awaiting_manual_send', "
+            "'sent', 'received')",
             name="valid_status",
         ),
         Index(

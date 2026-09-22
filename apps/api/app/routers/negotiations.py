@@ -30,6 +30,7 @@ from app.services import approvals as approvals_service
 from app.services import drafts as drafts_service
 from app.services import negotiations as negotiations_service
 from app.services.policy import get_or_create_policy
+from app.tools import send as send_tool
 
 router = APIRouter(tags=["negotiations"])
 
@@ -152,6 +153,31 @@ class CloseNegotiationOut(NegotiationOut):
     approval_id: UUID | None
 
 
+class SendOut(BaseModel):
+    """The typed send tool's own result: a mailto: handoff for the buyer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["mailto"]
+    mailto: str
+
+
+class MarkSentRequest(BaseModel):
+    """The buyer's own confirmation that they sent the mailto: draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    external_message_id: str | None = None
+
+
+class MarkSentOut(NegotiationOut):
+    """Negotiation state plus the message the buyer just confirmed sending."""
+
+    message_id: UUID
+    message_status: str
+    sent_at: datetime | None
+
+
 class NegotiationPage(BaseModel):
     """Paginated negotiation rows."""
 
@@ -218,6 +244,28 @@ def _current_draft_message(negotiation: Negotiation) -> NegotiationMessage:
             f"Negotiation {negotiation.id} has no drafted ask to submit",
             type="no_draft_message",
             title="No draft to submit",
+        )
+    return candidates[-1]
+
+
+def _current_out_message(negotiation: Negotiation) -> NegotiationMessage:
+    """The current round's outbound message, whatever its status.
+
+    The send tool itself decides sendability (firewall, approval, state,
+    autonomy level); the router only has to find the right message to hand
+    it, including for a negotiation that is not actually ready to send.
+    """
+
+    candidates = [
+        message
+        for message in negotiation.messages
+        if message.direction == "out" and message.round == negotiation.round
+    ]
+    if not candidates:
+        raise Conflict(
+            f"Negotiation {negotiation.id} has no message to send",
+            type="no_message_to_send",
+            title="No message to send",
         )
     return candidates[-1]
 
@@ -580,6 +628,44 @@ async def submit_negotiation(
         )
     approval = await approvals_service.request(session, message, principal)
     return await serialize_approval(session, approval, principal)
+
+
+@router.post("/negotiations/{negotiation_id}/send", response_model=SendOut)
+async def send_negotiation_message(
+    negotiation_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> SendOut:
+    """Hand back the buyer's mailto: draft for the current round's ask."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    message = _current_out_message(negotiation)
+    result = await send_tool.send_supplier_message(session, message.id, principal)
+    return SendOut(mode=result.mode, mailto=result.mailto)
+
+
+@router.post("/negotiations/{negotiation_id}/mark-sent", response_model=MarkSentOut)
+async def mark_negotiation_sent(
+    negotiation_id: UUID,
+    payload: MarkSentRequest,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> MarkSentOut:
+    """Record the buyer's own confirmation that the mailto: draft was sent."""
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    updated, message = await send_tool.mark_sent(
+        session, negotiation, principal, external_message_id=payload.external_message_id
+    )
+    supplier = await session.get(Supplier, updated.supplier_id)
+    item = await session.get(CanonicalItem, updated.canonical_item_id)
+    owner = await session.get(AppUser, updated.owner_user_id)
+    return MarkSentOut(
+        **_row_out(updated, supplier, item, owner).model_dump(),
+        message_id=message.id,
+        message_status=message.status,
+        sent_at=message.sent_at,
+    )
 
 
 __all__ = ["router"]
