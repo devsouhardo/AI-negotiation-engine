@@ -15,6 +15,7 @@ from app.db.base import uuid7
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.approval import Approval
 from app.models.document import Document
+from app.models.evidence import EvidenceSubjectType
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.price_observation import PriceObservation
@@ -22,9 +23,11 @@ from app.models.quote import QuoteLine
 from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
+from app.rules.claim_verify import FirewallContext
 from app.rules.draft_checks import claims_reference_allowed_evidence, numbers_outside_claims
 from app.rules.reassess import Recommendation, currency_minor_unit, reassess
 from app.rules.savings import agreed as agreed_savings_of
+from app.services import draft_claims, firewall
 from app.services import evidence as evidence_service
 from app.services import savings as savings_service
 from app.services.audit import audit, snapshot
@@ -305,11 +308,17 @@ async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-reque
     }
     disallowed = [claim for claim in drafted.claims if claim.evidence_id in disallowed_ids]
     ok = not outside and not disallowed
-    firewall_result: dict[str, object] = {
-        "ok": ok,
-        "numbers_outside_claims": outside,
-        "disallowed_claims": [claim.model_dump(mode="json") for claim in disallowed],
-    }
+    converted = draft_claims.convert(drafted.claims, evidence)
+    for item in converted:
+        if item.evidence is None:
+            continue
+        await evidence_service.link(
+            session,
+            subject_type=EvidenceSubjectType.CLAIM,
+            subject_id=item.claim.id,
+            evidence_id=item.evidence.evidence_id,
+            role=item.evidence.role,
+        )
 
     message = NegotiationMessage(
         id=message_id,
@@ -319,10 +328,28 @@ async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-reque
         direction="out",
         status="draft" if ok else "blocked",
         body=drafted.body,
-        claims=[claim.model_dump(mode="json") for claim in drafted.claims],
-        firewall_result=firewall_result,
+        claims=[draft_claims.to_json(item.claim) for item in converted],
     )
     session.add(message)
+    await session.flush()
+
+    firewall_result = await firewall.check(
+        session,
+        message_text=drafted.body,
+        claims=[item.claim for item in converted],
+        context=FirewallContext(
+            negotiation_message_id=message.id,
+            excluded_evidence_ids=frozenset(item.evidence_id for item in evidence.excluded),
+            target_price=locked.target_price,
+        ),
+    )
+    message.status = "draft" if firewall_result.ok else "blocked"
+    if message.firewall_result is not None and (outside or disallowed):
+        message.firewall_result = {
+            **message.firewall_result,
+            "numbers_outside_claims": outside,
+            "disallowed_claims": [claim.model_dump(mode="json") for claim in disallowed],
+        }
     await session.flush()
 
     updated = await transition(session, locked, Event.DRAFT, actor, message=message)

@@ -10,6 +10,7 @@ vote on whether that claim is correct.
 
 import dataclasses
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import cast
@@ -18,7 +19,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.evidence import EvidenceRole, EvidenceSubjectType
-from app.models.negotiation import NegotiationMessage
+from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.review import ReviewKind
 from app.rules.claim_verify import (
     Claim,
@@ -100,6 +101,24 @@ def _check_present(claim: Claim, matched: EvidenceItem) -> CheckedClaim:
     )
 
 
+def _check_target(claim: Claim, context: FirewallContext) -> CheckedClaim:
+    """Verify a draft's target against the persisted negotiation target.
+
+    A target is a buyer-controlled value already validated and stored on the
+    negotiation, rather than a supplier-facing source fact. It therefore has
+    no evidence row to link, but it must still be checked against that
+    system-of-record value before the draft can pass.
+    """
+
+    ok = context.target_price is not None and claim.number == context.target_price
+    return CheckedClaim(
+        text=claim.text,
+        evidence_id=claim.evidence_id,
+        status=ClaimStatus.OK if ok else ClaimStatus.BLOCKED,
+        reason=None if ok else "target price mismatch",
+    )
+
+
 def _check_derived(
     claim: Claim, matched: EvidenceItem, chain: list[EvidenceItem], context: FirewallContext
 ) -> CheckedClaim:
@@ -125,6 +144,9 @@ def _check_derived(
 async def _check_claim(
     session: AsyncSession, claim: Claim, context: FirewallContext
 ) -> CheckedClaim:
+    if claim.kind is ClaimKind.TARGET:
+        return _check_target(claim, context)
+
     if claim.evidence_id is not None and claim.evidence_id in context.excluded_evidence_ids:
         return CheckedClaim(
             text=claim.text,
@@ -151,6 +173,8 @@ async def _check_claim(
 def _decimal_safe(value: object) -> object:
     if isinstance(value, (Decimal, UUID)):
         return str(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
     if isinstance(value, dict):
         return {key: _decimal_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
@@ -171,6 +195,12 @@ async def check(
     policy violation, an orphan number in ``message_text``, or any per-claim
     ``blocked`` all make the message not ok.
     """
+
+    message = await session.get(NegotiationMessage, context.negotiation_message_id)
+    if message is not None and context.target_price is None:
+        negotiation = await session.get(Negotiation, message.negotiation_id)
+        if negotiation is not None:
+            context = dataclasses.replace(context, target_price=negotiation.target_price)
 
     checked = [await _check_claim(session, claim, context) for claim in claims]
 
@@ -199,7 +229,6 @@ async def check(
     result = FirewallResult(ok=ok, claims=tuple(checked))
     result_json = _result_json(result)
 
-    message = await session.get(NegotiationMessage, context.negotiation_message_id)
     if message is not None:
         message.firewall_result = result_json
         if not ok:

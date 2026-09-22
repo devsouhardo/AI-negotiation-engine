@@ -39,10 +39,11 @@ DerivationOp = Literal["landed_price", "savings", "percentage"]
 
 
 class ClaimKind(StrEnum):
-    """Whether a claim's number is quoted or must be recomputed."""
+    """How a claim's number is verified by the firewall."""
 
     PRESENT = "present"
     DERIVED = "derived"
+    TARGET = "target"
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,11 +88,14 @@ class FirewallContext:
     ``excluded_evidence_ids`` is the do-not-cite hook (#243): evidence ids a
     claim must not rely on. ``policy_result`` is the policy hook (#249): when
     present, its violations block the message regardless of per-claim status.
+    ``target_price`` verifies a buyer's synthetic target claim against the
+    persisted negotiation value because it has no source evidence row.
     """
 
     negotiation_message_id: UUID
     excluded_evidence_ids: frozenset[UUID] = field(default_factory=frozenset)
     policy_result: PolicyResult | None = None
+    target_price: Decimal | None = None
 
 
 def _clean_token(token: str) -> str:

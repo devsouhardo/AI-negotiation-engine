@@ -290,6 +290,26 @@ async def test_draft_creates_message_and_transitions(
 
 
 @pytest.mark.asyncio
+async def test_draft_then_submit_rechecks_converted_claims(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, quote_evidence_id = await _setup(db, "submit")
+    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+    headers = _headers(tenant, auth_headers, user_id="draft-buyer")
+
+    draft = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    assert draft.status_code == 200
+    assert draft.json()["firewall_result"]["ok"] is True
+
+    submit = await client.post(f"/negotiations/{negotiation.id}/submit", headers=headers)
+
+    assert submit.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_apex_baseline_absent_when_do_not_cite(
     app: FastAPI,
     client: httpx.AsyncClient,
@@ -410,7 +430,7 @@ async def test_redraft_allowed_from_ask_drafted(
     first = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
     assert first.status_code == 200
 
-    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.460")))
+    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
     second = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
 
     assert second.status_code == 200
