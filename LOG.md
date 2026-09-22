@@ -290,3 +290,19 @@ Refs: loops/negotiation-copilot/README.md (updated), loops/savings-analytics/REA
 ## 2026-09-22 · #256 merged, negotiation-copilot chain continued · #backend #ops
 What: #256 (typed send tool / mailto handoff, layer 9, sonnet high effort, dispatch `ctx_aeb2b64c7701`) landed clean: `app/tools/send.py` (`send_supplier_message`, `mark_sent` — the only module permitted to import a send function, enforced by `scripts/lint/boundaries.py`'s `SEND_ALLOWED`), `POST /negotiations/{id}/send` + `POST /negotiations/{id}/mark-sent`, a new `send_attempt` table (migration 0266, tenant RLS + `apron_app` grant in the same revision) and a `negotiation_message.status` CHECK extension for `awaiting_manual_send`. Four distinct 409 preconditions (`state_not_sendable`, `firewall_not_ok`, `approval_missing_or_pending`, `autonomy_level_forbids`); idempotent on `send:<negotiation_id>:<round>` with both a SELECT-first check and an `IntegrityError` fallback for the concurrent-insert race. `mark_sent` fires the FSM's `send` event and advances the linked savings event to `asked` on the first round only. Independently re-verified rather than trusted from the worker's own report: 6/6 named tests, `doppler run -- make check` clean (ruff/mypy --strict/tsc/eslint/RLS 44+1/boundaries), full API suite 806 passed/6 skipped/0 failures (the worker's own sandbox had reported one unrelated pre-existing psycopg2-driver failure that didn't reproduce here), real GitHub CI green on every required job. Squash-merged PR #452 (commit `64046a0`), issue #256 auto-closed, worker released (`worker-release` returned the known benign `retained`/`user_takeover` state for a user-owned resource, not an error).
 Refs: loops/negotiation-copilot/README.md (updated), https://github.com/ledgercross-team/APRON/pull/452 (merged, #256).
+
+## 2026-09-22 · negotiation-workspace loop created + first run · #ops #frontend
+What: New loop for Epic E16 (Web negotiation and savings screens, GH #145), the frontend counterpart to negotiation-copilot. First run confirmed all 8 blockers on #261 (feat(web): negotiations list and workspace) are closed, then dispatched #261 through /orchestration to a sonnet high-effort worker in a new top-level worktree (run_cf0f239784d5, task_61792e91d64e, dispatch ctx_4e32e0d50606); awaiting worker_done and CI before merge.
+Refs: loops/negotiation-workspace/README.md (new).
+
+## 2026-09-22 · #269 dispatched, negotiation-workspace loop continued · #ops #frontend
+What: Confirmed #169 and #266 closed, then dispatched #269 (feat(web): savings screen, layer 12 on jabir02's roadmap) through /orchestration to a Codex worker in a new top-level worktree (run `run_cf0f239784d5`, task `task_29127642a34c`, dispatch `ctx_0956e9496794`); awaiting worker_done and CI.
+Refs: loops/negotiation-workspace/README.md (updated).
+
+## 2026-09-22 · #269 implementation complete, acceptance blocked · #ops #frontend
+What: Codex completed #269 on commit `c0aaf7f`; checks and unit coverage pass, but the required seeded Playwright run is blocked by the shared API's missing `/testing/ping` route and a frontend-only seed containing only SE-77, so no PR or full acceptance was claimed.
+Refs: loops/negotiation-workspace/README.md (updated), `evidence/269/verify.md` in the worker worktree.
+
+## 2026-09-22 · #269 PR opened · #frontend #ops
+What: Opened non-draft PR #454 for the #269 savings screen from commit `c0aaf7f`, with the passing checks and the missing `/testing/ping` plus incomplete-seed Playwright blocker documented; GitHub CI is queued.
+Refs: loops/negotiation-workspace/README.md (updated), https://github.com/ledgercross-team/APRON/pull/454.
