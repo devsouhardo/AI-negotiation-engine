@@ -60,6 +60,7 @@ SUBJECT_CASE_ALLOWLIST = {
     "FX",
     "Dockerfile",
     "PDF",
+    "OpenAPI",
 }
 
 
