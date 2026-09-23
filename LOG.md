@@ -321,4 +321,4 @@ Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-tea
 
 ## 2026-09-23 · siam-lane loop created + first run (#260 autonomy enforcement) · #ops #backend
 What: New loop for the eight issues assigned to EhsanulHaqueSiam, worked one at a time in this checkout with no worker dispatch. First run shipped #260: the autonomy ladder as a pure rule module, a global `platform_flag` table with a cached `GATES_PASSED` read, one enforcement service used by the draft, send and reassess paths (level 3 auto-drafts the next round), settings validation with a dedicated audit row, and `autonomy_level` plus `autonomy_options` on `GET /policy` for the policy screen.
-Refs: loops/siam-lane/README.md (new), PR for #260 (see the loop Timeline for the number once opened).
+Refs: loops/siam-lane/README.md (new), https://github.com/ledgercross-team/APRON/pull/480 (merged, #260).

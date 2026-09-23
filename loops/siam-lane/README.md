@@ -17,10 +17,10 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 #272. #225 waits on Sou-hardo's #210; nothing here idles on it, the seven others fill the wait.
 
 ## Current focus
-#260 feat(api): autonomy level enforcement.
+#268 feat(integrations): weekly buyer digest via Resend.
 
 ## Backlog
-- [ ] #260 feat(api): autonomy level enforcement (0-2 in MVP, 3 gated by production-gate flag)
+- [x] #260 feat(api): autonomy level enforcement — PR #480 merged 2026-09-23
 - [ ] #268 feat(integrations): weekly buyer digest via Resend
 - [ ] #272 feat(api): AI activity and audit API
 - [ ] #263 feat(web): policy settings screen (needs #260)
@@ -36,4 +36,5 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 `metrics/`: TBD.
 
 ## Timeline
-2026-09-23 | test run: #260 autonomy enforcement built in this checkout (tests first: 5 unit + 4 api). Pure ladder in app/rules/autonomy.py; global platform_flag table (migration 0260, no tenant_id so outside RLS by construction) read through a 60 s in-process cache; send, draft and reassess paths all go through app/services/autonomy.py; settings PUT refuses 3 without GATES_PASSED (422 gates_not_passed) and 4 always, and writes a settings.autonomy_level audit row; GET /policy now carries autonomy_level and autonomy_options for #263. make check green; PR opened, waiting on CI then squash-merge.
+2026-09-23 | test run: #260 autonomy enforcement built in this checkout (tests first: 5 unit + 4 api). Pure ladder in app/rules/autonomy.py; global platform_flag table (migration 0260, no tenant_id so outside RLS by construction) read through a 60 s in-process cache; send, draft and reassess paths all go through app/services/autonomy.py; settings PUT refuses 3 without GATES_PASSED (422 gates_not_passed) and 4 always, and writes a settings.autonomy_level audit row; GET /policy now carries autonomy_level and autonomy_options for #263. make check green; PR #480 opened.
+2026-09-23 | result: PR #480 CI green on rerun (first e2e run hit the journey-spec flake that also failed main's own run at 14b7b69), squash-merged, #260 closed. Unblocks #263.
