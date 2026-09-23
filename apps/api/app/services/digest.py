@@ -86,7 +86,10 @@ def _money(amount: Decimal, currency: str) -> str:
 
 def _subject(opportunities: list[DigestOpportunity], approvals_waiting: int) -> str:
     currencies = {row.currency for row in opportunities}
-    head = f"{len(opportunities)} opportunit{'y' if len(opportunities) == 1 else 'ies'}"
+    if not opportunities:
+        head = "No new opportunities"
+    else:
+        head = f"{len(opportunities)} opportunit{'y' if len(opportunities) == 1 else 'ies'}"
     if opportunities and len(currencies) == 1:
         total = sum((row.identified_savings for row in opportunities), Decimal(0))
         head += f" worth {_money(total, currencies.pop())}/yr"
@@ -149,7 +152,8 @@ async def _waiting(session: AsyncSession, tenant_id: UUID, base_url: str) -> lis
             kind="approval",
             text=(
                 f"{approval.risk_tier.title()}-risk approval requested by "
-                f"{requester.name or requester.email}: {approval.reason}"
+                f"{requester.name or requester.email}"
+                + (f": {approval.reason}" if approval.reason.strip() else "")
             ),
             url=f"{base_url}/approvals",
         )
@@ -216,7 +220,7 @@ async def build(session: AsyncSession, user: AppUser, *, now: datetime | None = 
         opportunities=opportunities,
         waiting=waiting,
         realized_this_month=summary.realized,
-        agreed_not_invoiced=summary.agreed - summary.realized,
+        agreed_not_invoiced=await savings_analytics.agreed_not_invoiced(session),
         currency=summary.currency,
         base_url=base_url,
     )

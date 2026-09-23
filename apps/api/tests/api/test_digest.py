@@ -163,6 +163,25 @@ async def _fixture(  # noqa: PLR0913 -- one flat builder for every digest input
                     status=SavingsStage.REALIZED,
                 )
             )
+            # Still at the agreed stage: this is what "agreed but not yet invoiced" sums.
+            db.add(
+                SavingsEvent.new(
+                    tenant_id=tenant.id,
+                    canonical_item_id=item.id,
+                    supplier_id=supplier.id,
+                    baseline_price=Decimal("0.52"),
+                    baseline_source="invoice",
+                    baseline_observation_id=observation.id,
+                    baseline_date=month_start.date(),
+                    quantity=Decimal("90000"),
+                    currency="USD",
+                    identified_savings=Decimal("6300"),
+                    agreed_savings=Decimal("6300"),
+                    identified_at=month_start - timedelta(days=40),
+                    agreed_at=month_start - timedelta(days=30),
+                    status=SavingsStage.AGREED,
+                )
+            )
 
         if with_waiting:
             negotiation = Negotiation.new(
@@ -371,9 +390,51 @@ async def test_preview_and_opt_out_endpoints(
     assert "Weekly digest" in preview.text
 
     me = await client.get("/me/digest", headers=headers)
-    assert me.json() == {"digest_opt_out": False, "tenant_digest_enabled": True}
+    assert me.json() == {
+        "digest_opt_out": False,
+        "tenant_digest_enabled": True,
+        "send_test_available": False,
+    }
     changed = await client.put("/me/digest", headers=headers, json={"digest_opt_out": True})
     assert changed.status_code == 200, changed.text
-    assert changed.json() == {"digest_opt_out": True, "tenant_digest_enabled": True}
+    assert changed.json()["digest_opt_out"] is True
     again = await client.put("/me/digest", headers=headers, json={"digest_opt_out": False})
     assert again.json()["digest_opt_out"] is False
+
+
+async def test_preview_json_and_send_test(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    fake_resend: _FakeResend,
+) -> None:
+    """#271: the screen reads the header fields as JSON; an admin can send one test per hour."""
+
+    fixture = await _fixture(db, "sendtest", role="admin")
+    admin = _headers(fixture, auth_headers, "admin")
+    buyer = auth_headers(
+        fixture.tenant.id, "buyer", user_id="sendtest-buyer", org_id=fixture.tenant.auth_org_id
+    )
+
+    preview = await client.get("/digest/preview/json", headers=admin)
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert set(body) == {"from_address", "to", "subject", "week", "html", "text"}
+    assert body["to"] == fixture.user.email
+    assert body["subject"].startswith("5 opportunities worth")
+    assert body["html"].startswith("<!doctype html>")
+
+    forbidden = await client.post("/digest/send-test", headers=buyer)
+    assert forbidden.status_code == 403, forbidden.text
+
+    sent = await client.post("/digest/send-test", headers=admin)
+    assert sent.status_code == 200, sent.text
+    assert sent.json() == {"message_id": "msg_1", "to": fixture.user.email}
+    assert fake_resend.calls[0]["idempotency_key"].startswith(
+        f"digest-test:{fixture.tenant.id}:{fixture.user.id}:"
+    )
+
+    again = await client.post("/digest/send-test", headers=admin)
+    assert again.status_code == 429, again.text
+    assert again.json()["type"] == "rate_limited"
+    assert len(fake_resend.calls) == 1

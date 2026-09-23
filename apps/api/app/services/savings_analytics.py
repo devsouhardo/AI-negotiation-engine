@@ -275,6 +275,32 @@ async def summary(
     )
 
 
+async def agreed_not_invoiced(session: AsyncSession) -> Decimal:
+    """Base-currency sum of every event currently at the ``agreed`` stage.
+
+    This is a stage membership, not a difference between funnel sums (which
+    can never be compared across periods or stages): an event leaves it the
+    moment an invoice realizes it (#268's digest line "agreed but not yet
+    invoiced").
+    """
+
+    tenant_id = _tenant_id()
+    base_currency = await _base_currency(session, tenant_id)
+    amount = _converted_amount(
+        amount_column=SavingsEvent.agreed_savings,
+        baseline_column=func.coalesce(SavingsEvent.agreed_at, SavingsEvent.identified_at),
+        tenant_id=tenant_id,
+        base_currency=base_currency,
+    )
+    total = await session.scalar(
+        select(func.coalesce(func.sum(amount), _ZERO)).where(
+            SavingsEvent.tenant_id == tenant_id,
+            SavingsEvent.status == SavingsStage.AGREED.value,
+        )
+    )
+    return cast("Decimal", total)
+
+
 def _dimension_columns(
     dimension: Dimension,
     timestamp_column: SqlValue,

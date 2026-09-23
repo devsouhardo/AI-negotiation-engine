@@ -331,6 +331,51 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/digest/preview/json": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Digest Json
+     * @description The same preview as header fields plus both parts, for the digest screen (#271),
+     *     which shows the fields as text and puts the HTML in a sandboxed frame.
+     */
+    get: operations["preview_digest_json_digest_preview_json_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/digest/send-test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send Test Digest
+     * @description Send the caller their own digest now, at most once an hour (#271).
+     *
+     *     The hour bucket is recorded as a ``digest_send`` row with a ``test:``
+     *     week, which is both the rate limit and the audit trail; the Monday job
+     *     only ever looks for real ISO-week rows.
+     */
+    post: operations["send_test_digest_digest_send_test_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/documents": {
     parameters: {
       query?: never;
@@ -3226,6 +3271,24 @@ export interface components {
       /** Tenant Fanout */
       tenant_fanout: boolean;
     };
+    /**
+     * DigestPreviewOut
+     * @description The header fields the digest screen shows above the frame, plus both parts.
+     */
+    DigestPreviewOut: {
+      /** From Address */
+      from_address: string;
+      /** Html */
+      html: string;
+      /** Subject */
+      subject: string;
+      /** Text */
+      text: string;
+      /** To */
+      to: string;
+      /** Week */
+      week: string;
+    };
     /** DigestSettingsIn */
     DigestSettingsIn: {
       /** Digest Opt Out */
@@ -3235,6 +3298,8 @@ export interface components {
     DigestSettingsOut: {
       /** Digest Opt Out */
       digest_opt_out: boolean;
+      /** Send Test Available */
+      send_test_available: boolean;
       /** Tenant Digest Enabled */
       tenant_digest_enabled: boolean;
     };
@@ -6403,6 +6468,13 @@ export interface components {
        */
       mode: "mailto";
     };
+    /** SendTestOut */
+    SendTestOut: {
+      /** Message Id */
+      message_id: string;
+      /** To */
+      to: string;
+    };
     /**
      * SiteCreate
      * @description Fields accepted when creating a site.
@@ -7781,6 +7853,82 @@ export interface operations {
         };
         content: {
           "text/html": string;
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  preview_digest_json_digest_preview_json_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DigestPreviewOut"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  send_test_digest_digest_send_test_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SendTestOut"];
         };
       };
       /** @description Client error */

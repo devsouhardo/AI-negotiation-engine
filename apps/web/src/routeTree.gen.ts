@@ -14,6 +14,7 @@ import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as CreateOrganizationRouteImport } from './routes/create-organization'
+import { Route as DigestRouteImport } from './routes/digest'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as PolicyRouteImport } from './routes/policy'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -61,6 +62,11 @@ const CompareRoute = CompareRouteImport.update({
 const CreateOrganizationRoute = CreateOrganizationRouteImport.update({
   id: '/create-organization',
   path: '/create-organization',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DigestRoute = DigestRouteImport.update({
+  id: '/digest',
+  path: '/digest',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -186,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof ApprovalsRoute
   '/compare': typeof CompareRoute
   '/create-organization': typeof CreateOrganizationRoute
+  '/digest': typeof DigestRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
@@ -216,6 +223,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof ApprovalsRoute
   '/compare': typeof CompareRoute
   '/create-organization': typeof CreateOrganizationRoute
+  '/digest': typeof DigestRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
@@ -247,6 +255,7 @@ export interface FileRoutesById {
   '/approvals': typeof ApprovalsRoute
   '/compare': typeof CompareRoute
   '/create-organization': typeof CreateOrganizationRoute
+  '/digest': typeof DigestRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
@@ -279,6 +288,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/compare'
     | '/create-organization'
+    | '/digest'
     | '/forgot-password'
     | '/policy'
     | '/privacy'
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/compare'
     | '/create-organization'
+    | '/digest'
     | '/forgot-password'
     | '/policy'
     | '/privacy'
@@ -339,6 +350,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/compare'
     | '/create-organization'
+    | '/digest'
     | '/forgot-password'
     | '/policy'
     | '/privacy'
@@ -370,6 +382,7 @@ export interface RootRouteChildren {
   ApprovalsRoute: typeof ApprovalsRoute
   CompareRoute: typeof CompareRoute
   CreateOrganizationRoute: typeof CreateOrganizationRoute
+  DigestRoute: typeof DigestRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   PolicyRoute: typeof PolicyRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -430,6 +443,13 @@ declare module '@tanstack/react-router' {
       path: '/create-organization'
       fullPath: '/create-organization'
       preLoaderRoute: typeof CreateOrganizationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/digest': {
+      id: '/digest'
+      path: '/digest'
+      fullPath: '/digest'
+      preLoaderRoute: typeof DigestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -602,6 +622,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalsRoute: ApprovalsRoute,
   CompareRoute: CompareRoute,
   CreateOrganizationRoute: CreateOrganizationRoute,
+  DigestRoute: DigestRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   PolicyRoute: PolicyRoute,
   PrivacyRoute: PrivacyRoute,

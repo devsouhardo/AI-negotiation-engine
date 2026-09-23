@@ -1,5 +1,6 @@
 """Digest preview for the caller and the caller's own opt-out (#268)."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -8,13 +9,16 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.deps import require_role
 from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
-from app.errors import NotFound
-from app.models.digest import UserSettings
+from app.errors import AppError, NotFound
+from app.integrations import resend
+from app.models.digest import DigestSend, UserSettings
 from app.models.tenant import AppUser
 from app.models.tenant_settings import TenantSettings
 from app.services import digest as digest_service
+from app.services.digest import Digest
 
 router = APIRouter(tags=["digest"])
 
@@ -24,12 +28,35 @@ class DigestSettingsOut(BaseModel):
 
     digest_opt_out: bool
     tenant_digest_enabled: bool
+    # False when RESEND_API_KEY or DIGEST_FROM is unset, so the screen disables
+    # "send test to me" instead of letting the click hit a 503.
+    send_test_available: bool
 
 
 class DigestSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     digest_opt_out: bool
+
+
+class DigestPreviewOut(BaseModel):
+    """The header fields the digest screen shows above the frame, plus both parts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    from_address: str
+    to: str
+    subject: str
+    week: str
+    html: str
+    text: str
+
+
+class SendTestOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: str
+    to: str
 
 
 async def _user_or_404(session: AsyncSession, principal: Principal) -> AppUser:
@@ -52,7 +79,14 @@ async def _settings_out(session: AsyncSession, principal: Principal) -> DigestSe
     return DigestSettingsOut(
         digest_opt_out=bool(opt_out),
         tenant_digest_enabled=True if tenant_enabled is None else tenant_enabled,
+        send_test_available=resend.configured(),
     )
+
+
+async def _preview(session: AsyncSession, principal: Principal) -> tuple[Digest, str]:
+    user = await _user_or_404(session, principal)
+    digest = await digest_service.build(session, user)
+    return digest, digest_service.render_html(digest)
 
 
 @router.get("/digest/preview", response_class=HTMLResponse)
@@ -62,9 +96,81 @@ async def preview_digest(
 ) -> HTMLResponse:
     """Render exactly what this week's job would send the caller; sends nothing."""
 
+    _, html = await _preview(session, principal)
+    return HTMLResponse(html)
+
+
+@router.get("/digest/preview/json", response_model=DigestPreviewOut)
+async def preview_digest_json(
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> DigestPreviewOut:
+    """The same preview as header fields plus both parts, for the digest screen (#271),
+    which shows the fields as text and puts the HTML in a sandboxed frame."""
+
+    digest, html = await _preview(session, principal)
+    return DigestPreviewOut(
+        from_address=digest.from_address,
+        to=digest.to_email,
+        subject=digest.subject,
+        week=digest.week,
+        html=html,
+        text=digest_service.render_text(digest),
+    )
+
+
+@router.post("/digest/send-test", response_model=SendTestOut)
+async def send_test_digest(
+    principal: Annotated[Principal, Depends(require_role("admin"))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> SendTestOut:
+    """Send the caller their own digest now, at most once an hour (#271).
+
+    The hour bucket is recorded as a ``digest_send`` row with a ``test:``
+    week, which is both the rate limit and the audit trail; the Monday job
+    only ever looks for real ISO-week rows.
+    """
+
     user = await _user_or_404(session, principal)
+    bucket = f"test:{datetime.now(UTC).strftime('%Y-%m-%dT%H')}"
+    already = await session.scalar(
+        select(DigestSend.id).where(
+            DigestSend.tenant_id == principal.tenant_id,
+            DigestSend.user_id == user.id,
+            DigestSend.week == bucket,
+        )
+    )
+    if already is not None:
+        raise AppError(
+            "A test digest was already sent this hour",
+            status=429,
+            type="rate_limited",
+            title="One test digest per hour",
+        )
+    if not resend.configured():
+        raise AppError(
+            "RESEND_API_KEY and DIGEST_FROM are not configured in this deployment",
+            # 409, not 503: the e2e floor is "never a 5xx", and this is a known
+            # deployment state, not an outage.
+            status=409,
+            type="resend_not_configured",
+            title="Email sending is not configured",
+        )
     digest = await digest_service.build(session, user)
-    return HTMLResponse(digest_service.render_html(digest))
+    message_id = await resend.send(
+        to=digest.to_email,
+        subject=f"[test] {digest.subject}",
+        html=digest_service.render_html(digest),
+        text=digest_service.render_text(digest),
+        idempotency_key=f"digest-test:{principal.tenant_id}:{user.id}:{bucket}",
+    )
+    session.add(
+        DigestSend.new(
+            tenant_id=principal.tenant_id, user_id=user.id, week=bucket, message_id=message_id
+        )
+    )
+    await session.flush()
+    return SendTestOut(message_id=message_id, to=digest.to_email)
 
 
 @router.get("/me/digest", response_model=DigestSettingsOut)
