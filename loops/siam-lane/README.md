@@ -17,12 +17,12 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 #272. #225 waits on Sou-hardo's #210; nothing here idles on it, the seven others fill the wait.
 
 ## Current focus
-#272 feat(api): AI activity and audit API.
+#263 feat(web): policy settings screen. Also PR #484 (run-jobs drain fix) to de-flake the CI journey spec.
 
 ## Backlog
 - [x] #260 feat(api): autonomy level enforcement — PR #480 merged 2026-09-23
 - [x] #268 feat(integrations): weekly buyer digest via Resend — PR #481 merged 2026-09-23
-- [ ] #272 feat(api): AI activity and audit API
+- [x] #272 feat(api): AI activity and audit API — PR #482 merged 2026-09-23
 - [ ] #263 feat(web): policy settings screen (needs #260)
 - [ ] #271 feat(web): weekly digest preview screen (needs #268)
 - [ ] #273 feat(web): AI activity and audit screen (needs #272)
@@ -40,4 +40,6 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 2026-09-23 | result: PR #480 CI green on rerun (first e2e run hit the journey-spec flake that also failed main's own run at 14b7b69), squash-merged, #260 closed. Unblocks #263.
 2026-09-23 | run: #268 weekly digest built (tests first: 8 api incl. a syrupy text snapshot). Pure `build()` over the opportunity, approval, negotiation and savings services; text and HTML renderers in plain Python (no template engine: the mail is a dozen lines and Jinja is not a dependency); `app/integrations/resend.py` with Resend's Idempotency-Key; `weekly_digest` job per member with `digest_send` as the per-week guard; `user_settings.digest_opt_out` (RLS) via `GET/PUT /me/digest`; `GET /digest/preview`. make check green; PR #481 opened.
 2026-09-23 | result: PR #481 CI green first pass, squash-merged, #268 closed. Unblocks #271. Not done: one real digest from staging (no staging, RESEND_API_KEY blank in prd).
-2026-09-23 | run: #272 AI activity and audit API built (tests first: 6 named + a fixture scan). `app/tools/permissions.py` TOOL_MATRIX (model-facing calls, deterministic tools, control-plane-only send, three human-only "never" rows); read-only `/activity/runs`, `/activity/runs/{id}`, `/activity/audit`, `/activity/tools`; action input/output JSON never leaves the database. make check green; PR opened.
+2026-09-23 | run: #272 AI activity and audit API built (tests first: 6 named + a fixture scan). `app/tools/permissions.py` TOOL_MATRIX (model-facing calls, deterministic tools, control-plane-only send, three human-only "never" rows); read-only `/activity/runs`, `/activity/runs/{id}`, `/activity/audit`, `/activity/tools`; action input/output JSON never leaves the database. make check green; PR #482 opened.
+2026-09-23 | result: PR #482 title check needed a lowercase subject ("agent activity"), e2e hit the journey race once (rerun green), squash-merged, #272 closed. Unblocks #273 and #275.
+2026-09-23 | signal: the CI journey spec fails intermittently on main too (runs 35818813229, 35823213173): POST /testing/run-jobs returned while the CI worker still held a claimed job, so specs asserted before the pipeline finished. Fix PR #484 makes run-jobs wait for jobs held elsewhere and drain again.

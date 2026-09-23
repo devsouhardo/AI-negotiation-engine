@@ -329,4 +329,4 @@ Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/A
 
 ## 2026-09-23 · #272 AI activity and audit API PR up · #ops #backend
 What: Third siam-lane run. The tool permission matrix now lives in code as `TOOL_MATRIX` and is served verbatim by `GET /activity/tools`; agent runs with their actions, costs and blocked reasons, and the audit log with per-entity history, are readable by any tenant member through `/activity/runs` and `/activity/audit`. Action payload JSON stays in the database so no prompt or document text can reach a screen.
-Refs: loops/siam-lane/README.md (updated), PR for #272 (number in the loop Timeline once merged).
+Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/APRON/pull/482 (merged, #272), https://github.com/ledgercross-team/APRON/pull/484 (open, run-jobs drain fix for the journey flake).
