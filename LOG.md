@@ -325,4 +325,4 @@ Refs: loops/siam-lane/README.md (new), https://github.com/ledgercross-team/APRON
 
 ## 2026-09-23 · #268 weekly buyer digest PR up · #ops #integrations
 What: Second siam-lane run. The Monday digest job now builds one email per tenant member from the opportunity (top five verified/probable by identified savings, each with its calculation line), approval, counter and savings services, renders text and HTML with no images, sends through Resend with an idempotency key, records `digest_send` per ISO week, and honours the tenant switch and a new per-member opt-out; the preview endpoint renders the same thing without sending.
-Refs: loops/siam-lane/README.md (updated), PR for #268 (number in the loop Timeline once merged).
+Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/APRON/pull/481 (merged, #268).
