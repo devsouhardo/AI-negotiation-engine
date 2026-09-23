@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "Section 8.4: Supplier pricing and discounts are confidential and shall not be disclosed."}],
+  "clauses": [{"kind": "confidentiality", "value": {"restricts_price_disclosure": true, "clause_ref": "8.4"}, "clause": "Section 8.4: Supplier pricing and discounts are confidential and shall not be disclosed."}],
+  "expected": [{"kind": "confidentiality", "value": {"restricts_price_disclosure": true, "clause_ref": "8.4"}}]
+}

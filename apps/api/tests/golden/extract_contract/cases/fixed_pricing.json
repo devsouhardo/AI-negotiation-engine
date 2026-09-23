@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "The parties agree to a fixed price for the term of the agreement."}],
+  "clauses": [{"kind": "pricing", "value": {"type": "fixed", "notes": null}, "clause": "The parties agree to a fixed price for the term of the agreement."}],
+  "expected": [{"kind": "pricing", "value": {"type": "fixed", "notes": null}}]
+}

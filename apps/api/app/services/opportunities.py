@@ -302,6 +302,16 @@ async def _cheaper_quote(
 async def _price_cap(
     session: AsyncSession, tenant_id: UUID, supplier_id: UUID
 ) -> detect_anomaly.PriceAdjustmentCap | None:
+    dates_need_review = (
+        select(ContractConstraint.id)
+        .where(
+            ContractConstraint.contract_id == Contract.id,
+            ContractConstraint.kind == ConstraintKind.DATES.value,
+            ContractConstraint.needs_review.is_(True),
+        )
+        .correlate(Contract)
+        .exists()
+    )
     row = (
         await session.execute(
             select(ContractConstraint, Contract)
@@ -309,7 +319,9 @@ async def _price_cap(
             .where(
                 ContractConstraint.tenant_id == tenant_id,
                 ContractConstraint.kind == ConstraintKind.PRICE_ADJUSTMENT.value,
+                ContractConstraint.needs_review.is_(False),
                 Contract.supplier_id == supplier_id,
+                ~dates_need_review,
             )
             .order_by(Contract.effective_at.desc())
         )

@@ -138,6 +138,16 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         ),
         else_=None,
     )
+    dates_need_review = (
+        select(ContractConstraint.id)
+        .where(
+            ContractConstraint.contract_id == Contract.id,
+            ContractConstraint.kind == ConstraintKind.DATES.value,
+            ContractConstraint.needs_review.is_(True),
+        )
+        .correlate(Contract)
+        .exists()
+    )
     contract_rows = (
         await session.execute(
             select(
@@ -147,8 +157,14 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
                 func.max(confidentiality).label("has_confidentiality"),
                 func.max(price_cap).label("price_cap_pct"),
             )
-            .outerjoin(ContractConstraint, ContractConstraint.contract_id == Contract.id)
-            .where(Contract.supplier_id == supplier_id)
+            .outerjoin(
+                ContractConstraint,
+                and_(
+                    ContractConstraint.contract_id == Contract.id,
+                    ContractConstraint.needs_review.is_(False),
+                ),
+            )
+            .where(Contract.supplier_id == supplier_id, ~dates_need_review)
             .group_by(Contract.id, Contract.effective_at, Contract.expires_at)
             .order_by(Contract.effective_at.desc(), Contract.id.desc())
         )

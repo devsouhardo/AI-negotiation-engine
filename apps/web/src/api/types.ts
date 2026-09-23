@@ -3018,6 +3018,7 @@ export interface components {
      * @enum {string}
      */
     ConstraintKind:
+      | "dates"
       | "pricing"
       | "min_volume"
       | "payment_terms"
@@ -3171,6 +3172,7 @@ export interface components {
     ContractCreate: {
       /** Constraints */
       constraints?: (
+        | components["schemas"]["DatesConstraint"]
         | components["schemas"]["PricingConstraint"]
         | components["schemas"]["MinVolumeConstraint"]
         | components["schemas"]["PaymentTermsConstraint"]
@@ -3290,6 +3292,30 @@ export interface components {
       schedule: string;
       /** Tenant Fanout */
       tenant_fanout: boolean;
+    };
+    /** DatesConstraint */
+    DatesConstraint: {
+      /** Clause Ref */
+      clause_ref?: string | null;
+      /** Clause Text */
+      clause_text: string;
+      /** Extraction Confidence */
+      extraction_confidence?: number | string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "dates";
+      /** Page */
+      page?: number | null;
+      value: components["schemas"]["DatesValue"];
+    };
+    /** DatesValue */
+    DatesValue: {
+      /** Effective At */
+      effective_at?: string | null;
+      /** Expires At */
+      expires_at?: string | null;
     };
     /**
      * DigestPreviewOut
@@ -7778,6 +7804,7 @@ export interface operations {
     requestBody: {
       content: {
         "application/json":
+          | components["schemas"]["DatesConstraint"]
           | components["schemas"]["PricingConstraint"]
           | components["schemas"]["MinVolumeConstraint"]
           | components["schemas"]["PaymentTermsConstraint"]

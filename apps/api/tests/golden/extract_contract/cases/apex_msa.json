@@ -1,0 +1,27 @@
+{
+  "pages": [
+    {"number": 1, "text": "APEX MASTER SUPPLY AGREEMENT\nEffective Date: 2025-10-01. This Agreement expires 2026-09-30.\nSupplier will provide products from its fixed list.\nBuyer commits to a minimum annual purchase volume of USD 300,000.\nInvoices are payable Net 45.\nThis Agreement automatically renews for 12 months unless either party gives 60 days written notice.\nEither party may terminate this Agreement for convenience with 90 days written notice.\nThis Agreement is non-exclusive.\nAnnual price adjustments are capped at 3 percent and tied to CPI.\nSupplier pricing information is confidential and may not be disclosed to third parties."}
+  ],
+  "clauses": [
+    {"kind": "dates", "value": {"effective_at": "2025-10-01", "expires_at": "2026-09-30"}, "clause": "Effective Date: 2025-10-01. This Agreement expires 2026-09-30."},
+    {"kind": "pricing", "value": {"type": "fixed", "notes": "fixed list"}, "clause": "Supplier will provide products from its fixed list."},
+    {"kind": "min_volume", "value": {"amount": "300000", "currency": "USD", "period": "year"}, "clause": "Buyer commits to a minimum annual purchase volume of USD 300,000."},
+    {"kind": "payment_terms", "value": {"net_days": 45, "discount_pct": null, "discount_days": null}, "clause": "Invoices are payable Net 45."},
+    {"kind": "renewal", "value": {"auto": true, "term_months": 12, "notice_days": 60}, "clause": "This Agreement automatically renews for 12 months unless either party gives 60 days written notice."},
+    {"kind": "termination", "value": {"notice_days": 90, "for_convenience": true}, "clause": "Either party may terminate this Agreement for convenience with 90 days written notice."},
+    {"kind": "exclusivity", "value": {"exclusive": false, "scope": null}, "clause": "This Agreement is non-exclusive."},
+    {"kind": "price_adjustment", "value": {"cap_pct": "3", "index": "CPI", "frequency": "annual"}, "clause": "Annual price adjustments are capped at 3 percent and tied to CPI."},
+    {"kind": "confidentiality", "value": {"restricts_price_disclosure": true, "clause_ref": null}, "clause": "Supplier pricing information is confidential and may not be disclosed to third parties."}
+  ],
+  "expected": [
+    {"kind": "dates", "value": {"effective_at": "2025-10-01", "expires_at": "2026-09-30"}},
+    {"kind": "pricing", "value": {"type": "fixed", "notes": "fixed list"}},
+    {"kind": "min_volume", "value": {"amount": "300000", "currency": "USD", "period": "year"}},
+    {"kind": "payment_terms", "value": {"net_days": 45, "discount_pct": null, "discount_days": null}},
+    {"kind": "renewal", "value": {"auto": true, "term_months": 12, "notice_days": 60}},
+    {"kind": "termination", "value": {"notice_days": 90, "for_convenience": true}},
+    {"kind": "exclusivity", "value": {"exclusive": false, "scope": null}},
+    {"kind": "price_adjustment", "value": {"cap_pct": "3", "index": "CPI", "frequency": "annual"}},
+    {"kind": "confidentiality", "value": {"restricts_price_disclosure": true, "clause_ref": null}}
+  ]
+}

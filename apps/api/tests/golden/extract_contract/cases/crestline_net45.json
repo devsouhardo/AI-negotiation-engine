@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "Payment terms: Net 30 with a 2 percent discount if paid within 10 days."}],
+  "clauses": [{"kind": "payment_terms", "value": {"net_days": 30, "discount_pct": "2", "discount_days": 10}, "clause": "Payment terms: Net 30 with a 2 percent discount if paid within 10 days."}],
+  "expected": [{"kind": "payment_terms", "value": {"net_days": 30, "discount_pct": "2", "discount_days": 10}}]
+}

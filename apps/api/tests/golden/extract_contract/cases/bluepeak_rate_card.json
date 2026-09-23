@@ -1,0 +1,11 @@
+{
+  "pages": [{"number": 1, "text": "Charges follow the supplier rate card. Fuel adjustments follow the published fuel index monthly."}],
+  "clauses": [
+    {"kind": "pricing", "value": {"type": "rate_card", "notes": null}, "clause": "Charges follow the supplier rate card."},
+    {"kind": "price_adjustment", "value": {"cap_pct": null, "index": "fuel", "frequency": "monthly"}, "clause": "Fuel adjustments follow the published fuel index monthly."}
+  ],
+  "expected": [
+    {"kind": "pricing", "value": {"type": "rate_card", "notes": null}},
+    {"kind": "price_adjustment", "value": {"cap_pct": null, "index": "fuel", "frequency": "monthly"}}
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "Either party may terminate for convenience by giving 90 days advance written notice."}],
+  "clauses": [{"kind": "termination", "value": {"notice_days": 90, "for_convenience": true}, "clause": "Either party may terminate for convenience by giving 90 days advance written notice."}],
+  "expected": [{"kind": "termination", "value": {"notice_days": 90, "for_convenience": true}}]
+}

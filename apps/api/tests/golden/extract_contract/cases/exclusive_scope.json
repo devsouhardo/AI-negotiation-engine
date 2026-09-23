@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "Buyer shall source all packaging material requirements exclusively from Supplier."}],
+  "clauses": [{"kind": "exclusivity", "value": {"exclusive": true, "scope": "packaging material requirements"}, "clause": "Buyer shall source all packaging material requirements exclusively from Supplier."}],
+  "expected": [{"kind": "exclusivity", "value": {"exclusive": true, "scope": "packaging material requirements"}}]
+}

@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "The contract renews automatically for a 24 month term unless 30 days written notice is given."}],
+  "clauses": [{"kind": "renewal", "value": {"auto": true, "term_months": 24, "notice_days": 30}, "clause": "The contract renews automatically for a 24 month term unless 30 days written notice is given."}],
+  "expected": [{"kind": "renewal", "value": {"auto": true, "term_months": 24, "notice_days": 30}}]
+}

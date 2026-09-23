@@ -1,0 +1,5 @@
+{
+  "pages": [{"number": 1, "text": "Annual increases are capped at 4.5 percent according to CPI."}],
+  "clauses": [{"kind": "price_adjustment", "value": {"cap_pct": "4.5", "index": "CPI", "frequency": "annual"}, "clause": "Annual increases are capped at 4.5 percent according to CPI."}],
+  "expected": [{"kind": "price_adjustment", "value": {"cap_pct": "4.5", "index": "CPI", "frequency": "annual"}}]
+}

@@ -65,6 +65,11 @@ class ConfidentialityValue(_Value):
     pricing_confidential: bool
 
 
+class DatesValue(_Value):
+    effective_at: date | None = None
+    expires_at: date | None = None
+
+
 class _ConstraintBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -77,6 +82,11 @@ class _ConstraintBase(BaseModel):
 class PricingConstraint(_ConstraintBase):
     kind: Literal[ConstraintKind.PRICING]
     value: PricingValue
+
+
+class DatesConstraint(_ConstraintBase):
+    kind: Literal[ConstraintKind.DATES]
+    value: DatesValue
 
 
 class MinVolumeConstraint(_ConstraintBase):
@@ -115,7 +125,8 @@ class ConfidentialityConstraint(_ConstraintBase):
 
 
 ConstraintValue = Annotated[
-    PricingConstraint
+    DatesConstraint
+    | PricingConstraint
     | MinVolumeConstraint
     | PaymentTermsConstraint
     | RenewalConstraint
@@ -194,6 +205,8 @@ __all__ = [
     "ContractCreate",
     "ContractOut",
     "ContractPage",
+    "DatesConstraint",
+    "DatesValue",
     "ExclusivityConstraint",
     "ExclusivityValue",
     "MinVolumeConstraint",

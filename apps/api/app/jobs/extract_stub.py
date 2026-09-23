@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
+from app.jobs.queue import enqueue
 from app.jobs.registry import job
 from app.logging import get_logger
 from app.models.document import Document, DocumentKind, DocumentStatus, set_status_and_audit
@@ -33,8 +34,23 @@ async def extract_document(session: AsyncSession, payload: dict[str, object]) ->
     if (
         document.status != DocumentStatus.CLASSIFIED.value
         or document.kind == DocumentKind.EMAIL.value
-        or not begin_pipeline_stage(document, "extract", payload)
     ):
+        return
+
+    if not begin_pipeline_stage(document, "extract", payload):
+        return
+    if document.kind == DocumentKind.CONTRACT.value:
+        digest = payload.get("pipeline_sha256")
+        if not isinstance(digest, str):
+            digest = document.sha256
+        await enqueue(
+            session,
+            "extract_contract",
+            payload,
+            idempotency_key=f"extract_contract:{document.id}:{digest}",
+            tenant_id=document.tenant_id,
+        )
+        await session.flush()
         return
 
     reason = "extractor_not_implemented"

@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Self
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, Numeric, Text, text
+from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Index, Numeric, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 class ConstraintKind(StrEnum):
     """The supported contract clause categories."""
 
+    DATES = "dates"
     PRICING = "pricing"
     MIN_VOLUME = "min_volume"
     PAYMENT_TERMS = "payment_terms"
@@ -107,12 +108,15 @@ class ContractConstraint(TenantMixin, TimestampMixin, Base):
     clause_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
     page: Mapped[int | None] = mapped_column(nullable=True)
     extraction_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
+    needs_review: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     contract: Mapped[Contract] = relationship(back_populates="constraints")
 
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('pricing', 'min_volume', 'payment_terms', 'renewal', 'termination', "
+            "kind IN ('dates', 'pricing', 'min_volume', 'payment_terms', 'renewal', 'termination', "
             "'exclusivity', 'price_adjustment', 'confidentiality')",
             name="valid_kind",
         ),
@@ -137,6 +141,7 @@ class ContractConstraint(TenantMixin, TimestampMixin, Base):
         clause_ref: str | None = None,
         page: int | None = None,
         extraction_confidence: Decimal | None = None,
+        needs_review: bool = False,
     ) -> Self:
         """Build a constraint with an application-generated UUID."""
 
@@ -150,6 +155,7 @@ class ContractConstraint(TenantMixin, TimestampMixin, Base):
             clause_ref=clause_ref,
             page=page,
             extraction_confidence=extraction_confidence,
+            needs_review=needs_review,
         )
 
 
