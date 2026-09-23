@@ -10,8 +10,6 @@ from app.ai.provider import Provider
 from app.config import Settings, get_settings
 
 EmbeddingTask = Literal["RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY"]
-_RETRY_ATTEMPTS = 3
-_RETRY_BASE_SECONDS = 0.5
 MAX_CONCURRENT_EMBED_REQUESTS = 8
 _VECTOR_WIDTH = 1024
 _MIN_BATCH_SIZE = 2
@@ -19,6 +17,9 @@ _MIN_BATCH_SIZE = 2
 
 class Embedder(Protocol):
     """The narrow interface used by embedding jobs and retrieval callers."""
+
+    @property
+    def attempts(self) -> int: ...
 
     async def embed(self, texts: list[str], task: EmbeddingTask) -> list[list[float]]: ...
 
@@ -48,10 +49,15 @@ class VertexEmbedder:
         self.provider = provider or Provider(settings=self.settings)
         self.subject = subject
         self._input_tokens = 0
+        self._attempts = 0
 
     @property
     def input_tokens(self) -> int:
         return self._input_tokens
+
+    @property
+    def attempts(self) -> int:
+        return self._attempts
 
     async def _request(self, texts: list[str], task: EmbeddingTask) -> object:
         model = self.settings.AI_EMBED_MODEL
@@ -61,19 +67,17 @@ class VertexEmbedder:
         if dimensions is None:
             raise RuntimeError("AI_EMBED_DIMS must be configured to embed documents")
 
-        for attempt in range(_RETRY_ATTEMPTS):
-            try:
-                return await self.provider.embed_content(
-                    model=model,
-                    texts=texts,
-                    task=task,
-                    output_dimensionality=dimensions,
-                )
-            except Exception as error:
-                if not self.provider.is_retryable(error) or attempt == _RETRY_ATTEMPTS - 1:
-                    raise
-                await asyncio.sleep(_RETRY_BASE_SECONDS * 2**attempt)
-        raise RuntimeError("embedding service unavailable")
+        attempts_box = [0]
+        try:
+            return await self.provider.embed_content(
+                model=model,
+                texts=texts,
+                task=task,
+                output_dimensionality=dimensions,
+                attempts_box=attempts_box,
+            )
+        finally:
+            self._attempts += attempts_box[0]
 
     async def _single_requests(self, texts: list[str], task: EmbeddingTask) -> list[object]:
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_EMBED_REQUESTS)
@@ -115,12 +119,14 @@ class VertexEmbedder:
 
         if not texts:
             self._input_tokens = 0
+            self._attempts = 0
             return []
         batch_size = self.settings.AI_EMBED_BATCH
         if batch_size <= 0:
             raise RuntimeError("AI_EMBED_BATCH must be a positive integer")
 
         self._input_tokens = 0
+        self._attempts = 0
         vectors: list[list[float]] = []
         if batch_size == 1 and len(texts) > 1:
             responses = await self._single_requests(texts, task)
@@ -169,6 +175,10 @@ class FakeEmbedder:
         settings = get_settings()
         self.dimensions = dimensions or settings.AI_EMBED_DIMS or _VECTOR_WIDTH
         self._input_tokens = 0
+
+    @property
+    def attempts(self) -> int:
+        return 0
 
     @property
     def input_tokens(self) -> int:

@@ -46,7 +46,7 @@ async def sync_one_mailbox(session: AsyncSession, payload: dict[str, object]) ->
         return
 
     try:
-        client = NylasClient.from_settings(settings)
+        client = NylasClient.from_settings(settings, session=session)
     except NylasError as exc:
         logger.error("mailbox sync misconfigured", error=str(exc))
         return

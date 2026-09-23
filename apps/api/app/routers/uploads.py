@@ -15,12 +15,15 @@ from app.auth.permissions import Permission
 from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
 from app.errors import AppError, Conflict, NotFound
+from app.integrations.retry import retry_async
 from app.integrations.storage import (
     MAX_UPLOAD_SIZE,
     PRESIGN_EXPIRY_SECONDS,
+    ObjectInfo,
     Storage,
     build_storage_key,
     get_storage,
+    is_retryable_storage_error,
 )
 from app.jobs.queue import enqueue
 from app.logging import get_logger
@@ -96,7 +99,15 @@ async def finalize_document(
     if not body.storage_key.startswith(tenant_prefix):
         raise NotFound("Document not found")
 
-    object_info = await run_in_threadpool(storage.head, body.storage_key)
+    async def _head() -> ObjectInfo | None:
+        return await run_in_threadpool(storage.head, body.storage_key)
+
+    object_info = await retry_async(
+        _head,
+        retry_on=is_retryable_storage_error,
+        session=session,
+        service="storage.head",
+    )
     if object_info is None:
         raise Conflict(
             "The upload has not completed",

@@ -20,8 +20,10 @@ from typing import Any, Self
 from urllib.parse import urlencode
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
+from app.integrations.retry import DEFAULT_ATTEMPTS, retry_async
 
 __all__ = [
     "MailboxProvider",
@@ -127,18 +129,22 @@ def _message(payload: dict[str, Any]) -> NylasMessage | None:
 class NylasClient:
     """Async Nylas v3 client scoped to one APRON deployment's Nylas application."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- constructor exposes each client seam
         self,
         *,
         api_uri: str,
         client_id: str,
         api_key: str,
         transport: httpx.AsyncBaseTransport | None = None,
+        session: AsyncSession | None = None,
+        retry_attempts: int = DEFAULT_ATTEMPTS,
     ) -> None:
         self._api_uri = api_uri.rstrip("/")
         self._client_id = client_id
         self._api_key = api_key
         self._transport = transport
+        self._session = session
+        self._retry_attempts = retry_attempts
 
     @classmethod
     def from_settings(
@@ -146,6 +152,7 @@ class NylasClient:
         settings: Settings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        session: AsyncSession | None = None,
     ) -> Self:
         """Build a client, raising when the deployment is not configured for Nylas."""
 
@@ -156,6 +163,7 @@ class NylasClient:
             client_id=settings.NYLAS_CLIENT_ID,
             api_key=settings.NYLAS_API_KEY.get_secret_value(),
             transport=transport,
+            session=session,
         )
 
     def hosted_auth_url(
@@ -285,18 +293,28 @@ class NylasClient:
         headers = {"Accept": "application/json"}
         if authenticated:
             headers["Authorization"] = f"Bearer {self._api_key}"
-        async with httpx.AsyncClient(
-            base_url=self._api_uri,
-            timeout=_TIMEOUT,
-            transport=self._transport,
-        ) as client:
-            try:
-                response = await client.request(
-                    method, path, params=params, json=json, headers=headers
-                )
-            except httpx.HTTPError as exc:
-                raise NylasError(f"Nylas request to {path} failed: {exc}") from exc
-        return _payload(response, path)
+
+        async def _attempt() -> dict[str, Any]:
+            async with httpx.AsyncClient(
+                base_url=self._api_uri,
+                timeout=_TIMEOUT,
+                transport=self._transport,
+            ) as client:
+                try:
+                    response = await client.request(
+                        method, path, params=params, json=json, headers=headers
+                    )
+                except httpx.HTTPError as exc:
+                    raise NylasError(f"Nylas request to {path} failed: {exc}") from exc
+            return _payload(response, path)
+
+        return await retry_async(
+            _attempt,
+            attempts=self._retry_attempts,
+            retry_on=lambda exc: isinstance(exc, NylasError) and exc.retryable,
+            session=self._session,
+            service=f"nylas.{path.strip('/').split('/')[-1]}",
+        )
 
 
 def _decode_raw_mime(encoded: str, message_id: str) -> bytes:

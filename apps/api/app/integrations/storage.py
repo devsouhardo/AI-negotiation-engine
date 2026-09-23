@@ -10,7 +10,12 @@ from uuid import UUID
 
 import boto3  # type: ignore[import-untyped]
 from botocore.config import Config as BotoConfig  # type: ignore[import-untyped]
-from botocore.exceptions import ClientError  # type: ignore[import-untyped]
+from botocore.exceptions import (  # type: ignore[import-untyped]
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+)
 from fastapi import Depends
 
 from app.config import Settings, get_settings
@@ -24,6 +29,29 @@ PRESIGN_EXPIRY_SECONDS = 900
 STORAGE_CHUNK_SIZE = 64 * 1024
 _NOT_FOUND_STATUS = 404
 _PATH_SEPARATOR = re.compile(r"[\\/]+")
+_RETRYABLE_ERROR_CODES = frozenset(
+    {"ServiceUnavailable", "SlowDown", "RequestTimeout", "InternalError", "Throttling"}
+)
+_RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
+
+
+def is_retryable_storage_error(error: Exception) -> bool:
+    """Whether a storage call that raised ``error`` is safe to retry.
+
+    A timeout or connection failure never reached S3, so it is always safe to
+    retry. A ``ClientError`` is retried only for a 5xx/429/408 response or a
+    known transient error code; any other 4xx (missing bucket, bad signature,
+    access denied) will fail identically on a retry and must not be retried.
+    """
+
+    if isinstance(error, ClientError):
+        response = error.response
+        status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        code = response.get("Error", {}).get("Code")
+        return status in _RETRYABLE_STATUS_CODES or code in _RETRYABLE_ERROR_CODES
+    return isinstance(
+        error, (ConnectTimeoutError, ReadTimeoutError, EndpointConnectionError, TimeoutError)
+    )
 
 
 @dataclass(frozen=True)
@@ -63,7 +91,10 @@ class Storage:
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             region_name=region,
-            config=BotoConfig(signature_version="s3v4"),
+            # This module's caller is the only retry layer (app.integrations.retry
+            # .retry_async), so attempts stay countable: max_attempts=0 disables
+            # botocore's own hidden retry-on-5xx/timeout behavior entirely.
+            config=BotoConfig(signature_version="s3v4", retries={"max_attempts": 0}),
         )
 
     def presign_put(self, key: str, mime: str, max_size: int) -> str:
@@ -114,6 +145,12 @@ class Storage:
             if not isinstance(next_token, str) or not next_token:
                 return
             continuation_token = next_token
+
+    @property
+    def boto_client(self) -> object:
+        """The underlying boto3 client. Only for fault-injection tests."""
+
+        return self._client
 
     def head(self, key: str) -> ObjectInfo | None:
         """Return object metadata or ``None`` when the object does not exist."""
@@ -189,4 +226,5 @@ __all__ = [
     "Storage",
     "build_storage_key",
     "get_storage",
+    "is_retryable_storage_error",
 ]

@@ -193,14 +193,14 @@ async def test_retries_429_then_succeeds(
     async def fake_sleep(delay: float) -> None:
         sleeps.append(delay)
 
-    monkeypatch.setattr("app.ai.provider.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr("app.integrations.retry.asyncio.sleep", fake_sleep)
 
     await gateway.complete_structured(
         prompt=prompt(), schema=Answer, user_blocks=[], subject=subject()
     )
 
     assert len(client.models.calls) == 2
-    assert sleeps == [0.5]
+    assert sleeps == [1.0]
 
 
 async def test_does_not_retry_400(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -212,7 +212,7 @@ async def test_does_not_retry_400(settings: Settings, monkeypatch: pytest.Monkey
     async def fake_sleep(delay: float) -> None:
         sleeps.append(delay)
 
-    monkeypatch.setattr("app.ai.provider.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr("app.integrations.retry.asyncio.sleep", fake_sleep)
 
     with pytest.raises(ModelUnavailable):
         await gateway.complete_structured(

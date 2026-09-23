@@ -232,7 +232,16 @@ async def test_callback_creates_connection_and_audits(
                 select(AuditLog.action).where(AuditLog.entity_type == "mailbox_connection")
             )
         ).all()
+        external_calls = (
+            await scoped.scalars(
+                select(AuditLog.id).where(
+                    AuditLog.tenant_id == tenant.id,
+                    AuditLog.action == "external_call",
+                )
+            )
+        ).all()
     assert "mailbox.connect" in actions
+    assert len(external_calls) == 1
 
 
 @pytest.mark.asyncio

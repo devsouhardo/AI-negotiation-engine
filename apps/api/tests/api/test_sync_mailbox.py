@@ -207,18 +207,32 @@ async def test_a_revoked_grant_stops_the_connection_and_keeps_the_cursor(
 
 
 @pytest.mark.asyncio
-async def test_a_temporary_failure_leaves_the_connection_connected(db: AsyncSession) -> None:
+async def test_a_temporary_failure_leaves_the_connection_connected(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     mailbox = await _mailbox(db, "transient")
     tenant_id, mailbox_id = mailbox.tenant_id, mailbox.id
 
+    calls = 0
+
     def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
         return httpx.Response(503, text="service unavailable")
+
+    async def fake_sleep(delay: float) -> None:
+        del delay
+
+    monkeypatch.setattr("app.integrations.retry.asyncio.sleep", fake_sleep)
 
     async with with_tenant(db, tenant_id) as scoped:
         result = await sync_mailbox(scoped, _client(handler), mailbox)
 
     assert result.error is not None
     assert result.error.retryable
+    # The client's own retry_async loop exhausts its attempts before
+    # sync_mailbox ever sees the failure, so this is every retry, not one call.
+    assert calls > 1
     async with with_tenant(db, tenant_id) as scoped:
         stored = await scoped.get(MailboxConnection, mailbox_id)
     assert stored is not None

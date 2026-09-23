@@ -338,3 +338,7 @@ Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/A
 ## 2026-09-23 · #271 and #273 merged; siam-lane paused before #275 · #ops #frontend
 What: siam-lane runs six and seven. #271 (digest screen) merged after its verifier's findings were fixed. #273 (activity screen) shipped the runs/audit/tools tabs plus the mock's seeded agent runs; its verifier caught an unknown-tab blank panel and, more importantly, a quarantined email's text reaching the audit tab through a document.status snapshot, so the #272 audit endpoint now redacts text-bearing keys from every diff. Seven of the lane's eight issues are merged with CI green on each exact commit; #275 and #225 remain.
 Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/APRON/pull/489 (merged, #271), https://github.com/ledgercross-team/APRON/pull/491 (merged, #273).
+
+## 2026-09-23 · #277 retry and idempotency proofs · #security #integrations
+What: Consolidated storage, Nylas, provider generation and embedding retries on the audited shared helper; added fault-injection proofs for attempt accounting, idempotency, inbound concurrency and worker dead-letter handling.
+Refs: plan/issues/129.md, https://github.com/ledgercross-team/APRON/issues/277

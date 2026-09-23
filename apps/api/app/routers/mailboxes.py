@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import require_role
 from app.auth.principal import Principal, current_principal
 from app.config import Settings, get_settings
+from app.db.session import get_session
 from app.db.tenant import tenant_session
 from app.errors import Conflict, FeatureDisabled, NotFound, ValidationFailed
 from app.integrations.nylas import NylasClient, NylasError
@@ -39,6 +40,7 @@ def _redirect_uri(settings: Settings) -> str:
 def nylas_client(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> NylasClient:
     """Build a Nylas client, or refuse the route when the flag is off."""
 
@@ -46,7 +48,7 @@ def nylas_client(
         raise FeatureDisabled("Mailbox sync is not enabled in this environment")
     transport = getattr(request.app.state, "nylas_transport", None)
     try:
-        return NylasClient.from_settings(settings, transport=transport)
+        return NylasClient.from_settings(settings, transport=transport, session=session)
     except NylasError as exc:
         raise FeatureDisabled(str(exc)) from exc
 

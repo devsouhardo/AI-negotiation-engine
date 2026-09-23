@@ -27,7 +27,8 @@ from starlette.concurrency import run_in_threadpool
 from app.config import get_settings
 from app.db.base import uuid7
 from app.db.tenant import with_tenant
-from app.integrations.storage import get_storage
+from app.integrations.retry import retry_async
+from app.integrations.storage import get_storage, is_retryable_storage_error
 from app.jobs.queue import enqueue
 from app.models.document import Document, DocumentKind, DocumentStatus
 from app.models.tenant import Tenant
@@ -201,7 +202,15 @@ async def ingest_raw_email(
                 raise
             return IngestResult(document_id=existing.id, duplicate=True)
 
-        await run_in_threadpool(storage.put_bytes, storage_key, raw, "message/rfc822")
+        async def _put() -> None:
+            await run_in_threadpool(storage.put_bytes, storage_key, raw, "message/rfc822")
+
+        await retry_async(
+            _put,
+            retry_on=is_retryable_storage_error,
+            session=scoped,
+            service="storage.put_bytes",
+        )
 
         await audit(
             scoped,

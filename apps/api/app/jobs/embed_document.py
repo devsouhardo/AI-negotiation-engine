@@ -138,6 +138,7 @@ async def _record_usage(  # noqa: PLR0913, PLR0917 -- accounting inputs are expl
         duration_ms=duration_ms,
         status="error" if error is not None else "ok",
         error=str(error) if error is not None else None,
+        attempts=embedder.attempts,
     )
 
 

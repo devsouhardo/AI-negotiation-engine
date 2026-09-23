@@ -42,6 +42,8 @@ class AgentRun(TenantMixin, TimestampMixin, Base):
     subject_id: Mapped[UUID | None] = mapped_column(nullable=True)
     duration_ms: Mapped[int] = mapped_column(nullable=False)
     request_id: Mapped[str] = mapped_column(Text, nullable=False)
+    # Retry accounting only (e.g. {"attempts": 3}); never a place for model output.
+    meta: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
 
     actions: Mapped[list["AgentAction"]] = relationship(
         back_populates="run",
