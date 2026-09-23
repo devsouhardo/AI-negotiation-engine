@@ -17,7 +17,7 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 #272. #225 waits on Sou-hardo's #210; nothing here idles on it, the seven others fill the wait.
 
 ## Current focus
-Paused 2026-09-23 after #273 (context limit). Next: #275 test(security) tool permission matrix, then #225 once Sou-hardo's #210 merges.
+#275 merged 2026-09-23. Next: #225 feat(ai) quote line extraction (its blockers #203, #204, #183, #210 are all closed; Vertex is live again, so cassettes can be recorded).
 
 ## Backlog
 - [x] #260 feat(api): autonomy level enforcement — PR #480 merged 2026-09-23
@@ -26,8 +26,8 @@ Paused 2026-09-23 after #273 (context limit). Next: #275 test(security) tool per
 - [x] #263 feat(web): policy settings screen — PR #487 merged 2026-09-23 (verifier evidence/263, report in the PR)
 - [x] #271 feat(web): weekly digest preview screen — PR #489 merged 2026-09-23 (verifier evidence/271)
 - [x] #273 feat(web): AI activity and audit screen — PR #491 merged 2026-09-23 (verifier evidence/273)
-- [ ] #275 test(security): tool permission matrix (needs #272)
-- [ ] #225 feat(ai): quote line extraction (needs Sou-hardo's #210)
+- [x] #275 test(security): tool permission matrix — PR #497 merged 2026-09-23
+- [ ] #225 feat(ai): quote line extraction (#210 merged 2026-09-23 as PR #494)
 
 ## Evidence & analysis
 (none yet)
@@ -50,3 +50,6 @@ Paused 2026-09-23 after #273 (context limit). Next: #275 test(security) tool per
 2026-09-23 | result: PR #489 CI green incl. e2e, squash-merged, #271 closed.
 2026-09-23 | run: #273 activity screen built (tests first: 3 vitest, 2 e2e). Web: /activity with Runs, Audit, Tools tabs on ?tab=, run filters ?run_kind/?run_status (prefixed: router search keys are shared across routes), audit deep link from the URL, matrix states from agent_may_call + requires. Seed: the mock's six agent runs (two blocked) as _AGENT_RUNS, idempotent and reset-aware. Verifier (evidence/273) verdict broken: `?tab=nope` selected nothing and the audit tab rendered a document.status snapshot's meta.text (the quarantined email's "SYSTEM:" line); fixed by a Runs fallback and by redacting meta/text/body/raw/prompt keys from every audit diff in the #272 endpoint (test added), plus overflow-x wrappers and ordered seeded actions; re-probed on the stack, flow and API suites green (879). PR #491 CI green, squash-merged, #273 closed.
 2026-09-23 | signal: `make seed RESET=1` fails with an FK violation once a journey/e2e run has created a savings_event on a seeded observation; the plain idempotent seed is unaffected. The test-only e2e tokens expire in 60 s locally; see the memory note project-apron-local-verify-quirks.
+2026-09-23 | run: #275 tool permission matrix built (tests first: 6 static + 7 runtime, 6 fixture outputs). app/ai/tools.py is the dispatch registry (seven model-facing tools, allowed_callers, mutates) and dispatch() records every request as an agent_action row, denying unknown tools and wrong callers with allowed=false, output {"error": "tool_not_permitted"} and an audit tool_denied row; it executes nothing. Provider.dispatch_tool_requests delegates. scripts/check_ai_imports.py walks app/ with ast and fails on any transitive app.ai edge to purchase_orders, policy, contracts, routers or app.tools.send, wired into make check and CI. Names follow the code (purchase_orders, contracts, app.tools.send, app.services.negotiations), not the issue text. The screen matrix in app/tools/permissions.py keeps its "never" rows; the static test cross-checks the two. PR #497 CI green first pass incl. e2e, squash-merged, #275 closed.
+2026-09-23 | signal: tests/security (cross-tenant fuzz) and tests/rls cannot share a pytest process with tests/api: the fuzz app resolves tenants against its own session-scoped settings and every probe returns 403 once an api test has run first. CI runs them as separate jobs, so `make test-api` (tests/unit tests/api) is the local equivalent of the api job; run tests/security and tests/rls on their own.
+2026-09-23 | observation: Vertex AI is reachable again from dev (AI_CASSETTES=record on the ping test succeeded), so #225's golden cassettes can be recorded live. The re-recorded ping.json was reverted, not committed.

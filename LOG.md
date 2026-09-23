@@ -346,3 +346,7 @@ Refs: plan/issues/129.md, https://github.com/ledgercross-team/APRON/issues/277
 ## 2026-09-23 · #276 cross-tenant route sweep · #backend #security
 What: Added a Schemathesis sweep that seeds two tenants, probes each path-parameter route with tenant A credentials against tenant B rows through pgbouncer, checks foreign-key list filters and 404 problem-details parity, and confirms tenant B rows stay unchanged after write probes. CI publishes the route report as an artifact. The original verification passed 7 tests with `probes=156 ok=156 failures=0`; after rebasing onto #494, the new document-pipeline route was added to the sweep and an unnecessary package marker was removed to preserve Ruff's import grouping.
 Refs: plan/issues/128.md, https://github.com/ledgercross-team/APRON/issues/276.
+
+## 2026-09-23 · siam-lane: #275 tool permission matrix merged · #security #ai #loop
+What: PR #497 adds the dispatch registry (app/ai/tools.py), Provider.dispatch_tool_requests, the ai import-graph gate in make check and CI, and the static plus runtime permission tests; #275 closed. Loop moves to #225 quote extraction.
+Refs: loops/siam-lane/README.md, apps/api/app/ai/tools.py, apps/api/scripts/check_ai_imports.py, PR #497.
