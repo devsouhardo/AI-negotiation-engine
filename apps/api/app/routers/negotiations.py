@@ -27,6 +27,7 @@ from app.models.tenant import AppUser, Tenant
 from app.routers.approvals import serialize_approval
 from app.schemas.approval import ApprovalOut
 from app.services import approvals as approvals_service
+from app.services import autonomy as autonomy_service
 from app.services import drafts as drafts_service
 from app.services import negotiations as negotiations_service
 from app.services.policy import get_or_create_policy
@@ -122,6 +123,7 @@ class ReassessmentOut(BaseModel):
     round: int
     target_price: Decimal | None
     walk_away_price: Decimal | None
+    auto_drafted: bool = False
 
 
 class AcceptCounterOut(NegotiationOut):
@@ -379,6 +381,21 @@ def _message_out(message: NegotiationMessage) -> NegotiationMessageOut:
     )
 
 
+async def _draft_names(
+    session: AsyncSession, principal: Principal, negotiation: Negotiation
+) -> tuple[str, str]:
+    """The buyer and tenant names a draft signs off with."""
+
+    user = await session.get(AppUser, principal.user_id)
+    tenant = await session.get(Tenant, negotiation.tenant_id)
+    buyer_name = (
+        (user.name if user is not None else None)
+        or (user.email if user is not None else None)
+        or "Buyer"
+    )
+    return buyer_name, tenant.name if tenant is not None else ""
+
+
 @router.post("/negotiations/{negotiation_id}/draft", response_model=NegotiationMessageOut)
 async def draft_negotiation_ask(
     negotiation_id: UUID,
@@ -389,14 +406,7 @@ async def draft_negotiation_ask(
     """Draft the next ask; a blocked draft still transitions and awaits a redraft."""
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
-    user = await session.get(AppUser, principal.user_id)
-    tenant = await session.get(Tenant, negotiation.tenant_id)
-    buyer_name = (
-        (user.name if user is not None else None)
-        or (user.email if user is not None else None)
-        or "Buyer"
-    )
-    tenant_name = tenant.name if tenant is not None else ""
+    buyer_name, tenant_name = await _draft_names(session, principal, negotiation)
     _, message = await negotiations_service.draft_ask(
         session,
         negotiation,
@@ -444,13 +454,32 @@ async def reassess_negotiation(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
+    provider: Annotated[Provider, Depends(get_provider)],
 ) -> ReassessmentOut:
-    """Recommend the next action after a counter; only a new ask starts a round."""
+    """Recommend the next action after a counter; only a new ask starts a round.
+
+    At autonomy level 3 (gates passed) an ask-again also drafts that next
+    round's ask straight away; below it the buyer drafts it themselves.
+    """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
     updated, recommendation = await negotiations_service.reassess_counter(
         session, negotiation, principal
     )
+    auto_drafted = False
+    if recommendation.action == "ask_again" and await autonomy_service.is_allowed(
+        session, updated.tenant_id, "auto_draft_next_round"
+    ):
+        buyer_name, tenant_name = await _draft_names(session, principal, updated)
+        updated, _ = await negotiations_service.draft_ask(
+            session,
+            updated,
+            provider,
+            principal,
+            buyer_name=buyer_name,
+            tenant_name=tenant_name,
+        )
+        auto_drafted = True
     return ReassessmentOut(
         action=recommendation.action,
         proposed_target=recommendation.proposed_target,
@@ -459,6 +488,7 @@ async def reassess_negotiation(
         round=updated.round,
         target_price=updated.target_price,
         walk_away_price=updated.walk_away_price,
+        auto_drafted=auto_drafted,
     )
 
 

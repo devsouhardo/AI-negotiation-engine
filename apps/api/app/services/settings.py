@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.principal import Principal
 from app.errors import AppError
 from app.models.tenant_settings import DEFAULT_WON_DEFINITION, TenantSettings
+from app.rules.autonomy import validate_level
 from app.schemas.settings import TenantSettingsUpdate
+from app.services import platform_flags
 from app.services.audit import audit, snapshot
 from app.services.sites import default_site
 
@@ -51,6 +53,23 @@ async def get_or_create_settings(session: AsyncSession, tenant_id: UUID) -> Tena
     return settings
 
 
+async def _check_autonomy_level(session: AsyncSession, requested: int | None, current: int) -> None:
+    """Refuse a level the ladder does not allow yet (#260): 3 needs the
+    ``GATES_PASSED`` platform flag, 4 is never available in this release."""
+
+    if requested is None or requested == current:
+        return
+    gates = await platform_flags.gates_passed(session)
+    reason = validate_level(requested, gates_passed=gates)
+    if reason is not None:
+        raise AppError(
+            f"Autonomy level {requested} is not available ({reason})",
+            status=422,
+            type=reason,
+            title="Autonomy level not available",
+        )
+
+
 async def update_settings(
     session: AsyncSession,
     tenant_id: UUID,
@@ -71,6 +90,9 @@ async def update_settings(
             type="region_locked",
             title="Region cannot change after ingestion",
         )
+
+    level_before = settings.autonomy_level
+    await _check_autonomy_level(session, patch.autonomy_level, level_before)
 
     before = snapshot(settings)
     if patch.base_currency is not None:
@@ -112,8 +134,28 @@ async def update_settings(
         after=cast("dict[str, object]", snapshot(settings)),
         actor=actor,
     )
+    await _audit_level_change(session, settings, level_before, actor)
     await session.flush()
     return settings
+
+
+async def _audit_level_change(
+    session: AsyncSession, settings: TenantSettings, level_before: int, actor: Principal
+) -> None:
+    """A level change gets its own ``settings.autonomy_level`` audit row so the
+    ladder's history is one query, not a diff of full settings snapshots."""
+
+    if settings.autonomy_level == level_before:
+        return
+    await audit(
+        session,
+        action="settings.autonomy_level",
+        entity_type="tenant_settings",
+        entity_id=settings.id,
+        before={"autonomy_level": level_before},
+        after={"autonomy_level": settings.autonomy_level},
+        actor=actor,
+    )
 
 
 async def lock_region(session: AsyncSession, tenant_id: UUID) -> None:

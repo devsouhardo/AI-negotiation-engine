@@ -138,7 +138,7 @@ class TenantSettingsUpdate(BaseModel):
     retention_days: int | None = Field(default=None, ge=30)
     tax_default: TaxDefault | None = None
     digest_enabled: bool | None = None
-    autonomy_level: int | None = Field(default=None, ge=0, le=2)
+    autonomy_level: int | None = Field(default=None, ge=0, le=3)
     won_definition: str | None = None
     single_site: bool | None = None
     compare_across_sites: bool | None = None

@@ -27,7 +27,7 @@ from app.rules.claim_verify import FirewallContext
 from app.rules.draft_checks import claims_reference_allowed_evidence, numbers_outside_claims
 from app.rules.reassess import Recommendation, currency_minor_unit, reassess
 from app.rules.savings import agreed as agreed_savings_of
-from app.services import draft_claims, firewall
+from app.services import autonomy, draft_claims, firewall
 from app.services import evidence as evidence_service
 from app.services import savings as savings_service
 from app.services.audit import audit, snapshot
@@ -283,6 +283,7 @@ async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-reque
             type="negotiation_target_missing",
             title="Negotiation target is required",
         )
+    await autonomy.require(session, locked.tenant_id, "draft", what="drafting an ask")
 
     evidence = await evidence_service.build_for_message(session, locked)
     message_id = uuid7()

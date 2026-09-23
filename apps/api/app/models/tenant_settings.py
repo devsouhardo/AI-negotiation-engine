@@ -26,6 +26,8 @@ DEFAULT_SCORE_WEIGHTS: dict[str, int] = {
     "compliance": 15,
 }
 
+DEFAULT_AUTONOMY_LEVEL = 1
+
 DEFAULT_WON_DEFINITION = (
     "Supplier-written confirmation; manual agreed price allowed with buyer evidence"
 )
@@ -52,7 +54,7 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
         Boolean, nullable=False, default=True, server_default="true"
     )
     autonomy_level: Mapped[int] = mapped_column(
-        SmallInteger, nullable=False, default=1, server_default="1"
+        SmallInteger, nullable=False, default=DEFAULT_AUTONOMY_LEVEL, server_default="1"
     )
     won_definition: Mapped[str] = mapped_column(
         Text,
@@ -82,7 +84,7 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
         CheckConstraint("region IN ('us', 'eu')", name="valid_region"),
         CheckConstraint("retention_days >= 30", name="retention_minimum"),
         CheckConstraint("tax_default IN ('exclusive', 'inclusive', 'unknown')", name="valid_tax"),
-        CheckConstraint("autonomy_level BETWEEN 0 AND 2", name="autonomy_mvp_range"),
+        CheckConstraint("autonomy_level BETWEEN 0 AND 3", name="autonomy_mvp_range"),
     )
 
     @classmethod
@@ -98,7 +100,7 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
             retention_days=365,
             tax_default="unknown",
             digest_enabled=True,
-            autonomy_level=1,
+            autonomy_level=DEFAULT_AUTONOMY_LEVEL,
             won_definition=DEFAULT_WON_DEFINITION,
             single_site=True,
             compare_across_sites=False,
@@ -106,4 +108,9 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
         )
 
 
-__all__ = ["DEFAULT_SCORE_WEIGHTS", "DEFAULT_WON_DEFINITION", "TenantSettings"]
+__all__ = [
+    "DEFAULT_AUTONOMY_LEVEL",
+    "DEFAULT_SCORE_WEIGHTS",
+    "DEFAULT_WON_DEFINITION",
+    "TenantSettings",
+]

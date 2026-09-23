@@ -1073,6 +1073,9 @@ export interface paths {
     /**
      * Reassess Negotiation
      * @description Recommend the next action after a counter; only a new ask starts a round.
+     *
+     *     At autonomy level 3 (gates passed) an ask-again also drafts that next
+     *     round's ask straight away; below it the buyer drafts it themselves.
      */
     post: operations["reassess_negotiation_negotiations__negotiation_id__reassess_post"];
     delete?: never;
@@ -2190,6 +2193,20 @@ export interface components {
        * Format: uuid
        */
       supplier_id: string;
+    };
+    /**
+     * AutonomyOptionRead
+     * @description One autonomy level as the policy screen offers it (#260).
+     */
+    AutonomyOptionRead: {
+      /** Enabled */
+      enabled: boolean;
+      /** Label */
+      label: string;
+      /** Level */
+      level: number;
+      /** Reason */
+      reason: string | null;
     };
     /** Body_ingest_email_ingest_email_post */
     Body_ingest_email_ingest_email_post: {
@@ -4332,7 +4349,8 @@ export interface components {
     };
     /**
      * NegotiationPolicyRead
-     * @description Negotiation policy limits returned by the API.
+     * @description Negotiation policy limits returned by the API, plus the tenant's autonomy
+     *     level and which levels it may move to.
      */
     NegotiationPolicyRead: {
       /** Allow Contract Changes */
@@ -4341,6 +4359,16 @@ export interface components {
       allow_volume_commitments: boolean;
       /** Auto Send Low Risk */
       auto_send_low_risk: boolean;
+      /**
+       * Autonomy Level
+       * @default 1
+       */
+      autonomy_level: number;
+      /**
+       * Autonomy Options
+       * @default []
+       */
+      autonomy_options: components["schemas"]["AutonomyOptionRead"][];
       /**
        * Created At
        * Format: date-time
@@ -5570,6 +5598,11 @@ export interface components {
        * @enum {string}
        */
       action: "accept" | "ask_again" | "escalate";
+      /**
+       * Auto Drafted
+       * @default false
+       */
+      auto_drafted: boolean;
       /** Proposed Target */
       proposed_target: string | null;
       /** Reasons */

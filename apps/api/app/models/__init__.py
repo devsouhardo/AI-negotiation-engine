@@ -35,6 +35,7 @@ from app.models.opportunity import (
     OpportunityKind,
     OpportunityStatus,
 )
+from app.models.platform_flag import PlatformFlag
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.purchase import (
     PurchaseOrder,
@@ -106,6 +107,7 @@ __all__ = [
     "OpportunityConfidence",
     "OpportunityKind",
     "OpportunityStatus",
+    "PlatformFlag",
     "PriceObservation",
     "PurchaseOrder",
     "PurchaseOrderLine",

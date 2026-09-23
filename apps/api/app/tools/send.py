@@ -36,14 +36,14 @@ from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationS
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.send_attempt import SendAttempt
 from app.models.supplier import Supplier
-from app.models.tenant_settings import TenantSettings
+from app.rules.autonomy import Allowed, Denied
+from app.services import autonomy
 from app.services import savings as savings_service
 from app.services.audit import Actor, audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 
 __all__ = ["SendResult", "mark_sent", "send_supplier_message"]
 
-_MIN_AUTONOMY_LEVEL = 1
 _DECIDED_APPROVAL_STATUSES = (ApprovalStatus.APPROVED.value, ApprovalStatus.AUTO.value)
 
 
@@ -119,7 +119,7 @@ def _check_preconditions(
     negotiation: Negotiation,
     message: NegotiationMessage,
     approval: Approval | None,
-    settings: TenantSettings | None,
+    autonomy_decision: Allowed | Denied,
 ) -> None:
     """Every precondition, each its own distinct 409 type (issue #256)."""
 
@@ -141,12 +141,7 @@ def _check_preconditions(
             type="approval_missing_or_pending",
             title="Approval is missing or pending",
         )
-    if settings is None or settings.autonomy_level < _MIN_AUTONOMY_LEVEL:
-        raise Conflict(
-            f"Tenant autonomy level forbids sending negotiation {negotiation.id}",
-            type="autonomy_level_forbids",
-            title="Autonomy level forbids sending",
-        )
+    autonomy.raise_if_denied(autonomy_decision, what=f"sending negotiation {negotiation.id}")
 
 
 async def send_supplier_message(
@@ -177,10 +172,10 @@ async def send_supplier_message(
             Approval.subject_id == message.id,
         )
     )
-    settings = await session.scalar(
-        select(TenantSettings).where(TenantSettings.tenant_id == negotiation.tenant_id)
-    )
-    _check_preconditions(negotiation, message, approval, settings)
+    # Level 1 is the ceiling with today's mailto handoff; ``auto_send`` (level
+    # 2) exists in the rules but has no transport to act on yet.
+    decision = await autonomy.decide(session, negotiation.tenant_id, "send")
+    _check_preconditions(negotiation, message, approval, decision)
 
     to = await _to_address(session, negotiation)
     mailto = _mailto_url(to=to, subject=_subject(negotiation), body=message.body)

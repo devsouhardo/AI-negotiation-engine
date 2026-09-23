@@ -40,9 +40,12 @@ def test_update_rejects_retention_below_30() -> None:
         TenantSettingsUpdate(retention_days=29)
 
 
-def test_update_rejects_autonomy_above_2() -> None:
+def test_update_rejects_autonomy_above_3() -> None:
+    """Level 3 is gated by the service (#260); level 4 never parses."""
+
+    assert TenantSettingsUpdate(autonomy_level=3).autonomy_level == 3
     with pytest.raises(ValidationError):
-        TenantSettingsUpdate(autonomy_level=3)
+        TenantSettingsUpdate(autonomy_level=4)
 
 
 def test_update_rejects_unknown_checklist_key() -> None:

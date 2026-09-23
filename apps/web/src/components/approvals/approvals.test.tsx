@@ -32,6 +32,8 @@ const policy: Policy = {
   allow_contract_changes: false,
   allow_volume_commitments: false,
   auto_send_low_risk: true,
+  autonomy_level: 1,
+  autonomy_options: [],
   created_at: "2026-09-01T00:00:00Z",
   id: "policy-1",
   max_concession_pct: "12",

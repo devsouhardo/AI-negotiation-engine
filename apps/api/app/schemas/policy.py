@@ -7,8 +7,18 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+class AutonomyOptionRead(BaseModel):
+    """One autonomy level as the policy screen offers it (#260)."""
+
+    level: int
+    label: str
+    enabled: bool
+    reason: str | None
+
+
 class NegotiationPolicyRead(BaseModel):
-    """Negotiation policy limits returned by the API."""
+    """Negotiation policy limits returned by the API, plus the tenant's autonomy
+    level and which levels it may move to."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -24,6 +34,8 @@ class NegotiationPolicyRead(BaseModel):
     medium_requires_approval: bool
     created_at: datetime
     updated_at: datetime
+    autonomy_level: int = 1
+    autonomy_options: list[AutonomyOptionRead] = []
 
 
 class NegotiationPolicyUpdate(BaseModel):
@@ -50,4 +62,4 @@ class NegotiationPolicyUpdate(BaseModel):
         return value
 
 
-__all__ = ["NegotiationPolicyRead", "NegotiationPolicyUpdate"]
+__all__ = ["AutonomyOptionRead", "NegotiationPolicyRead", "NegotiationPolicyUpdate"]
