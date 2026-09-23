@@ -75,6 +75,12 @@ class Settings(BaseSettings):
 
     APP_BASE_URL: str
     WEB_BASE_URL: str
+    # Additional browser origin the CORS allowlist accepts besides WEB_BASE_URL
+    # (issue 279): the staging web app's own origin, so a single API deployment
+    # can serve both its own environment's web app and staging during rollout.
+    # None (the default, and today's value everywhere this is unset) means "no
+    # second origin": CORS allows WEB_BASE_URL only.
+    WEB_STAGING_BASE_URL: str | None = None
 
     @model_validator(mode="after")
     def require_nylas_credentials_when_enabled(self) -> "Settings":

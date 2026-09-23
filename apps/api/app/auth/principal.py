@@ -9,7 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import Claims, TokenVerificationError, verify_token
+from app.auth.jwt import (
+    VERIFIED_CLAIMS_SCOPE_KEY,
+    Claims,
+    RequestTokenVerification,
+    TokenVerificationError,
+    verify_token,
+)
 from app.auth.permissions import ROLE_PERMISSIONS, Permission
 from app.config import Settings, get_settings
 from app.db.session import get_session
@@ -159,12 +165,19 @@ async def current_principal(
         request.app.state.jwks_cache = cache
     transport = getattr(request.app.state, "jwks_transport", None)
     try:
-        claims = await verify_token(
-            token,
-            settings=settings,
-            cache=cache,
-            transport=transport,
-        )
+        state = request.scope.get("state", {})
+        verified = state.get(VERIFIED_CLAIMS_SCOPE_KEY) if isinstance(state, dict) else None
+        if isinstance(verified, RequestTokenVerification) and verified.token == token:
+            if verified.claims is None:
+                raise _unauthenticated()
+            claims = verified.claims
+        else:
+            claims = await verify_token(
+                token,
+                settings=settings,
+                cache=cache,
+                transport=transport,
+            )
         return await _resolve_principal(session, claims)
     except TokenVerificationError as exc:
         raise _unauthenticated() from exc

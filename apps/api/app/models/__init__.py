@@ -46,6 +46,7 @@ from app.models.purchase import (
     PurchaseRequestStatus,
 )
 from app.models.quote import Incoterm, QuoteLine, QuoteStatus, SupplierQuote
+from app.models.rate_limit import RateLimit
 from app.models.realization_link import RealizationLink
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.rfq import Rfq, RfqLine, RfqStatus
@@ -118,6 +119,7 @@ __all__ = [
     "PurchaseRequestStatus",
     "QuoteLine",
     "QuoteStatus",
+    "RateLimit",
     "RealizationLink",
     "ReviewItem",
     "ReviewKind",

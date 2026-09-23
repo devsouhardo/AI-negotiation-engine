@@ -3,7 +3,7 @@
 import asyncio
 import time
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import httpx
 import jwt
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 _JWKS_CACHE_SECONDS = 10 * 60
 _ALLOWED_ALGORITHM = "EdDSA"
+VERIFIED_CLAIMS_SCOPE_KEY = "apron.verified_claims"
 
 
 class Claims(BaseModel):
@@ -34,6 +35,13 @@ class Claims(BaseModel):
     exp: int
     iat: int
     nbf: int | None = None
+
+
+class RequestTokenVerification(NamedTuple):
+    """Result already checked by outer middleware for this request's token."""
+
+    token: str
+    claims: Claims | None
 
 
 class TokenVerificationError(ValueError):

@@ -26,3 +26,16 @@ The package is a starting point for pilot qualification. It does not claim certi
 - [ ] Adds or replaces a managed service: `docs/security/change-checklist.md` completed
 
 Issue #160, which owns the pull request template, is still open. Move this checkbox to `.github/PULL_REQUEST_TEMPLATE.md` after #160 merges, and keep this README note as the package reference until then.
+
+## CI dependency audits (issue 279)
+
+`.github/workflows/ci.yml`'s `dependency-audit` job runs `pip-audit` on `apps/api` and `pnpm audit --audit-level=high --prod` on the pnpm workspace on every PR and push to `main`. The full workspace audit currently reports high advisories in the email worker's test-only Miniflare chain; that dependency update is tracked in #488.
+
+## GitHub secret scanning and push protection
+
+Enabling these is a repository setting (GitHub Settings > Code security and analysis, or the Advanced Security add-on depending on plan), not something a workflow file or an API token with `push` scope can turn on -- it needs `admin` on the repository. A repo admin should enable both:
+
+- [ ] Secret scanning: on
+- [ ] Push protection: on
+
+until then, this line documents the requirement rather than claiming it is done.

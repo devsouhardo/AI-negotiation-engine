@@ -1405,3 +1405,12 @@ issues:
     blocked_by: ["001"]
     scope: >-
       apps/auth: Node 22 Hono service running Better Auth on the Postgres service in infra/dokploy/web.compose.yml (schema auth) with the organization plugin (organization = tenant, roles owner/admin/member), jwt plugin (EdDSA, JWKS, claims org_id and org_role), email and password with verification and reset through Resend, is_operator user field, local-only /testing outbox and user deletion routes, seed script for the e2e accounts, infra/auth.Dockerfile and the auth service in infra/dokploy/web.compose.yml under /api/auth on the web domain.
+  - id: "149"
+    title: "chore(infra): refresh email-worker test dependencies with high advisories"
+    epic: E17
+    lane: infra
+    ms: P8
+    p: P1
+    blocked_by: ["131"]
+    scope: >-
+      Update the email worker's Cloudflare Vitest and Miniflare test dependency chain or compatible transitive overrides to resolve high advisories in undici, ws, and sharp. Restore the full workspace pnpm audit as the CI gate and keep the worker test runtime passing.

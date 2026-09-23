@@ -418,6 +418,33 @@ jobs:
       - name: test web
         run: make test-web
 
+  # Issue 279: dependency vulnerability audits. Both commands exit non-zero on
+  # any finding, so this job is a real merge gate like the others. pnpm audit
+  # is --prod only: as of this writing infra/email-worker's devDependency
+  # chain (@cloudflare/vitest-pool-workers -> miniflare) carries several high
+  # advisories in test-only transitives that never ship to any runtime; --prod
+  # keeps this gate meaningful instead of red for everyone until that chain is
+  # updated (tracked in #488 under epic 146).
+  # GitHub secret scanning and push protection are a repo-admin-only toggle in
+  # Settings > Code security and analysis, not reachable from a workflow or
+  # from this token's `push` scope: see docs/security/README.md.
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-api
+      - name: pip-audit (apps/api)
+        working-directory: apps/api
+        run: uvx pip-audit --local
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: pnpm audit (workspace, production dependencies)
+        run: pnpm audit --audit-level=high --prod
+
   # Proves infra/web.Dockerfile still builds with the Dokploy build args. No image is pushed anywhere.
   web-image:
     runs-on: ubuntu-24.04

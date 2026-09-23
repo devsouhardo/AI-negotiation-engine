@@ -24,7 +24,7 @@ Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in ever
 | `NYLAS_CLIENT_ID`, `NYLAS_API_KEY` | Nylas application and API key, see `docs/integrations/nylas.md` | 342 |
 | `RESEND_API_KEY`, `DIGEST_FROM` | Resend | 120 |
 | `SENTRY_DSN` | Sentry projects | 139 |
-| `INBOUND_EMAIL_DOMAIN`, `APP_BASE_URL`, `WEB_BASE_URL`, `VITE_API_BASE_URL`, `E2E_*_URL` (stg, prd) | domains once the Dokploy hosts exist (web: `apron.tuiber.com`) | 133, 136 |
+| `INBOUND_EMAIL_DOMAIN`, `APP_BASE_URL`, `WEB_BASE_URL`, optional `WEB_STAGING_BASE_URL`, `VITE_API_BASE_URL`, `E2E_*_URL` (stg, prd) | domains once the Dokploy hosts exist (web: `apron.tuiber.com`) | 133, 136 |
 | `DOKPLOY_URL`, `DOKPLOY_TOKEN`, `DOKPLOY_COMPOSE_ID`, `DOKPLOY_WEB_COMPOSE_ID` (stg, prd) | Dokploy project and the deploy pipeline; the deploy workflow reads them from Doppler | 133, 137 |
 | `AI_PRICING_JSON` | price table per model id, updated when models change | 054 |
 

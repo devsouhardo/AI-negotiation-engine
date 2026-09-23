@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import FastAPI
@@ -6,14 +8,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth.jwt import JwksCache
 from app.auth.principal import router as auth_router
 from app.config import Settings, get_settings
+from app.db.engine import create_engine
 from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
-from app.middleware import RequestIdMiddleware
+from app.middleware import BodySizeLimitMiddleware, RateLimitMiddleware, RequestIdMiddleware
 from app.observability.sentry import init_sentry
 from app.routers.activity import router as activity_router
 from app.routers.approvals import router as approvals_router
 from app.routers.compare import router as compare_router
 from app.routers.contracts import router as contracts_router
+from app.routers.csp_report import router as csp_report_router
 from app.routers.digest import router as digest_router
 from app.routers.documents import router as documents_router
 from app.routers.evidence import router as evidence_router
@@ -47,14 +51,26 @@ from app.routers.uploads import router as uploads_router
 from app.routers.version import router as version_router
 
 
+def _cors_origins(settings: Settings) -> list[str]:
+    """The browser origins allowed to call this API: the web app plus, when
+    configured, its staging counterpart (issue 279). Never a wildcard."""
+
+    origins = [settings.WEB_BASE_URL]
+    if settings.WEB_STAGING_BASE_URL:
+        origins.append(settings.WEB_STAGING_BASE_URL)
+    return origins
+
+
 def register_middleware(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(RateLimitMiddleware, settings=settings)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.WEB_BASE_URL],
+        allow_origins=_cors_origins(settings),
         allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
     )
 
 
@@ -66,6 +82,7 @@ def register_handlers(app: FastAPI) -> None:
 
 def register_routers(app: FastAPI, settings: Settings) -> None:
     app.include_router(health_router)
+    app.include_router(csp_report_router)
     app.include_router(auth_router)
     app.include_router(version_router)
     app.include_router(settings_router)
@@ -117,12 +134,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings if settings is not None else get_settings()
     configure_logging(resolved_settings)
     init_sentry(resolved_settings)
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await application.state.rate_limit_engine.dispose()
+
     application = FastAPI(
         title="APRON API",
         version=_package_version(),
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
     application.state.jwks_cache = JwksCache(resolved_settings.AUTH_JWKS_URL)
+    # Middleware runs outside request dependencies, so it owns an app-scoped
+    # engine. This also keeps test apps isolated across pytest's per-test event
+    # loops instead of reusing the process-wide cached request engine.
+    application.state.rate_limit_engine = create_engine(resolved_settings)
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: resolved_settings
     register_middleware(application, resolved_settings)
