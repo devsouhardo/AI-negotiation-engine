@@ -7,11 +7,13 @@ anything else -- see ``e2e/helpers/guard.ts`` and ``global-setup.ts``.
 in this request, so e2e never sleeps waiting for the worker container.
 """
 
+import asyncio
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -57,7 +59,8 @@ def _import_job_modules() -> None:
     import app.jobs.scan_opportunities  # noqa: PLC0415
     import app.jobs.supplier_score  # noqa: PLC0415
     import app.jobs.tenant_delete  # noqa: PLC0415
-    import app.jobs.tenant_export  # noqa: PLC0415, F401 -- side-effect import registers job handlers
+    import app.jobs.tenant_export  # noqa: PLC0415
+    import app.jobs.weekly_digest  # noqa: PLC0415, F401 -- side-effect import registers job handlers
 
     _job_modules_imported = True
 
@@ -92,6 +95,41 @@ class RunJobsResponse(BaseModel):
     ran: int
 
 
+# A real worker may be running beside the API (CI starts one). Its claimed job
+# is invisible to dequeue but not finished, and may enqueue follow-ons when it
+# is; wait for it rather than returning while the pipeline is still moving.
+_BUSY_POLL_SECONDS = 0.2
+_BUSY_TIMEOUT_SECONDS = 120.0
+
+
+async def _drain(worker: Worker, names: list[str]) -> int:
+    engine = get_engine()
+    ran = 0
+    while True:
+        async with SessionLocal(bind=engine) as session, session.begin():
+            claimed = await dequeue(session, worker.worker_id, names)
+        if claimed is None:
+            return ran
+        job_id = claimed.id
+        async with SessionLocal(bind=engine) as session:
+            job = await session.get(Job, job_id)
+            if job is None:
+                continue
+            await session.commit()
+            await worker.process_job(session, job)
+        ran += 1
+
+
+async def _held_elsewhere(worker_id: str) -> int:
+    async with SessionLocal(bind=get_engine()) as session:
+        count = await session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(Job.status == "running", Job.locked_by != worker_id)
+        )
+    return int(count or 0)
+
+
 @router.post("/run-jobs", response_model=RunJobsResponse)
 async def run_jobs() -> RunJobsResponse:
     """Run every queued job to completion, the same way the worker would.
@@ -101,7 +139,8 @@ async def run_jobs() -> RunJobsResponse:
     re-fetching the claimed job in a fresh, transaction-free session before
     ``process_job`` opens its own with ``with_tenant``) so a handler that
     enqueues a follow-on job (the import/parse/normalize/scan pipeline) is
-    drained too, in the same call.
+    drained too, in the same call. A job another worker holds is waited for,
+    then the queue is drained again, so the caller sees the whole chain done.
     """
 
     _import_job_modules()
@@ -110,22 +149,18 @@ async def run_jobs() -> RunJobsResponse:
         return RunJobsResponse(ran=0)
 
     worker = Worker(worker_id="e2e-run-jobs")
-    engine = get_engine()
+    deadline = time.monotonic() + _BUSY_TIMEOUT_SECONDS
     ran = 0
     while True:
-        async with SessionLocal(bind=engine) as session, session.begin():
-            claimed = await dequeue(session, worker.worker_id, names)
-        if claimed is None:
-            break
-        job_id = claimed.id
-        async with SessionLocal(bind=engine) as session:
-            job = await session.get(Job, job_id)
-            if job is None:
-                continue
-            await session.commit()
-            await worker.process_job(session, job)
-        ran += 1
-    return RunJobsResponse(ran=ran)
+        drained = await _drain(worker, names)
+        ran += drained
+        if await _held_elsewhere(worker.worker_id) == 0:
+            if drained == 0:
+                return RunJobsResponse(ran=ran)
+            continue
+        if time.monotonic() > deadline:
+            return RunJobsResponse(ran=ran)
+        await asyncio.sleep(_BUSY_POLL_SECONDS)
 
 
 __all__ = ["router"]

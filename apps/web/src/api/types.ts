@@ -2077,7 +2077,8 @@ export interface paths {
      *     re-fetching the claimed job in a fresh, transaction-free session before
      *     ``process_job`` opens its own with ``with_tenant``) so a handler that
      *     enqueues a follow-on job (the import/parse/normalize/scan pipeline) is
-     *     drained too, in the same call.
+     *     drained too, in the same call. A job another worker holds is waited for,
+     *     then the queue is drained again, so the caller sees the whole chain done.
      */
     post: operations["run_jobs_testing_run_jobs_post"];
     delete?: never;
