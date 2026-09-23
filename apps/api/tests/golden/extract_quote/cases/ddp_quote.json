@@ -1,0 +1,28 @@
+{
+  "case": "ddp_quote",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation MX-2026-31\nMonterrey Foodware SA de CV\nDate 2026-08-22. Currency USD. Prices exclude tax. Delivered duty paid (DDP) Oakland. Payment Net 30.\n\nPolypropylene deli containers, 16 oz, case of 500    80 cases    41.00 / case    3,280.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD",
+      "incoterm": "DDP"
+    },
+    "lines": [
+      {
+        "description": "deli containers",
+        "quoted_price": "41.00",
+        "quoted_unit": "case",
+        "pack_quantity": "500",
+        "quantity": "80",
+        "line_total": "3,280.00",
+        "currency": "USD",
+        "tax_included": "false",
+        "incoterm": "DDP"
+      }
+    ]
+  }
+}

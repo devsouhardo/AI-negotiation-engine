@@ -1,0 +1,29 @@
+{
+  "case": "gloves_apex",
+  "pages": [
+    {
+      "number": 1,
+      "text": "QUOTATION SQ-2031-A\nApex Packaging Co, 1200 Harbor Way, Oakland CA 94607\nQuote date: 2026-08-04    Valid until: 2026-09-03\nCurrency: USD. Prices exclude sales tax.\nDelivery: DAP Harbor Fresh Foods, Oakland CA\nPayment terms: Net 45\n\nItem                                  Pack          Tier           Unit price\nNitrile gloves, medium (APX-NG-M)     Box of 100    1,000+ each    48.00 / box\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "supplier_name": "Apex Packaging Co",
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Nitrile gloves",
+        "supplier_sku": "APX-NG-M",
+        "quoted_price": "48.00",
+        "quoted_unit": "box",
+        "pack_quantity": "100",
+        "min_quantity": "1000",
+        "currency": "USD",
+        "tax_included": "false",
+        "incoterm": "DAP",
+        "payment_terms": "Net 45"
+      }
+    ]
+  }
+}

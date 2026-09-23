@@ -1,0 +1,30 @@
+{
+  "case": "gloves_meridian",
+  "pages": [
+    {
+      "number": 1,
+      "text": "QUOTATION SQ-2031-B\nMeridian Supplies\nQuote date: 2026-08-05\nAll prices in USD and inc VAT at 20%.\nEx works (EXW) our Newark warehouse. Freight to Oakland quoted at 30.00 per order.\nPayment: Net 30\n\nNitrile gloves, medium    Tier 1,000+ each    0.55 / each\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "supplier_name": "Meridian Supplies",
+      "currency": "USD",
+      "incoterm": "EXW"
+    },
+    "lines": [
+      {
+        "description": "Nitrile gloves",
+        "quoted_price": "0.55",
+        "quoted_unit": "each",
+        "min_quantity": "1000",
+        "currency": "USD",
+        "tax_included": "true",
+        "tax_rate": "20",
+        "incoterm": "EXW",
+        "freight_amount": "30.00",
+        "payment_terms": "Net 30"
+      }
+    ]
+  }
+}

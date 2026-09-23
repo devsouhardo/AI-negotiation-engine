@@ -1,0 +1,24 @@
+{
+  "case": "minimum_order_quantity",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quote 5520 - Redwood Paper Co\n2026-08-21. USD, excluding tax. DAP Oakland. Net 30.\nMinimum order quantity: 5,000 each.\n\nKraft paper bags, #12    0.09 / each\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Kraft paper bags",
+        "quoted_price": "0.09",
+        "quoted_unit": "each",
+        "min_quantity": "5,000",
+        "currency": "USD",
+        "tax_included": "false"
+      }
+    ]
+  }
+}

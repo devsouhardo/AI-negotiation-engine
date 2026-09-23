@@ -1,0 +1,26 @@
+{
+  "case": "net_sixty_terms",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quote Q-2026-808    Cascade Cleaning Chemicals\n2026-08-23    USD, taxes excluded    DAP Oakland    Payment terms: Net 60\n\nDish detergent, 20 L drum    30 each    58.00 / each    1,740.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD",
+      "payment_terms": "Net 60"
+    },
+    "lines": [
+      {
+        "description": "Dish detergent",
+        "quoted_price": "58.00",
+        "quoted_unit": "each",
+        "quantity": "30",
+        "line_total": "1,740.00",
+        "currency": "USD",
+        "payment_terms": "Net 60"
+      }
+    ]
+  }
+}

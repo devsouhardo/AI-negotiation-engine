@@ -4,7 +4,7 @@ category: observation
 frequency: 1
 sources: [issue-291]
 domain: [documents-and-mapping, quote-comparison, savings-analytics]
-status: open
+status: resolved
 ---
 
 `DocumentStatus.CLASSIFIED` and `DocumentStatus.EXTRACTED` are defined in
@@ -54,3 +54,4 @@ review on low confidence, the same pattern `_route_pdf_review` already uses).
 
 ## Timeline
 2026-09-22 | #291's journey e2e spec hit this building "upload quote -> extracted" and "upload invoice -> realized"; fixed the plain-upload enqueue gap in scope, adjusted both spec assertions to the real reachable behavior, left this signal for the extraction stage itself.
+2026-09-23 | resolved: classification landed in #483 and the pipeline chain in #494; #225 replaces the extract stub with `extract_document` dispatching to `extract_quote` / `extract_invoice` (app/jobs/extract_document.py), so a classified quote or invoice PDF now lands on `extracted` with quote_line / invoice_line rows and evidence spans, or in review with the failing check codes. The journey spec still asserts `parsed` for the uploaded Meridian PDF because e2e replays cassettes and none matches that PDF's text.

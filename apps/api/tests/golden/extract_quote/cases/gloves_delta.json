@@ -1,0 +1,29 @@
+{
+  "case": "gloves_delta",
+  "pages": [
+    {
+      "number": 1,
+      "text": "ANGEBOT / QUOTATION SQ-2031-D\nDelta Gloves GmbH, Hamburg\nDate: 2026-08-07\nPrices in EUR, excluding VAT. Delivered DAP Oakland.\nMinimum order 50,000 each. Payment: Prepay.\n\nNitrile gloves, medium    EUR 42.50 / box of 100\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "supplier_name": "Delta Gloves GmbH",
+      "currency": "EUR",
+      "incoterm": "DAP"
+    },
+    "lines": [
+      {
+        "description": "Nitrile gloves",
+        "quoted_price": "42.50",
+        "quoted_unit": "box",
+        "pack_quantity": "100",
+        "min_quantity": "50000",
+        "currency": "EUR",
+        "tax_included": "false",
+        "incoterm": "DAP",
+        "payment_terms": "Prepay"
+      }
+    ]
+  }
+}

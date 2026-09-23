@@ -1,0 +1,14 @@
+{
+  "case": "fail_total_mismatch",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation Q-9001    Apex Packaging Co\n2026-08-27. USD, excluding tax. DAP Oakland. Net 45.\n\nNitrile gloves, medium    100 box    48.00 / box    Total 4,950.00\n"
+    }
+  ],
+  "expected": {
+    "fails": [
+      "total_mismatch"
+    ]
+  }
+}

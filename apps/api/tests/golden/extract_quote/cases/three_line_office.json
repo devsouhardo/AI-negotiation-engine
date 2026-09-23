@@ -1,0 +1,44 @@
+{
+  "case": "three_line_office",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quote OF-4471    Bay Area Office Products\nDate 2026-08-19. USD. Tax excluded. DAP Oakland. Net 30.\n\nSKU        Description                 Qty          Unit price     Total\nBAO-101    Copy paper, A4, 80 gsm      60 box       32.00 / box    1,920.00\nBAO-220    Toner, black                12 each      74.00 / each   888.00\nBAO-315    Ballpoint pens, box of 50   20 box       9.50 / box     190.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Copy paper",
+        "supplier_sku": "BAO-101",
+        "quoted_price": "32.00",
+        "quoted_unit": "box",
+        "quantity": "60",
+        "line_total": "1,920.00",
+        "currency": "USD"
+      },
+      {
+        "description": "Toner",
+        "supplier_sku": "BAO-220",
+        "quoted_price": "74.00",
+        "quoted_unit": "each",
+        "quantity": "12",
+        "line_total": "888.00",
+        "currency": "USD"
+      },
+      {
+        "description": "Ballpoint pens",
+        "supplier_sku": "BAO-315",
+        "quoted_price": "9.50",
+        "quoted_unit": "box",
+        "pack_quantity": "50",
+        "quantity": "20",
+        "line_total": "190.00",
+        "currency": "USD"
+      }
+    ]
+  }
+}

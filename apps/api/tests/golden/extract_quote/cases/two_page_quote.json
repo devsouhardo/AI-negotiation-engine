@@ -1,0 +1,40 @@
+{
+  "case": "two_page_quote",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation PC-2026-402\nPacific Cupware Inc\nDate 2026-08-26. All prices USD, sales tax excluded. DAP Oakland. Net 30.\nSee page 2 for line items.\n"
+    },
+    {
+      "number": 2,
+      "text": "Line items (continued from page 1)\n\nCold cups, 16 oz, case of 1,000    30 cases    52.00 / case    1,560.00\nLids, 16 oz, case of 1,000         30 cases    28.00 / case    840.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Cold cups",
+        "quoted_price": "52.00",
+        "quoted_unit": "case",
+        "pack_quantity": "1000",
+        "quantity": "30",
+        "line_total": "1,560.00",
+        "currency": "USD",
+        "tax_included": "false"
+      },
+      {
+        "description": "Lids",
+        "quoted_price": "28.00",
+        "quoted_unit": "case",
+        "pack_quantity": "1000",
+        "quantity": "30",
+        "line_total": "840.00",
+        "currency": "USD",
+        "tax_included": "false"
+      }
+    ]
+  }
+}

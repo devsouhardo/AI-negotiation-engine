@@ -1,0 +1,26 @@
+{
+  "case": "pack_of_twelve",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation Q-1205    Harbor Kitchen Wholesale\n2026-08-18    Prices in USD, excluding tax. DAP Oakland. Net 30.\n\nItem                              Pack         Qty         Unit price     Amount\nStainless ladle, 8 oz (HK-L8)     Pack of 12   25 packs    18.00 / pack   450.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "ladle",
+        "supplier_sku": "HK-L8",
+        "quoted_price": "18.00",
+        "quoted_unit": "pack",
+        "pack_quantity": "12",
+        "quantity": "25",
+        "line_total": "450.00",
+        "currency": "USD"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "case": "labels_per_roll",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Nordic Labels AB - Quotation NL-2026-77\nDate 2026-08-17. Currency: USD. Prices exclude VAT. Incoterm: DAP Oakland. Payment: Net 30.\n\nThermal labels 100x150 mm, 500 per roll    300 rolls    6.40 / roll    1,920.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Thermal labels",
+        "quoted_price": "6.40",
+        "quoted_unit": "roll",
+        "pack_quantity": "500",
+        "quantity": "300",
+        "line_total": "1,920.00",
+        "currency": "USD",
+        "tax_included": "false",
+        "incoterm": "DAP"
+      }
+    ]
+  }
+}

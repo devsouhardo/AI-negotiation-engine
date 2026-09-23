@@ -1,0 +1,26 @@
+{
+  "case": "kg_pricing",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quote SF-2261    Sierra Flour Mills\n2026-08-15    USD, ex tax    FCA Fresno    Net 30\n\nBread flour, 25 kg sacks    500 kg    4.85 / kg    2,425.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Bread flour",
+        "quoted_price": "4.85",
+        "quoted_unit": "kg",
+        "quantity": "500",
+        "line_total": "2,425.00",
+        "currency": "USD",
+        "incoterm": "FCA",
+        "payment_terms": "Net 30"
+      }
+    ]
+  }
+}

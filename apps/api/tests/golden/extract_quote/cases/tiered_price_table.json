@@ -1,0 +1,38 @@
+{
+  "case": "tiered_price_table",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Price quotation PQ-2026-118\nPacific Glove Works, Oakland CA. Prices in USD, excluding sales tax. DAP Oakland. Net 30.\nValid until 2026-09-30.\n\nNitrile gloves, large (PGW-NL)\nQuantity tier        Unit price\n1 - 999 each         0.62 / each\n1,000 - 4,999 each   0.58 / each\n5,000+ each          0.55 / each\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Nitrile gloves",
+        "quoted_price": "0.62",
+        "quoted_unit": "each",
+        "min_quantity": "1",
+        "currency": "USD",
+        "incoterm": "DAP"
+      },
+      {
+        "description": "Nitrile gloves",
+        "quoted_price": "0.58",
+        "quoted_unit": "each",
+        "min_quantity": "1000",
+        "currency": "USD"
+      },
+      {
+        "description": "Nitrile gloves",
+        "quoted_price": "0.55",
+        "quoted_unit": "each",
+        "min_quantity": "5000",
+        "currency": "USD"
+      }
+    ]
+  }
+}

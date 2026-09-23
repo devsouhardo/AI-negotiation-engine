@@ -1,0 +1,28 @@
+{
+  "case": "gbp_per_roll",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation 2026/551 from Thames Packaging Ltd\nDate: 14 Aug 2026. Prices in GBP, plus VAT at 20%. Delivery DDP Oakland. Payment: Net 60.\n\nStretch film, 500mm x 300m    120 rolls    £3.20 / roll    £384.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "GBP"
+    },
+    "lines": [
+      {
+        "description": "Stretch film",
+        "quoted_price": "3.20",
+        "quoted_unit": "roll",
+        "quantity": "120",
+        "line_total": "384.00",
+        "currency": "GBP",
+        "tax_included": "false",
+        "tax_rate": "20",
+        "incoterm": "DDP",
+        "payment_terms": "Net 60"
+      }
+    ]
+  }
+}

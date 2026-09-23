@@ -1,0 +1,26 @@
+{
+  "case": "eur_symbol_litres",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Offerte 2026-0451\nOlivetto Import BV, Rotterdam\nPrijzen in EUR, exclusief BTW. Levering DAP Antwerpen. Betaling: 30 dagen netto.\n\nExtra virgin olive oil, 5 L tin     240 L     €12.40 / L     €2,976.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "EUR"
+    },
+    "lines": [
+      {
+        "description": "olive oil",
+        "quoted_price": "12.40",
+        "quoted_unit": "L",
+        "quantity": "240",
+        "line_total": "2,976.00",
+        "currency": "EUR",
+        "tax_included": "false",
+        "incoterm": "DAP"
+      }
+    ]
+  }
+}

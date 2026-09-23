@@ -1,0 +1,26 @@
+{
+  "case": "tax_excluded_plus_vat",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Angebot 2026-118    Rheinland Verpackung GmbH\nDatum 2026-08-24. Preise in EUR zzgl. 19% MwSt (plus 19% VAT). Lieferung DAP Oakland. Zahlung: 30 Tage netto.\n\nVakuumbeutel 200 x 300 mm, 1000 Stück je Karton    50 Karton    38.00 / Karton    1,900.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "EUR"
+    },
+    "lines": [
+      {
+        "description": "Vakuumbeutel",
+        "quoted_price": "38.00",
+        "quantity": "50",
+        "line_total": "1,900.00",
+        "currency": "EUR",
+        "tax_included": "false",
+        "tax_rate": "19",
+        "incoterm": "DAP"
+      }
+    ]
+  }
+}

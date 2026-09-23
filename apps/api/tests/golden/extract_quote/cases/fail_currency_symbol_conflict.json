@@ -1,0 +1,14 @@
+{
+  "case": "fail_currency_symbol_conflict",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation Q-9002    Delta Gloves GmbH\n2026-08-28. All prices in USD, excluding VAT. DAP Oakland. Prepay.\n\nNitrile gloves, medium, box of 100    500 box    €42.50 / box    €21,250.00\n"
+    }
+  ],
+  "expected": {
+    "fails": [
+      "currency_symbol_conflict"
+    ]
+  }
+}

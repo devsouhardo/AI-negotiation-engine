@@ -1,0 +1,28 @@
+{
+  "case": "gloves_crestline",
+  "pages": [
+    {
+      "number": 1,
+      "text": "QUOTE SQ-2031-C\nCrestline Distribution\nQuoted 2026-08-06. All prices USD, exclusive of tax.\nShipping: DAP to your Oakland dock.\nTerms: Net 30\n\nNitrile gloves, medium    Case of 10 boxes    1,000+ each    470.00 / case\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "supplier_name": "Crestline Distribution",
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "Nitrile gloves",
+        "quoted_price": "470.00",
+        "quoted_unit": "case",
+        "pack_quantity": "10",
+        "min_quantity": "1000",
+        "currency": "USD",
+        "tax_included": "false",
+        "incoterm": "DAP",
+        "payment_terms": "Net 30"
+      }
+    ]
+  }
+}

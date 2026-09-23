@@ -1,0 +1,27 @@
+{
+  "case": "valid_until_header",
+  "pages": [
+    {
+      "number": 1,
+      "text": "QUOTATION No. 2026-0093\nGolden State Sanitation Supply\nQuote date: 2026-08-20    Valid until: 2026-10-20\nPrices in USD, sales tax not included. DAP Oakland. Net 30.\n\nHand sanitizer gel, 1 L pump    200 each    4.25 / each    850.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD",
+      "quote_date": "2026-08-20",
+      "valid_until": "2026-10-20"
+    },
+    "lines": [
+      {
+        "description": "sanitizer",
+        "quoted_price": "4.25",
+        "quoted_unit": "each",
+        "quantity": "200",
+        "line_total": "850.00",
+        "currency": "USD",
+        "tax_included": "false"
+      }
+    ]
+  }
+}

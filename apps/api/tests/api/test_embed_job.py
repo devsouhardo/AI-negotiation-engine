@@ -70,7 +70,7 @@ def _patch_inputs(
         del document
         return pages
 
-    monkeypatch.setattr("app.jobs.embed_document._pages_for_document", load_pages)
+    monkeypatch.setattr("app.jobs.embed_document.pages_for_document", load_pages)
     monkeypatch.setattr("app.jobs.embed_document._embedder", lambda session, doc, config: embedder)
     monkeypatch.setattr("app.jobs.embed_document.get_settings", lambda: settings)
 

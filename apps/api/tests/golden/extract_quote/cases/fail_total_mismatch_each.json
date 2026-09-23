@@ -1,0 +1,14 @@
+{
+  "case": "fail_total_mismatch_each",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation Q-9003    Meridian Supplies\n2026-08-29. Prices in USD inc VAT at 20%. EXW Newark. Net 30.\n\nNitrile gloves, medium    2,000 each    0.55 / each    Total 1,200.00\n"
+    }
+  ],
+  "expected": {
+    "fails": [
+      "total_mismatch"
+    ]
+  }
+}

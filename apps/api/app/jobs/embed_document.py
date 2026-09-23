@@ -52,7 +52,7 @@ def _read_bytes(storage: _HasOpenStream, key: str) -> bytes:
     return b"".join(storage.open_stream(key))
 
 
-async def _pages_for_document(document: Document) -> list[Page]:
+async def pages_for_document(document: Document) -> list[Page]:
     """Return source text only for supported unstructured document types."""
 
     if document.mime in _TABULAR_MIMES:
@@ -342,7 +342,7 @@ async def embed_document(  # noqa: PLR0911 -- every rejected job input is a deli
     if not begin_pipeline_stage(document, "embed", payload):
         return
 
-    pages = await _pages_for_document(document)
+    pages = await pages_for_document(document)
     if not pages:
         get_logger().info("embed_document skipped; no text pages", document_id=raw_id)
         await finish_pipeline_stage(session, document, "embed", payload)

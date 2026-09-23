@@ -1,0 +1,25 @@
+{
+  "case": "site_hint_warehouse",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation FV-2026-19    Fresno Valley Packaging\nDate 2026-08-25. USD, excluding tax. DAP. Net 30.\nDeliver to: Harbor Fresh Foods, Warehouse B, Fresno CA.\n\nProduce clamshells, 1 lb    10,000 each    0.14 / each    1,400.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "clamshells",
+        "quoted_price": "0.14",
+        "quoted_unit": "each",
+        "quantity": "10,000",
+        "line_total": "1,400.00",
+        "currency": "USD",
+        "site_hint": "Warehouse B"
+      }
+    ]
+  }
+}

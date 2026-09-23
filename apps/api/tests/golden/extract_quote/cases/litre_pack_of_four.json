@@ -1,0 +1,27 @@
+{
+  "case": "litre_pack_of_four",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation CL-904    Coastal Lubricants Inc\nDate 2026-08-16. Prices in USD, exclusive of tax. DAP Oakland. Net 45.\n\nFood-grade machine oil, case of 4 x 5 L    40 cases    128.00 / case    5,120.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD"
+    },
+    "lines": [
+      {
+        "description": "machine oil",
+        "quoted_price": "128.00",
+        "quoted_unit": "case",
+        "pack_quantity": "4",
+        "quantity": "40",
+        "line_total": "5,120.00",
+        "currency": "USD",
+        "tax_included": "false",
+        "payment_terms": "Net 45"
+      }
+    ]
+  }
+}

@@ -80,6 +80,7 @@ jobs:
       INBOUND_EMAIL_HMAC_SECRET: ci-inbound-email-test-secret
       INBOUND_EMAIL_DOMAIN: ingest.test
       AI_MODEL: test-model
+      AI_MODEL_FAST: test-model-fast
       ENV: local
       APP_BASE_URL: http://api.test
       WEB_BASE_URL: http://web.test

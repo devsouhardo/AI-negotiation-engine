@@ -1,0 +1,36 @@
+{
+  "case": "vat_inclusive_two_lines",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Northgate Catering Supplies Ltd\nQuotation Q-77812    Date 12 August 2026\nAll prices in GBP inclusive of VAT at 20%.\nDelivery DAP London. Payment Net 30.\n\nQty     Description                     Unit price      Total\n200     Paper napkins, 33cm, white      2.10 / pack     420.00\n50      Foil trays, large               0.48 / each     24.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "GBP"
+    },
+    "lines": [
+      {
+        "description": "Paper napkins",
+        "quoted_price": "2.10",
+        "quoted_unit": "pack",
+        "quantity": "200",
+        "line_total": "420.00",
+        "currency": "GBP",
+        "tax_included": "true",
+        "tax_rate": "20"
+      },
+      {
+        "description": "Foil trays",
+        "quoted_price": "0.48",
+        "quoted_unit": "each",
+        "quantity": "50",
+        "line_total": "24.00",
+        "currency": "GBP",
+        "tax_included": "true",
+        "tax_rate": "20"
+      }
+    ]
+  }
+}

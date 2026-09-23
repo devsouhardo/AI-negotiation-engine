@@ -1,0 +1,33 @@
+{
+  "case": "freight_separate_line",
+  "pages": [
+    {
+      "number": 1,
+      "text": "Quotation 8811 - Bayview Produce Packaging\nDate 2026-08-10. Currency USD. Prices exclude tax. FOB Stockton. Net 30.\n\nLine   Description                     Qty        Unit price     Amount\n1      Corrugated tray, 40x30 cm       5,000 each   0.62 / each   3,100.00\n2      Freight and handling                                       45.00\n"
+    }
+  ],
+  "expected": {
+    "header": {
+      "currency": "USD",
+      "incoterm": "FOB"
+    },
+    "lines": [
+      {
+        "description": "Corrugated tray",
+        "quoted_price": "0.62",
+        "quoted_unit": "each",
+        "quantity": "5,000",
+        "line_total": "3,100.00",
+        "currency": "USD",
+        "line_type": "goods",
+        "incoterm": "FOB"
+      },
+      {
+        "description": "Freight",
+        "quoted_price": "45.00",
+        "line_type": "freight",
+        "currency": "USD"
+      }
+    ]
+  }
+}

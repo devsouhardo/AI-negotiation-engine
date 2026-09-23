@@ -14,7 +14,7 @@ from app.db.tenant import with_tenant
 from app.integrations.pdf import Page
 from app.jobs.classify_document import classify_document
 from app.jobs.embed_document import embed_document
-from app.jobs.extract_stub import extract_document
+from app.jobs.extract_document import extract_document
 from app.jobs.parse_document import parse_document
 from app.jobs.pipeline import (
     next_stage,
@@ -32,6 +32,7 @@ from app.models.document import (
 from app.models.job import Job
 from app.models.review import ReviewItem
 from app.models.tenant import Tenant
+from app.schemas.quote_extraction import QuoteExtraction
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -133,8 +134,16 @@ async def test_upload_pdf_quote_runs_parse_classify_embed_extract_in_order(
     ) -> dict[int, list[float]]:
         return {chunk.ordinal: [0.0] * 1024 for chunk in missing}
 
-    monkeypatch.setattr("app.jobs.embed_document._pages_for_document", pages)
+    monkeypatch.setattr("app.jobs.embed_document.pages_for_document", pages)
     monkeypatch.setattr("app.jobs.embed_document._embed_missing", vectors)
+
+    class _NoLines:
+        async def complete_structured(self, **kwargs: object) -> object:
+            del kwargs
+            value = QuoteExtraction(supplier_name="Meridian Supply", lines=[])
+            return type("Result", (), {"value": value})()
+
+    monkeypatch.setattr("app.jobs.extract_document._provider", lambda session: _NoLines())
 
     async with with_tenant(db, tenant.id):
         db.add(document)
@@ -169,7 +178,7 @@ async def test_upload_pdf_quote_runs_parse_classify_embed_extract_in_order(
     assert document.kind == DocumentKind.QUOTE.value
     assert document.status == DocumentStatus.REVIEW.value
     assert review is not None
-    assert review.reason == "extractor_not_implemented"
+    assert review.reason == "no_lines"
     pipeline = cast("dict[str, object]", document.meta["pipeline"])
     assert {
         stage: cast("dict[str, object]", pipeline[stage])["status"]
