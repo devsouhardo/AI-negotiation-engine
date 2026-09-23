@@ -627,6 +627,38 @@ async def test_invoice_template_upserts_header(db: AsyncSession, storage: Storag
 
 
 @pytest.mark.asyncio
+async def test_invoice_row_observation_source_id_resolves_via_invoice_line(
+    db: AsyncSession, storage: Storage
+) -> None:
+    tenant = await _tenant(db, "inv-source-id")
+    document = await _document(db, storage, tenant, "import_netsuite_invoice_two_lines.csv")
+    mapping = await _mapping(db, tenant, template="invoice", column_map=_INVOICE_COLUMN_MAP)
+    run = await _run(db, tenant, document, mapping)
+
+    async with with_tenant(db, tenant.id):
+        await run_import(db, run.id)
+
+        line_ids = set(
+            (
+                await db.scalars(select(InvoiceLine.id).where(InvoiceLine.tenant_id == tenant.id))
+            ).all()
+        )
+        observation_source_ids = list(
+            (
+                await db.scalars(
+                    select(PriceObservation.source_id).where(
+                        PriceObservation.tenant_id == tenant.id,
+                        PriceObservation.source_type == "invoice",
+                    )
+                )
+            ).all()
+        )
+
+    assert observation_source_ids
+    assert set(observation_source_ids) <= line_ids
+
+
+@pytest.mark.asyncio
 async def test_start_import_202_and_enqueues(
     client: httpx.AsyncClient,
     db: AsyncSession,
