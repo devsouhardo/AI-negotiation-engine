@@ -326,3 +326,7 @@ Refs: loops/siam-lane/README.md (new), https://github.com/ledgercross-team/APRON
 ## 2026-09-23 · #268 weekly buyer digest PR up · #ops #integrations
 What: Second siam-lane run. The Monday digest job now builds one email per tenant member from the opportunity (top five verified/probable by identified savings, each with its calculation line), approval, counter and savings services, renders text and HTML with no images, sends through Resend with an idempotency key, records `digest_send` per ISO week, and honours the tenant switch and a new per-member opt-out; the preview endpoint renders the same thing without sending.
 Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/APRON/pull/481 (merged, #268).
+
+## 2026-09-23 · #272 AI activity and audit API PR up · #ops #backend
+What: Third siam-lane run. The tool permission matrix now lives in code as `TOOL_MATRIX` and is served verbatim by `GET /activity/tools`; agent runs with their actions, costs and blocked reasons, and the audit log with per-entity history, are readable by any tenant member through `/activity/runs` and `/activity/audit`. Action payload JSON stays in the database so no prompt or document text can reach a screen.
+Refs: loops/siam-lane/README.md (updated), PR for #272 (number in the loop Timeline once merged).

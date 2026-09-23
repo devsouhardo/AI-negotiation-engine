@@ -1,0 +1,247 @@
+"""AI activity and audit surface (#272): read-only, buyers and admins.
+
+Nothing here is writable and nothing here carries prompt or document text:
+an action's ``input``/``output`` JSON stays in the database, only the tool
+name, the verdict and the reason leave.
+"""
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute, selectinload
+from sqlalchemy.sql import ColumnElement
+
+from app.auth.principal import Principal, current_principal
+from app.db.tenant import tenant_session
+from app.errors import NotFound
+from app.models.agent import AgentRun
+from app.models.audit import AuditLog
+from app.tools.permissions import TOOL_MATRIX
+
+router = APIRouter(prefix="/activity", tags=["activity"])
+
+
+class ActionOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tool: str
+    allowed: bool
+    reason: str | None
+    created_at: datetime
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    kind: str
+    model: str
+    prompt_name: str
+    prompt_version: str
+    status: str
+    reason: str | None
+    subject_type: str | None
+    subject_id: UUID | None
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal | None
+    duration_ms: int
+    request_id: str
+    created_at: datetime
+    actions: list[ActionOut]
+
+
+class RunPage(BaseModel):
+    items: list[RunOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class AuditOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    actor_type: str
+    actor_id: UUID | None
+    action: str
+    entity_type: str
+    entity_id: UUID | None
+    before: dict[str, object] | None
+    after: dict[str, object] | None
+    request_id: str | None
+    job_id: UUID | None
+    created_at: datetime
+
+
+class AuditPage(BaseModel):
+    items: list[AuditOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ToolRuleOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    agent_may_call: bool
+    requires: str
+
+
+def _run_out(run: AgentRun) -> RunOut:
+    return RunOut(
+        id=run.id,
+        kind=run.kind,
+        model=run.model,
+        prompt_name=run.prompt_name,
+        prompt_version=run.prompt_version,
+        status=run.status,
+        reason=run.error,
+        subject_type=run.subject_type,
+        subject_id=run.subject_id,
+        input_tokens=run.input_tokens,
+        output_tokens=run.output_tokens,
+        cost_usd=run.cost_usd,
+        duration_ms=run.duration_ms,
+        request_id=run.request_id,
+        created_at=run.created_at,
+        actions=[
+            ActionOut(
+                id=action.id,
+                tool=action.tool,
+                allowed=action.allowed,
+                reason=action.reason,
+                created_at=action.created_at,
+            )
+            for action in sorted(run.actions, key=lambda a: (a.created_at, a.id))
+        ],
+    )
+
+
+def _window(
+    column: InstrumentedAttribute[datetime], from_: datetime | None, to: datetime | None
+) -> list[ColumnElement[bool]]:
+    filters: list[ColumnElement[bool]] = []
+    if from_ is not None:
+        filters.append(column >= from_)
+    if to is not None:
+        filters.append(column <= to)
+    return filters
+
+
+@router.get("/runs", response_model=RunPage)
+async def list_runs(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    kind: str | None = None,
+    status: str | None = None,
+    from_: Annotated[datetime | None, Query(alias="from")] = None,
+    to: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> RunPage:
+    """Agent runs with their actions, newest first; a blocked run carries its reason."""
+
+    filters = [AgentRun.tenant_id == principal.tenant_id]
+    if kind is not None:
+        filters.append(AgentRun.kind == kind)
+    if status is not None:
+        filters.append(AgentRun.status == status)
+    filters += _window(AgentRun.created_at, from_, to)
+
+    total = int(
+        await session.scalar(select(func.count()).select_from(AgentRun).where(*filters)) or 0
+    )
+    runs = (
+        await session.scalars(
+            select(AgentRun)
+            .options(selectinload(AgentRun.actions))
+            .where(*filters)
+            .order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return RunPage(items=[_run_out(run) for run in runs], total=total, limit=limit, offset=offset)
+
+
+@router.get("/runs/{run_id}", response_model=RunOut)
+async def get_run(
+    run_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> RunOut:
+    run = await session.scalar(
+        select(AgentRun)
+        .options(selectinload(AgentRun.actions))
+        .where(AgentRun.id == run_id, AgentRun.tenant_id == principal.tenant_id)
+    )
+    if run is None:
+        raise NotFound(f"Agent run {run_id} was not found")
+    return _run_out(run)
+
+
+@router.get("/audit", response_model=AuditPage)
+async def list_audit(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    entity_type: str | None = None,
+    entity_id: UUID | None = None,
+    action: str | None = None,
+    from_: Annotated[datetime | None, Query(alias="from")] = None,
+    to: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> AuditPage:
+    """The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity."""
+
+    filters = [AuditLog.tenant_id == principal.tenant_id]
+    if entity_type is not None:
+        filters.append(AuditLog.entity_type == entity_type)
+    if entity_id is not None:
+        filters.append(AuditLog.entity_id == entity_id)
+    if action is not None:
+        filters.append(AuditLog.action == action)
+    filters += _window(AuditLog.created_at, from_, to)
+
+    total = int(
+        await session.scalar(select(func.count()).select_from(AuditLog).where(*filters)) or 0
+    )
+    rows = (
+        await session.scalars(
+            select(AuditLog)
+            .where(*filters)
+            .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return AuditPage(
+        items=[AuditOut.model_validate(row, from_attributes=True) for row in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/tools", response_model=list[ToolRuleOut])
+async def list_tools(
+    _: Annotated[Principal, Depends(current_principal)],
+) -> list[ToolRuleOut]:
+    """The permission matrix verbatim, in code order."""
+
+    return [
+        ToolRuleOut(tool=name, agent_may_call=rule.agent_may_call, requires=rule.requires)
+        for name, rule in TOOL_MATRIX.items()
+    ]
+
+
+__all__ = ["router"]
