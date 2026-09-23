@@ -40,6 +40,7 @@ from app.routers.settings import router as settings_router
 from app.routers.sites import router as sites_router
 from app.routers.suppliers import router as suppliers_router
 from app.routers.tenant_admin import router as tenant_admin_router
+from app.routers.testing import router as testing_router
 from app.routers.uploads import router as uploads_router
 from app.routers.version import router as version_router
 
@@ -61,7 +62,7 @@ def register_handlers(app: FastAPI) -> None:
     install_handlers(app)
 
 
-def register_routers(app: FastAPI) -> None:
+def register_routers(app: FastAPI, settings: Settings) -> None:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(version_router)
@@ -95,6 +96,10 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(approvals_router)
     app.include_router(uploads_router)
     app.include_router(tenant_admin_router)
+    # Test-only router (issue 291): never mounted in production, so a 404 on
+    # /testing/ping there is what e2e's guard treats as proof it is safe.
+    if settings.ENV != "production":
+        app.include_router(testing_router)
 
 
 def _package_version() -> str:
@@ -118,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.dependency_overrides[get_settings] = lambda: resolved_settings
     register_middleware(application, resolved_settings)
     register_handlers(application)
-    register_routers(application)
+    register_routers(application, resolved_settings)
     return application
 
 

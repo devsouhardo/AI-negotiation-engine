@@ -303,10 +303,40 @@ async def test_cassette_replay_hits_and_missing_raises(
     )
     assert result.value.answer == "recorded"
 
+    # A different case whose rendered request is identical still replays: the
+    # cassette store falls back to matching by request hash (issue 291).
+    same_request_different_case = await replay.complete_structured(
+        prompt=prompt(), schema=Answer, user_blocks=[], subject=subject()
+    )
+    assert same_request_different_case.value.answer == "recorded"
+
+    # A different case whose rendered request also differs finds no match
+    # either way and still raises.
     with pytest.raises(CassetteMissing):
         await replay.complete_structured(
-            prompt=prompt(), schema=Answer, user_blocks=[], subject=subject()
+            prompt=prompt(),
+            schema=Answer,
+            user_blocks=[],
+            subject=subject(),
+            max_output_tokens=1234,
         )
+
+
+def test_default_cassette_dir_is_the_repo_cassette_store(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The default cassette root is really apps/api/tests/golden/cassettes.
+
+    Every real call site (app.routers.negotiations.get_provider and every
+    other production dependency) builds ``Provider(session=session)`` with
+    no ``cassette_dir`` at all, so a wrong default here silently looks for
+    (or writes) cassettes in the wrong directory on every real request --
+    it was one parents[] index short of apps/api, pointing at apps/ instead.
+    """
+
+    monkeypatch.setenv("AI_CASSETTES", "replay")
+    gateway = Provider(settings=settings, client=cast("genai.Client", FakeClient([])))
+    assert gateway._cassettes.root == CASSETTES
 
 
 async def test_only_provider_imports_sdk() -> None:

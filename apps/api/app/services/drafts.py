@@ -188,6 +188,7 @@ async def _auto_resolve_review(session: AsyncSession, message: NegotiationMessag
     item.resolved_by = None
     item.resolved_at = datetime.now(UTC)
     await session.flush()
+    await session.refresh(item)
     await audit(
         session,
         action="review.auto_resolved",

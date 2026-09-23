@@ -22,6 +22,7 @@ from app.integrations.storage import (
     build_storage_key,
     get_storage,
 )
+from app.jobs.queue import enqueue
 from app.logging import get_logger
 from app.models.document import Document
 from app.routers.documents import DocumentRead
@@ -143,6 +144,17 @@ async def finalize_document(
             sha256=sha256,
         )
         return DocumentRead.model_validate(existing)
+
+    # Every other document-creation path (CSV import, email ingestion) already
+    # enqueues its own parse; a plain upload was the one path that never did,
+    # leaving it stuck at "received" forever.
+    await enqueue(
+        session,
+        "parse_document",
+        {"document_id": str(document.id)},
+        idempotency_key=f"parse_document:{document.id}",
+        tenant_id=principal.tenant_id,
+    )
 
     await audit(
         session,

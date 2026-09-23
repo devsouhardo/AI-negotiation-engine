@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, type Browser, type Page, type Response } from "@playwright/test";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { account, env, hasRole, type Role } from "./env";
@@ -65,7 +65,31 @@ export async function ensureSessions(roles: Role[] = ALL_ROLES): Promise<void> {
     browser ??= await chromium.launch();
     const context = await browser.newContext({ baseURL: env.webUrl });
     const page = await context.newPage();
-    await signIn(page, role);
+    const authFailures: Array<Promise<string>> = [];
+    page.on("response", (response: Response) => {
+      const url = new URL(response.url());
+      if (response.status() < 400 || !url.pathname.startsWith("/api/auth/")) return;
+      const summary = `${response.request().method()} ${url.pathname} -> ${response.status()}`;
+      authFailures.push(
+        response
+          .text()
+          .then((body) => `${summary}: ${body}`)
+          .catch(() => summary),
+      );
+    });
+    try {
+      await signIn(page, role);
+    } catch (error) {
+      const alert = page.getByRole("alert");
+      const visibleError = (await alert.isVisible().catch(() => false))
+        ? ((await alert.textContent())?.trim() ?? "<empty>")
+        : "<none>";
+      const responseErrors = (await Promise.all(authFailures)).join(" | ") || "<none>";
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `e2e: sign-in failed for ${role} at ${page.url()}; visible auth error: ${visibleError}; auth response errors: ${responseErrors}; ${reason}`,
+      );
+    }
     const token = await sessionToken(page);
     await context.storageState({ path: statePath(role) });
     await writeFile(path.join(AUTH_DIR, `${role}.token`), token);

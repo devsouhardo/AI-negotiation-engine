@@ -1918,6 +1918,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/testing/ping": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ping
+     * @description Liveness for the test-only router itself; its presence is the ENV proof.
+     */
+    get: operations["ping_testing_ping_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/testing/run-jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Run Jobs
+     * @description Run every queued job to completion, the same way the worker would.
+     *
+     *     Repeats claim-and-process until the queue is empty, mirroring
+     *     ``app.jobs.worker.Worker``'s own dequeue/process pair exactly (including
+     *     re-fetching the claimed job in a fresh, transaction-free session before
+     *     ``process_job`` opens its own with ``with_tenant``) so a handler that
+     *     enqueues a follow-on job (the import/parse/normalize/scan pipeline) is
+     *     drained too, in the same call.
+     */
+    post: operations["run_jobs_testing_run_jobs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/testing/seed-status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Seed Status */
+    get: operations["seed_status_testing_seed_status_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/uploads": {
     parameters: {
       query?: never;
@@ -5817,6 +5881,14 @@ export interface components {
      */
     Role: "admin" | "buyer";
     /**
+     * RunJobsResponse
+     * @description How many jobs this drain actually ran.
+     */
+    RunJobsResponse: {
+      /** Ran */
+      ran: number;
+    };
+    /**
      * SavingsByResponse
      * @description Breakdown rows returned by one of the supported dimensions.
      */
@@ -5975,6 +6047,16 @@ export interface components {
       price: number;
       /** Responsiveness */
       responsiveness: number;
+    };
+    /**
+     * SeedStatus
+     * @description Whether the Harbor Fresh Foods dataset has been seeded.
+     */
+    SeedStatus: {
+      /** Seeded */
+      seeded: boolean;
+      /** Tenant */
+      tenant?: string | null;
     };
     /**
      * SendOut
@@ -12214,6 +12296,122 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TenantExportRead"][];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  ping_testing_ping_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  run_jobs_testing_run_jobs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunJobsResponse"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  seed_status_testing_seed_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SeedStatus"];
         };
       };
       /** @description Client error */

@@ -195,7 +195,7 @@ class Provider:
         mode = cassette_mode or os.getenv("AI_CASSETTES")
         if mode is None:
             mode = "replay" if os.getenv("PYTEST_CURRENT_TEST") else "off"
-        root = cassette_dir or Path(__file__).parents[3] / "tests" / "golden" / "cassettes"
+        root = cassette_dir or Path(__file__).parents[2] / "tests" / "golden" / "cassettes"
         self._cassettes = CassetteStore(root, mode)
 
     async def complete_structured[T: BaseModel](  # noqa: PLR0913 -- public gateway contract

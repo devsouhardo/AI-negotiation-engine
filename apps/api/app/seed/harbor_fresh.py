@@ -17,7 +17,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import DBAPIError
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -837,6 +838,33 @@ def _ensure_not_production(env: str) -> None:
         raise SeedRefused("refusing to seed a production environment")
 
 
+async def _real_auth_org_id(session: AsyncSession, slug: str) -> str | None:
+    """The auth service's own organization id for ``slug``, if it has seeded one.
+
+    The Better Auth service (``apps/auth``) and this API share one physical
+    Postgres (``AUTH_DATABASE_URL``/``DATABASE_URL`` both point at ``apron``
+    locally); its tables live in the ``auth`` schema, created by its own
+    migration, with ``id`` a real UUID it assigns on organization creation --
+    never the placeholder this seed used to invent. A tenant's
+    ``auth_org_id`` must equal that id or ``app.auth.principal``'s lookup
+    (``Tenant.auth_org_id == claims.org_id``) can never match, for any
+    tenant, no matter which order the two seed scripts run in.
+    """
+
+    try:
+        async with session.begin_nested():
+            result = await session.execute(
+                text("SELECT id FROM auth.organization WHERE slug = :slug"), {"slug": slug}
+            )
+            row = result.first()
+    except DBAPIError:
+        # The auth schema does not exist here (e.g. apron_test, which the auth
+        # service never migrates into): fall back to the seed-{slug} placeholder,
+        # same as when the auth service simply has not seeded this slug yet.
+        return None
+    return str(row[0]) if row is not None else None
+
+
 async def _tenant_lookup_or_create(session: AsyncSession, slug: str) -> tuple[Tenant, bool]:
     """Look up or create the non-scoped tenant before entering tenant RLS."""
 
@@ -845,13 +873,17 @@ async def _tenant_lookup_or_create(session: AsyncSession, slug: str) -> tuple[Te
     try:
         async with session.begin():
             tenant = await session.scalar(select(Tenant).where(Tenant.slug == slug))
+            real_auth_org_id = await _real_auth_org_id(session, slug)
             if tenant is not None:
+                if real_auth_org_id is not None and tenant.auth_org_id != real_auth_org_id:
+                    tenant.auth_org_id = real_auth_org_id
+                    await session.flush()
                 return tenant, False
             tenant = Tenant(
                 id=uuid5(_SEED_NAMESPACE, f"tenant:{slug}"),
                 name=DATASET.tenant.name,
                 slug=slug,
-                auth_org_id=f"seed-{slug}",
+                auth_org_id=real_auth_org_id or f"seed-{slug}",
                 ingest_key=f"seed-{slug}-ingest",
             )
             session.add(tenant)

@@ -1,0 +1,131 @@
+"""Test-only endpoints, mounted only when ``ENV`` is ``local`` or ``staging``.
+
+``GET /testing/ping`` and ``GET /testing/seed-status`` let e2e (issue 291)
+refuse to run against anything that looks like production before it does
+anything else -- see ``e2e/helpers/guard.ts`` and ``global-setup.ts``.
+``POST /testing/run-jobs`` drains the job queue to exhaustion, synchronously,
+in this request, so e2e never sleeps waiting for the worker container.
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings, get_settings
+from app.db.engine import get_engine
+from app.db.session import SessionLocal, get_session
+from app.jobs.queue import dequeue
+from app.jobs.registry import handlers
+from app.jobs.worker import Worker
+from app.models.job import Job
+from app.models.tenant import Tenant
+
+router = APIRouter(prefix="/testing", tags=["testing"])
+
+# Matches `make seed TENANT=harbor-fresh` (Makefile default) and the CLAUDE.md
+# "make seed # Harbor Fresh Foods dataset" contract; the same slug staging's
+# seed (issue 286) uses.
+_SEEDED_TENANT_SLUG = "harbor-fresh"
+
+_job_modules_imported = False
+
+
+def _import_job_modules() -> None:
+    """Import every job module once, for its handler-registration side effect.
+
+    The API process never imports these on its own -- only ``app.worker``'s
+    entrypoint does -- so without this, ``run_jobs`` below would find no
+    handlers to dispatch to.
+    """
+
+    global _job_modules_imported  # noqa: PLW0603 -- import-once guard, same shape as a cache
+    if _job_modules_imported:
+        return
+    import app.jobs.classify_reply  # noqa: PLC0415 -- imported lazily so a prod boot never pays for it
+    import app.jobs.cleanup  # noqa: PLC0415
+    import app.jobs.fx  # noqa: PLC0415
+    import app.jobs.handlers  # noqa: PLC0415
+    import app.jobs.import_tabular  # noqa: PLC0415
+    import app.jobs.normalize  # noqa: PLC0415
+    import app.jobs.parse_document  # noqa: PLC0415
+    import app.jobs.pipeline  # noqa: PLC0415
+    import app.jobs.realize_savings  # noqa: PLC0415
+    import app.jobs.retention  # noqa: PLC0415
+    import app.jobs.scan_opportunities  # noqa: PLC0415
+    import app.jobs.supplier_score  # noqa: PLC0415
+    import app.jobs.tenant_delete  # noqa: PLC0415
+    import app.jobs.tenant_export  # noqa: PLC0415, F401 -- side-effect import registers job handlers
+
+    _job_modules_imported = True
+
+
+@router.get("/ping")
+async def ping(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, object]:
+    """Liveness for the test-only router itself; its presence is the ENV proof."""
+
+    return {"ok": True, "env": settings.ENV}
+
+
+class SeedStatus(BaseModel):
+    """Whether the Harbor Fresh Foods dataset has been seeded."""
+
+    seeded: bool
+    tenant: str | None = None
+
+
+@router.get("/seed-status", response_model=SeedStatus)
+async def seed_status(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> SeedStatus:
+    tenant = await session.scalar(select(Tenant).where(Tenant.slug == _SEEDED_TENANT_SLUG))
+    if tenant is None:
+        return SeedStatus(seeded=False)
+    return SeedStatus(seeded=True, tenant=tenant.name)
+
+
+class RunJobsResponse(BaseModel):
+    """How many jobs this drain actually ran."""
+
+    ran: int
+
+
+@router.post("/run-jobs", response_model=RunJobsResponse)
+async def run_jobs() -> RunJobsResponse:
+    """Run every queued job to completion, the same way the worker would.
+
+    Repeats claim-and-process until the queue is empty, mirroring
+    ``app.jobs.worker.Worker``'s own dequeue/process pair exactly (including
+    re-fetching the claimed job in a fresh, transaction-free session before
+    ``process_job`` opens its own with ``with_tenant``) so a handler that
+    enqueues a follow-on job (the import/parse/normalize/scan pipeline) is
+    drained too, in the same call.
+    """
+
+    _import_job_modules()
+    names = list(handlers().keys())
+    if not names:
+        return RunJobsResponse(ran=0)
+
+    worker = Worker(worker_id="e2e-run-jobs")
+    engine = get_engine()
+    ran = 0
+    while True:
+        async with SessionLocal(bind=engine) as session, session.begin():
+            claimed = await dequeue(session, worker.worker_id, names)
+        if claimed is None:
+            break
+        job_id = claimed.id
+        async with SessionLocal(bind=engine) as session:
+            job = await session.get(Job, job_id)
+            if job is None:
+                continue
+            await session.commit()
+            await worker.process_job(session, job)
+        ran += 1
+    return RunJobsResponse(ran=ran)
+
+
+__all__ = ["router"]

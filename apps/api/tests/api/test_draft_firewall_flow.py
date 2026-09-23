@@ -353,6 +353,44 @@ async def test_remove_claim_action_unblocks_and_resolves(
 
 
 @pytest.mark.asyncio
+async def test_edit_removing_fabricated_number_auto_resolves_review(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """The buyer's own edit (not the review queue's remove_claim action) is the
+    other way a blocked draft becomes clean again, and it must auto-resolve
+    the open review item the same way (issue 291's e2e journey exercises
+    exactly this path: editing the draft in the negotiation workspace)."""
+
+    tenant, negotiation, message, _claim_id, _evidence_id = await _ok_setup(db, "auto-resolve")
+    headers = _headers(tenant, auth_headers)
+    blocked = await client.put(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=headers,
+        json={"body": "You quoted 0.468 per unit. We also expect an extra 0.61 discount."},
+    )
+    assert blocked.status_code == 200
+    assert blocked.json()["status"] == "blocked"
+    review = await _review_item(db, tenant, message.id)
+    assert review is not None
+    assert review.status == ReviewStatus.OPEN.value
+
+    cleaned = await client.put(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=headers,
+        json={"body": "You quoted 0.468 per unit."},
+    )
+
+    assert cleaned.status_code == 200
+    assert cleaned.json()["status"] == "draft"
+    assert cleaned.json()["firewall_result"]["ok"] is True
+
+    resolved = await _review_item(db, tenant, message.id)
+    assert resolved is not None
+    assert resolved.status == ReviewStatus.RESOLVED.value
+    assert resolved.resolution == {"action": "system_recheck_passed"}
+
+
+@pytest.mark.asyncio
 async def test_recheck_after_do_not_cite_toggle_changes_excluded_claims(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
