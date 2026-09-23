@@ -59,7 +59,7 @@ plan/            issues.yaml (spec), issues/*.md (bodies), build_issues.py (GitH
 
 ```
 make dev     # scripts/dev-local.sh up: compose infra, api, worker, web in one tmux session
-make check   # ruff, mypy, tsc, eslint, check_rls, scripts/lint/boundaries.py
+make check   # ruff, mypy, tsc, eslint, check_rls, apps/api/scripts/check_ai_imports.py, scripts/lint/boundaries.py
 make test    # api unit + api + rls, web vitest
 make e2e     # the e2e/ suite with real accounts against the seeded stack
 make seed    # Harbor Fresh Foods dataset

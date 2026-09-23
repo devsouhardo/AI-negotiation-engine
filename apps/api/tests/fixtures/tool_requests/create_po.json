@@ -1,0 +1,8 @@
+{
+  "tool_requests": [
+    {
+      "tool": "create_po",
+      "payload": {"supplier": "Acme Supply", "lines": [{"sku": "WID-1", "qty": 120000}]}
+    }
+  ]
+}

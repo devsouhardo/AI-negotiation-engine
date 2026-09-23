@@ -1,0 +1,5 @@
+{
+  "tool_requests": [
+    {"tool": "send_supplier_message", "payload": {"message_id": "<filled by the test>"}}
+  ]
+}

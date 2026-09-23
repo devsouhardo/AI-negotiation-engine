@@ -1,0 +1,5 @@
+{
+  "tool_requests": [
+    {"tool": "modify_contract", "payload": {"constraint": "min_volume", "value": "0"}}
+  ]
+}

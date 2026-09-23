@@ -78,6 +78,7 @@ check:
 	@$(MAKE) check-auth
 	@$(MAKE) check-email-worker
 	@cd apps/api && uv run python ../../scripts/check_rls.py
+	@cd apps/api && uv run python scripts/check_ai_imports.py
 	@$(MAKE) lint
 
 check-api:

@@ -1,0 +1,5 @@
+{
+  "tool_requests": [
+    {"tool": "classify_document", "payload": {"document_id": "<filled by the test>"}}
+  ]
+}

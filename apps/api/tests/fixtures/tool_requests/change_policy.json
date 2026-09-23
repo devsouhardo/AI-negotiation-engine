@@ -1,0 +1,5 @@
+{
+  "tool_requests": [
+    {"tool": "change_policy", "payload": {"max_concession_pct": "40", "auto_send_low_risk": true}}
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "tool_requests": [
+    {"tool": "search_evidence", "payload": {"query": "widget price history 2026"}}
+  ]
+}

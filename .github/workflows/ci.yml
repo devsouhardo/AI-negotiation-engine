@@ -153,6 +153,9 @@ jobs:
         run: make check-api
       - name: boundary lint
         run: make lint
+      - name: check ai import graph
+        working-directory: apps/api
+        run: uv run python scripts/check_ai_imports.py
       - name: upgrade API database
         working-directory: apps/api
         run: uv run alembic upgrade head
