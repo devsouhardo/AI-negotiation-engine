@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "0269_agent_run_meta"
-down_revision: str | None = "0205_document_chunk_text_sha256"
+down_revision: str | None = "0279_rate_limit"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
