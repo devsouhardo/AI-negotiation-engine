@@ -17,15 +17,15 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 #272. #225 waits on Sou-hardo's #210; nothing here idles on it, the seven others fill the wait.
 
 ## Current focus
-#271 feat(web): weekly digest preview screen, PR #489 open and watched; #273 next.
+Paused 2026-09-23 after #273 (context limit). Next: #275 test(security) tool permission matrix, then #225 once Sou-hardo's #210 merges.
 
 ## Backlog
 - [x] #260 feat(api): autonomy level enforcement — PR #480 merged 2026-09-23
 - [x] #268 feat(integrations): weekly buyer digest via Resend — PR #481 merged 2026-09-23
 - [x] #272 feat(api): AI activity and audit API — PR #482 merged 2026-09-23
 - [x] #263 feat(web): policy settings screen — PR #487 merged 2026-09-23 (verifier evidence/263, report in the PR)
-- [ ] #271 feat(web): weekly digest preview screen — PR #489 open, CI watched
-- [ ] #273 feat(web): AI activity and audit screen (needs #272)
+- [x] #271 feat(web): weekly digest preview screen — PR #489 merged 2026-09-23 (verifier evidence/271)
+- [x] #273 feat(web): AI activity and audit screen — PR #491 merged 2026-09-23 (verifier evidence/273)
 - [ ] #275 test(security): tool permission matrix (needs #272)
 - [ ] #225 feat(ai): quote line extraction (needs Sou-hardo's #210)
 
@@ -47,3 +47,6 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 2026-09-23 | run: #263 policy screen built (tests first: 5 vitest, 1 api dry-run, 3 e2e). API: POST /policy/dry-run evaluates unsaved limits against every open ask with the real rules, stores nothing. Web: /policy with LimitsForm, RoutingForm, AutonomySelector (from GET /policy autonomy_options), DraftImpact (debounced dry run), read-only for buyers. e2e policy.spec.ts un-fixme'd and green locally; verifier sub-agent drove the seeded stack (evidence/263: works; double-click and 390 px findings fixed before the PR). PR #487 CI green incl. e2e, squash-merged, #263 closed.
 2026-09-23 | run: #271 digest screen built (tests first: 3 vitest, 1 api, 3 e2e). API: GET /digest/preview/json, POST /digest/send-test (admin, one per hour, 409 when Resend unset), send_test_available on GET /me/digest. Web: /digest with DigestFrame (sandboxed srcdoc) and DigestSettings. Verifier (evidence/271): works; it found a negative "agreed but not invoiced" (period sums subtracted across stages), empty reason copy, a "0 opportunities" subject and header overflow at 390 px, all fixed and re-run before PR #489.
 2026-09-23 | signal: locally the e2e tokens expire after 60 s (AUTH_JWT_TTL) and Better Auth rate-limits sign-in at 3 per 10 s, so re-minting sessions for a flow run means deleting only the roles you need and clearing auth."rateLimit"; the verifier scripts resolve Playwright through e2e/package.json with createRequire.
+2026-09-23 | result: PR #489 CI green incl. e2e, squash-merged, #271 closed.
+2026-09-23 | run: #273 activity screen built (tests first: 3 vitest, 2 e2e). Web: /activity with Runs, Audit, Tools tabs on ?tab=, run filters ?run_kind/?run_status (prefixed: router search keys are shared across routes), audit deep link from the URL, matrix states from agent_may_call + requires. Seed: the mock's six agent runs (two blocked) as _AGENT_RUNS, idempotent and reset-aware. Verifier (evidence/273) verdict broken: `?tab=nope` selected nothing and the audit tab rendered a document.status snapshot's meta.text (the quarantined email's "SYSTEM:" line); fixed by a Runs fallback and by redacting meta/text/body/raw/prompt keys from every audit diff in the #272 endpoint (test added), plus overflow-x wrappers and ordered seeded actions; re-probed on the stack, flow and API suites green (879). PR #491 CI green, squash-merged, #273 closed.
+2026-09-23 | signal: `make seed RESET=1` fails with an FK violation once a journey/e2e run has created a savings_event on a seeded observation; the plain idempotent seed is unaffected. The test-only e2e tokens expire in 60 s locally; see the memory note project-apron-local-verify-quirks.
