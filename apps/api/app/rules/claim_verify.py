@@ -188,6 +188,8 @@ def recalculate(claim: Claim, context: FirewallContext) -> Decimal | None:
     if claim.kind is not ClaimKind.DERIVED or claim.derivation is None:
         return None
     derivation = claim.derivation
+    if not derivation.currency:
+        return None
     inputs = derivation.inputs
     try:
         if derivation.op == "landed_price":

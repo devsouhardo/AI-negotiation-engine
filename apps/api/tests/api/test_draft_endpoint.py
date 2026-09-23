@@ -286,6 +286,31 @@ def _raw_quote_draft(quote_evidence_id: UUID, target_price: Decimal) -> Draft:
     )
 
 
+def _derived_draft(evidence_id: UUID, number: str, target_price: Decimal) -> Draft:
+    return Draft(
+        subject="Pricing proposal",
+        body=(
+            f"The landed price is {number} per unit. Our target is {target_price} per unit; "
+            "please confirm you can meet it."
+        ),
+        claims=[
+            DraftClaim(
+                text=f"The landed price is {number} per unit",
+                evidence_id=f"E-{evidence_id}",
+                number=number,
+                kind="derived",
+                operation="landed_price",
+            ),
+            DraftClaim(
+                text=f"Our target is {target_price} per unit",
+                evidence_id="E-target",
+                number=str(target_price),
+                kind="target",
+            ),
+        ],
+    )
+
+
 @pytest.mark.asyncio
 async def test_normalized_quote_draft_uses_raw_price_for_present_claim(
     app: FastAPI,
@@ -331,7 +356,209 @@ async def test_normalized_quote_draft_uses_raw_price_for_present_claim(
     assert body["firewall_result"]["ok"] is True
     rendered = _rendered_text(models.calls[0])
     assert "supplier quoted unit price: 0.550000 USD per unit" in rendered
-    assert "supplier quote landed unit price: 0.488333 USD per unit" not in rendered
+    assert "supplier landed unit price: 0.488333 USD per unit" in rendered
+
+
+@pytest.mark.asyncio
+async def test_normalized_baseline_draft_converts_to_verified_derived_claim(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "normalized-baseline")
+    _apex, meridian = await _suppliers(db, tenant)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        recipient=meridian,
+        target_price=Decimal("0.455"),
+        walk_away_price=Decimal("0.489"),
+    )
+    opportunity_id = negotiation.opportunity_id
+    assert opportunity_id is not None
+    baseline_evidence_id = await _price_evidence(
+        db,
+        tenant,
+        meridian,
+        quoted_price=Decimal("0.520000"),
+        normalized_unit_price=Decimal("0.488333"),
+    )
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=baseline_evidence_id,
+        role=EvidenceRole.BASELINE,
+    )
+    models = _install_fake_provider(
+        app, _derived_draft(baseline_evidence_id, "0.49", Decimal("0.455"))
+    )
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "draft"
+    assert body["firewall_result"]["ok"] is True
+    baseline_claim = next(
+        claim for claim in body["claims"] if claim["evidence_id"] == str(baseline_evidence_id)
+    )
+    assert baseline_claim["kind"] == "derived"
+    assert baseline_claim["derivation"] == {
+        "op": "landed_price",
+        "inputs": {"baseline_price": "0.488333"},
+        "currency": "USD",
+    }
+    rendered = _rendered_text(models.calls[0])
+    assert "baseline quoted unit price: 0.520000 USD per unit" in rendered
+    assert "baseline landed unit price: 0.488333 USD per unit" in rendered
+
+
+@pytest.mark.asyncio
+async def test_landed_quote_draft_converts_to_rules_derivation_and_verifies(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "derived-quote")
+    _apex, meridian = await _suppliers(db, tenant)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        recipient=meridian,
+        target_price=Decimal("0.455"),
+        walk_away_price=Decimal("0.489"),
+    )
+    opportunity_id = negotiation.opportunity_id
+    assert opportunity_id is not None
+    quote_evidence_id = await _price_evidence(
+        db,
+        tenant,
+        meridian,
+        quoted_price=Decimal("0.550000"),
+        normalized_unit_price=Decimal("0.488333"),
+    )
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=quote_evidence_id,
+        role=EvidenceRole.QUOTE,
+    )
+    models = _install_fake_provider(
+        app, _derived_draft(quote_evidence_id, "0.49", Decimal("0.455"))
+    )
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "draft"
+    assert body["firewall_result"]["ok"] is True
+    quote_claim = next(
+        claim for claim in body["claims"] if claim["evidence_id"] == str(quote_evidence_id)
+    )
+    assert quote_claim["kind"] == "derived"
+    assert quote_claim["derivation"] == {
+        "op": "landed_price",
+        "inputs": {"price": "0.488333"},
+        "currency": "USD",
+    }
+    rendered = _rendered_text(models.calls[0])
+    assert "supplier quoted unit price: 0.550000 USD per unit" in rendered
+    assert "supplier landed unit price: 0.488333 USD per unit" in rendered
+
+
+@pytest.mark.asyncio
+async def test_derived_claim_without_normalized_evidence_stays_blocked(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, quote_evidence_id = await _setup(db, "malformed-derived")
+    _install_fake_provider(app, _derived_draft(quote_evidence_id, "0.468", Decimal("0.455")))
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "blocked"
+    assert body["firewall_result"]["ok"] is False
+    quote_claim = next(
+        claim for claim in body["claims"] if claim["evidence_id"] == str(quote_evidence_id)
+    )
+    assert quote_claim["derivation"] is None
+    assert body["firewall_result"]["claims"][0]["reason"] == "no evidence"
+
+
+@pytest.mark.asyncio
+async def test_normalized_number_cannot_be_fabricated_as_present_claim(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "fabricated-present-normalized")
+    _apex, meridian = await _suppliers(db, tenant)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        recipient=meridian,
+        target_price=Decimal("0.455"),
+        walk_away_price=Decimal("0.489"),
+    )
+    opportunity_id = negotiation.opportunity_id
+    assert opportunity_id is not None
+    quote_evidence_id = await _price_evidence(
+        db,
+        tenant,
+        meridian,
+        quoted_price=Decimal("0.550000"),
+        normalized_unit_price=Decimal("0.488333"),
+    )
+    await _link_opportunity(
+        db,
+        tenant,
+        opportunity_id=opportunity_id,
+        evidence_id=quote_evidence_id,
+        role=EvidenceRole.QUOTE,
+    )
+    fabricated = Draft(
+        subject="Pricing proposal",
+        body="You quoted 0.488333 per unit.",
+        claims=[
+            DraftClaim(
+                text="You quoted 0.488333 per unit",
+                evidence_id=f"E-{quote_evidence_id}",
+                number="0.488333",
+                kind="quoted",
+            )
+        ],
+    )
+    _install_fake_provider(app, fabricated)
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "blocked"
+    assert body["firewall_result"]["ok"] is False
+    assert body["firewall_result"]["claims"][0]["reason"] == "number not in source"
 
 
 @pytest.mark.asyncio

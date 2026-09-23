@@ -36,6 +36,8 @@ from app.services.review import route_to_review
 
 __all__ = ["CheckedClaim", "ClaimStatus", "FirewallResult", "check"]
 
+_CURRENCY_CODE_LENGTH = 3
+
 
 class ClaimStatus(StrEnum):
     """The per-claim verdict the firewall reaches."""
@@ -65,7 +67,9 @@ class FirewallResult:
     claims: tuple[CheckedClaim, ...]
 
 
-def _resolved_derivation(claim: Claim, chain: list[EvidenceItem]) -> Claim:
+def _resolved_derivation(  # noqa: PLR0912 -- supported derivation roles are explicit
+    claim: Claim, chain: list[EvidenceItem]
+) -> Claim:
     """Overwrite a derived claim's price inputs with values read from its evidence chain.
 
     ``baseline_price`` and ``price`` are the numbers a false saving hides
@@ -75,6 +79,46 @@ def _resolved_derivation(claim: Claim, chain: list[EvidenceItem]) -> Claim:
 
     if claim.derivation is None:
         return claim
+    if claim.derivation.op == "landed_price":
+        # Landed-price drafts are reconstructed from the one evidence item
+        # they cite. This intentionally discards every persisted input and
+        # currency value so a recheck can never trust model-shaped JSON.
+        matched = next((item for item in chain if item.evidence_id == claim.evidence_id), None)
+        if matched is None:
+            return dataclasses.replace(
+                claim,
+                derivation=dataclasses.replace(claim.derivation, inputs={}, currency=""),
+            )
+        normalized = matched.source_summary.get("normalized_unit_price")
+        currency = matched.source_summary.get("currency")
+        if not isinstance(normalized, Decimal) or not normalized.is_finite():
+            normalized = None
+        if (
+            not isinstance(currency, str)
+            or len(currency) != _CURRENCY_CODE_LENGTH
+            or not currency.isalpha()
+        ):
+            currency = ""
+        else:
+            currency = currency.upper()
+        if matched.role is EvidenceRole.BASELINE and normalized is not None:
+            inputs = {"baseline_price": normalized}
+        elif (
+            matched.role
+            in {
+                EvidenceRole.QUOTE,
+                EvidenceRole.ASSUMPTION,
+                EvidenceRole.CALC,
+            }
+            and normalized is not None
+        ):
+            inputs = {"price": normalized}
+        else:
+            inputs = {}
+        return dataclasses.replace(
+            claim,
+            derivation=dataclasses.replace(claim.derivation, inputs=inputs, currency=currency),
+        )
     inputs = dict(claim.derivation.inputs)
     for item in chain:
         price = price_from_summary(item.source_summary)

@@ -16,12 +16,13 @@ originate outside the tenant, so none of them is ever interpolated into a
 ``TrustedText`` block: that would smuggle a supplier-authored string into a
 block the model is told to trust, exactly the golden-rule-4 hole the
 evidence firewall (#242/#243) exists to close. Only a genuine ``Decimal``
-already sitting on the source row reaches a trusted line. Quote evidence is
-the direct-quote exception: its line uses only the source row's raw
-``quoted_price`` so a ``quoted``/present claim can pass the firewall's
-literal source-text check. Other roles use
-``app.services.evidence.price_from_summary``, the same field-priority lookup
-``app/services/firewall.py`` uses for deterministic derived calculations.
+already sitting on the source row reaches a trusted line. Quote evidence's
+raw value gets a direct-quote label so a ``quoted``/present claim can pass the
+firewall's literal source-text check; a second normalized line, when
+available, is explicitly labelled landed for a derived claim. Other roles
+expose their raw and normalized typed facts under the same distinction, and
+the service rebuilds derived inputs from the source summary rather than the
+model output.
 Every allowed item's ``quoted_text`` is still given to the model, but only
 inside an ``UntrustedText`` block, so the prompt's own instructions (never
 cite a number from an untrusted block unless a trusted line states it too)
@@ -41,10 +42,16 @@ from app.services.evidence import EvidenceItem, MessageEvidence, price_from_summ
 TARGET_EVIDENCE_ID = "E-target"
 
 # A fixed, code-written phrase per role -- never a source row's own text.
-_ROLE_LABELS: dict[EvidenceRole, str] = {
-    EvidenceRole.BASELINE: "baseline landed unit price",
+_RAW_ROLE_LABELS: dict[EvidenceRole, str] = {
+    EvidenceRole.BASELINE: "baseline quoted unit price",
     EvidenceRole.QUOTE: "supplier quoted unit price",
     EvidenceRole.CONTRACT: "contract price-adjustment cap",
+    EvidenceRole.ASSUMPTION: "assumed quoted unit price",
+    EvidenceRole.CALC: "calculated quoted unit price",
+}
+_NORMALIZED_ROLE_LABELS: dict[EvidenceRole, str] = {
+    EvidenceRole.BASELINE: "baseline landed unit price",
+    EvidenceRole.QUOTE: "supplier landed unit price",
     EvidenceRole.ASSUMPTION: "assumed landed unit price",
     EvidenceRole.CALC: "calculated landed unit price",
 }
@@ -55,19 +62,16 @@ def _evidence_label(item: EvidenceItem) -> str:
 
 
 def _evidence_number(item: EvidenceItem) -> Decimal | None:
-    """The one genuine ``Decimal`` fact ``item`` contributes, if any.
+    """A genuine ``Decimal`` fact ``item`` contributes, if any.
 
-    Quote evidence is shown as a literal supplier quote, so it must use only
-    the source row's raw ``quoted_price``. In particular, never fall through
-    to a normalized or invoice ``unit_price`` here: those values are derived
-    facts and cannot pass a present claim's raw-source verification. All
-    other price-bearing roles use the shared priority lookup that the
-    firewall's derived recalculation path uses; for a contract item with no
-    price field, the price-adjustment cap ``app.services.evidence`` already
-    validated into a plain ``Decimal`` at evidence-build time. Anything else
-    -- a document chunk backing an assumption or calc item with no numeric
-    field of its own -- contributes no trusted line at all, rather than one
-    built from its free text.
+    Quote evidence's raw value is selected for the PRESENT line; its
+    normalized value, when available, is separately selected for a DERIVED
+    line by ``_evidence_facts``. Other price-bearing roles use the shared
+    priority lookup; for a contract item with no price field, the
+    price-adjustment cap was already validated into a plain ``Decimal`` at
+    evidence-build time. Anything else -- a document chunk backing an
+    assumption or calc item with no numeric field of its own -- contributes no
+    trusted line at all, rather than one built from its free text.
     """
 
     if item.role is EvidenceRole.QUOTE:
@@ -84,18 +88,43 @@ def _evidence_number(item: EvidenceItem) -> Decimal | None:
     return None
 
 
+def _evidence_facts(item: EvidenceItem) -> list[tuple[str, Decimal]]:
+    """Return the typed facts this evidence item may expose to the model.
+
+    A source may carry both its raw quoted price and a service-computed
+    normalized price. They deliberately get separate labels: the former can
+    support a PRESENT claim, while the latter can support only a DERIVED claim
+    whose inputs are rebuilt by ``draft_claims`` from the source summary.
+    """
+
+    if item.role is EvidenceRole.CONTRACT:
+        number = _evidence_number(item)
+        return [] if number is None else [(_RAW_ROLE_LABELS[item.role], number)]
+
+    raw = item.source_summary.get("quoted_price")
+    if not isinstance(raw, Decimal):
+        raw = item.source_summary.get("unit_price")
+    normalized = item.source_summary.get("normalized_unit_price")
+    facts: list[tuple[str, Decimal]] = []
+    if isinstance(raw, Decimal):
+        facts.append((_RAW_ROLE_LABELS[item.role], raw))
+    if isinstance(normalized, Decimal) and normalized != raw:
+        facts.append((_NORMALIZED_ROLE_LABELS[item.role], normalized))
+    if not facts and isinstance(normalized, Decimal):
+        facts.append((_NORMALIZED_ROLE_LABELS[item.role], normalized))
+    return facts
+
+
 def _format_number(role: EvidenceRole, number: Decimal, currency: str) -> str:
     if role is EvidenceRole.CONTRACT:
         return f"{number * 100}%"
     return f"{number} {currency} per unit"
 
 
-def _numeric_items(evidence: MessageEvidence) -> list[tuple[EvidenceItem, Decimal]]:
-    items = []
+def _numeric_items(evidence: MessageEvidence) -> list[tuple[EvidenceItem, str, Decimal]]:
+    items: list[tuple[EvidenceItem, str, Decimal]] = []
     for item in evidence.allowed:
-        number = _evidence_number(item)
-        if number is not None:
-            items.append((item, number))
+        items.extend((item, label, number) for label, number in _evidence_facts(item))
     return items
 
 
@@ -103,15 +132,14 @@ def allowed_evidence_ids(evidence: MessageEvidence) -> set[str]:
     """Every id the draft prompt actually lists, including the synthetic target id.
 
     An allowed evidence item with no extractable numeric fact never gets a
-    trusted line (see ``_evidence_number``), so it is never listed here
+    trusted line (see ``_evidence_facts``), so it is never listed here
     either: the model cannot cite an id it was never shown.
     """
 
-    return {_evidence_label(item) for item, _ in _numeric_items(evidence)} | {TARGET_EVIDENCE_ID}
+    return {_evidence_label(item) for item, _, _ in _numeric_items(evidence)} | {TARGET_EVIDENCE_ID}
 
 
-def _evidence_line(item: EvidenceItem, number: Decimal, currency: str) -> str:
-    label = _ROLE_LABELS[item.role]
+def _evidence_line(item: EvidenceItem, label: str, number: Decimal, currency: str) -> str:
     return f"[{_evidence_label(item)}] {label}: {_format_number(item.role, number, currency)}"
 
 
@@ -128,7 +156,10 @@ def _context_block(*, round: int, buyer_name: str, tenant_name: str) -> str:
 
 
 def _evidence_block(evidence: MessageEvidence, target: Decimal, currency: str) -> str:
-    lines = [_evidence_line(item, number, currency) for item, number in _numeric_items(evidence)]
+    lines = [
+        _evidence_line(item, label, number, currency)
+        for item, label, number in _numeric_items(evidence)
+    ]
     lines.append(_target_line(target, currency))
     return "Evidence you may cite, each with an id, a description and its exact number:\n" + (
         "\n".join(lines)
