@@ -10,6 +10,7 @@ import signal
 
 import app.jobs.classify_reply
 import app.jobs.cleanup
+import app.jobs.embed_document
 import app.jobs.fx
 import app.jobs.handlers
 import app.jobs.import_tabular

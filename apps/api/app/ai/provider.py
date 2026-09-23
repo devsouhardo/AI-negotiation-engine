@@ -330,6 +330,55 @@ class Provider:
             )
         return self._client
 
+    def is_retryable(self, error: Exception) -> bool:
+        """Expose the provider's transient-error policy to specialized calls."""
+
+        return _is_retryable(error)
+
+    async def embed_content(
+        self,
+        *,
+        model: str,
+        texts: list[str],
+        task: Literal["RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY"],
+        output_dimensionality: int,
+    ) -> genai_types.EmbedContentResponse:
+        """Send one embedding request through this provider's shared client."""
+
+        return await self.client().aio.models.embed_content(
+            model=model,
+            contents=cast("genai_types.ContentListUnion", texts),
+            config=genai_types.EmbedContentConfig(
+                task_type=task,
+                output_dimensionality=output_dimensionality,
+            ),
+        )
+
+    async def record_embedding_usage(  # noqa: PLR0913 -- usage and attribution fields are explicit
+        self,
+        *,
+        model: str,
+        subject: tuple[str, UUID] | None,
+        input_tokens: int,
+        duration_ms: int,
+        status: str = "ok",
+        error: str | None = None,
+    ) -> None:
+        """Write one embedding agent run with configured model pricing."""
+
+        cost = model_cost(model, input_tokens, 0, raw=self.settings.AI_PRICING_JSON)
+        await self._write_agent_run(
+            prompt=Prompt(name="embed", version="1", system_text=""),
+            model=model,
+            subject=subject,
+            input_tokens=input_tokens,
+            output_tokens=0,
+            cost=cost,
+            duration_ms=duration_ms,
+            status=status,
+            error=error,
+        )
+
     async def _generate[T: BaseModel](  # noqa: PLR0913 -- SDK request fields are explicit
         self,
         *,

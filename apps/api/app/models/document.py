@@ -1,5 +1,6 @@
 """Stored source documents and their searchable text chunks."""
 
+import hashlib
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from enum import StrEnum
@@ -19,6 +20,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.engine.default import DefaultExecutionContext
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import UserDefinedType
 
@@ -203,6 +205,11 @@ class Document(TimestampMixin, TenantMixin, Base):
         return cls(tenant_id=tenant_id, **values)
 
 
+def _text_sha256_default(context: DefaultExecutionContext) -> str:
+    text_value = cast("str", context.get_current_parameters()["text"])  # type: ignore[no-untyped-call]
+    return hashlib.sha256(text_value.encode("utf-8")).hexdigest()
+
+
 class DocumentChunk(TimestampMixin, TenantMixin, Base):
     """One searchable text span and its optional embedding."""
 
@@ -217,6 +224,7 @@ class DocumentChunk(TimestampMixin, TenantMixin, Base):
     char_start: Mapped[int] = mapped_column(Integer, nullable=False)
     char_end: Mapped[int] = mapped_column(Integer, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    text_sha256: Mapped[str] = mapped_column(Text, nullable=False, default=_text_sha256_default)
     embedding: Mapped[list[float] | None] = mapped_column(EmbeddingVector(1024))
     tsv: Mapped[str] = mapped_column(
         TSVECTOR,

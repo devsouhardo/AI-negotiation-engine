@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import PostgresDsn, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DOCUMENT_EMBED_DIMS = 1024
+
 
 class Settings(BaseSettings):
     # env_ignore_empty: Doppler keeps every name in every config, so an optional
@@ -55,7 +57,8 @@ class Settings(BaseSettings):
     AI_MODEL: str
     AI_MODEL_FAST: str | None = None
     AI_EMBED_MODEL: str | None = None
-    AI_EMBED_DIMS: int | None = None
+    AI_EMBED_DIMS: int = 1024
+    AI_EMBED_BATCH: int = 100
     AI_PRICING_JSON: str | None = None
 
     RESEND_API_KEY: SecretStr | None = None
@@ -86,6 +89,16 @@ class Settings(BaseSettings):
     def require_local_test_database(self) -> "Settings":
         if self.ENV == "local" and self.DATABASE_URL_TEST is None:
             raise ValueError("Missing required setting: DATABASE_URL_TEST")
+        return self
+
+    @model_validator(mode="after")
+    def require_embedding_configuration(self) -> "Settings":
+        if self.AI_EMBED_DIMS != _DOCUMENT_EMBED_DIMS:
+            raise ValueError(
+                "AI_EMBED_DIMS must be 1024 to match document_chunk.embedding vector(1024)"
+            )
+        if self.AI_EMBED_BATCH <= 0:
+            raise ValueError("AI_EMBED_BATCH must be a positive integer")
         return self
 
 
