@@ -350,3 +350,7 @@ Refs: plan/issues/128.md, https://github.com/ledgercross-team/APRON/issues/276.
 ## 2026-09-23 · siam-lane: #275 tool permission matrix merged · #security #ai #loop
 What: PR #497 adds the dispatch registry (app/ai/tools.py), Provider.dispatch_tool_requests, the ai import-graph gate in make check and CI, and the static plus runtime permission tests; #275 closed. Loop moves to #225 quote extraction.
 Refs: loops/siam-lane/README.md, apps/api/app/ai/tools.py, apps/api/scripts/check_ai_imports.py, PR #497.
+
+## 2026-09-23 · siam-lane: #225 quote extraction merged, lane complete · #ai #backend #loop
+What: PR #499 adds the quote/invoice extractor: string-and-span proposals, deterministic post-checks in app/rules/quote_checks.py, quote_ingest persistence with evidence rows, extract_document dispatch, 25 golden cases with live-recorded cassettes, tests/golden in make test-api. All eight siam-lane issues are merged.
+Refs: loops/siam-lane/README.md, apps/api/app/jobs/extract_document.py, apps/api/tests/golden/extract_quote/, PR #499.

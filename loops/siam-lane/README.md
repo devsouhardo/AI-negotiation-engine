@@ -17,7 +17,7 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 #272. #225 waits on Sou-hardo's #210; nothing here idles on it, the seven others fill the wait.
 
 ## Current focus
-#275 merged 2026-09-23. Next: #225 feat(ai) quote line extraction (its blockers #203, #204, #183, #210 are all closed; Vertex is live again, so cassettes can be recorded).
+All eight issues merged as of 2026-09-23 (#225 was the last, PR #499). The loop's charter is complete; keep it for follow-ups on these issues (review-bot findings, #226 quote comparison picking up quote_line rows, #294 listing the #275 tests in docs/GATES.md).
 
 ## Backlog
 - [x] #260 feat(api): autonomy level enforcement — PR #480 merged 2026-09-23
@@ -27,7 +27,7 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 - [x] #271 feat(web): weekly digest preview screen — PR #489 merged 2026-09-23 (verifier evidence/271)
 - [x] #273 feat(web): AI activity and audit screen — PR #491 merged 2026-09-23 (verifier evidence/273)
 - [x] #275 test(security): tool permission matrix — PR #497 merged 2026-09-23
-- [ ] #225 feat(ai): quote line extraction (#210 merged 2026-09-23 as PR #494)
+- [x] #225 feat(ai): quote line extraction — PR #499 merged 2026-09-23 (25 golden cases, cassettes recorded live)
 
 ## Evidence & analysis
 (none yet)
@@ -53,3 +53,5 @@ Order: #260, #268, #272 are independent. #263 needs #260. #271 needs #268. #273 
 2026-09-23 | run: #275 tool permission matrix built (tests first: 6 static + 7 runtime, 6 fixture outputs). app/ai/tools.py is the dispatch registry (seven model-facing tools, allowed_callers, mutates) and dispatch() records every request as an agent_action row, denying unknown tools and wrong callers with allowed=false, output {"error": "tool_not_permitted"} and an audit tool_denied row; it executes nothing. Provider.dispatch_tool_requests delegates. scripts/check_ai_imports.py walks app/ with ast and fails on any transitive app.ai edge to purchase_orders, policy, contracts, routers or app.tools.send, wired into make check and CI. Names follow the code (purchase_orders, contracts, app.tools.send, app.services.negotiations), not the issue text. The screen matrix in app/tools/permissions.py keeps its "never" rows; the static test cross-checks the two. PR #497 CI green first pass incl. e2e, squash-merged, #275 closed.
 2026-09-23 | signal: tests/security (cross-tenant fuzz) and tests/rls cannot share a pytest process with tests/api: the fuzz app resolves tenants against its own session-scoped settings and every probe returns 403 once an api test has run first. CI runs them as separate jobs, so `make test-api` (tests/unit tests/api) is the local equivalent of the api job; run tests/security and tests/rls on their own.
 2026-09-23 | observation: Vertex AI is reachable again from dev (AI_CASSETTES=record on the ping test succeeded), so #225's golden cassettes can be recorded live. The re-recorded ping.json was reverted, not committed.
+2026-09-23 | run: #225 quote extraction built (tests first: 9 unit, 8 api, 25 golden). Model proposes strings plus page spans (app/schemas/quote_extraction.py: line row span, per-field spans, quote-wide facts on the header that a silent line inherits); app/rules/quote_checks.py post_check repairs miscounted offsets from the quoted text, refuses text not on the page, requires every number inside its span, checks totals (gross or net of a stated discount), currency symbol/code agreement and tax-inclusive wording next to a tax word; app/services/quote_ingest.py writes supplier_quote/quote_line (or invoice/invoice_line) plus one evidence row per line, skipping lines without unit/currency/price or under 80 confidence; app/jobs/extract_document.py replaces extract_stub and dispatches quote/invoice/contract (#498's job, merged mid-run and folded in during rebase). Cassettes for all 25 cases recorded live in three parallel ~8-case runs (~1 min per call); two schema revisions during the run (header-level tax/freight/MOQ, line-vs-header currency) meant re-recording once. tests/golden now runs in make test-api, which exposed a missing AI_MODEL_FAST in the CI api job (fixed in the same PR). PR #499 green incl. e2e, squash-merged, #225 closed.
+2026-09-23 | signal: the local flow specs journey and email-ingestion fail identically on main here (GET /mailboxes 404 because NYLAS_ENABLED is off in Doppler dev; the seeded Meridian negotiation is already past the journey's first step after earlier runs and `make seed RESET=1` cannot reset it). They are not evidence for or against a change locally; CI e2e is the gate. The local stack must be started with AI_CASSETTES=replay to match CI (see memory note).
