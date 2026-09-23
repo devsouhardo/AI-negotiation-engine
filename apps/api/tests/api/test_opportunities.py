@@ -24,6 +24,7 @@ from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
+from app.rules.savings import identified as identified_savings_of
 from app.seed.harbor_fresh import _reset_seeded, seed_tenant
 from app.services import opportunities as opportunities_service
 from sqlalchemy import delete, func, select
@@ -495,3 +496,25 @@ async def test_seed_scan_creates_expected_set(
     assert gloves_row.confidence in {"verified", "probable"}
     assert gloves_row.identified_savings is not None
     assert gloves_row.identified_savings > 0
+
+    # #467: the Meridian opportunity must size from the mock's declared
+    # 120,000-unit annual basis, genuinely source-linked (not the 2,000 units
+    # two invoices alone produced), and the money math must still be the
+    # deterministic rule -- not a hardcoded number.
+    assert gloves_row.annual_volume == Decimal("120000")
+    async with with_tenant(session, tenant.id):
+        baseline_observation = await session.get(
+            PriceObservation, gloves_row.baseline_observation_id
+        )
+        alternative = await session.get(QuoteLine, gloves_row.alternative_id)
+    assert baseline_observation is not None
+    assert baseline_observation.normalized_unit_price is not None
+    assert alternative is not None
+    assert alternative.normalized_unit_price is not None
+    expected_savings = identified_savings_of(
+        baseline_observation.normalized_unit_price,
+        alternative.normalized_unit_price,
+        gloves_row.annual_volume,
+        gloves_row.currency,
+    )
+    assert gloves_row.identified_savings == expected_savings

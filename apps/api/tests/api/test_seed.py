@@ -1,6 +1,7 @@
 """The Harbor Fresh Foods seed is complete, repeatable, and safe to reset."""
 
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -36,6 +37,7 @@ from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
 from app.seed.harbor_fresh import SeedRefused, _reset_seeded, _seed_id, seed_tenant
 from app.services import evidence as evidence_service
+from app.services import opportunities as opportunities_service
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -241,6 +243,32 @@ async def test_crestline_case_pack_unconfirmed(
         assert case is not None
         assert case.units_per_pack == 1000
         assert case.confirmed is False
+
+
+async def test_gloves_annual_volume_is_genuinely_source_linked(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    """ITM-1001's 120,000-unit annual basis comes from real invoice-linked rows.
+
+    #467: `_annual_volume()` only counts `PriceObservation` rows whose
+    `source_id` joins a real `InvoiceLine` (CLAUDE.md rule 6, provenance).
+    The mock declares 120,000 units/yr for gloves; the seed must create
+    genuine linked trailing rows that actually sum to that, not merely
+    claim the number in `ItemSeed.volume`.
+    """
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        item = await session.scalar(
+            select(CanonicalItem).where(
+                CanonicalItem.tenant_id == tenant.id,
+                CanonicalItem.name == "Nitrile gloves, medium",
+            )
+        )
+        assert item is not None
+        volume = await opportunities_service._annual_volume(
+            session, tenant.id, item.id, datetime.now(UTC)
+        )
+    assert volume == Decimal("120000")
 
 
 async def test_reset_removes_only_seeded_rows(
