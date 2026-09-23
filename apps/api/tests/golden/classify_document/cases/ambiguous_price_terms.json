@@ -1,0 +1,5 @@
+{
+  "case": "ambiguous_price_terms",
+  "text": "Commercial details\nPlease use the rates discussed on our call. The attached schedule applies to the next shipment, subject to the usual terms. No separate order or final offer is included in this message.",
+  "expected": {"kind": "quote", "ambiguous": true}
+}

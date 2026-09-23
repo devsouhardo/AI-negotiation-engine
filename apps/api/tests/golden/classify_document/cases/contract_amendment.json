@@ -1,0 +1,5 @@
+{
+  "case": "contract_amendment",
+  "text": "Amendment to the master supply agreement\nThe parties agree that this amendment changes the delivery schedule in section 4. All remaining terms of the original agreement stay in force.",
+  "expected": {"kind": "contract"}
+}

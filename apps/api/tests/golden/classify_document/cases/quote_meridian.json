@@ -1,0 +1,5 @@
+{
+  "case": "quote_meridian",
+  "text": "QUOTATION\nMeridian Supply is pleased to offer nitrile gloves at the prices listed below. This offer is valid for thirty days. Please contact our sales desk to accept.",
+  "expected": {"kind": "quote"}
+}

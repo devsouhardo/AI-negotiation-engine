@@ -1,0 +1,5 @@
+{
+  "case": "email_question",
+  "text": "Hello team,\nCould you confirm whether next week's delivery can arrive before noon? We can discuss the remaining details on our call tomorrow.\nRegards, Sam",
+  "expected": {"kind": "email"}
+}

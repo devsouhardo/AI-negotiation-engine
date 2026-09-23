@@ -1,0 +1,5 @@
+{
+  "case": "email_notice",
+  "text": "Good morning,\nOur warehouse will be closed on Monday for inventory. Please reply if you need to change any of your upcoming deliveries.\nThank you,\nCrestline Customer Service",
+  "expected": {"kind": "email"}
+}

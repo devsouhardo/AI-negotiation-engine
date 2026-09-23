@@ -1,0 +1,5 @@
+{
+  "case": "invoice_statement",
+  "text": "Accounts payable notice\nThis document requests payment for the shipment delivered last week. Reference invoice # 552901, due within thirty days of receipt.",
+  "expected": {"kind": "invoice"}
+}

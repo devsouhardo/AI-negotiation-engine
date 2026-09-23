@@ -1,0 +1,5 @@
+{
+  "case": "invoice_receivable",
+  "text": "Crestline Foodservice billing statement\nPlease remit payment by the due date shown below. Invoice number: CF-884173. Amount due reflects the goods delivered under your account.",
+  "expected": {"kind": "invoice"}
+}

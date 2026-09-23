@@ -1,0 +1,5 @@
+{
+  "case": "email_confirmation",
+  "text": "Hi Morgan,\nWe have received your purchase order and will confirm the shipping window later today. Thanks for sending the updated schedule.\nBest,\nRiley",
+  "expected": {"kind": "email"}
+}

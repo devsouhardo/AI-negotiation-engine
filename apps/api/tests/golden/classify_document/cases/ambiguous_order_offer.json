@@ -1,0 +1,5 @@
+{
+  "case": "ambiguous_order_offer",
+  "text": "Supply document\nThis document lists products, quantities, and proposed delivery dates for the buyer. It does not state whether the listed terms are an accepted purchase order or a supplier quotation.",
+  "expected": {"kind": "po", "ambiguous": true}
+}

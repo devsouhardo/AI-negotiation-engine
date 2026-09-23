@@ -1,0 +1,5 @@
+{
+  "case": "other_delivery_notice",
+  "text": "Warehouse delivery notice\nThe shipment has left our distribution center and is expected at the receiving dock tomorrow morning. Please have staff available to unload the truck.",
+  "expected": {"kind": "other"}
+}

@@ -1,0 +1,5 @@
+{
+  "case": "contract_supply",
+  "text": "Supply Agreement\nThis agreement is entered into by Apex Packaging and Harbor Fresh Foods. It defines the term, renewal, ordering obligations, and governing terms for ongoing supply.",
+  "expected": {"kind": "contract"}
+}

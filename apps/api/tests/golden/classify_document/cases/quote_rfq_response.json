@@ -1,0 +1,5 @@
+{
+  "case": "quote_rfq_response",
+  "text": "Response to request for quotation\nWe can supply the requested chicken breast and produce items. Our proposed pricing and delivery terms are included in the attached commercial schedule.",
+  "expected": {"kind": "quote"}
+}

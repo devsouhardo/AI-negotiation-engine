@@ -1,0 +1,5 @@
+{
+  "case": "contract_terms",
+  "text": "Commercial Terms and Conditions\nThese binding terms govern purchases placed by the buyer and accepted by the supplier. The parties agree to the following conditions for the duration of the relationship.",
+  "expected": {"kind": "contract"}
+}

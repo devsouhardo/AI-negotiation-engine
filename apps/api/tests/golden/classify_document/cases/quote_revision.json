@@ -1,0 +1,5 @@
+{
+  "case": "quote_revision",
+  "text": "Revised commercial proposal\nFollowing your request, we are submitting updated unit pricing for the listed foodservice products. Pricing is valid through October 31 and subject to confirmation.",
+  "expected": {"kind": "quote"}
+}

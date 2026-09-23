@@ -1,0 +1,5 @@
+{
+  "case": "other_tax_form",
+  "text": "Supplier tax information form\nPlease complete the business name, tax classification, and payment remittance fields, then return the signed form to our accounts department.",
+  "expected": {"kind": "other"}
+}

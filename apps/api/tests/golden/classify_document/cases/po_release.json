@@ -1,0 +1,5 @@
+{
+  "case": "po_release",
+  "text": "Order confirmation requested\nPurchase order PO-240781\nThe buyer authorizes the supplier to ship the listed goods and quantities. Confirm acceptance and provide the scheduled delivery date.",
+  "expected": {"kind": "po"}
+}

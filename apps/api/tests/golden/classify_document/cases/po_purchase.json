@@ -1,0 +1,5 @@
+{
+  "case": "po_purchase",
+  "text": "Purchase Order\nBuyer: Harbor Fresh Foods\nPlease fulfill this order for the quantities and delivery date listed below. This order is issued against our account and requires supplier confirmation.",
+  "expected": {"kind": "po"}
+}

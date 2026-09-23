@@ -1,0 +1,5 @@
+{
+  "case": "other_catalog",
+  "text": "2026 Product Catalog\nBrowse our full selection of packaging, janitorial, and foodservice products. Contact a sales representative for current availability and product specifications.",
+  "expected": {"kind": "other"}
+}

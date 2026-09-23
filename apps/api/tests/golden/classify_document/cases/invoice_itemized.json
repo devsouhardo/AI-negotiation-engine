@@ -1,0 +1,5 @@
+{
+  "case": "invoice_itemized",
+  "text": "Crestline billing advice\nBill to Harbor Fresh Foods. The following products were delivered and are payable now. Invoice No. 903144 is due on receipt.",
+  "expected": {"kind": "invoice"}
+}

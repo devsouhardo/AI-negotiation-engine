@@ -1,0 +1,5 @@
+{
+  "case": "po_blanket",
+  "text": "Blanket order release\nThis release authorizes shipment of the requested cases against the standing blanket order. Ship to the location shown and reference this purchase order on the packing slip.",
+  "expected": {"kind": "po"}
+}
