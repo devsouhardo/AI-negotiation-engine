@@ -15,6 +15,7 @@ import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as CreateOrganizationRouteImport } from './routes/create-organization'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as PolicyRouteImport } from './routes/policy'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ReviewRouteImport } from './routes/review'
@@ -65,6 +66,11 @@ const CreateOrganizationRoute = CreateOrganizationRouteImport.update({
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PolicyRoute = PolicyRouteImport.update({
+  id: '/policy',
+  path: '/policy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -181,6 +187,7 @@ export interface FileRoutesByFullPath {
   '/compare': typeof CompareRoute
   '/create-organization': typeof CreateOrganizationRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/review': typeof ReviewRoute
@@ -210,6 +217,7 @@ export interface FileRoutesByTo {
   '/compare': typeof CompareRoute
   '/create-organization': typeof CreateOrganizationRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/review': typeof ReviewRoute
@@ -240,6 +248,7 @@ export interface FileRoutesById {
   '/compare': typeof CompareRoute
   '/create-organization': typeof CreateOrganizationRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/review': typeof ReviewRoute
@@ -271,6 +280,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/create-organization'
     | '/forgot-password'
+    | '/policy'
     | '/privacy'
     | '/reset-password'
     | '/review'
@@ -300,6 +310,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/create-organization'
     | '/forgot-password'
+    | '/policy'
     | '/privacy'
     | '/reset-password'
     | '/review'
@@ -329,6 +340,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/create-organization'
     | '/forgot-password'
+    | '/policy'
     | '/privacy'
     | '/reset-password'
     | '/review'
@@ -359,6 +371,7 @@ export interface RootRouteChildren {
   CompareRoute: typeof CompareRoute
   CreateOrganizationRoute: typeof CreateOrganizationRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  PolicyRoute: typeof PolicyRoute
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ReviewRoute: typeof ReviewRoute
@@ -424,6 +437,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/policy': {
+      id: '/policy'
+      path: '/policy'
+      fullPath: '/policy'
+      preLoaderRoute: typeof PolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -583,6 +603,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompareRoute: CompareRoute,
   CreateOrganizationRoute: CreateOrganizationRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  PolicyRoute: PolicyRoute,
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ReviewRoute: ReviewRoute,

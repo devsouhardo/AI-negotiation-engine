@@ -1391,6 +1391,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/policy/dry-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Dry Run Policy
+     * @description Evaluate unsaved limits against every open ask; stores nothing.
+     *
+     *     The policy screen calls this with the form's current values so the
+     *     admin sees which drafts would fail before saving. The same rules the
+     *     target and firewall paths apply run here, on the persisted prices only.
+     */
+    post: operations["dry_run_policy_policy_dry_run_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/price-observations": {
     parameters: {
       query?: never;
@@ -3410,6 +3434,33 @@ export interface components {
             [key: string]: unknown;
           }[]
         | null;
+    };
+    /**
+     * DraftImpactOut
+     * @description One open ask re-evaluated against unsaved limits (#263's DraftImpact).
+     */
+    DraftImpactOut: {
+      /** Concession Pct */
+      concession_pct: string | null;
+      /** Item Name */
+      item_name: string;
+      /**
+       * Negotiation Id
+       * Format: uuid
+       */
+      negotiation_id: string;
+      /** Ok */
+      ok: boolean;
+      /** Reference Price */
+      reference_price: string | null;
+      /** State */
+      state: string;
+      /** Supplier Name */
+      supplier_name: string;
+      /** Target Price */
+      target_price: string;
+      /** Violations */
+      violations: components["schemas"]["ViolationOut"][];
     };
     /**
      * EvidenceItemOut
@@ -6827,6 +6878,17 @@ export interface components {
     VersionResponse: {
       /** Version */
       version: string;
+    };
+    /** ViolationOut */
+    ViolationOut: {
+      /** Actual */
+      actual: string | number | null;
+      /** Code */
+      code: string;
+      /** Detail */
+      detail: string;
+      /** Limit */
+      limit: string | number | null;
     };
   };
   responses: never;
@@ -10806,6 +10868,57 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["NegotiationPolicyRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  dry_run_policy_policy_dry_run_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NegotiationPolicyUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DraftImpactOut"][];
         };
       };
       /** @description Validation Error */

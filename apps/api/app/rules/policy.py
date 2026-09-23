@@ -104,7 +104,9 @@ class PolicyResult:
     violations: tuple[Violation, ...]
 
 
-def _concession_pct(price: Decimal, reference_price: Decimal) -> Decimal:
+def concession_pct(price: Decimal, reference_price: Decimal) -> Decimal:
+    """The ask as a percentage below the reference price, two places."""
+
     return ((reference_price - price) / reference_price * _HUNDRED).quantize(
         _PCT_PLACES, rounding=ROUND_HALF_EVEN
     )
@@ -147,7 +149,7 @@ def _price_violations(
             )
         )
     else:
-        pct = _concession_pct(price, reference_price)
+        pct = concession_pct(price, reference_price)
         if pct > policy.max_concession_pct:
             violations.append(
                 Violation(
@@ -253,6 +255,7 @@ __all__ = [
     "ProposedSend",
     "SupplierFacts",
     "Violation",
+    "concession_pct",
     "evaluate",
     "evaluate_supplier",
 ]
