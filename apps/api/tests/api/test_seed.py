@@ -11,15 +11,31 @@ from app.db.engine import _async_database_url
 from app.db.tenant import with_tenant
 from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
+from app.models.document import (
+    Document,
+    DocumentChunk,
+    DocumentKind,
+    DocumentSource,
+    DocumentStatus,
+)
+from app.models.evidence import (
+    Evidence,
+    EvidenceLink,
+    EvidenceRole,
+    EvidenceSourceType,
+    EvidenceSubjectType,
+)
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, RiskTier
 from app.models.negotiation_policy import NegotiationPolicy
-from app.models.quote import SupplierQuote
+from app.models.price_observation import PriceObservation
+from app.models.quote import QuoteLine, SupplierQuote
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
-from app.seed.harbor_fresh import SeedRefused, _reset_seeded, seed_tenant
+from app.seed.harbor_fresh import SeedRefused, _reset_seeded, _seed_id, seed_tenant
+from app.services import evidence as evidence_service
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -254,6 +270,184 @@ async def test_reset_removes_only_seeded_rows(
             "Delta Gloves GmbH",
             "Bluepeak Logistics",
         }
+
+
+async def test_reset_removes_seeded_evidence_but_preserves_non_seed_evidence(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        quote = await session.scalar(
+            select(SupplierQuote).where(
+                SupplierQuote.tenant_id == tenant.id,
+                SupplierQuote.reference == "SQ-2031-B",
+            )
+        )
+        assert quote is not None
+        quote_line = await session.scalar(
+            select(QuoteLine).where(
+                QuoteLine.tenant_id == tenant.id,
+                QuoteLine.supplier_quote_id == quote.id,
+            )
+        )
+        assert quote_line is not None
+        observation = await session.scalar(
+            select(PriceObservation).where(
+                PriceObservation.tenant_id == tenant.id,
+                PriceObservation.id == _seed_id(tenant.id, "observation:invoice:INV-8790"),
+            )
+        )
+        assert observation is not None
+
+        seed_quote_evidence = await evidence_service.create(
+            session,
+            source_type=EvidenceSourceType.QUOTE_LINE,
+            source_id=quote_line.id,
+            quoted_text="0.55 / each",
+        )
+        seed_observation_evidence = await evidence_service.create(
+            session,
+            source_type=EvidenceSourceType.PRICE_OBSERVATION,
+            source_id=observation.id,
+            quoted_text="4.85 / roll",
+        )
+        subject_id = uuid4()
+        await evidence_service.link(
+            session,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=subject_id,
+            evidence_id=seed_quote_evidence.id,
+            role=EvidenceRole.QUOTE,
+        )
+        await evidence_service.link(
+            session,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=subject_id,
+            evidence_id=seed_observation_evidence.id,
+            role=EvidenceRole.BASELINE,
+        )
+
+        seeded_document = await session.get(
+            Document, _seed_id(tenant.id, "document:spoof:apex-pack-billing")
+        )
+        assert seeded_document is not None
+        seeded_chunk = DocumentChunk(
+            id=uuid4(),
+            tenant_id=tenant.id,
+            document_id=seeded_document.id,
+            page=1,
+            ordinal=0,
+            char_start=0,
+            char_end=11,
+            text="seeded chunk",
+        )
+        session.add(seeded_chunk)
+        await session.flush()
+        seeded_chunk_evidence = await evidence_service.create(
+            session,
+            source_type=EvidenceSourceType.DOCUMENT_CHUNK,
+            source_id=seeded_chunk.id,
+            quoted_text=seeded_chunk.text,
+        )
+        await evidence_service.link(
+            session,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=subject_id,
+            evidence_id=seeded_chunk_evidence.id,
+            role=EvidenceRole.CONTRACT,
+        )
+
+        non_seed_document = Document.new(
+            tenant.id,
+            storage_key=f"tenants/{tenant.id}/documents/non-seed-evidence",
+            filename="non-seed.txt",
+            mime="text/plain",
+            size=12,
+            sha256=f"non-seed-{uuid4().hex}",
+            source=DocumentSource.UPLOAD.value,
+            kind=DocumentKind.OTHER.value,
+            status=DocumentStatus.PARSED.value,
+        )
+        session.add(non_seed_document)
+        await session.flush()
+        non_seed_chunk = DocumentChunk(
+            id=uuid4(),
+            tenant_id=tenant.id,
+            document_id=non_seed_document.id,
+            page=1,
+            ordinal=0,
+            char_start=0,
+            char_end=12,
+            text="non-seed text",
+        )
+        session.add(non_seed_chunk)
+        await session.flush()
+        non_seed_evidence = await evidence_service.create(
+            session,
+            source_type=EvidenceSourceType.DOCUMENT_CHUNK,
+            source_id=non_seed_chunk.id,
+            quoted_text=non_seed_chunk.text,
+        )
+        await evidence_service.link(
+            session,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=subject_id,
+            evidence_id=non_seed_evidence.id,
+            role=EvidenceRole.CONTRACT,
+        )
+
+    before_seed_ids = {
+        "quote_line": quote_line.id,
+        "observation": observation.id,
+    }
+    reset_result = await seed_tenant(tenant.slug, session=session, reset=True)
+    assert reset_result.changed is True
+
+    async with with_tenant(session, tenant.id):
+        assert await session.get(Evidence, seed_quote_evidence.id) is None
+        assert await session.get(Evidence, seed_observation_evidence.id) is None
+        assert await session.get(Evidence, seeded_chunk_evidence.id) is None
+        assert (
+            await session.scalar(
+                select(EvidenceLink).where(
+                    EvidenceLink.tenant_id == tenant.id,
+                    EvidenceLink.evidence_id.in_(
+                        [
+                            seed_quote_evidence.id,
+                            seed_observation_evidence.id,
+                            seeded_chunk_evidence.id,
+                        ]
+                    ),
+                )
+            )
+            is None
+        )
+        preserved = await session.get(Evidence, non_seed_evidence.id)
+        assert preserved is not None
+        assert (
+            await session.scalar(
+                select(EvidenceLink).where(
+                    EvidenceLink.tenant_id == tenant.id,
+                    EvidenceLink.evidence_id == non_seed_evidence.id,
+                )
+            )
+            is not None
+        )
+
+        recreated_quote_line = await session.get(QuoteLine, before_seed_ids["quote_line"])
+        recreated_observation = await session.get(PriceObservation, before_seed_ids["observation"])
+        assert recreated_quote_line is not None
+        assert recreated_observation is not None
+
+    assert (await seed_tenant(tenant.slug, session=session)).changed is False
+
+    async with with_tenant(session, tenant.id):
+        await session.execute(
+            delete(EvidenceLink).where(EvidenceLink.evidence_id == non_seed_evidence.id)
+        )
+        await session.execute(delete(Evidence).where(Evidence.id == non_seed_evidence.id))
+        await session.execute(delete(DocumentChunk).where(DocumentChunk.id == non_seed_chunk.id))
+        await session.execute(delete(Document).where(Document.id == non_seed_document.id))
 
 
 async def test_catalog_items_have_stable_supplier_sku(

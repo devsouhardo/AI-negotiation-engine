@@ -17,10 +17,12 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, or_, select, text
 from sqlalchemy.exc import DBAPIError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -29,8 +31,15 @@ from app.db.session import SessionLocal
 from app.db.tenant import with_tenant
 from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
-from app.models.document import Document, DocumentKind, DocumentSource, DocumentStatus
+from app.models.document import (
+    Document,
+    DocumentChunk,
+    DocumentKind,
+    DocumentSource,
+    DocumentStatus,
+)
 from app.models.enums import LineType
+from app.models.evidence import Evidence, EvidenceLink, EvidenceSourceType
 from app.models.fx import FxRate
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
@@ -1627,11 +1636,81 @@ async def _get_or_add_spoof_document(
     return doc, child, created
 
 
+async def _delete_seeded_evidence(
+    session: AsyncSession,
+    tenant_id: UUID,
+    source_ids: dict[str, Sequence[UUID]],
+) -> None:
+    """Remove evidence attached to this seed's deterministic source rows."""
+
+    source_predicates = [
+        (Evidence.source_type == source_type) & Evidence.source_id.in_(ids)
+        for source_type, ids in source_ids.items()
+        if ids
+    ]
+    if not source_predicates:
+        return
+
+    seeded_evidence_ids = select(Evidence.id).where(
+        Evidence.tenant_id == tenant_id,
+        or_(*source_predicates),
+    )
+    await session.execute(
+        delete(EvidenceLink).where(
+            EvidenceLink.tenant_id == tenant_id,
+            EvidenceLink.evidence_id.in_(seeded_evidence_ids),
+        )
+    )
+    await session.execute(
+        delete(Evidence).where(
+            Evidence.tenant_id == tenant_id,
+            Evidence.id.in_(seeded_evidence_ids),
+        )
+    )
+
+
 async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
     """Delete only rows identified by this dataset's stable keys."""
 
     spoof_doc_id = _seed_id(tenant_id, "document:spoof:apex-pack-billing")
     spoof_child_id = _seed_id(tenant_id, "document:spoof:apex-pack-billing:child_pdf")
+
+    seeded_source_ids: dict[str, Sequence[UUID]] = {
+        EvidenceSourceType.QUOTE_LINE.value: [
+            _seed_id(tenant_id, f"quote-line:{spec.reference}:1") for spec in DATASET.quotes
+        ],
+        EvidenceSourceType.INVOICE_LINE.value: [
+            _seed_id(tenant_id, f"invoice-line:{spec.number}:1") for spec in DATASET.invoices
+        ],
+        EvidenceSourceType.CONTRACT_CONSTRAINT.value: [
+            _seed_id(tenant_id, f"contract-constraint:{spec.mock_id}:{index}")
+            for spec in DATASET.contracts
+            for index, _constraint in enumerate(spec.constraints)
+        ],
+        EvidenceSourceType.PRICE_OBSERVATION.value: [
+            *(
+                _seed_id(tenant_id, f"observation:invoice:{spec.number}")
+                for spec in DATASET.invoices
+            ),
+            _seed_id(tenant_id, "observation:invoice:INV-8730"),
+            _seed_id(tenant_id, "observation:po:PO-export-2026-02-11"),
+            *(
+                _seed_id(tenant_id, f"observation:hist:{item_spec.mock_id}:{month}")
+                for item_spec in DATASET.items
+                for month in range(8)
+            ),
+        ],
+    }
+    seeded_chunk_ids = list(
+        await session.scalars(
+            select(DocumentChunk.id).where(
+                DocumentChunk.tenant_id == tenant_id,
+                DocumentChunk.document_id.in_([spoof_doc_id, spoof_child_id]),
+            )
+        )
+    )
+    seeded_source_ids[EvidenceSourceType.DOCUMENT_CHUNK.value] = seeded_chunk_ids
+    await _delete_seeded_evidence(session, tenant_id, seeded_source_ids)
 
     await session.execute(
         delete(ReviewItem).where(
