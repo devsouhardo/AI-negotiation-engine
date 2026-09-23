@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import Claims, TokenVerificationError, verify_token
@@ -65,6 +66,10 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
             type="tenant_not_provisioned",
             title="Tenant not provisioned",
         )
+    # Captured once as plain values: a race's rollback() expires every ORM
+    # object in the session, and a later synchronous attribute read (tenant.id)
+    # would otherwise trigger an implicit lazy-load outside any awaited context.
+    tenant_id = tenant.id
 
     user = await session.scalar(select(AppUser).where(AppUser.auth_user_id == claims.sub))
     if user is None:
@@ -75,11 +80,21 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
             is_operator=claims.is_operator,
         )
         session.add(user)
-        await session.flush()
+        try:
+            await session.flush()
+        except IntegrityError:
+            # Two requests can both JIT-provision the same brand-new user at once
+            # (real: a browser fires several API calls right after sign-in). The
+            # loser's INSERT conflicts; re-read the winner's row instead of 500ing.
+            await session.rollback()
+            user = await session.scalar(select(AppUser).where(AppUser.auth_user_id == claims.sub))
+            if user is None:
+                raise
     else:
         user.email = claims.email
         user.name = claims.name
         user.is_operator = claims.is_operator
+    user_id = user.id
 
     # Tenant and app_user are not tenant-scoped. The membership row is, so it is
     # written inside the tenant context its RLS policy checks against, which
@@ -87,21 +102,39 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
     from app.db.tenant import with_tenant  # noqa: PLC0415 -- with_tenant imports this module
 
     await session.commit()
-    async with with_tenant(session, tenant.id):
-        membership = await session.scalar(
-            select(Membership).where(
-                Membership.tenant_id == tenant.id,
-                Membership.user_id == user.id,
+    try:
+        async with with_tenant(session, tenant_id):
+            membership = await session.scalar(
+                select(Membership).where(
+                    Membership.tenant_id == tenant_id,
+                    Membership.user_id == user_id,
+                )
             )
-        )
-        if membership is None:
-            session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=role))
-        else:
-            membership.role = role
+            if membership is None:
+                session.add(Membership(tenant_id=tenant_id, user_id=user_id, role=role))
+            else:
+                membership.role = role
+    except IntegrityError:
+        # Same race as above, for the membership row: the concurrent request
+        # that won already created it, so nothing further to do here. rollback()
+        # first: with_tenant's own session.begin() failed mid-commit and left the
+        # session believing a transaction is still open.
+        await session.rollback()
+        async with with_tenant(session, tenant_id):
+            membership = await session.scalar(
+                select(Membership).where(
+                    Membership.tenant_id == tenant_id,
+                    Membership.user_id == user_id,
+                )
+            )
+            if membership is None:
+                raise
 
-    bind_tenant(str(tenant.id))
-    bind_user(str(user.id))
-    return Principal(tenant_id=tenant.id, user_id=user.id, role=role, is_operator=user.is_operator)
+    bind_tenant(str(tenant_id))
+    bind_user(str(user_id))
+    return Principal(
+        tenant_id=tenant_id, user_id=user_id, role=role, is_operator=claims.is_operator
+    )
 
 
 async def current_principal(
