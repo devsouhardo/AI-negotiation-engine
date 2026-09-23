@@ -14,6 +14,7 @@ from app.integrations.pdf import PdfEncryptedError, PdfPageLimitError, PdfText
 from app.integrations.pdf import extract as extract_pdf
 from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import parse as parse_tabular
+from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
 from app.jobs.registry import job
 from app.logging import get_logger
 from app.models.document import Document, DocumentStatus, set_status_and_audit
@@ -152,6 +153,8 @@ async def parse_document(session: AsyncSession, payload: dict[str, object]) -> N
             status=document.status,
         )
         return
+    if not begin_pipeline_stage(document, "parse", payload):
+        return
 
     storage = _storage()
     if document.mime == _PDF_MIME:
@@ -163,6 +166,7 @@ async def parse_document(session: AsyncSession, payload: dict[str, object]) -> N
     else:
         document.meta = {**document.meta, "error": "UnsupportedMediaType"}
         await set_status_and_audit(session, document, DocumentStatus.FAILED)
+    await finish_pipeline_stage(session, document, "parse", payload)
     await session.flush()
 
 

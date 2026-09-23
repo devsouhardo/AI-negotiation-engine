@@ -61,6 +61,14 @@ class DocumentDetail(DocumentRead):
     children: list[DocumentRead]
 
 
+class DocumentPipelineRead(BaseModel):
+    """Visible per-stage processing status for one document."""
+
+    document_id: UUID
+    status: DocumentStatus
+    pipeline: dict[str, dict[str, object]]
+
+
 class DocumentPage(BaseModel):
     """A bounded document listing."""
 
@@ -139,6 +147,24 @@ async def get_document(
         **DocumentRead.model_validate(document).model_dump(),
         chunks_count=chunks_count,
         children=[DocumentRead.model_validate(child) for child in children],
+    )
+
+
+@router.get("/documents/{document_id}/pipeline", response_model=DocumentPipelineRead)
+async def get_document_pipeline(
+    document_id: UUID,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> DocumentPipelineRead:
+    """Return the pipeline stages recorded on a tenant's document."""
+    document = await session.scalar(select(Document).where(Document.id == document_id))
+    if document is None:
+        raise NotFound("Document not found")
+    raw_pipeline = document.meta.get("pipeline", {})
+    pipeline = raw_pipeline if isinstance(raw_pipeline, dict) else {}
+    return DocumentPipelineRead(
+        document_id=document.id,
+        status=DocumentStatus(document.status),
+        pipeline=pipeline,
     )
 
 

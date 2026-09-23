@@ -19,6 +19,7 @@ from app.ai.provider import Provider
 from app.config import get_settings
 from app.integrations.pdf import extract as extract_pdf
 from app.integrations.storage import Storage, get_storage
+from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
 from app.jobs.registry import job
 from app.logging import get_logger
 from app.models.document import Document, DocumentStatus, set_status_and_audit
@@ -169,10 +170,13 @@ async def classify_document(session: AsyncSession, payload: dict[str, object]) -
             status=document.status,
         )
         return
+    if not begin_pipeline_stage(document, "classify", payload):
+        return
 
     text = await _page_one_text(document)
     sender_domain = await _sender_domain(session, document)
     await _classify_document(session, document, text, sender_domain)
+    await finish_pipeline_stage(session, document, "classify", payload)
     await session.flush()
 
 

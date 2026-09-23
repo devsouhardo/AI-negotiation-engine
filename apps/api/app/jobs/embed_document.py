@@ -21,6 +21,7 @@ from app.db.base import uuid7
 from app.integrations.pdf import Page
 from app.integrations.pdf import extract as extract_pdf
 from app.integrations.storage import Storage, get_storage
+from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
 from app.jobs.registry import job
 from app.logging import get_logger
 from app.models.document import Document, DocumentChunk, DocumentStatus
@@ -338,14 +339,18 @@ async def embed_document(  # noqa: PLR0911 -- every rejected job input is a deli
     if isinstance(payload_sha, str) and payload_sha != document.sha256:
         get_logger().info("embed_document skipped; document digest changed", document_id=raw_id)
         return
+    if not begin_pipeline_stage(document, "embed", payload):
+        return
 
     pages = await _pages_for_document(document)
     if not pages:
         get_logger().info("embed_document skipped; no text pages", document_id=raw_id)
+        await finish_pipeline_stage(session, document, "embed", payload)
         return
     chunks = chunk_pages(pages)
     if not chunks:
         get_logger().info("embed_document skipped; no chunks", document_id=raw_id)
+        await finish_pipeline_stage(session, document, "embed", payload)
         return
 
     existing_rows = list(
@@ -377,6 +382,7 @@ async def embed_document(  # noqa: PLR0911 -- every rejected job input is a deli
         existing=existing,
         new_vectors=new_vectors,
     )
+    await finish_pipeline_stage(session, document, "embed", payload)
     await session.flush()
 
 

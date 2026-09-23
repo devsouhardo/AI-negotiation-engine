@@ -444,6 +444,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/documents/{document_id}/pipeline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Document Pipeline
+     * @description Return the pipeline stages recorded on a tenant's document.
+     */
+    get: operations["get_document_pipeline_documents__document_id__pipeline_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/evidence": {
     parameters: {
       query?: never;
@@ -3415,6 +3435,24 @@ export interface components {
       offset: number;
       /** Total */
       total: number;
+    };
+    /**
+     * DocumentPipelineRead
+     * @description Visible per-stage processing status for one document.
+     */
+    DocumentPipelineRead: {
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      document_id: string;
+      /** Pipeline */
+      pipeline: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
+      status: components["schemas"]["DocumentStatus"];
     };
     /**
      * DocumentRead
@@ -8170,6 +8208,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentColumnsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_document_pipeline_documents__document_id__pipeline_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentPipelineRead"];
         };
       };
       /** @description Validation Error */

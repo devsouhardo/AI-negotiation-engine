@@ -114,6 +114,7 @@ class Worker:
         job_id = job.id
         job_name = job.name
         job_tenant_id = job.tenant_id
+        job_payload = dict(job.payload)
         job_attempts = job.attempts
         bind_job(str(job_id))
         logger = get_logger()
@@ -123,6 +124,14 @@ class Worker:
                 logger.error("no handler registered for job", job_name=job_name)
                 await fail(session, job, "no handler registered", permanent=True)
                 await session.commit()
+                if job.status == "dead":
+                    await self._record_dead_pipeline_stage(
+                        session,
+                        job_name,
+                        job_payload,
+                        job_tenant_id,
+                        "no handler registered",
+                    )
                 return
             try:
                 if job_tenant_id is not None:
@@ -153,11 +162,42 @@ class Worker:
                 set_committed_value(job, "attempts", job_attempts)
                 await fail(session, job, error)
                 await session.commit()
+                if job.status == "dead":
+                    await self._record_dead_pipeline_stage(
+                        session,
+                        job_name,
+                        job_payload,
+                        job_tenant_id,
+                        str(exc),
+                    )
                 return
             await complete(session, job)
             await session.commit()
         finally:
             clear_context()
+
+    async def _record_dead_pipeline_stage(
+        self,
+        session: AsyncSession,
+        job_name: str,
+        payload: dict[str, object],
+        tenant_id: UUID | None,
+        error: str,
+    ) -> None:
+        """Route a dead document-stage job after its failure transaction commits."""
+        if tenant_id is None:
+            return
+        from app.jobs.pipeline import record_dead_stage  # noqa: PLC0415
+
+        try:
+            async with with_tenant(session, tenant_id):
+                await record_dead_stage(session, job_name, payload, error)
+        except Exception:
+            get_logger().exception(
+                "dead pipeline stage review routing failed",
+                job_name=job_name,
+                tenant_id=str(tenant_id),
+            )
 
     async def _poll_loop(self) -> None:
         names = list(handlers().keys())
