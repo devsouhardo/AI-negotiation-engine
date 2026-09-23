@@ -342,3 +342,7 @@ Refs: loops/siam-lane/README.md (updated), https://github.com/ledgercross-team/A
 ## 2026-09-23 · #277 retry and idempotency proofs · #security #integrations
 What: Consolidated storage, Nylas, provider generation and embedding retries on the audited shared helper; added fault-injection proofs for attempt accounting, idempotency, inbound concurrency and worker dead-letter handling.
 Refs: plan/issues/129.md, https://github.com/ledgercross-team/APRON/issues/277
+
+## 2026-09-23 · #276 cross-tenant route sweep · #backend #security
+What: Added a Schemathesis sweep that seeds two tenants, probes each path-parameter route with tenant A credentials against tenant B rows through pgbouncer, checks foreign-key list filters and 404 problem-details parity, and confirms tenant B rows stay unchanged after write probes. CI publishes the route report as an artifact. The original verification passed 7 tests with `probes=156 ok=156 failures=0`; after rebasing onto #494, the new document-pipeline route was added to the sweep and an unnecessary package marker was removed to preserve Ruff's import grouping.
+Refs: plan/issues/128.md, https://github.com/ledgercross-team/APRON/issues/276.

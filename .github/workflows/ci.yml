@@ -249,6 +249,86 @@ jobs:
         working-directory: apps/api
         run: uv run pytest tests/rls -q
 
+  # Issue 276: exercise the HTTP routes through pgbouncer with real RLS and two tenants.
+  cross-tenant-fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron_test
+      DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron_test
+      DATABASE_URL_TEST: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron_test
+      DATABASE_URL_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+      AUTH_JWKS_URL: http://auth.example.test/.well-known/jwks.json
+      AUTH_ISSUER: http://auth.example.test
+      AUTH_AUDIENCE: http://api.example.test
+      STORAGE_ENDPOINT: http://localhost:9000
+      STORAGE_BUCKET: apron-test
+      STORAGE_ACCESS_KEY: apron
+      STORAGE_SECRET_KEY: apronapron
+      INBOUND_EMAIL_HMAC_SECRET: ci-inbound-email-test-secret
+      INBOUND_EMAIL_DOMAIN: ingest.test
+      AI_MODEL: test-model
+      AI_MODEL_FAST: test-model-fast
+      ENV: local
+      APP_BASE_URL: http://localhost:8000
+      WEB_BASE_URL: http://localhost:5173
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: apron
+          POSTGRES_PASSWORD: apron
+          POSTGRES_DB: apron
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U apron"
+          --health-interval 5s
+          --health-retries 10
+      pgbouncer:
+        image: edoburu/pgbouncer
+        env:
+          DB_HOST: postgres
+          DB_USER: apron
+          DB_PASSWORD: apron
+          POOL_MODE: transaction
+          AUTH_TYPE: scram-sha-256
+          MAX_CLIENT_CONN: 200
+          LISTEN_PORT: 6432
+        ports:
+          - 6432:6432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-api
+      - name: create test database, vector extension and apron_app role
+        env:
+          PGPASSWORD: apron
+        run: |
+          psql --host localhost --username apron --dbname apron --set ON_ERROR_STOP=1 <<'SQL'
+          SELECT format('CREATE DATABASE %I OWNER %I', 'apron_test', 'apron')
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'apron_test') \gexec
+          CREATE EXTENSION IF NOT EXISTS vector;
+          DO $$
+          BEGIN
+              IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app') THEN
+                  CREATE ROLE apron_app LOGIN PASSWORD 'apron_app' NOSUPERUSER NOBYPASSRLS;
+              END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE apron_test TO apron_app;
+          SQL
+          psql --host localhost --username apron --dbname apron_test --set ON_ERROR_STOP=1 \
+            --command 'CREATE EXTENSION IF NOT EXISTS vector;'
+      - name: run cross-tenant route sweep
+        working-directory: apps/api
+        run: uv run pytest tests/security/test_cross_tenant_fuzz.py -q
+      - name: upload cross-tenant fuzz report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-tenant-fuzz-report
+          path: apps/api/tests/security/report.md
+
   # Issue 291: the whole product on the seeded stack, real accounts, real endpoints,
   # cassette-replayed model calls. Scoped to flows/journey.spec.ts (the issue's own
   # Verify command) rather than the whole e2e/ suite: several other flow specs are

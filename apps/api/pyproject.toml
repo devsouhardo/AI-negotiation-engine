@@ -38,6 +38,7 @@ dev = [
   "pytest-asyncio",
   "reportlab>=5.0.1",
   "ruff",
+  "schemathesis",
   "syrupy",
 ]
 

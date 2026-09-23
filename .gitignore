@@ -20,6 +20,7 @@ e2e/.auth/
 e2e/playwright-report/
 e2e/test-results/
 evidence/
+apps/api/tests/security/report.md
 .crabbox/
 .cbx-*.id
 .cbx-*.sandbox

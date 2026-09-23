@@ -1,0 +1,6 @@
+# Explicit exemptions from the cross-tenant fuzz sweep (issue 276).
+# One exact "METHOD path" and a non-empty reason per line, two spaces apart,
+# mirroring apps/api/app/db/rls_exempt.txt. Health and auth routes are the
+# only expected entries: a path parameter that is not itself a tenant-owned
+# id has nothing for the sweep to prove.
+PUT /fx/overrides/{currency}  currency is a global ISO 4217 code shared by every tenant, not a tenant-owned id
