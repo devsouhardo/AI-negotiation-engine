@@ -5,6 +5,7 @@ from app.models.approval import Approval, ApprovalStatus
 from app.models.audit import AuditLog
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.cron import Cron
+from app.models.digest import DigestSend, UserSettings
 from app.models.document import (
     Document,
     DocumentChunk,
@@ -72,6 +73,7 @@ __all__ = [
     "Contract",
     "ContractConstraint",
     "Cron",
+    "DigestSend",
     "Document",
     "DocumentChunk",
     "DocumentKind",
@@ -139,6 +141,7 @@ __all__ = [
     "TenantDeletionLog",
     "TenantExport",
     "TenantSettings",
+    "UserSettings",
     "WorkerHeartbeat",
     "supplier_score_history",
 ]

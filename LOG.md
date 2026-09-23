@@ -322,3 +322,7 @@ Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-tea
 ## 2026-09-23 · siam-lane loop created + first run (#260 autonomy enforcement) · #ops #backend
 What: New loop for the eight issues assigned to EhsanulHaqueSiam, worked one at a time in this checkout with no worker dispatch. First run shipped #260: the autonomy ladder as a pure rule module, a global `platform_flag` table with a cached `GATES_PASSED` read, one enforcement service used by the draft, send and reassess paths (level 3 auto-drafts the next round), settings validation with a dedicated audit row, and `autonomy_level` plus `autonomy_options` on `GET /policy` for the policy screen.
 Refs: loops/siam-lane/README.md (new), https://github.com/ledgercross-team/APRON/pull/480 (merged, #260).
+
+## 2026-09-23 · #268 weekly buyer digest PR up · #ops #integrations
+What: Second siam-lane run. The Monday digest job now builds one email per tenant member from the opportunity (top five verified/probable by identified savings, each with its calculation line), approval, counter and savings services, renders text and HTML with no images, sends through Resend with an idempotency key, records `digest_send` per ISO week, and honours the tenant switch and a new per-member opt-out; the preview endpoint renders the same thing without sending.
+Refs: loops/siam-lane/README.md (updated), PR for #268 (number in the loop Timeline once merged).

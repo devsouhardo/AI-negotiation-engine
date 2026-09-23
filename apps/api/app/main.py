@@ -13,6 +13,7 @@ from app.observability.sentry import init_sentry
 from app.routers.approvals import router as approvals_router
 from app.routers.compare import router as compare_router
 from app.routers.contracts import router as contracts_router
+from app.routers.digest import router as digest_router
 from app.routers.documents import router as documents_router
 from app.routers.evidence import router as evidence_router
 from app.routers.fx import router as fx_router
@@ -68,6 +69,7 @@ def register_routers(app: FastAPI, settings: Settings) -> None:
     app.include_router(version_router)
     app.include_router(settings_router)
     app.include_router(policy_router)
+    app.include_router(digest_router)
     app.include_router(sites_router)
     app.include_router(documents_router)
     app.include_router(evidence_router)
