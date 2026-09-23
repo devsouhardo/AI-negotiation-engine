@@ -74,6 +74,15 @@ def format_money(amount: Decimal, currency: str) -> str:
     return f"{quantize(amount, currency):,.{minor_units}f}"
 
 
+def format_quantity(quantity: Decimal) -> str:
+    """Render a quantity without insignificant storage-scale zeroes."""
+
+    rendered = format(quantity, ",f")
+    if "." in rendered:
+        rendered = rendered.rstrip("0").rstrip(".")
+    return rendered
+
+
 @dataclass(frozen=True, slots=True)
 class Volume:
     """The annual volume basis chosen for a comparison."""
@@ -125,6 +134,7 @@ __all__ = [
     "agreed",
     "annual_volume",
     "format_money",
+    "format_quantity",
     "identified",
     "pct_of",
     "quantize",

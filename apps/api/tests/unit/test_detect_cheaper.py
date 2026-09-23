@@ -76,6 +76,29 @@ def test_gloves_meridian_emits_verified_3840() -> None:
     assert len(result.blocked) == 2
 
 
+@pytest.mark.parametrize(
+    ("annual_volume", "rendered_volume", "expected_savings"),
+    [
+        (Decimal("2000.000000"), "2,000", "64.00"),
+        (Decimal("2000.500000"), "2,000.5", "64.02"),
+    ],
+)
+def test_calc_text_formats_annual_volume_without_storage_scale(
+    annual_volume: Decimal,
+    rendered_volume: str,
+    expected_savings: str,
+) -> None:
+    result = detect(
+        _baseline(),
+        [_candidate(1, "0.488")],
+        annual_volume=annual_volume,
+    )
+
+    assert result.proposals[0].calc_text == (
+        f"(0.520 - 0.488) x {rendered_volume} = {expected_savings} USD/yr"
+    )
+
+
 def test_crestline_unresolved_pack_blocked_no_proposal() -> None:
     result = detect(
         _baseline(),

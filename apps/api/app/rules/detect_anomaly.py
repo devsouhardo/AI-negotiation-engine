@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from app.rules.baseline import ObservationView
-from app.rules.savings import format_money, identified
+from app.rules.savings import format_money, format_quantity, identified
 
 ProposalKind = Literal["price_anomaly", "contract_breach"]
 ProposalConfidence = Literal["verified", "probable"]
@@ -128,13 +128,6 @@ def _number(value: Decimal) -> str:
     return rendered
 
 
-def _volume_text(value: Decimal) -> str:
-    rendered = format(value, ",f")
-    if "." in rendered:
-        rendered = rendered.rstrip("0").rstrip(".")
-    return rendered
-
-
 def _eligible_history(
     observations: Sequence[ObservationView],
     *,
@@ -210,7 +203,7 @@ def vs_history(  # noqa: PLR0913 -- public rule signature from issue #238
         confidence=_confidence(eligible),
         constraint_id=None,
         calc_text=(
-            f"({latest_price} - {reference_price}) x {_volume_text(annual_volume)} = "
+            f"({latest_price} - {reference_price}) x {format_quantity(annual_volume)} = "
             f"{format_money(savings, latest.currency)} {latest.currency}/yr"
         ),
     )
@@ -288,7 +281,7 @@ def vs_contract_cap(
         constraint_id=cap.constraint_id,
         calc_text=(
             f"({latest_price} - {prior_price} x {_number(factor)}) x "
-            f"{_volume_text(annual_volume)} = {format_money(savings, latest.currency)} "
+            f"{format_quantity(annual_volume)} = {format_money(savings, latest.currency)} "
             f"{latest.currency}/yr"
         ),
     )

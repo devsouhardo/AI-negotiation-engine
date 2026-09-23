@@ -138,6 +138,38 @@ def test_breach_calc_text_format() -> None:
     assert result.calc_text == "(0.91 - 0.84 x 1.03) x 48,000 = 2,150.40 USD/yr"
 
 
+@pytest.mark.parametrize(
+    ("annual_volume", "rendered_volume", "expected_savings"),
+    [
+        (Decimal("2000.000000"), "2,000", "89.60"),
+        (Decimal("2000.500000"), "2,000.5", "89.62"),
+    ],
+)
+def test_breach_calc_text_formats_annual_volume_without_storage_scale(
+    annual_volume: Decimal,
+    rendered_volume: str,
+    expected_savings: str,
+) -> None:
+    rows = _observations(
+        [
+            _obs(price="0.84", observed_at=date(2026, 6, 5)),
+            _obs(price="0.91", observed_at=date(2026, 8, 20)),
+        ]
+    )
+    result = vs_contract_cap(
+        rows,
+        _cap(),
+        supplier_id=_SUPPLIER_APEX,
+        as_of=_AS_OF,
+        annual_volume=annual_volume,
+    )
+
+    assert result is not None
+    assert result.calc_text == (
+        f"(0.91 - 0.84 x 1.03) x {rendered_volume} = {expected_savings} USD/yr"
+    )
+
+
 def test_increase_within_cap_no_breach() -> None:
     rows = _observations(
         [
