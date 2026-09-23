@@ -17,6 +17,7 @@ import sentry_sdk
 from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.db.engine import get_engine
 from app.db.session import SessionLocal
@@ -107,32 +108,50 @@ class Worker:
     async def process_job(self, session: AsyncSession, job: Job) -> None:
         """Run one already-claimed job to completion, failure, or dead-letter."""
 
-        bind_job(str(job.id))
+        # ``with_tenant`` rolls back its transaction when a handler raises. A
+        # rollback expires ORM attributes, so capture everything needed by the
+        # failure path before entering that boundary.
+        job_id = job.id
+        job_name = job.name
+        job_tenant_id = job.tenant_id
+        job_attempts = job.attempts
+        bind_job(str(job_id))
         logger = get_logger()
         try:
-            handler = handlers().get(job.name)
+            handler = handlers().get(job_name)
             if handler is None:
-                logger.error("no handler registered for job", job_name=job.name)
+                logger.error("no handler registered for job", job_name=job_name)
                 await fail(session, job, "no handler registered", permanent=True)
                 await session.commit()
                 return
             try:
-                if job.tenant_id is not None:
-                    async with with_tenant(session, job.tenant_id):
+                if job_tenant_id is not None:
+                    async with with_tenant(session, job_tenant_id):
                         await handler(session, job.payload)
                 else:
                     await handler(session, job.payload)
             except Exception as exc:
-                logger.error("job handler failed", job_name=job.name, error=str(exc))
+                error = traceback.format_exc()
+                logger.error(
+                    "job handler failed",
+                    job_name=job_name,
+                    job_id=str(job_id),
+                    error=str(exc),
+                )
                 with sentry_sdk.new_scope() as scope:
-                    scope.set_tag("job.name", job.name)
-                    scope.set_tag("job.id", str(job.id))
+                    scope.set_tag("job.name", job_name)
+                    scope.set_tag("job.id", str(job_id))
                     # Group every failure of this handler into one Sentry issue
                     # regardless of the exception message or stack shape, so a
                     # flapping handler does not fan out into many issues.
-                    scope.fingerprint = ["job-failure", job.name]
+                    scope.fingerprint = ["job-failure", job_name]
                     sentry_sdk.capture_exception(exc)
-                await fail(session, job, traceback.format_exc())
+                # Restore the values that ``fail`` needs without triggering an
+                # implicit refresh of the rollback-expired ORM instance.
+                set_committed_value(job, "id", job_id)
+                set_committed_value(job, "tenant_id", job_tenant_id)
+                set_committed_value(job, "attempts", job_attempts)
+                await fail(session, job, error)
                 await session.commit()
                 return
             await complete(session, job)

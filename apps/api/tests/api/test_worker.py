@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+import sentry_sdk
 from app.db.engine import get_engine
 from app.jobs.queue import dequeue, enqueue
 from app.jobs.registry import _handlers, job
@@ -18,6 +19,7 @@ from app.models.tenant import Tenant
 from app.models.worker_heartbeat import WorkerHeartbeat
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from structlog.testing import capture_logs
 
 
 @pytest.fixture(autouse=True)
@@ -103,6 +105,65 @@ async def test_handler_exception_marks_failed_with_backoff(db: AsyncSession) -> 
     assert claimed.last_error is not None
     assert "boom" in claimed.last_error
     assert claimed.run_at > datetime.now(UTC)
+
+
+async def test_tenant_handler_failure_after_db_touch_preserves_error_metadata(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tenant = Tenant.new(name="Worker Failure Tenant", auth_org_id=f"org-worker-{uuid4()}")
+    db.add(tenant)
+    await db.flush()
+
+    name = f"test.tenant-failure.{uuid4()}"
+    captured_exceptions: list[BaseException] = []
+    captured_scope: dict[str, object] = {}
+
+    class _Scope:
+        fingerprint: list[str] | None = None
+
+        def set_tag(self, key: str, value: str) -> None:
+            captured_scope[key] = value
+
+    @contextlib.contextmanager
+    def fake_scope() -> Iterator[_Scope]:
+        scope = _Scope()
+        yield scope
+        captured_scope["fingerprint"] = scope.fingerprint
+
+    monkeypatch.setattr(sentry_sdk, "new_scope", fake_scope)
+    monkeypatch.setattr(sentry_sdk, "capture_exception", captured_exceptions.append)
+
+    @job(name)
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del payload
+        await session.execute(text("SELECT 1"))
+        raise ValueError("tenant handler boom")
+
+    enqueued = await enqueue(db, name, {}, f"tenant-failure:{uuid4()}", tenant_id=tenant.id)
+    assert enqueued is not None
+    claimed = await dequeue(db, "worker-tenant-failure", [name])
+    assert claimed is not None
+    await db.commit()
+
+    with capture_logs() as events:
+        await Worker().process_job(db, claimed)
+
+    assert claimed.status == "queued"
+    assert claimed.last_error is not None
+    assert "ValueError: tenant handler boom" in claimed.last_error
+    assert "MissingGreenlet" not in claimed.last_error
+    assert len(captured_exceptions) == 1
+    assert isinstance(captured_exceptions[0], ValueError)
+    assert str(captured_exceptions[0]) == "tenant handler boom"
+    failure_logs = [event for event in events if event.get("event") == "job handler failed"]
+    assert failure_logs
+    assert failure_logs[-1]["job_name"] == name
+    assert failure_logs[-1]["job_id"] == str(claimed.id)
+    assert captured_scope == {
+        "job.name": name,
+        "job.id": str(claimed.id),
+        "fingerprint": ["job-failure", name],
+    }
 
 
 async def test_tenant_context_opened_for_tenant_job(db: AsyncSession) -> None:
