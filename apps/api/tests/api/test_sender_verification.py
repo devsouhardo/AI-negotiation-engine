@@ -102,15 +102,17 @@ async def test_seed_spoof_is_quarantined_with_review_item(
         ).all()
         assert len(review_items) == 1
 
-        # Check zero agent_run rows reference it
+        # No model call ran for the quarantined email (issue #220). The seed
+        # also carries the mock's activity rows (#273) as ``model="seed"``;
+        # those are display data, not calls, so they are excluded here.
         runs = (
             await session.scalars(
                 select(AgentRun).where(
                     AgentRun.tenant_id == tenant.id,
+                    AgentRun.model != "seed",
                 )
             )
         ).all()
-        # Ensure zero agent_run rows (as specified in issue #220)
         assert len(runs) == 0
 
         # Check child PDF is also quarantined

@@ -221,12 +221,27 @@ async def test_no_prompt_text_in_payloads(
 ) -> None:
     tenant = await _tenant(db, "secret")
     ok, _blocked = await _seed_runs(db, tenant)
+    async with with_tenant(db, tenant.id):
+        # A document status audit snapshots the row, parsed text included.
+        db.add(
+            AuditLog.new(
+                tenant.id,
+                actor_type="system",
+                action="document.status",
+                entity_type="document",
+                entity_id=uuid.uuid4(),
+                after={"status": "quarantined", "meta": {"text": _PROMPT_TEXT}},
+            )
+        )
+        await db.flush()
     headers = _headers(tenant, auth_headers)
-    for path in ("/activity/runs", f"/activity/runs/{ok.id}"):
+    for path in ("/activity/runs", f"/activity/runs/{ok.id}", "/activity/audit"):
         response = await client.get(path, headers=headers)
         assert response.status_code == 200
         assert _PROMPT_TEXT not in response.text, path
         assert "prompt" not in response.text.lower().replace("prompt_", ""), path
+    audit = (await client.get("/activity/audit", headers=headers)).json()
+    assert audit["items"][0]["after"] == {"status": "quarantined"}
 
 
 async def test_cross_tenant_404(

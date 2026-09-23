@@ -7,7 +7,7 @@ name, the verdict and the reason leave.
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -94,6 +94,36 @@ class ToolRuleOut(BaseModel):
     tool: str
     agent_may_call: bool
     requires: str
+
+
+# Audit snapshots of a document row carry its parsed text under ``meta``; the
+# activity surface never shows document or prompt text, so these keys are
+# dropped from every before/after diff before it leaves (golden rule 4).
+_TEXT_KEYS = frozenset({"meta", "text", "body", "raw", "prompt"})
+
+
+def _redact(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: _redact(nested) for key, nested in value.items() if key not in _TEXT_KEYS}
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
+def _audit_out(row: AuditLog) -> AuditOut:
+    return AuditOut(
+        id=row.id,
+        actor_type=row.actor_type,
+        actor_id=row.actor_id,
+        action=row.action,
+        entity_type=row.entity_type,
+        entity_id=row.entity_id,
+        before=cast("dict[str, object] | None", _redact(row.before)),
+        after=cast("dict[str, object] | None", _redact(row.after)),
+        request_id=row.request_id,
+        job_id=row.job_id,
+        created_at=row.created_at,
+    )
 
 
 def _run_out(run: AgentRun) -> RunOut:
@@ -225,7 +255,7 @@ async def list_audit(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
         )
     ).all()
     return AuditPage(
-        items=[AuditOut.model_validate(row, from_attributes=True) for row in rows],
+        items=[_audit_out(row) for row in rows],
         total=total,
         limit=limit,
         offset=offset,

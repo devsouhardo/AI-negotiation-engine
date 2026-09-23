@@ -1,0 +1,131 @@
+import type { ReactElement } from "react";
+
+import type { components } from "@/api/types";
+
+type AuditRow = components["schemas"]["AuditOut"];
+
+export type AuditFilter = {
+  entity_type?: string;
+  entity_id?: string;
+};
+
+/** The audit tab's filter comes from the URL so other screens can deep link
+ *  (`/activity?tab=audit&entity_type=negotiation&entity_id=<id>`). */
+export function auditFilterFromSearch(
+  search: Record<string, unknown>,
+): AuditFilter {
+  const filter: AuditFilter = {};
+  if (typeof search.entity_type === "string" && search.entity_type !== "")
+    filter.entity_type = search.entity_type;
+  if (typeof search.entity_id === "string" && search.entity_id !== "")
+    filter.entity_id = search.entity_id;
+  return filter;
+}
+
+/** Drop a key instead of writing `undefined` (exactOptionalPropertyTypes). */
+export function withFilterValue(
+  filter: AuditFilter,
+  key: keyof AuditFilter,
+  value: string,
+): AuditFilter {
+  const entityType = key === "entity_type" ? value : (filter.entity_type ?? "");
+  const entityId = key === "entity_id" ? value : (filter.entity_id ?? "");
+  const next: AuditFilter = {};
+  if (entityType !== "") next.entity_type = entityType;
+  if (entityId !== "") next.entity_id = entityId;
+  return next;
+}
+
+function diff(value: Record<string, unknown> | null): string {
+  if (value === null) return "";
+  return JSON.stringify(value, null, 1).replace(/\n\s*/g, " ");
+}
+
+export type AuditTableProps = {
+  rows: AuditRow[];
+  filter: AuditFilter;
+  onFilter: (filter: AuditFilter) => void;
+};
+
+export function AuditTable({
+  rows,
+  filter,
+  onFilter,
+}: AuditTableProps): ReactElement {
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-3 text-xs">
+        <label className="flex items-center gap-1">
+          Entity type
+          <input
+            type="text"
+            value={filter.entity_type ?? ""}
+            onChange={(event) => {
+              onFilter(
+                withFilterValue(filter, "entity_type", event.target.value),
+              );
+            }}
+            className="border border-line bg-bg px-1 py-0.5"
+          />
+        </label>
+        <label className="flex items-center gap-1">
+          Entity id
+          <input
+            type="text"
+            value={filter.entity_id ?? ""}
+            onChange={(event) => {
+              onFilter(
+                withFilterValue(filter, "entity_id", event.target.value),
+              );
+            }}
+            className="border border-line bg-bg px-1 py-0.5 font-mono"
+          />
+        </label>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-xs text-mut">No audit rows match.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-mut">
+                <th className="py-1 pr-3 font-normal">Time</th>
+                <th className="py-1 pr-3 font-normal">Actor</th>
+                <th className="py-1 pr-3 font-normal">Action</th>
+                <th className="py-1 pr-3 font-normal">Entity</th>
+                <th className="py-1 font-normal">Before / after</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={row.id}
+                  data-testid={`audit-row-${row.id}`}
+                  className="border-t border-line/60 align-top"
+                >
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-mut">
+                    {row.created_at.replace("T", " ").slice(0, 19)}
+                  </td>
+                  <td className="py-1.5 pr-3">{row.actor_type}</td>
+                  <td className="py-1.5 pr-3 font-mono">{row.action}</td>
+                  <td className="py-1.5 pr-3 font-mono text-dim">
+                    {row.entity_type}
+                    {row.entity_id === null ? "" : ` ${row.entity_id}`}
+                  </td>
+                  <td className="py-1.5 font-mono text-dim break-all">
+                    {row.before === null ? null : (
+                      <div>before {diff(row.before)}</div>
+                    )}
+                    {row.after === null ? null : (
+                      <div>after {diff(row.after)}</div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

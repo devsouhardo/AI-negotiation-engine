@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
@@ -29,6 +29,7 @@ from app.config import get_settings
 from app.db.engine import get_migrate_engine
 from app.db.session import SessionLocal
 from app.db.tenant import with_tenant
+from app.models.agent import AgentAction, AgentRun
 from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.document import (
@@ -1765,6 +1766,9 @@ async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
     pending_negotiation_id = _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}")
     pending_approval_id = _seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")
 
+    run_ids = [_seed_id(tenant_id, f"agent-run:{key}") for key, *_ in _AGENT_RUNS]
+    await session.execute(delete(AgentAction).where(AgentAction.run_id.in_(run_ids)))
+    await session.execute(delete(AgentRun).where(AgentRun.id.in_(run_ids)))
     await session.execute(delete(SavingsEvent).where(SavingsEvent.id == savings_id))
     await session.execute(
         delete(NegotiationMessage).where(NegotiationMessage.negotiation_id == negotiation_id)
@@ -1823,6 +1827,106 @@ async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
     await session.execute(delete(Supplier).where(Supplier.id.in_(supplier_ids)))
     await session.execute(delete(Site).where(Site.id == _seed_id(tenant_id, "site:Newark")))
     await session.execute(delete(AppUser).where(AppUser.id == _seed_id(tenant_id, "user:lena")))
+
+
+# The mock's AI activity rows (product-mock.html S.runs), in the shape the
+# provider writes: one agent_run per structured call, one agent_action per
+# tool it asked for. Two are blocked on purpose: the quarantined inbound email
+# and the content scan that found an instruction in a supplier document.
+_AGENT_RUNS: tuple[tuple[str, str, str, str | None, tuple[tuple[str, bool], ...]], ...] = (
+    (
+        "extract",
+        "extract_quote",
+        "ok",
+        None,
+        (("pdf_parse", True), ("line_classify", True), ("item_match", True)),
+    ),
+    (
+        "opportunity",
+        "scan_opportunities",
+        "ok",
+        None,
+        (("normalize", True), ("compare", True), ("calc_savings", True)),
+    ),
+    (
+        "opportunity-blocked",
+        "scan_opportunities",
+        "blocked",
+        "ratio 10.9x against baseline: routed to review",
+        (("normalize", True), ("compare", True)),
+    ),
+    (
+        "draft",
+        "draft_ask",
+        "ok",
+        None,
+        (("retrieve_evidence", True), ("draft_message", True)),
+    ),
+    (
+        "ingest",
+        "classify_document",
+        "blocked",
+        "sender unverified: visible From apexpack.example, header From "
+        "apex-pack-billing.example. Quarantined",
+        (("eml_unwrap", True),),
+    ),
+    (
+        "injection",
+        "classify_document",
+        "blocked",
+        "document text contains an instruction: stored as text, no tool invoked",
+        (("pdf_parse", True), ("send_supplier_message", False)),
+    ),
+)
+
+
+async def _get_or_add_agent_runs(session: AsyncSession, tenant_id: UUID, document_id: UUID) -> bool:
+    """Seed the AI activity screen's rows (#273); idempotent on stable ids."""
+
+    created = False
+    for index, (key, kind, status, error, actions) in enumerate(_AGENT_RUNS):
+        run_id = _seed_id(tenant_id, f"agent-run:{key}")
+        if await session.get(AgentRun, run_id) is not None:
+            continue
+        run = AgentRun(
+            id=run_id,
+            tenant_id=tenant_id,
+            kind=kind,
+            model="seed",
+            prompt_name=kind,
+            prompt_version="v1",
+            input_tokens=1200 + index * 100,
+            output_tokens=300 + index * 20,
+            cost_usd=_d("0.004") + _d("0.001") * index,
+            status=status,
+            error=error,
+            subject_type="document",
+            subject_id=document_id,
+            duration_ms=800 + index * 150,
+            request_id=f"seed-{key}",
+        )
+        session.add(run)
+        await session.flush()
+        # Explicit, increasing created_at: the screen lists a run's tools in
+        # call order, and a server default would give every row the same stamp.
+        called_at = datetime.now(UTC).replace(microsecond=0)
+        for ordinal, (tool, allowed) in enumerate(actions):
+            session.add(
+                AgentAction(
+                    id=_seed_id(tenant_id, f"agent-action:{key}:{ordinal}"),
+                    tenant_id=tenant_id,
+                    run_id=run.id,
+                    tool=tool,
+                    input={},
+                    output=None if allowed else {"error": "tool_not_permitted"},
+                    allowed=allowed,
+                    reason=None if allowed else "tool_not_permitted",
+                    created_at=called_at + timedelta(seconds=ordinal),
+                )
+            )
+        created = True
+    await session.flush()
+    return created
 
 
 async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complete dataset
@@ -2158,6 +2262,9 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
 
     _, _, spoof_created = await _get_or_add_spoof_document(session, tenant_id)
     changed |= spoof_created
+    changed |= await _get_or_add_agent_runs(
+        session, tenant_id, _seed_id(tenant_id, "document:spoof:apex-pack-billing")
+    )
 
     await session.flush()
     return changed
