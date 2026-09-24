@@ -367,3 +367,8 @@ Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-tea
 
 What: Added the contracts list and detail views, API clause usage and review links, expiry and confidentiality state, and contract-kind upload preset.
 Refs: #247
+
+## 2026-09-24 · #247 shipped via codex/orchestration; stale e2e not-found test and doc claim fixed before merge · #ops #frontend #contracts
+
+What: dispatched a codex worker for #247 through Orca orchestration (`run_18785241311b`), independently reviewed the full diff rather than trusting `worker_done`, found the worker's own scoped verification missed a real regression in `e2e/flows/edge-cases.spec.ts` (a stale pre-#247 not-found assertion that the new real `/contracts/$id` route now fails), confirmed it via a real CI failure log before fixing, then fixed the test plus a stale `docs/e2e-flows.md` claim about dropped upload-evidence test coverage (filed #508 to track restoring it), reran full CI clean, and merged. PR #507's own body carries independent Playwright-verified screenshots and a flow video across every role, uploaded to the `pr-evidence` release and embedded directly in the PR.
+Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-team/APRON/pull/507 (merged, #247), https://github.com/ledgercross-team/APRON/issues/508 (new, open).
