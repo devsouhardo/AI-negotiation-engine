@@ -2,6 +2,7 @@ import { ApiError, isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 
 export type Document = components["schemas"]["DocumentRead"];
+export type DocumentKind = components["schemas"]["DocumentKind"];
 
 /** The smallest document shape available when the API reports a duplicate id. */
 export type DuplicateDocument = {
@@ -28,6 +29,7 @@ export type FinalizeUpload = {
   storage_key: string;
   filename: string;
   source: "upload";
+  kind?: DocumentKind;
 };
 
 export type FinalizeResult =
@@ -339,6 +341,7 @@ function formatMegabytes(bytes: number): string {
 }
 
 export type UploadDependencies = {
+  kind?: DocumentKind;
   presign: (metadata: UploadMetadata) => Promise<PresignedUpload>;
   put?: (
     uploadUrl: string,
@@ -406,6 +409,7 @@ export async function runUpload(
           storage_key: presigned.storage_key,
           filename: file.name,
           source: "upload",
+          ...(deps.kind === undefined ? {} : { kind: deps.kind }),
         });
         const normalized = normalizeFinalizeResult(result);
         if (normalized.status === 200) {

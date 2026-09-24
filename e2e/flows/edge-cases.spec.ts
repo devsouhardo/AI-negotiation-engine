@@ -55,15 +55,12 @@ test.describe("edge cases", () => {
 
     test("deep links to missing or foreign ids show a not-found state, never a blank screen or a crash", async ({ buyer, otherAdmin, buyerApi, allow }) => {
       // Deliberate: every route below asks the API for an id that does not exist in the caller's tenant.
-      allow(404, /^\/(suppliers|negotiations|opportunities)\//);
-      for (const route of [`/suppliers/${MISSING_ID}`, `/negotiations/${MISSING_ID}`, `/opportunities?id=${MISSING_ID}`]) {
+      allow(404, /^\/(suppliers|negotiations|opportunities|contracts)\//);
+      for (const route of [`/suppliers/${MISSING_ID}`, `/negotiations/${MISSING_ID}`, `/opportunities?id=${MISSING_ID}`, `/contracts/${MISSING_ID}`]) {
         await buyer.goto(route);
         await expect(buyer.getByRole("alert")).toHaveText("Not found");
         await expect(buyer.getByTestId("app-shell")).toBeVisible();
       }
-      // No contracts detail route exists yet (#247): the router's own not-found page, inside the app shell.
-      await buyer.goto("/contracts/not-a-uuid");
-      await expect(buyer.getByRole("heading", { name: "Page not found" })).toBeVisible();
 
       // A real Harbor Fresh supplier is foreign to Nordic: the same not-found state, not its data.
       const apex = (await buyerApi.json<{ items: Array<{ id: string; name: string }> }>("GET", "/suppliers")).items.find((s) => s.name.startsWith("Apex"));

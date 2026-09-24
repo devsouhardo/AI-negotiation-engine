@@ -3148,8 +3148,12 @@ export interface components {
        */
       id: string;
       kind: components["schemas"]["ConstraintKind"];
+      /** Needs Review */
+      needs_review: boolean;
       /** Page */
       page: number | null;
+      /** Review Item Id */
+      review_item_id?: string | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -3160,10 +3164,27 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Used By */
+      used_by?: components["schemas"]["ContractConstraintUseOut"][];
       /** Value */
       value: {
         [key: string]: unknown;
       };
+    };
+    /**
+     * ContractConstraintUseOut
+     * @description An opportunity or deterministic rule that consumes a contract clause.
+     */
+    ContractConstraintUseOut: {
+      /** Id */
+      id?: string | null;
+      /** Label */
+      label: string;
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: "opportunity" | "rule";
     };
     /**
      * ContractCreate
@@ -3211,6 +3232,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Days To Expiry */
+      days_to_expiry: number | null;
       /** Document Id */
       document_id: string | null;
       /**
@@ -3227,6 +3250,8 @@ export interface components {
       id: string;
       /** Reference */
       reference: string | null;
+      /** Renewal Notice Missed */
+      renewal_notice_missed: boolean;
       /**
        * Supplier Id
        * Format: uuid
@@ -3379,6 +3404,7 @@ export interface components {
     DocumentCreate: {
       /** Filename */
       filename: string;
+      kind?: components["schemas"]["DocumentKind"] | null;
       /** @default upload */
       source: components["schemas"]["DocumentSource"];
       /** Storage Key */

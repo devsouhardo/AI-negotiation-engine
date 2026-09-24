@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document import DocumentSource
+from app.models.document import DocumentKind, DocumentSource
 
 
 class UploadRequest(BaseModel):
@@ -33,6 +33,7 @@ class DocumentCreate(BaseModel):
     filename: str
     source: DocumentSource = DocumentSource.UPLOAD
     supplier_id: UUID | None = None
+    kind: DocumentKind | None = None
 
 
 __all__ = ["DocumentCreate", "UploadRequest", "UploadResponse"]

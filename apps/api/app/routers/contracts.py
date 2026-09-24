@@ -1,6 +1,6 @@
 """Tenant-scoped contract and structured constraint endpoints."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -14,9 +14,13 @@ from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.contract import Contract, ContractConstraint
+from app.models.evidence import Evidence, EvidenceLink, EvidenceSourceType, EvidenceSubjectType
+from app.models.opportunity import Opportunity
+from app.models.review import ReviewItem
 from app.schemas.contract import (
     ConstraintValue,
     ContractConstraintOut,
+    ContractConstraintUseOut,
     ContractCreate,
     ContractOut,
     ContractPage,
@@ -25,6 +29,150 @@ from app.services.audit import audit, snapshot
 from app.services.contracts import add_constraint
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
+
+
+async def _contracts_out(session: AsyncSession, contracts: list[Contract]) -> list[ContractOut]:
+    """Build the contract read model with clause consumers and review links."""
+
+    today = datetime.now(UTC).date()
+    outputs = [
+        ContractOut(
+            id=contract.id,
+            tenant_id=contract.tenant_id,
+            supplier_id=contract.supplier_id,
+            document_id=contract.document_id,
+            reference=contract.reference,
+            effective_at=contract.effective_at,
+            expires_at=contract.expires_at,
+            constraints=[
+                ContractConstraintOut.model_validate(constraint)
+                for constraint in contract.constraints
+            ],
+            created_at=contract.created_at,
+            updated_at=contract.updated_at,
+            days_to_expiry=(
+                None if contract.expires_at is None else (contract.expires_at - today).days
+            ),
+            renewal_notice_missed=_renewal_notice_missed(contract, today),
+        )
+        for contract in contracts
+    ]
+    constraints = [constraint for contract in contracts for constraint in contract.constraints]
+    if not constraints:
+        return outputs
+
+    constraint_ids = [constraint.id for constraint in constraints]
+    tenant_id = contracts[0].tenant_id
+    uses: dict[UUID, list[ContractConstraintUseOut]] = {
+        constraint_id: [] for constraint_id in constraint_ids
+    }
+    review_ids: dict[UUID, UUID] = {}
+
+    for constraint in constraints:
+        rule_name = _contract_rule_name(constraint)
+        if rule_name is not None:
+            uses[constraint.id].append(ContractConstraintUseOut(type="rule", label=rule_name))
+
+    opportunity_rows = await session.execute(
+        select(Evidence.source_id, Opportunity.id)
+        .select_from(Evidence)
+        .join(EvidenceLink, EvidenceLink.evidence_id == Evidence.id)
+        .join(Opportunity, Opportunity.id == EvidenceLink.subject_id)
+        .where(
+            Evidence.tenant_id == tenant_id,
+            Evidence.source_type == EvidenceSourceType.CONTRACT_CONSTRAINT.value,
+            Evidence.source_id.in_(constraint_ids),
+            EvidenceLink.tenant_id == tenant_id,
+            EvidenceLink.subject_type == EvidenceSubjectType.OPPORTUNITY.value,
+            Opportunity.tenant_id == tenant_id,
+        )
+    )
+    for constraint_id, opportunity_id in opportunity_rows:
+        uses[constraint_id].append(
+            ContractConstraintUseOut(
+                type="opportunity",
+                id=opportunity_id,
+                label=str(opportunity_id),
+            )
+        )
+
+    review_rows = await session.execute(
+        select(ReviewItem.subject_id, ReviewItem.id).where(
+            ReviewItem.tenant_id == tenant_id,
+            ReviewItem.subject_type == "contract_constraint",
+            ReviewItem.subject_id.in_(constraint_ids),
+        )
+    )
+    review_ids.update({subject_id: review_id for subject_id, review_id in review_rows})
+
+    result: list[ContractOut] = []
+    for contract, output in zip(contracts, outputs, strict=True):
+        enriched_constraints = [
+            output_constraint.model_copy(
+                update={
+                    "review_item_id": (
+                        review_ids.get(constraint.id) if constraint.needs_review else None
+                    ),
+                    "used_by": sorted(uses[constraint.id], key=lambda use: (use.type, use.label)),
+                }
+            )
+            for constraint, output_constraint in zip(
+                contract.constraints, output.constraints, strict=True
+            )
+        ]
+        result.append(output.model_copy(update={"constraints": enriched_constraints}))
+    return result
+
+
+def _contract_rule_name(constraint: ContractConstraint) -> str | None:
+    """Name only the deterministic rules that consume a present clause value."""
+
+    if constraint.needs_review:
+        return None
+    value = constraint.value
+    rule_names = {
+        "price_adjustment": "Contract breach detector",
+        "renewal": "Contract renewal alert",
+        "payment_terms": "Terms opportunity detector",
+        "confidentiality": "Supplier confidentiality filter",
+        "dates": "Contract expiry alert",
+    }
+    has_rule_data = (
+        (constraint.kind == "price_adjustment" and value.get("cap_pct") is not None)
+        or (
+            constraint.kind == "renewal"
+            and value.get("auto") is True
+            and value.get("notice_days") is not None
+        )
+        or (
+            constraint.kind == "payment_terms"
+            and value.get("discount_pct") is not None
+            and value.get("discount_days") is not None
+        )
+        or (constraint.kind == "confidentiality" and value.get("pricing_confidential") is True)
+        or (constraint.kind == "dates" and value.get("expires_at") is not None)
+    )
+    return rule_names.get(constraint.kind) if has_rule_data else None
+
+
+def _renewal_notice_missed(contract: Contract, today: date) -> bool:
+    """Read the renewal notice status from stored dates and an accepted clause."""
+
+    if contract.expires_at is None or today > contract.expires_at:
+        return False
+    for constraint in contract.constraints:
+        if constraint.kind != "renewal" or constraint.needs_review:
+            continue
+        auto = constraint.value.get("auto")
+        notice_days = constraint.value.get("notice_days")
+        if (
+            auto is True
+            and isinstance(notice_days, int)
+            and not isinstance(notice_days, bool)
+            and notice_days >= 0
+        ):
+            return today > contract.expires_at - timedelta(days=notice_days)
+    return False
 
 
 async def _contract_or_404(session: AsyncSession, contract_id: UUID) -> Contract:
@@ -111,7 +259,7 @@ async def list_contracts(
         )
     ).all()
     return ContractPage(
-        items=[ContractOut.model_validate(contract) for contract in contracts],
+        items=await _contracts_out(session, list(contracts)),
         total=total,
         limit=limit,
         offset=offset,
@@ -123,7 +271,7 @@ async def create_contract(
     payload: ContractCreate,
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-) -> Contract:
+) -> ContractOut:
     """Create a contract and any inline structured constraints."""
 
     from app.models.supplier import Supplier  # noqa: PLC0415 -- avoids model import cycles
@@ -152,17 +300,19 @@ async def create_contract(
     for constraint in payload.constraints:
         await add_constraint(session, principal, contract.id, constraint)
     await session.flush()
-    return await _contract_or_404(session, contract.id)
+    created = await _contract_or_404(session, contract.id)
+    return (await _contracts_out(session, [created]))[0]
 
 
 @router.get("/{contract_id}", response_model=ContractOut)
 async def get_contract(
     contract_id: UUID,
     session: Annotated[AsyncSession, Depends(tenant_session)],
-) -> Contract:
+) -> ContractOut:
     """Return a contract and all tenant-visible constraints."""
 
-    return await _contract_or_404(session, contract_id)
+    contract = await _contract_or_404(session, contract_id)
+    return (await _contracts_out(session, [contract]))[0]
 
 
 @router.post("/{contract_id}/constraints", response_model=ContractConstraintOut, status_code=201)

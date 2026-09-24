@@ -27,7 +27,7 @@ from app.integrations.storage import (
 )
 from app.jobs.queue import enqueue
 from app.logging import get_logger
-from app.models.document import Document
+from app.models.document import Document, DocumentKind
 from app.routers.documents import DocumentRead
 from app.schemas.uploads import DocumentCreate, UploadRequest, UploadResponse
 from app.services.audit import audit, snapshot
@@ -133,7 +133,7 @@ async def finalize_document(
         sha256=sha256,
         source=body.source.value,
         supplier_id=body.supplier_id,
-        kind="unknown",
+        kind=(DocumentKind.UNKNOWN if body.kind is None else body.kind).value,
         status="received",
     )
     try:

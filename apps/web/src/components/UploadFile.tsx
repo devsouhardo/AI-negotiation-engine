@@ -6,6 +6,7 @@ import {
   INITIAL_UPLOAD_STATE,
   type Document,
   type UploadEvent,
+  type DocumentKind,
   type UploadMetadata,
   type UploadDocument,
   runUpload,
@@ -15,9 +16,10 @@ import {
 export type UploadFileProps = {
   // `message` is set for a duplicate ("Already uploaded as ..."), which the caller must leave visible.
   onCreated: (document: Document, message?: string) => void;
+  kind?: DocumentKind;
 };
 
-export function UploadFile({ onCreated }: UploadFileProps): ReactElement {
+export function UploadFile({ kind, onCreated }: UploadFileProps): ReactElement {
   const [state, dispatch] = useReducer(uploadReducer, INITIAL_UPLOAD_STATE);
   const selectedFile = useRef<File | null>(null);
 
@@ -35,6 +37,7 @@ export function UploadFile({ onCreated }: UploadFileProps): ReactElement {
       if (file.size === 0) return;
 
       void runUpload(file, {
+        ...(kind === undefined ? {} : { kind }),
         presign: async (metadata: UploadMetadata) => {
           const response = await apiClient.POST("/uploads", {
             body: metadata,
@@ -54,7 +57,7 @@ export function UploadFile({ onCreated }: UploadFileProps): ReactElement {
         onEvent: emit,
       }).catch(() => undefined);
     },
-    [onCreated],
+    [kind, onCreated],
   );
 
   const onChange = (event: ChangeEvent<HTMLInputElement>): void => {

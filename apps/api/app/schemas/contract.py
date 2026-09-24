@@ -152,6 +152,14 @@ class ContractCreate(BaseModel):
     constraints: list[ConstraintValue] = Field(default_factory=list)
 
 
+class ContractConstraintUseOut(BaseModel):
+    """An opportunity or deterministic rule that consumes a contract clause."""
+
+    type: Literal["opportunity", "rule"]
+    id: UUID | None = None
+    label: str
+
+
 class ContractConstraintOut(BaseModel):
     """A persisted structured constraint."""
 
@@ -166,6 +174,9 @@ class ContractConstraintOut(BaseModel):
     clause_ref: str | None
     page: int | None
     extraction_confidence: Decimal | None
+    needs_review: bool
+    review_item_id: UUID | None = None
+    used_by: list[ContractConstraintUseOut] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -185,6 +196,8 @@ class ContractOut(BaseModel):
     constraints: list[ContractConstraintOut]
     created_at: datetime
     updated_at: datetime
+    days_to_expiry: int | None
+    renewal_notice_missed: bool
 
 
 class ContractPage(BaseModel):
@@ -202,6 +215,7 @@ __all__ = [
     "ConstraintCreate",
     "ConstraintValue",
     "ContractConstraintOut",
+    "ContractConstraintUseOut",
     "ContractCreate",
     "ContractOut",
     "ContractPage",

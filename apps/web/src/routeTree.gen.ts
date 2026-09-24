@@ -26,6 +26,8 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as VerifyRouteImport } from './routes/verify'
+import { Route as ContractsIndexRouteImport } from './routes/contracts.index'
+import { Route as ContractsIdRouteImport } from './routes/contracts.$id'
 import { Route as DocumentsIndexRouteImport } from './routes/documents.index'
 import { Route as DocumentsUploadRouteImport } from './routes/documents.upload'
 import { Route as ItemsIndexRouteImport } from './routes/items.index'
@@ -125,6 +127,16 @@ const VerifyRoute = VerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContractsIndexRoute = ContractsIndexRouteImport.update({
+  id: '/contracts/',
+  path: '/contracts/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContractsIdRoute = ContractsIdRouteImport.update({
+  id: '/contracts/$id',
+  path: '/contracts/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocumentsIndexRoute = DocumentsIndexRouteImport.update({
   id: '/documents/',
   path: '/documents/',
@@ -210,12 +222,14 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
+  '/contracts/$id': typeof ContractsIdRoute
   '/documents/upload': typeof DocumentsUploadRoute
   '/items/$id': typeof ItemsIdRoute
   '/negotiations/$id': typeof NegotiationsIdRoute
   '/setup/email': typeof SetupEmailRoute
   '/setup/mailboxes': typeof SetupMailboxesRoute
   '/suppliers/$id': typeof SuppliersIdRoute
+  '/contracts/': typeof ContractsIndexRoute
   '/documents/': typeof DocumentsIndexRoute
   '/items/': typeof ItemsIndexRoute
   '/negotiations/': typeof NegotiationsIndexRoute
@@ -242,12 +256,14 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
+  '/contracts/$id': typeof ContractsIdRoute
   '/documents/upload': typeof DocumentsUploadRoute
   '/items/$id': typeof ItemsIdRoute
   '/negotiations/$id': typeof NegotiationsIdRoute
   '/setup/email': typeof SetupEmailRoute
   '/setup/mailboxes': typeof SetupMailboxesRoute
   '/suppliers/$id': typeof SuppliersIdRoute
+  '/contracts': typeof ContractsIndexRoute
   '/documents': typeof DocumentsIndexRoute
   '/items': typeof ItemsIndexRoute
   '/negotiations': typeof NegotiationsIndexRoute
@@ -275,12 +291,14 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/verify': typeof VerifyRoute
+  '/contracts/$id': typeof ContractsIdRoute
   '/documents/upload': typeof DocumentsUploadRoute
   '/items/$id': typeof ItemsIdRoute
   '/negotiations/$id': typeof NegotiationsIdRoute
   '/setup_/email': typeof SetupEmailRoute
   '/setup_/mailboxes': typeof SetupMailboxesRoute
   '/suppliers/$id': typeof SuppliersIdRoute
+  '/contracts/': typeof ContractsIndexRoute
   '/documents/': typeof DocumentsIndexRoute
   '/items/': typeof ItemsIndexRoute
   '/negotiations/': typeof NegotiationsIndexRoute
@@ -309,12 +327,14 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify'
+    | '/contracts/$id'
     | '/documents/upload'
     | '/items/$id'
     | '/negotiations/$id'
     | '/setup/email'
     | '/setup/mailboxes'
     | '/suppliers/$id'
+    | '/contracts/'
     | '/documents/'
     | '/items/'
     | '/negotiations/'
@@ -341,12 +361,14 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify'
+    | '/contracts/$id'
     | '/documents/upload'
     | '/items/$id'
     | '/negotiations/$id'
     | '/setup/email'
     | '/setup/mailboxes'
     | '/suppliers/$id'
+    | '/contracts'
     | '/documents'
     | '/items'
     | '/negotiations'
@@ -373,12 +395,14 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify'
+    | '/contracts/$id'
     | '/documents/upload'
     | '/items/$id'
     | '/negotiations/$id'
     | '/setup_/email'
     | '/setup_/mailboxes'
     | '/suppliers/$id'
+    | '/contracts/'
     | '/documents/'
     | '/items/'
     | '/negotiations/'
@@ -406,12 +430,14 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   VerifyRoute: typeof VerifyRoute
+  ContractsIdRoute: typeof ContractsIdRoute
   DocumentsUploadRoute: typeof DocumentsUploadRoute
   ItemsIdRoute: typeof ItemsIdRoute
   NegotiationsIdRoute: typeof NegotiationsIdRoute
   SetupEmailRoute: typeof SetupEmailRoute
   SetupMailboxesRoute: typeof SetupMailboxesRoute
   SuppliersIdRoute: typeof SuppliersIdRoute
+  ContractsIndexRoute: typeof ContractsIndexRoute
   DocumentsIndexRoute: typeof DocumentsIndexRoute
   ItemsIndexRoute: typeof ItemsIndexRoute
   NegotiationsIndexRoute: typeof NegotiationsIndexRoute
@@ -542,6 +568,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contracts/': {
+      id: '/contracts/'
+      path: '/contracts'
+      fullPath: '/contracts/'
+      preLoaderRoute: typeof ContractsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contracts/$id': {
+      id: '/contracts/$id'
+      path: '/contracts/$id'
+      fullPath: '/contracts/$id'
+      preLoaderRoute: typeof ContractsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/documents/': {
       id: '/documents/'
       path: '/documents'
@@ -654,12 +694,14 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   VerifyRoute: VerifyRoute,
+  ContractsIdRoute: ContractsIdRoute,
   DocumentsUploadRoute: DocumentsUploadRoute,
   ItemsIdRoute: ItemsIdRoute,
   NegotiationsIdRoute: NegotiationsIdRoute,
   SetupEmailRoute: SetupEmailRoute,
   SetupMailboxesRoute: SetupMailboxesRoute,
   SuppliersIdRoute: SuppliersIdRoute,
+  ContractsIndexRoute: ContractsIndexRoute,
   DocumentsIndexRoute: DocumentsIndexRoute,
   ItemsIndexRoute: ItemsIndexRoute,
   NegotiationsIndexRoute: NegotiationsIndexRoute,
