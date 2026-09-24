@@ -19,7 +19,7 @@ While a screen is not built yet its flow spec is `test.fixme` and reports as suc
 
 ## Accounts
 
-All accounts are real users in the self-hosted Better Auth service (`apps/auth`), created by `apps/auth/scripts/seed.ts` as part of `make seed` locally and of the staging seed. Passwords live in Doppler (`dev` and `stg` configs), never in the repo.
+All accounts are real users in the self-hosted Better Auth service (`apps/auth`), created by `apps/auth/scripts/seed.ts` as part of `make seed` locally and of the CI seed. Passwords live in Doppler's `dev` config, never in the repo; CI reads the same accounts through the Doppler sync into the repository secrets (`docs/integrations/doppler.md`), so every role runs there too. Pull requests from forks get no secrets, which is why every branch lives in the repository.
 
 | Role | Email | Org | Used for |
 |---|---|---|---|

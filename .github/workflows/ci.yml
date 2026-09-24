@@ -29,29 +29,6 @@ jobs:
       - name: e2e package typecheck
         run: pnpm install --frozen-lockfile --filter @apron/e2e --filter @apron/auth && pnpm --filter @apron/e2e typecheck && pnpm --filter @apron/auth check && pnpm --filter @apron/auth test
 
-  # Proves the Doppler wiring: the staging service token (a repository secret) fetches the stg config.
-  # Secrets are masked by the action; only names and the ENV value are echoed.
-  doppler-wiring:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push'
-    env:
-      DOPPLER_PRESENT: ${{ secrets.DOPPLER_TOKEN_STAGING != '' }}
-    steps:
-      - name: skipped until the DOPPLER_TOKEN_STAGING repository secret exists (docs/integrations/doppler.md)
-        if: env.DOPPLER_PRESENT != 'true'
-        run: echo "no DOPPLER_TOKEN_STAGING repository secret yet"
-      - uses: dopplerhq/secrets-fetch-action@v1.3.0
-        if: env.DOPPLER_PRESENT == 'true'
-        id: doppler
-        with:
-          doppler-token: ${{ secrets.DOPPLER_TOKEN_STAGING }}
-          inject-env-vars: true
-      - name: assert staging config
-        if: env.DOPPLER_PRESENT == 'true'
-        run: |
-          test "$ENV" = "staging"
-          echo "doppler stg config loaded, ENV=$ENV, $(env | grep -c -E '^(DATABASE_URL|STORAGE_|AUTH_|GOOGLE_|INBOUND_EMAIL_)') apron variables present"
-
   api:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -353,7 +330,11 @@ jobs:
       STORAGE_BUCKET: apron
       STORAGE_ACCESS_KEY: apron
       STORAGE_SECRET_KEY: apronapron
-      INBOUND_EMAIL_HMAC_SECRET: ci-e2e-inbound-secret
+      # Secrets and the dummy accounts for every role come from the Doppler `dev` config,
+      # synced into this repository's secrets (docs/integrations/doppler.md), so CI and a
+      # local `doppler run` exercise the same users. The localhost wiring above and below
+      # describes this job's service containers and stays inline.
+      INBOUND_EMAIL_HMAC_SECRET: ${{ secrets.INBOUND_EMAIL_HMAC_SECRET }}
       INBOUND_EMAIL_DOMAIN: ingest.localhost
       AI_MODEL: test-model
       AI_MODEL_FAST: test-model-fast
@@ -364,18 +345,25 @@ jobs:
       APP_BASE_URL: http://localhost:8000
       WEB_BASE_URL: http://localhost:5173
       AUTH_DATABASE_URL: postgresql://apron:apron@localhost:5432/apron
-      BETTER_AUTH_SECRET: ci-e2e-better-auth-secret
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       BETTER_AUTH_URL: http://localhost:5173
       VITE_API_BASE_URL: http://localhost:8000
       E2E_WEB_URL: http://localhost:5173
       E2E_API_URL: http://localhost:8000
-      E2E_BUYER_EMAIL: buyer@harborfresh.test
-      E2E_BUYER_PASSWORD: ci-e2e-buyer-pw
-      E2E_ADMIN_EMAIL: admin@harborfresh.test
-      E2E_ADMIN_PASSWORD: ci-e2e-admin-pw
-      E2E_ORG_NAME: Harbor Fresh Foods Ltd
-      E2E_INGEST_HMAC_SECRET: ci-e2e-inbound-secret
-      E2E_INGEST_ADDRESS: in+seed-harbor-fresh-ingest@ingest.localhost
+      E2E_BUYER_EMAIL: ${{ secrets.E2E_BUYER_EMAIL }}
+      E2E_BUYER_PASSWORD: ${{ secrets.E2E_BUYER_PASSWORD }}
+      E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+      E2E_OTHER_ADMIN_EMAIL: ${{ secrets.E2E_OTHER_ADMIN_EMAIL }}
+      E2E_OTHER_ADMIN_PASSWORD: ${{ secrets.E2E_OTHER_ADMIN_PASSWORD }}
+      E2E_OPERATOR_EMAIL: ${{ secrets.E2E_OPERATOR_EMAIL }}
+      E2E_OPERATOR_PASSWORD: ${{ secrets.E2E_OPERATOR_PASSWORD }}
+      E2E_NOORG_EMAIL: ${{ secrets.E2E_NOORG_EMAIL }}
+      E2E_NOORG_PASSWORD: ${{ secrets.E2E_NOORG_PASSWORD }}
+      E2E_ORG_NAME: ${{ secrets.E2E_ORG_NAME }}
+      E2E_OTHER_ORG_NAME: ${{ secrets.E2E_OTHER_ORG_NAME }}
+      E2E_INGEST_HMAC_SECRET: ${{ secrets.E2E_INGEST_HMAC_SECRET }}
+      E2E_INGEST_ADDRESS: ${{ secrets.E2E_INGEST_ADDRESS }}
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -445,10 +433,6 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: migrate and seed the auth service
         working-directory: apps/auth
-        env:
-          E2E_OPERATOR_PASSWORD: ci-e2e-operator-pw
-          E2E_OTHER_ADMIN_PASSWORD: ci-e2e-other-admin-pw
-          E2E_NOORG_PASSWORD: ci-e2e-noorg-pw
         run: |
           pnpm run migrate
           pnpm run seed

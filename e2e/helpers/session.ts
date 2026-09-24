@@ -13,7 +13,31 @@ export function statePath(role: Role): string {
   return path.join(AUTH_DIR, `${role}.json`);
 }
 
+// The auth service keeps Better Auth's default limit on POST /sign-in/*: 3 per IP, and the count only
+// resets after 10 s without a sign-in. Global setup signs in five roles and some specs sign in again, so
+// this mirrors the rule and waits out the quiet window before a fourth sign-in. The log lives next to the
+// saved sessions so global setup and the test worker (separate processes) share it.
+const PACE_LOG = path.join(AUTH_DIR, "sign-in-pace.json");
+const SIGN_IN_WINDOW_MS = 10_000;
+const SIGN_INS_PER_WINDOW = 3;
+
+export async function paceSignIn(): Promise<void> {
+  const log = (await readFile(PACE_LOG, "utf8")
+    .then((raw) => JSON.parse(raw) as { count: number; last: number })
+    .catch(() => null)) ?? { count: 0, last: 0 };
+  // 500 ms of slack for clock and request latency between this process and the auth service.
+  const quietAt = log.last + SIGN_IN_WINDOW_MS + 500;
+  if (Date.now() >= quietAt) log.count = 0;
+  else if (log.count >= SIGN_INS_PER_WINDOW) {
+    await new Promise((resolve) => setTimeout(resolve, quietAt - Date.now()));
+    log.count = 0;
+  }
+  await mkdir(AUTH_DIR, { recursive: true });
+  await writeFile(PACE_LOG, JSON.stringify({ count: log.count + 1, last: Date.now() }));
+}
+
 export async function signInWith(page: Page, email: string, password: string, org?: string): Promise<void> {
+  await paceSignIn();
   await page.goto("/sign-in");
   await page.getByLabel(/email|identifier/i).fill(email);
   await page.getByRole("button", { name: /continue/i }).click();
