@@ -24,10 +24,10 @@ Who connects where:
 
 | Consumer | Endpoint | Role |
 |---|---|---|
-| API, worker | `pgbouncer:6432` (`DATABASE_URL_POOLED`) | `apron_app` |
-| Alembic (`migrate` one-shot service in `infra/dokploy/compose.yml`) | `postgres:5432` (`DATABASE_URL_MIGRATE`) | `apron_migrate` |
+| API, worker | `apron-pgbouncer:6432` (`DATABASE_URL_POOLED`) | `apron_app` |
+| Alembic (`apron-migrate` one-shot service in `infra/dokploy/compose.yml`) | `postgres:5432` (`DATABASE_URL_MIGRATE`) | `apron_migrate` |
 | API, worker, direct (non-pooled) | `postgres:5432` (`DATABASE_URL`) | `apron_app` |
-| Better Auth (`auth` service) | `postgres:5432` directly, **never** pgbouncer | `apron` |
+| Better Auth (`apron-auth` service) | `postgres:5432` directly, **never** pgbouncer | `apron` |
 | Humans | `docker compose exec postgres psql`, over SSH to the Dokploy host | `apron` (break-glass only) |
 
 The auth service bypasses pgbouncer because `apps/auth/src/auth.ts` sets `options: "-c
@@ -138,11 +138,11 @@ guarded or idempotent once ownership has moved.
 
 ## 4. Migration path
 
-Migrations run **inside the Dokploy stack**, as a one-off `migrate` service in the api/worker
+Migrations run **inside the Dokploy stack**, as a one-off `apron-migrate` service in the api/worker
 compose file, gated by `depends_on: condition: service_completed_successfully`:
 
 ```yaml
-  migrate:
+  apron-migrate:
     image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
     command: ["uv", "run", "alembic", "upgrade", "head"]
     restart: "no"
@@ -154,15 +154,15 @@ compose file, gated by `depends_on: condition: service_completed_successfully`:
         condition: service_healthy
     networks: [default]
 
-  api:
+  apron-api:
     depends_on:
-      migrate:
+      apron-migrate:
         condition: service_completed_successfully
-      pgbouncer:
+      apron-pgbouncer:
         condition: service_healthy
-  worker:
+  apron-worker:
     depends_on:
-      migrate:
+      apron-migrate:
         condition: service_completed_successfully
 ```
 
@@ -212,7 +212,7 @@ would show up. Rules for anything running against the pooled DSN (`DATABASE_URL_
 Two things intentionally bypass pgbouncer and must keep doing so: the auth service (startup
 parameter, section 1) and Alembic (direct session for DDL, section 1).
 
-`userlist.txt` is never committed. The `pgbouncer` container's entrypoint renders it from
+`userlist.txt` is never committed. The `apron-pgbouncer` container's entrypoint renders it from
 `PGBOUNCER_APP_PASSWORD` at start, so rotating the password is a Doppler-only change (section 6).
 
 ## 6. Rotating the `apron_app` password
@@ -282,7 +282,7 @@ environment.
 | Secret | Configs | Meaning |
 |---|---|---|
 | `DATABASE_URL` | `stg`, `prd` | `apron_migrate` @ `postgres:5432`, direct |
-| `DATABASE_URL_POOLED` | `stg`, `prd` | `apron_app` @ `pgbouncer:6432`, pooled |
+| `DATABASE_URL_POOLED` | `stg`, `prd` | `apron_app` @ `apron-pgbouncer:6432`, pooled |
 | `POSTGRES_PASSWORD` | `stg`, `prd` | `apron` superuser; see section 8's caveat |
 | `POSTGRES_MIGRATE_PASSWORD` | `stg`, `prd` | consumed by `init-prod.sh` on a fresh volume only |
 | `POSTGRES_APP_PASSWORD` | `stg`, `prd` | consumed by `init-prod.sh` on a fresh volume only |

@@ -69,7 +69,7 @@ Parts that do not exist yet are skipped with a notice; the commands are the cont
 
 ## Deploy (production is live)
 
-- Production runs on Dokploy (`tuiber.com`, project APRON, environment `production`): API compose `infra/dokploy/compose.yml` (migrate, api, worker), web compose `infra/dokploy/web.compose.yml` (web, auth, pgbouncer), Postgres as a Dokploy database service on `pgvector/pgvector:pg18` reached as `POSTGRES_HOST`. Details and ids: `docs/runbooks/deploy.md`, `docs/runbooks/database.md`, `docs/integrations/doppler.md`.
+- Production runs on Dokploy (`tuiber.com`, project APRON, environment `production`): API compose `infra/dokploy/compose.yml` (apron-migrate, apron-api, apron-worker), web compose `infra/dokploy/web.compose.yml` (apron-web, apron-auth, apron-pgbouncer); the prefix keeps the shared dokploy-network's DNS aliases unique per project, Postgres as a Dokploy database service on `pgvector/pgvector:pg18` reached as `POSTGRES_HOST`. Details and ids: `docs/runbooks/deploy.md`, `docs/runbooks/database.md`, `docs/integrations/doppler.md`.
 - To deploy: merge to `main`, then push a `v*` tag. `.github/workflows/deploy.yml` builds the image to GHCR, writes `IMAGE_TAG` into the Dokploy env, deploys the API compose (migrations run first as the `migrate` service), deploys web, and smoke-tests. `main` pushes target staging, which does not exist yet, so they skip.
 - Merge only when CI is green on the exact commit. Never merge a red PR to fix it forward.
 - Doppler `prd` is the only source of configuration. Every `${VAR}` in both compose files must exist in `prd` (blank allowed; blank means unset), or Dokploy's Doppler vault provider fails the deploy. Compose-only values (`API_DOMAIN`, `WEB_DOMAIN`, `POSTGRES_*`, `WORKER_*`) live there too.

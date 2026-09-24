@@ -9,8 +9,10 @@
 # The api and worker stack is a separate file (issue 133/281) and reaches postgres/pgbouncer through
 # this compose's network; the one-off `migrate` service (docs/runbooks/database.md "Migration path")
 # lands with that file, not here.
+# Service names carry the apron- prefix: on the shared dokploy-network a service name is a
+# DNS alias visible to every project on the host, so a bare `web` or `auth` collides.
 services:
-  web:
+  apron-web:
     build:
       context: ../..
       dockerfile: infra/web.Dockerfile
@@ -28,7 +30,7 @@ services:
       - traefik.http.routers.apron-web.priority=1
       - traefik.http.services.apron-web.loadbalancer.server.port=80
 
-  auth:
+  apron-auth:
     build:
       context: ../..
       dockerfile: infra/auth.Dockerfile
@@ -58,7 +60,7 @@ services:
       - traefik.http.routers.apron-auth.priority=100
       - traefik.http.services.apron-auth.loadbalancer.server.port=3001
 
-  pgbouncer:
+  apron-pgbouncer:
     image: edoburu/pgbouncer:latest
     restart: unless-stopped
     environment:
@@ -85,7 +87,7 @@ services:
     networks:
       - dokploy-network
     # No `ports:`, no Traefik labels: reachable only from other containers on the
-    # shared dokploy-network (the api/worker service in infra/dokploy/compose.yml).
+    # shared dokploy-network (apron-api and apron-worker in infra/dokploy/compose.yml).
 
 networks:
   dokploy-network:

@@ -4,7 +4,7 @@ The API and worker run from the same runtime image, built by CI and addressed by
 an immutable Git commit tag. Dokploy deploys the image from
 `infra/dokploy/compose.yml`; the web, auth and pgbouncer services remain in
 `infra/dokploy/web.compose.yml`, and Postgres is a Dokploy database service. Both compose projects join the external
-`dokploy-network`, so the API and worker use the existing `pgbouncer` service for
+`dokploy-network`, so the API and worker use the existing `apron-pgbouncer` service for
 runtime database access.
 
 This document separates repository code from operations that require access to a
@@ -23,16 +23,21 @@ Create one Dokploy project named `apron` with two environments:
 
 Each environment uses the same compose file and has its own values. Set
 `API_DOMAIN` to the environment's API hostname and `IMAGE_TAG` to a full Git
-commit SHA. The `api` service is the only Traefik-routed service. The `worker`
+commit SHA. The `apron-api` service is the only Traefik-routed service. The `apron-worker`
 service has no published ports and is monitored through the worker heartbeat
 reported by `/metrics-lite`.
 
 The API and worker compose file does not define Postgres or pgbouncer a second
 time. The services in `web.compose.yml` own that database stack. Ensure the
-`pgbouncer` service is attached to `dokploy-network` in Dokploy, alongside its
+`apron-pgbouncer` service is attached to `dokploy-network` in Dokploy, alongside its
 compose-private network, before starting the API/worker service. Runtime
-`DATABASE_URL_POOLED` must therefore use `pgbouncer:6432`; direct
+`DATABASE_URL_POOLED` must therefore use `apron-pgbouncer:6432`; direct
 `DATABASE_URL` remains reserved for migrations and administrative tooling.
+
+Every compose service name is prefixed `apron-`. On `dokploy-network` a service name is a
+DNS alias shared with every other project on the host, so a bare `api` or `web` is
+resolved by neighbours too (a `keptcash` container once reached this API as `api`). The
+Dokploy domain records for both composes point at the prefixed names.
 
 ## One-time human and ops setup
 
@@ -53,7 +58,7 @@ repository CI job.
 
 3. Create or confirm the external Docker network `dokploy-network`. Attach the
    API and worker services to it through this compose file. Attach the existing
-   `pgbouncer` service from `web.compose.yml` to the same network while keeping
+   `apron-pgbouncer` service from `web.compose.yml` to the same network while keeping
    its private database network. Do not publish Postgres or pgbouncer ports.
 
 4. Add a Dokploy GHCR pull credential for `ghcr.io` and associate it with the
@@ -139,9 +144,9 @@ shell history and logs:
    previously verified image; rollback means restoring the previous SHA and
    redeploying it.
 
-The API and worker commands do not run Alembic. The `migrate` service in
+The API and worker commands do not run Alembic. The `apron-migrate` service in
 `infra/dokploy/compose.yml` does: it runs `alembic upgrade head` once per deploy
-as `apron_migrate` over `DATABASE_URL_MIGRATE`, and `api` and `worker` start
+as `apron_migrate` over `DATABASE_URL_MIGRATE`, and `apron-api` and `apron-worker` start
 only after it exits successfully (`service_completed_successfully`). Postgres
 is reachable only inside `dokploy-network`, so migrations cannot run from a
 GitHub runner; `.github/workflows/deploy.yml` only updates `IMAGE_TAG` and

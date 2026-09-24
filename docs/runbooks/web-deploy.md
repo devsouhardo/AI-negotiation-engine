@@ -4,7 +4,7 @@ The web app is a static nginx image built from `infra/web.Dockerfile` and deploy
 from `infra/dokploy/web.compose.yml`. There are two Dokploy environments, `staging` and
 `production`, both under the `apron` project, and both point at the exact same compose file.
 Dokploy substitutes each environment's own env var values into that one file; there is no
-second `web` service definition anywhere.
+second `apron-web` service definition anywhere.
 
 ## Environments
 
@@ -15,7 +15,7 @@ second `web` service definition anywhere.
 
 Each environment sets these variables in its Dokploy service configuration:
 
-- `WEB_DOMAIN`: the Traefik `Host()` rule value for both the `web` service and the `auth`
+- `WEB_DOMAIN`: the Traefik `Host()` rule value for both the `apron-web` service and the `apron-auth`
   service, which serves `/api/auth` on the same origin, so each environment's auth endpoint
   follows its own domain. Production is `apron.tuiber.com`, staging is
   `staging.apron.tuiber.com`.
@@ -39,8 +39,8 @@ not by Dokploy's own git auto-deploy watching `main` on its own. This ordering e
 the deployed web bundle's `VITE_API_BASE_URL` and expectations of API behavior must match an
 API that is already live; if Dokploy auto-deployed web independently of the API, a web release
 could ship referencing API behavior that has not landed yet. Dokploy's git auto-deploy trigger
-for the `web` service in the `production` environment should stay off; issue 285's pipeline
-calls Dokploy's deploy API for the `web` service explicitly, after the API deploy succeeds.
+for the `apron-web` service in the `production` environment should stay off; issue 285's pipeline
+calls Dokploy's deploy API for the `apron-web` service explicitly, after the API deploy succeeds.
 
 Staging is not part of that ordering constraint yet; it deploys independently once it exists.
 
@@ -60,7 +60,7 @@ exists.
 ## What this repo change does not do
 
 This runbook and the compose/Dockerfile parameterization that ships with it are code-only.
-Creating the actual `staging` Dokploy environment and its `web` service, and pointing real DNS
+Creating the actual `staging` Dokploy environment and its `apron-web` service, and pointing real DNS
 for `staging.apron.tuiber.com` at Dokploy, is a manual step that requires a human with Dokploy
 console access. Nothing in this change creates that environment or that DNS record; until a
 human does that setup, only production (`apron.tuiber.com`) is live.

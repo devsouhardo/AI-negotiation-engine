@@ -5,6 +5,10 @@
 # infra/dokploy/compose.yml.
 # Every ${VAR} comes from Dokploy's environment, imported from the matching
 # Doppler config (docs/integrations/doppler.md, "Dokploy").
+# Service names carry the apron- prefix on purpose: every service here joins the
+# shared dokploy-network, where a compose service name becomes a DNS alias that
+# every other project on the host can resolve. A bare `api` shadowed another
+# project's `api` container once; a unique name cannot.
 
 x-api-environment: &api-environment
   DATABASE_URL: ${DATABASE_URL}
@@ -49,7 +53,7 @@ services:
   # so a failed migration stops the deploy instead of starting old-schema code.
   # Postgres is not reachable from outside dokploy-network, which is why this
   # runs here and not in the GitHub workflow. See docs/runbooks/database.md.
-  migrate:
+  apron-migrate:
     image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
@@ -57,10 +61,10 @@ services:
     networks:
       - dokploy-network
 
-  api:
+  apron-api:
     image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
     depends_on:
-      migrate:
+      apron-migrate:
         condition: service_completed_successfully
     command:
       - uvicorn
@@ -87,10 +91,10 @@ services:
       - traefik.http.routers.apron-api.tls.certresolver=letsencrypt
       - traefik.http.services.apron-api.loadbalancer.server.port=8000
 
-  worker:
+  apron-worker:
     image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
     depends_on:
-      migrate:
+      apron-migrate:
         condition: service_completed_successfully
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
