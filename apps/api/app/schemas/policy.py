@@ -45,7 +45,9 @@ class NegotiationPolicyUpdate(BaseModel):
 
     max_concession_pct: Decimal | None = Field(default=None, ge=0, le=30)
     min_supplier_score: int | None = Field(default=None, ge=0, le=100)
-    spend_high_threshold: Decimal | None = Field(default=None, gt=0)
+    spend_high_threshold: Decimal | None = Field(
+        default=None, gt=0, le=Decimal("999999999999.999999")
+    )
     payment_terms_max_days: int | None = Field(default=None, ge=0, le=180)
     allow_volume_commitments: bool | None = None
     allow_contract_changes: bool | None = None

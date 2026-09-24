@@ -6,8 +6,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.base import NulFreeModel
 
-class CanonicalItemCreate(BaseModel):
+
+class CanonicalItemCreate(NulFreeModel):
     """Fields accepted when creating a canonical item."""
 
     model_config = ConfigDict(extra="forbid")
@@ -25,7 +27,7 @@ class CanonicalItemUpdate(BaseModel):
     declared_annual_volume: Decimal | None = Field(default=None, ge=0)
 
 
-class ItemPackCreate(BaseModel):
+class ItemPackCreate(NulFreeModel):
     """Fields accepted when adding a pack to a canonical item."""
 
     model_config = ConfigDict(extra="forbid")
@@ -84,7 +86,7 @@ class CanonicalItemPage(BaseModel):
     offset: int
 
 
-class CatalogItemCreate(BaseModel):
+class CatalogItemCreate(NulFreeModel):
     """Fields accepted when creating a supplier catalog item."""
 
     model_config = ConfigDict(extra="forbid")

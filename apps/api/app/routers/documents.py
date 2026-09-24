@@ -86,7 +86,7 @@ async def list_documents(  # noqa: PLR0913, PLR0917 -- list filters and paginati
     supplier_id: UUID | None = None,
     source: DocumentSource | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> DocumentPage:
     """List document metadata using RLS for tenant isolation."""
 

@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound
+from app.models.item import CanonicalItem
 from app.models.rfq import Rfq, RfqLine, RfqStatus
 from app.schemas.rfq import RfqCreate, RfqLineCreate, RfqLineOut, RfqOut, RfqPage
 from app.services.audit import audit, snapshot
@@ -35,6 +36,11 @@ def _line_conflict(rfq_id: UUID, line_no: int) -> Conflict:
 
 
 async def _insert_line(session: AsyncSession, line: RfqLine) -> None:
+    item = await session.scalar(
+        select(CanonicalItem).where(CanonicalItem.id == line.canonical_item_id)
+    )
+    if item is None:
+        raise NotFound(f"Canonical item {line.canonical_item_id} was not found")
     existing = await session.scalar(
         select(RfqLine).where(RfqLine.rfq_id == line.rfq_id, RfqLine.line_no == line.line_no)
     )
@@ -59,7 +65,7 @@ async def list_rfqs(
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: RfqStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> RfqPage:
     """List RFQs, optionally restricted to one status."""
 

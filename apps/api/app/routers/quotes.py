@@ -150,7 +150,7 @@ async def list_quotes(  # noqa: PLR0913, PLR0917 -- lists filter on every quote 
     supplier_id: UUID | None = None,
     status: QuoteStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> QuotePage:
     """List supplier quotes, optionally filtered by RFQ, supplier or status."""
 

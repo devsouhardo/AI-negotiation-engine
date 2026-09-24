@@ -124,8 +124,8 @@ def _effective_tenant_filter(principal: Principal, requested: UUID | None) -> UU
 async def list_jobs(
     principal: Annotated[Principal, Depends(require(Permission.JOBS_ADMIN))],
     session: Annotated[AsyncSession, Depends(get_session)],
-    status: Annotated[str | None, Query()] = None,
-    name: Annotated[str | None, Query()] = None,
+    status: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
+    name: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
     tenant_id: Annotated[UUID | None, Query()] = None,
 ) -> list[JobRead]:
     """List jobs, scoped to the caller's tenant unless they are an operator."""

@@ -135,7 +135,7 @@ class TenantSettingsUpdate(BaseModel):
 
     base_currency: str | None = None
     region: Region | None = None
-    retention_days: int | None = Field(default=None, ge=30)
+    retention_days: int | None = Field(default=None, ge=30, le=2_147_483_647)
     tax_default: TaxDefault | None = None
     digest_enabled: bool | None = None
     autonomy_level: int | None = Field(default=None, ge=0, le=3)

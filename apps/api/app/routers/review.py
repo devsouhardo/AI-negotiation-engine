@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -123,7 +123,7 @@ async def list_review(
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: ReviewStatus | None = None,
     kind: ReviewKind | None = None,
-    subject_type: str | None = None,
+    subject_type: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
 ) -> list[ReviewItemOut]:
     """List review items, optionally filtered by lifecycle and subject."""
 

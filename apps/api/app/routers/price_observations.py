@@ -1,6 +1,5 @@
 """Tenant-scoped price-observation endpoints."""
 
-from datetime import datetime
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -15,6 +14,7 @@ from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.item import CanonicalItem, ItemPack
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.supplier import Supplier
+from app.schemas.base import QueryDatetime
 from app.schemas.price_observation import (
     PriceObservationCreate,
     PriceObservationOut,
@@ -145,11 +145,11 @@ async def list_observations(  # noqa: PLR0913, PLR0917 -- filters are the public
     canonical_item_id: Annotated[UUID | None, Query()] = None,
     supplier_id: Annotated[UUID | None, Query()] = None,
     source_type: Annotated[SourceType | None, Query()] = None,
-    since: Annotated[datetime | None, Query()] = None,
-    until: Annotated[datetime | None, Query()] = None,
+    since: Annotated[QueryDatetime | None, Query()] = None,
+    until: Annotated[QueryDatetime | None, Query()] = None,
     normalization_status: Annotated[NormalizationStatus | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> PriceObservationPage:
     """List observations with deterministic newest-first ordering."""
 

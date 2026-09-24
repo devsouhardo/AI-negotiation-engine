@@ -36,6 +36,7 @@ dev = [
   "polyfactory",
   "pytest",
   "pytest-asyncio",
+  "pytest-xdist>=3.8.0",
   "reportlab>=5.0.1",
   "ruff",
   "schemathesis",

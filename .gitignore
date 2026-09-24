@@ -29,3 +29,6 @@ apps/api/tests/security/report.md
 .wrangler/
 .dev.vars
 .dev.vars.*
+# Local Hypothesis example database for the contract fuzz; CI runs derandomized without one.
+apps/api/tests/contract/hypothesis_db/*
+!apps/api/tests/contract/hypothesis_db/.gitkeep

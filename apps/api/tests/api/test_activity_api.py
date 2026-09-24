@@ -257,3 +257,22 @@ async def test_cross_tenant_404(
     assert response.status_code == 404
     listed = await client.get("/activity/runs", headers=headers)
     assert listed.json()["total"] == 0
+
+
+async def test_out_of_range_query_values_are_422_not_500(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """Contract fuzz findings: offset past bigint, year 1 at +00:01, and NUL text all 500ed."""
+
+    tenant = await _tenant(db, "range")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    year_one_east = "0001-01-01T00%3A00%3A00%2B00%3A01"
+    shared = ["offset=9223372036854775808", f"from={year_one_east}", f"to={year_one_east}"]
+    cases = [
+        *(f"/activity/runs?{query}" for query in shared),
+        *(f"/activity/audit?{query}" for query in [*shared, "entity_type=%00", "action=%00"]),
+    ]
+    for url in cases:
+        response = await client.get(url, headers=headers)
+        assert response.status_code == 422, (url, response.text)
+        assert response.headers["content-type"].startswith("application/problem+json")

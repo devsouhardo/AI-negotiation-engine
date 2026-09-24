@@ -151,6 +151,100 @@ jobs:
           name: api-pytest-report
           path: apps/api/report.xml
 
+  # Issue 292: exercise every documented API operation with generated requests
+  # against a seeded database; keep this independent of the broader API suite.
+  contract:
+    runs-on: ubuntu-24.04
+    # Measured at about 6 minutes on this runner (5m22s of fuzzing); see PR #495.
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
+      DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
+      DATABASE_URL_TEST: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron_test
+      DATABASE_URL_TEST_POOLED: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+      DATABASE_URL_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron
+      DATABASE_URL_TEST_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+      AUTH_JWKS_URL: http://jwks.test/jwks.json
+      AUTH_ISSUER: http://auth.test
+      AUTH_AUDIENCE: http://api.test
+      STORAGE_ENDPOINT: http://localhost:9000
+      STORAGE_BUCKET: apron
+      STORAGE_ACCESS_KEY: apron
+      STORAGE_SECRET_KEY: apronapron
+      INBOUND_EMAIL_HMAC_SECRET: ci-inbound-email-test-secret
+      INBOUND_EMAIL_DOMAIN: ingest.test
+      AI_MODEL: test-model
+      ENV: local
+      APP_BASE_URL: http://api.test
+      WEB_BASE_URL: http://web.test
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: apron
+          POSTGRES_PASSWORD: apron
+          POSTGRES_DB: apron
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U apron"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-api
+      - name: create test database, vector extensions and apron_app role
+        env:
+          PGPASSWORD: apron
+        run: |
+          psql --host localhost --username apron --dbname apron --set ON_ERROR_STOP=1 <<'SQL'
+          SELECT format('CREATE DATABASE %I OWNER %I', 'apron_test', 'apron')
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'apron_test') \gexec
+          CREATE EXTENSION IF NOT EXISTS vector;
+          DO $$
+          BEGIN
+              IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app') THEN
+                  CREATE ROLE apron_app LOGIN PASSWORD 'apron_app' NOSUPERUSER NOBYPASSRLS;
+              END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE apron TO apron_app;
+          GRANT CONNECT ON DATABASE apron_test TO apron_app;
+          SQL
+          psql --host localhost --username apron --dbname apron_test --set ON_ERROR_STOP=1 \
+            --command 'CREATE EXTENSION IF NOT EXISTS vector;'
+      - name: start MinIO
+        run: |
+          docker run --detach --name ci-minio --publish 9000:9000 \
+            --env MINIO_ROOT_USER=apron --env MINIO_ROOT_PASSWORD=apronapron \
+            quay.io/minio/minio:latest server /data
+      - name: install MinIO client
+        run: |
+          curl --fail --silent --show-error --location \
+            https://dl.min.io/aistor/mc/release/linux-amd64/mc \
+            --output "$RUNNER_TEMP/mc"
+          chmod +x "$RUNNER_TEMP/mc"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: create MinIO buckets
+        run: |
+          until curl --fail --silent http://localhost:9000/minio/health/live; do sleep 1; done
+          mc alias set local http://localhost:9000 apron apronapron
+          mc mb --ignore-existing local/apron
+          mc mb --ignore-existing local/apron-test
+      # Migrate once up front: four xdist workers would otherwise race the same
+      # upgrade, and APRON_TEST_KEEP_SCHEMA stops each worker downgrading the
+      # schema under the others when it finishes.
+      - name: migrate the test database
+        working-directory: apps/api
+        env:
+          DATABASE_URL_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+        run: uv run alembic upgrade head
+      - name: fuzz API contracts
+        working-directory: apps/api
+        env:
+          APRON_TEST_KEEP_SCHEMA: "1"
+        run: uv run pytest tests/contract -q -n 4 --hypothesis-max-examples=50
+
   # Issue 166: proves tenant isolation through the exact connection mode production
   # uses (pgbouncer transaction pooling), not the direct connection the api job's
   # other tests run against. A separate job so a pooling regression here can be a

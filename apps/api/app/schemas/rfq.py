@@ -7,9 +7,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.rfq import RfqStatus
+from app.schemas.base import NulFreeModel
 
 
-class RfqLineCreate(BaseModel):
+class RfqLineCreate(NulFreeModel):
     """Fields accepted when adding a line to an RFQ."""
 
     model_config = ConfigDict(extra="forbid")
@@ -21,7 +22,7 @@ class RfqLineCreate(BaseModel):
     site_id: UUID | None = None
 
 
-class RfqCreate(BaseModel):
+class RfqCreate(NulFreeModel):
     """Fields accepted when creating an RFQ."""
 
     model_config = ConfigDict(extra="forbid")

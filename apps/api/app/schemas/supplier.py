@@ -7,9 +7,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.supplier import ContactSource
+from app.schemas.base import NulFreeModel
 
 
-class SupplierCreate(BaseModel):
+class SupplierCreate(NulFreeModel):
     """Fields accepted when creating a supplier."""
 
     model_config = ConfigDict(extra="forbid")
@@ -19,7 +20,7 @@ class SupplierCreate(BaseModel):
     notes: str | None = None
 
 
-class SupplierPatch(BaseModel):
+class SupplierPatch(NulFreeModel):
     """Fields accepted when updating a supplier."""
 
     model_config = ConfigDict(extra="forbid")
@@ -29,7 +30,7 @@ class SupplierPatch(BaseModel):
     do_not_cite: bool | None = None
 
 
-class ContactCreate(BaseModel):
+class ContactCreate(NulFreeModel):
     """Fields accepted when creating a supplier contact."""
 
     model_config = ConfigDict(extra="forbid")

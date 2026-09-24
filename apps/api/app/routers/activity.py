@@ -22,6 +22,7 @@ from app.db.tenant import tenant_session
 from app.errors import NotFound
 from app.models.agent import AgentRun
 from app.models.audit import AuditLog
+from app.schemas.base import QueryDatetime
 from app.tools.permissions import TOOL_MATRIX
 
 router = APIRouter(prefix="/activity", tags=["activity"])
@@ -171,12 +172,12 @@ def _window(
 async def list_runs(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    kind: str | None = None,
-    status: str | None = None,
-    from_: Annotated[datetime | None, Query(alias="from")] = None,
-    to: datetime | None = None,
+    kind: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
+    status: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
+    from_: Annotated[QueryDatetime | None, Query(alias="from")] = None,
+    to: QueryDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> RunPage:
     """Agent runs with their actions, newest first; a blocked run carries its reason."""
 
@@ -223,13 +224,13 @@ async def get_run(
 async def list_audit(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    entity_type: str | None = None,
+    entity_type: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
     entity_id: UUID | None = None,
-    action: str | None = None,
-    from_: Annotated[datetime | None, Query(alias="from")] = None,
-    to: datetime | None = None,
+    action: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
+    from_: Annotated[QueryDatetime | None, Query(alias="from")] = None,
+    to: QueryDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> AuditPage:
     """The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity."""
 

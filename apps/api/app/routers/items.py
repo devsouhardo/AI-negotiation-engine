@@ -1,6 +1,5 @@
 """Tenant-scoped canonical item, pack, and catalog-item endpoints."""
 
-from datetime import datetime
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -15,6 +14,7 @@ from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.supplier import Supplier
+from app.schemas.base import QueryDatetime
 from app.schemas.item import (
     CanonicalItemCreate,
     CanonicalItemOut,
@@ -205,10 +205,10 @@ def _item_filter(q: str, category: str | None) -> ColumnElement[bool]:
 async def list_items(
     _: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    q: str = Query(default=""),
-    category: str | None = Query(default=None),
+    q: str = Query(default="", pattern=r"^[^\x00]*$"),
+    category: str | None = Query(default=None, pattern=r"^[^\x00]*$"),
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> CanonicalItemPage:
     """List canonical items with their packs embedded."""
 
@@ -281,10 +281,10 @@ async def get_price_history(  # noqa: PLR0913, PLR0917 -- filters are the public
     session: Annotated[AsyncSession, Depends(tenant_session)],
     supplier_id: Annotated[UUID | None, Query()] = None,
     site_id: Annotated[UUID | None, Query()] = None,
-    from_: Annotated[datetime | None, Query(alias="from")] = None,
-    to: Annotated[datetime | None, Query(alias="to")] = None,
+    from_: Annotated[QueryDatetime | None, Query(alias="from")] = None,
+    to: Annotated[QueryDatetime | None, Query(alias="to")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> PriceHistory:
     """Return a canonical item's observations and normalized monthly series."""
 

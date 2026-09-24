@@ -116,7 +116,7 @@ async def list_opportunities(  # noqa: PLR0913, PLR0917 -- list filters plus pag
     kind: OpportunityKind | None = None,
     confidence: OpportunityConfidence | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> OpportunityPage:
     """List opportunities, savings desc, unverified rows last."""
 

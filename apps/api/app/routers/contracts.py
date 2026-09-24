@@ -82,7 +82,7 @@ async def list_contracts(
     supplier_id: UUID | None = None,
     active: bool | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> ContractPage:
     """List contracts, optionally restricted to active date ranges or one supplier."""
 

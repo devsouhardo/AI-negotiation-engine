@@ -124,9 +124,9 @@ async def _insert_contact(
 async def list_suppliers(
     _: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    q: str = Query(default=""),
+    q: str = Query(default="", pattern=r"^[^\x00]*$"),
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=9_223_372_036_854_775_807),
 ) -> Page[SupplierOut]:
     """List suppliers ordered by name, optionally matching a contact email."""
 
