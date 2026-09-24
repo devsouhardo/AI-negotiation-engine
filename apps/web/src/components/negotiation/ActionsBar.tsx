@@ -67,7 +67,7 @@ export function ActionsBar({
                 ? "border border-fg bg-fg px-2 py-1 text-xs text-bg disabled:cursor-not-allowed disabled:opacity-40"
                 : "border border-line px-2 py-1 text-xs hover:border-fg disabled:cursor-not-allowed disabled:opacity-40"
             }
-            disabled={spec.disabled || busy === spec.id}
+            disabled={spec.disabled || busy !== null}
             title={spec.reason}
             onClick={() => {
               onAction(spec.id);

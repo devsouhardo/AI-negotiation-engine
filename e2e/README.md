@@ -7,7 +7,7 @@ System tests through the real app: real accounts in the self-hosted auth service
 All of the following green on the seeded stack:
 
 1. `specs/auth.spec.ts`: real sign-in, org selection and sign-out; wrong password rejected without a 5xx; signed-out redirects.
-2. `specs/crud.spec.ts`: every operation in the OpenAPI spec, as buyer, admin and anonymous: 2xx where allowed, 401, 403, 404 and 422 as RFC 9457 problem details where not, and never a 5xx anywhere, including malformed bodies.
+2. The API floor lives outside this suite: `apps/api/tests/contract/` (CI job `contract`) fuzzes every OpenAPI operation as admin, buyer and anonymous with schemathesis: never a 5xx, every 4xx an RFC 9457 problem details body, responses match their schema.
 3. `specs/routes.spec.ts`: every web route in `routes.json` renders for buyer and admin with zero console errors and zero non-2xx requests (the buyer's 403 on admin routes is the only allowed exception).
 4. `flows/journey.spec.ts`: the whole product from CSV import to realized savings, asserting verified deterministic outputs and documenting known gaps from the product mock.
 5. `flows/*.spec.ts`: one spec per user flow (setup, documents and import, review, suppliers and items, contracts, email ingestion, comparison, opportunities, negotiation, approvals, policy, savings, digest, activity, tenant export and delete, roles and isolation, onboarding and users). Every user type is exercised: buyer, admin, a second tenant's admin, a platform operator, a user with no organization, a freshly invited user and a freshly signed-up tenant owner.
@@ -30,7 +30,7 @@ All accounts are real users in the self-hosted Better Auth service (`apps/auth`)
 | noOrg | noorg@harborfresh.test | none | not-provisioned page, 403 everywhere |
 | invitee, owner | created per run with `+e2e` addresses, deleted afterwards through the local-only testing route | | invitation and tenant provisioning |
 
-Sessions are minted once per role in `helpers/global-setup.ts` by signing in through the UI and saving storage state under `.auth/` (gitignored, refreshed every 6 hours). Only `specs/auth.spec.ts` and the onboarding flow sign in during a test.
+Sessions are minted once per role in `helpers/global-setup.ts` by signing in through the UI and saving storage state under `.auth/` (gitignored, refreshed every 6 hours). Sign-ins are paced to the auth service's limit (3 per IP, then 10 s quiet). API fixtures mint the role's JWT from that saved session on demand and reuse it until shortly before it expires, so a short `AUTH_JWT_TTL` never stales a long spec. Only `specs/auth.spec.ts` and the onboarding flow sign in during a test.
 
 The auth service mounts `/api/auth/testing/*` (outbox of the links it would have emailed, throwaway user deletion) only when `ENV` is local or staging, so the real sign-up and invitation flows run without an inbox. Its absence is one of the reasons the suite refuses production.
 
@@ -48,14 +48,14 @@ E2E_INGEST_HMAC_SECRET, E2E_INGEST_ADDRESS                               (for em
 ## Running
 
 ```
-make dev && make seed                       # or point E2E_WEB_URL and E2E_API_URL at staging
-doppler run --config dev -- pnpm e2e        # whole suite
-pnpm --filter @apron/e2e test:crud          # the API floor only
-pnpm --filter @apron/e2e test flows/negotiation.spec.ts
+make dev && make seed TENANT=harbor-fresh  # or point E2E_WEB_URL and E2E_API_URL at staging
+make seed TENANT=harbor-fresh RESET=1       # back to a clean seed after a run (removes run rows built on seeded ones)
+make e2e                                    # whole suite, wrapped in doppler run --config dev
+make e2e ARGS=flows/negotiation.spec.ts     # one spec
 pnpm --filter @apron/e2e report             # open the HTML report with traces and videos
 ```
 
-The suite never boots the app. It refuses to run when the API has no `/testing` router (production), or when the stack is not seeded.
+The suite never boots the app. It refuses to run when the API has no `/testing` router (production), or when the stack is not seeded. Each spec file starts from a fresh reseed of the Harbor Fresh tenant (`POST /testing/reseed`, see `fixtures/index.ts`), so specs never depend on each other's leftovers; tests inside one file run in order and share state.
 
 ## Adding a spec with a feature PR
 

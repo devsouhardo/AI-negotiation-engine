@@ -23,7 +23,7 @@ test.describe("setup", () => {
   test("region control is disabled on the seeded tenant because documents exist", async ({ admin }) => {
     await admin.goto("/setup");
 
-    const usButton = admin.getByRole("button", { name: "US" });
+    const usButton = admin.getByRole("group", { name: "Processing region" }).getByRole("button", { name: "US", exact: true });
     await expect(usButton).toBeDisabled();
 
     await expect(admin.getByText("pinned, documents exist")).toBeVisible();

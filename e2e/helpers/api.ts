@@ -1,14 +1,16 @@
 import { createHmac } from "node:crypto";
 import { env, type Role } from "./env";
-import { readToken } from "./session";
+import { roleToken } from "./session";
 
 export type Problem = { type: string; title: string; status: number; detail?: string; instance?: string };
 
 export class Api {
-  constructor(private readonly token: string | null) {}
+  // `token` is resolved per request, not per test: a long spec outlives the JWT's TTL.
+  constructor(private readonly token: (() => Promise<string>) | null) {}
 
   static async as(role: Role): Promise<Api> {
-    return new Api(await readToken(role));
+    await roleToken(role);
+    return new Api(() => roleToken(role));
   }
 
   static anonymous(): Api {
@@ -17,7 +19,7 @@ export class Api {
 
   async raw(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
     const h: Record<string, string> = { accept: "application/json", ...headers };
-    if (this.token) h.authorization = `Bearer ${this.token}`;
+    if (this.token) h.authorization = `Bearer ${await this.token()}`;
     if (body !== undefined && !(body instanceof FormData)) h["content-type"] = "application/json";
     return fetch(`${env.apiUrl}${path}`, { method, headers: h, body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body) });
   }
@@ -54,6 +56,12 @@ export async function ingestEmail(raw: Buffer, recipient = env.ingestAddress): P
   form.set("recipient", recipient);
   form.set("raw", new Blob([new Uint8Array(raw)], { type: "message/rfc822" }), "message.eml");
   return fetch(`${env.apiUrl}/ingest/email`, { method: "POST", headers: { "x-ingest-signature": `sha256=${sig}` }, body: form });
+}
+
+// Puts the Harbor Fresh tenant back to exactly the seed through the local and staging testing router.
+export async function freshSeed(): Promise<void> {
+  const res = await fetch(`${env.apiUrl}/testing/reseed`, { method: "POST" });
+  if (res.status !== 204) throw new Error(`e2e: POST /testing/reseed returned ${res.status}: ${await res.text()}`);
 }
 
 export function unique(prefix: string): string {

@@ -31,7 +31,8 @@ export type ToolsMatrixProps = {
 
 export function ToolsMatrix({ rules }: ToolsMatrixProps): ReactElement {
   return (
-    <div className="overflow-x-auto">
+    // Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable).
+    <div className="overflow-x-auto" tabIndex={0} aria-label="Tool permissions">
       <table className="w-full text-xs">
         <thead>
           <tr className="text-left text-mut">

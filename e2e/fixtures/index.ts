@@ -1,5 +1,5 @@
 import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { Api } from "../helpers/api";
+import { Api, freshSeed } from "../helpers/api";
 import { watchPage, type NetworkFinding } from "../helpers/guard";
 import { hasRole, type Role } from "../helpers/env";
 import { statePath } from "../helpers/session";
@@ -9,6 +9,7 @@ import { statePath } from "../helpers/session";
 type Allow = Array<{ status: number; path: RegExp }>;
 
 type Fixtures = {
+  seededFile: void;
   allow: (status: number, path: RegExp) => void;
   buyer: Page;
   admin: Page;
@@ -23,6 +24,7 @@ type Fixtures = {
 };
 
 const opened: Array<{ page: Page; findings: NetworkFinding[]; context: BrowserContext }> = [];
+let seededFor: string | undefined;
 
 async function open(browser: Browser, role: Role, allow: Allow): Promise<Page> {
   if (!hasRole(role)) base.skip(true, `no credentials for role ${role}`);
@@ -40,6 +42,19 @@ function allowList(testInfo: unknown): Allow {
 }
 
 export const test = base.extend<Fixtures>({
+  // Every spec file starts from exactly the seed, so no flow depends on what an earlier file created or
+  // walked (the journey and the negotiation spec both walk the seeded Meridian negotiation). Tests inside
+  // one file share state in order; a retry runs in a fresh worker and reseeds first.
+  seededFile: [
+    async ({}, use, testInfo) => {
+      if (seededFor !== testInfo.file) {
+        await freshSeed();
+        seededFor = testInfo.file;
+      }
+      await use();
+    },
+    { auto: true },
+  ],
   allow: async ({}, use, testInfo) => {
     const list = allowList(testInfo);
     await use((status, path) => list.push({ status, path }));

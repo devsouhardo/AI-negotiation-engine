@@ -10,7 +10,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
-from app.jobs.queue import enqueue
+from app.jobs.queue import enqueue, rerun_key
 from app.models.fx import FxOverride, FxRate
 from app.models.item import CanonicalItem, ItemPack
 from app.models.job import Job
@@ -273,7 +273,8 @@ async def enqueue_renormalize(
     id_hash = sha256(",".join(str(row_id) for row_id in ids).encode()).hexdigest()
     snapshot_date = datetime.now(UTC).date().isoformat()
     scope = _scope_name(canonical_item_id, supplier_id, normalized_currency)
-    idempotency_key = f"normalize:{scope}:{id_hash}:{snapshot_date}"
+    # A pack confirmed or a rate overridden after today's run must run again.
+    idempotency_key = await rerun_key(session, f"normalize:{scope}:{id_hash}:{snapshot_date}")
 
     payload: dict[str, object]
     if no_scope:

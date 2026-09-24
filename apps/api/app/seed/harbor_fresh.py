@@ -17,16 +17,18 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
-from sqlalchemy import delete, or_, select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
+    from sqlalchemy import Table
     from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.engine import get_migrate_engine
+from app.db.base import Base
+from app.db.engine import get_engine, get_migrate_engine
 from app.db.session import SessionLocal
 from app.db.tenant import with_tenant
 from app.models.agent import AgentAction, AgentRun
@@ -34,7 +36,6 @@ from app.models.approval import Approval, ApprovalStatus
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.document import (
     Document,
-    DocumentChunk,
     DocumentKind,
     DocumentSource,
     DocumentStatus,
@@ -57,6 +58,7 @@ from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
 from app.services.normalization import fx_for_session, normalize_row
 from app.services.sender_verification import verify_document_sender
+from app.services.settings import lock_region
 
 _SEED_NAMESPACE = UUID("8a4d527b-c0e1-5f2f-8e55-a7a6d3b1e189")
 _MESSAGES_PER_ROUND = 2
@@ -877,8 +879,8 @@ def _ensure_not_production(env: str) -> None:
         raise SeedRefused("refusing to seed a production environment")
 
 
-async def _real_auth_org_id(session: AsyncSession, slug: str) -> str | None:
-    """The auth service's own organization id for ``slug``, if it has seeded one.
+async def _real_auth_org(session: AsyncSession, slug: str) -> tuple[str, str] | None:
+    """The auth service's own organization id and name for ``slug``, if it has seeded one.
 
     The Better Auth service (``apps/auth``) and this API share one physical
     Postgres (``AUTH_DATABASE_URL``/``DATABASE_URL`` both point at ``apron``
@@ -893,7 +895,7 @@ async def _real_auth_org_id(session: AsyncSession, slug: str) -> str | None:
     try:
         async with session.begin_nested():
             result = await session.execute(
-                text("SELECT id FROM auth.organization WHERE slug = :slug"), {"slug": slug}
+                text("SELECT id, name FROM auth.organization WHERE slug = :slug"), {"slug": slug}
             )
             row = result.first()
     except DBAPIError:
@@ -901,10 +903,12 @@ async def _real_auth_org_id(session: AsyncSession, slug: str) -> str | None:
         # service never migrates into): fall back to the seed-{slug} placeholder,
         # same as when the auth service simply has not seeded this slug yet.
         return None
-    return str(row[0]) if row is not None else None
+    return (str(row[0]), str(row[1])) if row is not None else None
 
 
-async def _tenant_lookup_or_create(session: AsyncSession, slug: str) -> tuple[Tenant, bool]:
+async def _tenant_lookup_or_create(
+    session: AsyncSession, slug: str, *, empty: bool
+) -> tuple[Tenant, bool]:
     """Look up or create the non-scoped tenant before entering tenant RLS."""
 
     previous = os.environ.get("ALLOW_UNSCOPED")
@@ -912,7 +916,8 @@ async def _tenant_lookup_or_create(session: AsyncSession, slug: str) -> tuple[Te
     try:
         async with session.begin():
             tenant = await session.scalar(select(Tenant).where(Tenant.slug == slug))
-            real_auth_org_id = await _real_auth_org_id(session, slug)
+            real_org = await _real_auth_org(session, slug)
+            real_auth_org_id = real_org[0] if real_org is not None else None
             if tenant is not None:
                 if real_auth_org_id is not None and tenant.auth_org_id != real_auth_org_id:
                     tenant.auth_org_id = real_auth_org_id
@@ -920,7 +925,10 @@ async def _tenant_lookup_or_create(session: AsyncSession, slug: str) -> tuple[Te
                 return tenant, False
             tenant = Tenant(
                 id=uuid5(_SEED_NAMESPACE, f"tenant:{slug}"),
-                name=DATASET.tenant.name,
+                # An empty tenant is named after its organization, not the dataset.
+                name=(real_org[1] if real_org is not None else slug)
+                if empty
+                else DATASET.tenant.name,
                 slug=slug,
                 auth_org_id=real_auth_org_id or f"seed-{slug}",
                 ingest_key=f"seed-{slug}-ingest",
@@ -999,34 +1007,43 @@ async def _get_or_add_site(session: AsyncSession, tenant_id: UUID) -> tuple[Site
 
 
 async def _get_or_add_settings(
-    session: AsyncSession, tenant_id: UUID
+    session: AsyncSession, tenant_id: UUID, *, reset: bool
 ) -> tuple[TenantSettings, bool]:
+    """Return the tenant's settings; a reset puts the dataset's values back on the same row."""
+
     settings = await session.scalar(
         select(TenantSettings).where(TenantSettings.tenant_id == tenant_id)
     )
-    if settings is not None:
+    created = settings is None
+    if settings is None:
+        settings = TenantSettings.new(tenant_id)
+        settings.id = _seed_id(tenant_id, "tenant-settings")
+        session.add(settings)
+    elif not reset:
         return settings, False
-    settings = TenantSettings.new(tenant_id)
-    settings.id = _seed_id(tenant_id, "tenant-settings")
     settings.base_currency = DATASET.tenant.currency
     settings.region = DATASET.tenant.region.lower()
     settings.retention_days = DATASET.tenant.retention_days
     settings.autonomy_level = DATASET.tenant.autonomy_level
-    session.add(settings)
     await session.flush()
-    return settings, True
+    return settings, created
 
 
 async def _get_or_add_policy(
-    session: AsyncSession, tenant_id: UUID
+    session: AsyncSession, tenant_id: UUID, *, reset: bool
 ) -> tuple[NegotiationPolicy, bool]:
+    """Return the tenant's policy; a reset puts the dataset's values back on the same row."""
+
     policy = await session.scalar(
         select(NegotiationPolicy).where(NegotiationPolicy.tenant_id == tenant_id)
     )
-    if policy is not None:
+    created = policy is None
+    if policy is None:
+        policy = NegotiationPolicy.new(tenant_id)
+        policy.id = _seed_id(tenant_id, "negotiation-policy")
+        session.add(policy)
+    elif not reset:
         return policy, False
-    policy = NegotiationPolicy.new(tenant_id)
-    policy.id = _seed_id(tenant_id, "negotiation-policy")
     policy.max_concession_pct = DATASET.policy.max_concession
     policy.min_supplier_score = int(DATASET.policy.min_score)
     policy.spend_high_threshold = DATASET.policy.spend_high
@@ -1034,9 +1051,8 @@ async def _get_or_add_policy(
     policy.allow_volume_commitments = DATASET.policy.volume_commit
     policy.auto_send_low_risk = DATASET.policy.auto_send_low
     policy.medium_requires_approval = DATASET.policy.medium_needs_approval
-    session.add(policy)
     await session.flush()
-    return policy, True
+    return policy, created
 
 
 async def _get_or_add_item(
@@ -1666,167 +1682,126 @@ async def _get_or_add_spoof_document(
     return doc, child, created
 
 
-async def _delete_seeded_evidence(
-    session: AsyncSession,
-    tenant_id: UUID,
-    source_ids: dict[str, Sequence[UUID]],
+_EVIDENCE_SOURCE_TABLES = frozenset(source.value for source in EvidenceSourceType)
+
+
+async def _delete_with_dependents(
+    session: AsyncSession, tenant_id: UUID, table: Table, ids: Sequence[UUID], deleted: set[UUID]
 ) -> None:
-    """Remove evidence attached to this seed's deterministic source rows."""
+    """Delete rows by id after every row that references them, recursively.
 
-    source_predicates = [
-        (Evidence.source_type == source_type) & Evidence.source_id.in_(ids)
-        for source_type, ids in source_ids.items()
-        if ids
-    ]
-    if not source_predicates:
+    A run hangs its own rows off seeded ones: the journey's savings event points at a
+    seeded price observation, a negotiation at a seeded supplier. Those rows depend on
+    the seed, so a reset removes them with it; rows that reference nothing seeded stay.
+    The walk follows every foreign key, including ON DELETE CASCADE ones, because a
+    database cascade would hit the evidence delete guard on quote and invoice lines.
+    """
+
+    ids = [row_id for row_id in ids if row_id not in deleted]
+    if not ids:
         return
+    deleted.update(ids)
+    if table.name in _EVIDENCE_SOURCE_TABLES:
+        await _delete_evidence_for(session, tenant_id, table.name, ids)
+    for child in Base.metadata.sorted_tables:
+        for fk in child.foreign_keys:
+            # document.parent_document_id is ON DELETE SET NULL; the database handles it.
+            if fk.column.table is not table or child is table:
+                continue
+            child_ids = await session.scalars(select(child.c.id).where(fk.parent.in_(ids)))
+            await _delete_with_dependents(session, tenant_id, child, list(child_ids), deleted)
+    # The mapped class where there is one, so the session forgets the deleted objects and
+    # the reseed's session.get() calls do not return them (supplier_score_history is a
+    # plain table with nothing in the session to forget).
+    model = next((m.class_ for m in Base.registry.mappers if m.local_table is table), None)
+    await session.execute(delete(table if model is None else model).where(table.c.id.in_(ids)))
 
-    seeded_evidence_ids = select(Evidence.id).where(
+
+async def _delete_evidence_for(
+    session: AsyncSession, tenant_id: UUID, source_type: str, source_ids: Sequence[UUID]
+) -> None:
+    """Remove evidence quoting these source rows, which the delete guard requires first."""
+
+    evidence_ids = select(Evidence.id).where(
         Evidence.tenant_id == tenant_id,
-        or_(*source_predicates),
+        Evidence.source_type == source_type,
+        Evidence.source_id.in_(source_ids),
     )
     await session.execute(
         delete(EvidenceLink).where(
             EvidenceLink.tenant_id == tenant_id,
-            EvidenceLink.evidence_id.in_(seeded_evidence_ids),
+            EvidenceLink.evidence_id.in_(evidence_ids),
         )
     )
     await session.execute(
-        delete(Evidence).where(
-            Evidence.tenant_id == tenant_id,
-            Evidence.id.in_(seeded_evidence_ids),
-        )
+        delete(Evidence).where(Evidence.tenant_id == tenant_id, Evidence.id.in_(evidence_ids))
     )
 
 
 async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
-    """Delete only rows identified by this dataset's stable keys."""
+    """Delete the rows identified by this dataset's stable keys and the rows built on them."""
 
-    spoof_doc_id = _seed_id(tenant_id, "document:spoof:apex-pack-billing")
-    spoof_child_id = _seed_id(tenant_id, "document:spoof:apex-pack-billing:child_pdf")
-
-    seeded_source_ids: dict[str, Sequence[UUID]] = {
-        EvidenceSourceType.QUOTE_LINE.value: [
-            _seed_id(tenant_id, f"quote-line:{spec.reference}:1") for spec in DATASET.quotes
-        ],
-        EvidenceSourceType.INVOICE_LINE.value: [
-            _seed_id(tenant_id, f"invoice-line:{spec.number}:1") for spec in DATASET.invoices
-        ],
-        EvidenceSourceType.CONTRACT_CONSTRAINT.value: [
-            _seed_id(tenant_id, f"contract-constraint:{spec.mock_id}:{index}")
-            for spec in DATASET.contracts
-            for index, _constraint in enumerate(spec.constraints)
-        ],
-        EvidenceSourceType.PRICE_OBSERVATION.value: [
-            *(
-                _seed_id(tenant_id, f"observation:invoice:{spec.number}")
-                for spec in DATASET.invoices
-            ),
-            _seed_id(tenant_id, "observation:invoice:INV-8730"),
-            _seed_id(tenant_id, "observation:po:PO-export-2026-02-11"),
-            *(
-                _seed_id(tenant_id, f"observation:hist:{item_spec.mock_id}:{month}")
-                for item_spec in DATASET.items
-                for month in range(8)
-            ),
-        ],
-    }
-    seeded_chunk_ids = list(
-        await session.scalars(
-            select(DocumentChunk.id).where(
-                DocumentChunk.tenant_id == tenant_id,
-                DocumentChunk.document_id.in_([spoof_doc_id, spoof_child_id]),
-            )
-        )
-    )
-    seeded_source_ids[EvidenceSourceType.DOCUMENT_CHUNK.value] = seeded_chunk_ids
-    await _delete_seeded_evidence(session, tenant_id, seeded_source_ids)
-
-    await session.execute(
-        delete(ReviewItem).where(
-            ReviewItem.tenant_id == tenant_id,
-            ReviewItem.subject_id.in_([spoof_doc_id, spoof_child_id]),
-        )
-    )
-    await session.execute(
-        delete(Document).where(
-            Document.tenant_id == tenant_id,
-            Document.id.in_([spoof_doc_id, spoof_child_id]),
-        )
-    )
-
-    supplier_ids = [_seed_id(tenant_id, f"supplier:{spec.mock_id}") for spec in DATASET.suppliers]
-    item_ids = [_seed_id(tenant_id, f"item:{spec.mock_id}") for spec in DATASET.items]
-    contract_ids = [_seed_id(tenant_id, f"contract:{spec.mock_id}") for spec in DATASET.contracts]
-    quote_ids = [_seed_id(tenant_id, f"quote:{spec.reference}") for spec in DATASET.quotes]
-    invoice_ids = [_seed_id(tenant_id, f"invoice:{spec.number}") for spec in DATASET.invoices]
-    rfq_id = _seed_id(tenant_id, "rfq:RFQ-2031")
-    negotiation_id = _seed_id(tenant_id, f"negotiation:{DATASET.negotiation.mock_id}")
-    savings_id = _seed_id(tenant_id, f"savings:{DATASET.savings.mock_id}")
-    pending_negotiation_id = _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}")
-    pending_approval_id = _seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")
-
-    run_ids = [_seed_id(tenant_id, f"agent-run:{key}") for key, *_ in _AGENT_RUNS]
-    await session.execute(delete(AgentAction).where(AgentAction.run_id.in_(run_ids)))
-    await session.execute(delete(AgentRun).where(AgentRun.id.in_(run_ids)))
-    await session.execute(delete(SavingsEvent).where(SavingsEvent.id == savings_id))
-    await session.execute(
-        delete(NegotiationMessage).where(NegotiationMessage.negotiation_id == negotiation_id)
-    )
-    await session.execute(delete(Negotiation).where(Negotiation.id == negotiation_id))
-    await session.execute(delete(Approval).where(Approval.id == pending_approval_id))
-    await session.execute(
-        delete(NegotiationMessage).where(
-            NegotiationMessage.negotiation_id == pending_negotiation_id
-        )
-    )
-    await session.execute(delete(Negotiation).where(Negotiation.id == pending_negotiation_id))
-    await session.execute(
-        delete(ContractConstraint).where(ContractConstraint.contract_id.in_(contract_ids))
-    )
-    await session.execute(delete(Contract).where(Contract.id.in_(contract_ids)))
-    await session.execute(delete(QuoteLine).where(QuoteLine.supplier_quote_id.in_(quote_ids)))
-    await session.execute(delete(SupplierQuote).where(SupplierQuote.id.in_(quote_ids)))
-    await session.execute(delete(RfqLine).where(RfqLine.rfq_id == rfq_id))
-    await session.execute(delete(Rfq).where(Rfq.id == rfq_id))
-    await session.execute(delete(InvoiceLine).where(InvoiceLine.invoice_id.in_(invoice_ids)))
-    await session.execute(delete(Invoice).where(Invoice.id.in_(invoice_ids)))
-    await session.execute(
-        delete(PriceObservation).where(
-            PriceObservation.tenant_id == tenant_id,
-            PriceObservation.id.in_(
-                [
+    roots: list[tuple[type[Base], list[UUID]]] = [
+        (
+            Document,
+            [
+                _seed_id(tenant_id, "document:spoof:apex-pack-billing"),
+                _seed_id(tenant_id, "document:spoof:apex-pack-billing:child_pdf"),
+            ],
+        ),
+        (AgentRun, [_seed_id(tenant_id, f"agent-run:{key}") for key, *_ in _AGENT_RUNS]),
+        (SavingsEvent, [_seed_id(tenant_id, f"savings:{DATASET.savings.mock_id}")]),
+        (
+            Negotiation,
+            [
+                _seed_id(tenant_id, f"negotiation:{DATASET.negotiation.mock_id}"),
+                _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}"),
+            ],
+        ),
+        (Approval, [_seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")]),
+        (Contract, [_seed_id(tenant_id, f"contract:{spec.mock_id}") for spec in DATASET.contracts]),
+        (
+            SupplierQuote,
+            [_seed_id(tenant_id, f"quote:{spec.reference}") for spec in DATASET.quotes],
+        ),
+        (Rfq, [_seed_id(tenant_id, "rfq:RFQ-2031")]),
+        (Invoice, [_seed_id(tenant_id, f"invoice:{spec.number}") for spec in DATASET.invoices]),
+        (
+            PriceObservation,
+            [
+                *(
                     _seed_id(tenant_id, f"observation:invoice:{spec.number}")
                     for spec in DATASET.invoices
-                ]
-                + [
-                    _seed_id(tenant_id, "observation:invoice:INV-8730"),
-                    _seed_id(tenant_id, "observation:po:PO-export-2026-02-11"),
-                ]
-            ),
+                ),
+                _seed_id(tenant_id, "observation:invoice:INV-8730"),
+                _seed_id(tenant_id, "observation:po:PO-export-2026-02-11"),
+                *(
+                    _seed_id(tenant_id, f"observation:hist:{item_spec.mock_id}:{month}")
+                    for item_spec in DATASET.items
+                    for month in range(8)
+                ),
+            ],
+        ),
+        (CanonicalItem, [_seed_id(tenant_id, f"item:{spec.mock_id}") for spec in DATASET.items]),
+        (Supplier, [_seed_id(tenant_id, f"supplier:{spec.mock_id}") for spec in DATASET.suppliers]),
+        (Site, [_seed_id(tenant_id, "site:Newark")]),
+        (AppUser, [_seed_id(tenant_id, "user:lena")]),
+    ]
+    deleted: set[UUID] = set()
+    for model, ids in roots:
+        table = Base.metadata.tables[str(model.__tablename__)]
+        await _delete_with_dependents(session, tenant_id, table, ids, deleted)
+    # Review items and evidence links name their subject by id without a foreign key.
+    await session.execute(
+        delete(ReviewItem).where(
+            ReviewItem.tenant_id == tenant_id, ReviewItem.subject_id.in_(deleted)
         )
     )
-    for item_spec in DATASET.items:
-        for month in range(8):
-            await session.execute(
-                delete(PriceObservation).where(
-                    PriceObservation.id
-                    == _seed_id(tenant_id, f"observation:hist:{item_spec.mock_id}:{month}")
-                )
-            )
     await session.execute(
-        delete(CatalogItem).where(
-            CatalogItem.tenant_id == tenant_id, CatalogItem.supplier_id.in_(supplier_ids)
+        delete(EvidenceLink).where(
+            EvidenceLink.tenant_id == tenant_id, EvidenceLink.subject_id.in_(deleted)
         )
     )
-    await session.execute(delete(ItemPack).where(ItemPack.canonical_item_id.in_(item_ids)))
-    await session.execute(delete(CanonicalItem).where(CanonicalItem.id.in_(item_ids)))
-    await session.execute(
-        delete(SupplierContact).where(SupplierContact.supplier_id.in_(supplier_ids))
-    )
-    await session.execute(delete(Supplier).where(Supplier.id.in_(supplier_ids)))
-    await session.execute(delete(Site).where(Site.id == _seed_id(tenant_id, "site:Newark")))
-    await session.execute(delete(AppUser).where(AppUser.id == _seed_id(tenant_id, "user:lena")))
 
 
 # The mock's AI activity rows (product-mock.html S.runs), in the shape the
@@ -1937,8 +1912,8 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         await _reset_seeded(session, tenant_id)
         changed = True
 
-    settings, settings_created = await _get_or_add_settings(session, tenant_id)
-    policy, policy_created = await _get_or_add_policy(session, tenant_id)
+    settings, settings_created = await _get_or_add_settings(session, tenant_id, reset=reset)
+    policy, policy_created = await _get_or_add_policy(session, tenant_id, reset=reset)
     site, site_created = await _get_or_add_site(session, tenant_id)
     del settings, policy
     changed |= settings_created or policy_created or site_created
@@ -2262,6 +2237,8 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
 
     _, _, spoof_created = await _get_or_add_spoof_document(session, tenant_id)
     changed |= spoof_created
+    # The seeded tenant has ingested documents, so its region is pinned like any real one.
+    await lock_region(session, tenant_id)
     changed |= await _get_or_add_agent_runs(
         session, tenant_id, _seed_id(tenant_id, "document:spoof:apex-pack-billing")
     )
@@ -2270,15 +2247,62 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
     return changed
 
 
-async def _seed_session(session: AsyncSession, slug: str, reset: bool, env: str) -> SeedResult:
+async def _seed_session(
+    session: AsyncSession, slug: str, reset: bool, env: str, *, empty: bool = False
+) -> SeedResult:
     if session.in_transaction():
         raise RuntimeError("seed_tenant requires a session without an active transaction")
     fx_changed = await _seed_fx_rates(session)
     await session.commit()
-    tenant, tenant_created = await _tenant_lookup_or_create(session, slug)
+    tenant, tenant_created = await _tenant_lookup_or_create(session, slug, empty=empty)
+    if empty:
+        return SeedResult(tenant=tenant, changed=tenant_created or fx_changed)
     async with with_tenant(session, tenant.id):
         changed = await _seed_in_scope(session, tenant.id, reset)
     return SeedResult(tenant=tenant, changed=tenant_created or changed or fx_changed)
+
+
+# Rows a reseed keeps: the append-only audit log, the auth users' memberships, and
+# the settings and policy rows, whose values the reseed puts back on the same ids.
+_KEPT_ON_RESEED = frozenset({"audit_log", "membership", "tenant_settings", "negotiation_policy"})
+
+
+async def reseed_tenant(slug: str) -> None:
+    """Wipe every row the tenant owns and load the dataset again, for e2e only.
+
+    ``seed_tenant(reset=True)`` keeps rows that reference nothing seeded (a
+    tester's own supplier on staging). An e2e spec needs more: exactly the seed,
+    whatever the specs before it uploaded, imported or created.
+    """
+
+    _ensure_not_production(get_settings().ENV)
+    async with SessionLocal(bind=get_migrate_engine()) as session:
+        tenant, _ = await _tenant_lookup_or_create(session, slug, empty=False)
+        async with with_tenant(session, tenant.id):
+            # Evidence first: the delete guard on quote and invoice lines refuses a
+            # source row that evidence still quotes.
+            await session.execute(delete(EvidenceLink).where(EvidenceLink.tenant_id == tenant.id))
+            await session.execute(delete(Evidence).where(Evidence.tenant_id == tenant.id))
+            for table in reversed(Base.metadata.sorted_tables):
+                if "tenant_id" in table.c and table.name not in _KEPT_ON_RESEED:
+                    await session.execute(delete(table).where(table.c.tenant_id == tenant.id))
+            await _seed_in_scope(session, tenant.id, reset=True)
+    # A fresh stack's worker runs every cron once on first boot; these are the ones that
+    # derive tenant data from the seed (realized savings, opportunities, scores). They run
+    # as the runtime role, like the worker, so RLS keeps each one on this tenant.
+    async with SessionLocal(bind=get_engine()) as session, with_tenant(session, tenant.id):
+        for derive in _first_boot_jobs():
+            await derive(session, {})
+
+
+def _first_boot_jobs() -> list[Callable[[AsyncSession, dict[str, object]], Awaitable[None]]]:
+    # Imported here: the job modules import services that the dataset module must not load
+    # at import time.
+    from app.jobs.realize_savings import realize_savings  # noqa: PLC0415
+    from app.jobs.scan_opportunities import scan_opportunities  # noqa: PLC0415
+    from app.jobs.supplier_score import supplier_score  # noqa: PLC0415
+
+    return [realize_savings, scan_opportunities, supplier_score]
 
 
 async def seed_tenant(
@@ -2287,15 +2311,21 @@ async def seed_tenant(
     reset: bool = False,
     session: AsyncSession | None = None,
     env: str | None = None,
+    empty: bool = False,
 ) -> SeedResult:
-    """Load Harbor Fresh Foods into ``slug`` and return whether rows changed."""
+    """Load Harbor Fresh Foods into ``slug`` and return whether rows changed.
+
+    ``empty`` only provisions the tenant row for the auth organization with that slug,
+    the operator step in docs/runbooks/onboard-tenant.md: the e2e isolation flows sign
+    in as a second tenant's admin (Nordic Test Co) that must exist and hold nothing.
+    """
 
     resolved_env = (os.environ.get("ENV") if env is None else env) or get_settings().ENV
     _ensure_not_production(resolved_env)
     if session is not None:
-        return await _seed_session(session, slug, reset, resolved_env)
+        return await _seed_session(session, slug, reset, resolved_env, empty=empty)
     async with SessionLocal(bind=get_migrate_engine()) as owned_session:
-        return await _seed_session(owned_session, slug, reset, resolved_env)
+        return await _seed_session(owned_session, slug, reset, resolved_env, empty=empty)
 
 
 __all__ = [
@@ -2304,5 +2334,6 @@ __all__ = [
     "HarborFreshDataset",
     "SeedRefused",
     "SeedResult",
+    "reseed_tenant",
     "seed_tenant",
 ]

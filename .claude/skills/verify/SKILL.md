@@ -76,7 +76,7 @@ Return ONLY this table, one row per brief item, then the verdict:
 - Cap at three rounds; if still broken, stop and report the verdict and the findings to the human.
 
 ## 4. Regression sweep, you run it, fix red directly
-`make check && make test`, then the flow spec for each screen the task touches (`pnpm --filter @apron/e2e test flows/<screen>.spec.ts`, removing its `fixme` if this task is the one that builds the screen), then `pnpm --filter @apron/e2e test:crud test:routes test:polish`, and `pnpm --filter @apron/e2e test:journey` when the journey's screens exist. Triage failures as real bug, stale test or environment; never weaken an assertion. If a fix changes task behaviour, go back to step 3.
+`make check && make test`, then the flow spec for each screen the task touches (`pnpm --filter @apron/e2e test flows/<screen>.spec.ts`, removing its `fixme` if this task is the one that builds the screen), then `pnpm --filter @apron/e2e test:routes` and `test:polish`, and `pnpm --filter @apron/e2e test:journey` when the journey's screens exist. Triage failures as real bug, stale test or environment; never weaken an assertion. If a fix changes task behaviour, go back to step 3.
 
 ## 5. Open the PR, lead with the proof
 Upload the key screenshot and the video with `gh release upload pr-evidence ... --clobber`, then open the PR with the `file-pr` skill. Title equals the issue title. Body:

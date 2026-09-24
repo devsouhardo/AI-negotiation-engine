@@ -69,6 +69,7 @@ function StageBar({
         {stage.key === "identified" && (
           <div
             data-testid="savings-stage-probable-bar"
+            role="img"
             aria-label="Probable identified savings"
             className="savings-probable absolute inset-y-0 left-full"
             style={{

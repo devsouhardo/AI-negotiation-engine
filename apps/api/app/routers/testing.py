@@ -5,6 +5,7 @@ refuse to run against anything that looks like production before it does
 anything else -- see ``e2e/helpers/guard.ts`` and ``global-setup.ts``.
 ``POST /testing/run-jobs`` drains the job queue to exhaustion, synchronously,
 in this request, so e2e never sleeps waiting for the worker container.
+``POST /testing/reseed`` puts the seeded tenant back to exactly the dataset.
 """
 
 import asyncio
@@ -13,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -89,6 +90,21 @@ async def seed_status(
     return SeedStatus(seeded=True, tenant=tenant.name)
 
 
+@router.post("/reseed", status_code=204, include_in_schema=False)
+async def reseed() -> None:
+    """Put the Harbor Fresh tenant back to exactly the seed.
+
+    Each e2e flow spec calls this first, so none depends on what an earlier
+    spec created or walked. Out of the OpenAPI document on purpose: the
+    contract and cross-tenant fuzz suites must never wipe a database.
+    """
+
+    # Imported here so a production boot never loads the dataset module.
+    from app.seed.harbor_fresh import reseed_tenant  # noqa: PLC0415
+
+    await reseed_tenant(_SEEDED_TENANT_SLUG)
+
+
 class RunJobsResponse(BaseModel):
     """How many jobs this drain actually ran."""
 
@@ -120,12 +136,19 @@ async def _drain(worker: Worker, names: list[str]) -> int:
         ran += 1
 
 
-async def _held_elsewhere(worker_id: str) -> int:
+async def _held_elsewhere(worker_id: str, names: list[str]) -> int:
+    # A due job still "queued" after our drain is one another worker has locked
+    # mid-claim (dequeue skips locked rows) and not yet committed as running.
     async with SessionLocal(bind=get_engine()) as session:
         count = await session.scalar(
             select(func.count())
             .select_from(Job)
-            .where(Job.status == "running", Job.locked_by != worker_id)
+            .where(
+                or_(
+                    (Job.status == "running") & (Job.locked_by != worker_id),
+                    (Job.status == "queued") & (Job.run_at <= func.now()) & Job.name.in_(names),
+                )
+            )
         )
     return int(count or 0)
 
@@ -154,7 +177,7 @@ async def run_jobs() -> RunJobsResponse:
     while True:
         drained = await _drain(worker, names)
         ran += drained
-        if await _held_elsewhere(worker.worker_id) == 0:
+        if await _held_elsewhere(worker.worker_id, names) == 0:
             if drained == 0:
                 return RunJobsResponse(ran=ran)
             continue

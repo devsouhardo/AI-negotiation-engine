@@ -13,7 +13,8 @@ import {
 } from "@/lib/upload";
 
 export type UploadFileProps = {
-  onCreated: (document: Document) => void;
+  // `message` is set for a duplicate ("Already uploaded as ..."), which the caller must leave visible.
+  onCreated: (document: Document, message?: string) => void;
 };
 
 export function UploadFile({ onCreated }: UploadFileProps): ReactElement {
@@ -26,7 +27,7 @@ export function UploadFile({ onCreated }: UploadFileProps): ReactElement {
       const emit = (event: UploadEvent): void => {
         dispatch(event);
         if (event.type === "created" && isDocument(event.document)) {
-          onCreated(event.document);
+          onCreated(event.document, event.message);
         }
       };
 

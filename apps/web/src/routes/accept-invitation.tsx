@@ -31,6 +31,12 @@ export function AcceptInvitation() {
           authErrorMessage(response.error, "Unable to accept invitation"),
         );
       } else {
+        // Accepting writes the active organization to the session row but not to the
+        // session cookie the auth service caches for 5 minutes; without this the app
+        // shows "organization required" until that cache expires.
+        await authClient.organization.setActive({
+          organizationId: response.data.invitation.organizationId,
+        });
         await navigate({ to: "/" });
       }
     } catch (acceptError) {

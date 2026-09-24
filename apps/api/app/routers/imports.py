@@ -139,7 +139,10 @@ async def start_import(
     session.add(run)
     await session.flush()
 
-    idempotency_key = f"import:{document.id}:{mapping.id}"
+    # One job per run: the check above already refuses a second concurrent run, and a
+    # re-import after a finished one must run (as a no-op on its row hashes), not sit
+    # queued behind a done job with the same key.
+    idempotency_key = f"import:{run.id}"
     queued_job = await enqueue(
         session,
         "import_tabular",

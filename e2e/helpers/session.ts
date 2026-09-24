@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page, type Response } from "@playwright/test";
+import { chromium, request, type Browser, type Page, type Response } from "@playwright/test";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { account, env, hasRole, type Role } from "./env";
@@ -58,16 +58,26 @@ export async function signIn(page: Page, role: Role): Promise<void> {
   else await page.getByTestId("app-shell").waitFor();
 }
 
-export async function sessionToken(page: Page): Promise<string> {
-  // The jwt plugin's /token endpoint mints a short-lived JWT for the session cookie, same as authClient.token().
-  const token = await page.evaluate(async () => {
-    const res = await fetch("/api/auth/token", { credentials: "include" });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { token?: string };
-    return body.token ?? null;
-  });
-  if (!token) throw new Error("e2e: no session token from /api/auth/token");
-  return token;
+// The API takes a short-lived JWT (AUTH_JWT_TTL; 60 s in Doppler dev), so a token saved at global setup
+// goes stale mid-suite. Mint it from the role's saved session cookies through the jwt plugin's /token
+// endpoint (same as authClient.token()) and reuse it until 15 s before it expires.
+const tokens = new Map<Role, { token: string; expiresAt: number }>();
+
+export async function roleToken(role: Role): Promise<string> {
+  const cached = tokens.get(role);
+  if (cached && cached.expiresAt - Date.now() > 15_000) return cached.token;
+  const context = await request.newContext({ baseURL: env.webUrl, storageState: statePath(role) });
+  try {
+    const res = await context.get("/api/auth/token");
+    if (!res.ok()) throw new Error(`e2e: /api/auth/token for ${role} returned ${res.status()}: ${await res.text()}`);
+    const { token } = (await res.json()) as { token: string };
+    const payload = token.split(".")[1] ?? "";
+    const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { exp: number };
+    tokens.set(role, { token, expiresAt: exp * 1000 });
+    return token;
+  } finally {
+    await context.dispose();
+  }
 }
 
 async function fresh(role: Role): Promise<boolean> {
@@ -114,14 +124,8 @@ export async function ensureSessions(roles: Role[] = ALL_ROLES): Promise<void> {
         `e2e: sign-in failed for ${role} at ${page.url()}; visible auth error: ${visibleError}; auth response errors: ${responseErrors}; ${reason}`,
       );
     }
-    const token = await sessionToken(page);
     await context.storageState({ path: statePath(role) });
-    await writeFile(path.join(AUTH_DIR, `${role}.token`), token);
     await context.close();
   }
   await browser?.close();
-}
-
-export async function readToken(role: Role): Promise<string> {
-  return (await readFile(path.join(AUTH_DIR, `${role}.token`), "utf8")).trim();
 }

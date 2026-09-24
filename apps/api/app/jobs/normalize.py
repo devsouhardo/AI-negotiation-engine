@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
-from app.jobs.queue import enqueue
+from app.jobs.queue import enqueue, rerun_key
 from app.jobs.registry import job
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
@@ -190,7 +190,7 @@ async def normalize_observations(session: AsyncSession, payload: dict[str, objec
             session,
             "scan_opportunities",
             {"canonical_item_id": str(item_id)},
-            f"scan_opportunities:canonical_item:{item_id}",
+            await rerun_key(session, f"scan_opportunities:canonical_item:{item_id}"),
             tenant_id=tenant_id,
         )
     if realizable_ids:

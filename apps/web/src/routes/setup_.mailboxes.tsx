@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import { isApiError } from "@/api/client";
 import { apiClient } from "@/lib/apiClient";
@@ -22,6 +22,10 @@ function message(error: unknown, fallback: string): string {
 }
 
 function Mailboxes() {
+  useEffect(() => {
+    document.title = "Mailboxes · APRON";
+  }, []);
+
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -60,7 +64,7 @@ function Mailboxes() {
   });
 
   return (
-    <main className="p-4 text-sm">
+    <div className="p-4 text-sm">
       <h1 className="text-base font-semibold">Mailboxes</h1>
       <p className="mt-2 max-w-2xl text-xs text-mut">
         APRON reads supplier quotes from one folder in a mailbox you connect.
@@ -114,9 +118,7 @@ function Mailboxes() {
                     type="button"
                     className="underline"
                     onClick={() => {
-                      setSelected(
-                        selected === mailbox.id ? null : mailbox.id,
-                      );
+                      setSelected(selected === mailbox.id ? null : mailbox.id);
                     }}
                   >
                     {mailbox.folder_name ?? "Choose a folder"}
@@ -147,7 +149,7 @@ function Mailboxes() {
       )}
 
       {selected !== null && <FolderPicker mailboxId={selected} />}
-    </main>
+    </div>
   );
 }
 

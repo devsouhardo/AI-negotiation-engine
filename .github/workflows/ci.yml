@@ -404,11 +404,10 @@ jobs:
           name: cross-tenant-fuzz-report
           path: apps/api/tests/security/report.md
 
-  # Issue 291: the whole product on the seeded stack, real accounts, real endpoints,
-  # cassette-replayed model calls. Scoped to flows/journey.spec.ts (the issue's own
-  # Verify command) rather than the whole e2e/ suite: several other flow specs are
-  # still test.fixme pending their own issues, and this job is not the place to wire
-  # those in (docs/e2e-flows.md and e2e/README.md track that separately).
+  # Issue 291 and 479: the whole e2e/ suite (every flow spec, the route and polish
+  # sweeps, the journey) on the seeded stack, with real accounts for every role, real
+  # endpoints and cassette-replayed model calls. Each spec file reseeds the tenant
+  # first. Remaining test.fixme each name their owning issue (docs/e2e-flows.md).
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -535,6 +534,7 @@ jobs:
         run: |
           uv run alembic upgrade head
           uv run python scripts/seed.py --tenant harbor-fresh
+          uv run python scripts/seed.py --tenant nordic-test --empty
       - name: start api, worker, auth and web in the background
         run: |
           mkdir -p /tmp/e2e-logs
@@ -548,9 +548,8 @@ jobs:
             echo "waiting for $url"
             timeout 60 bash -c "until curl --fail --silent $url >/dev/null; do sleep 1; done"
           done
-      - name: run the journey spec
-        working-directory: e2e
-        run: pnpm exec playwright test flows/journey.spec.ts
+      - name: run the whole e2e suite
+        run: make e2e
       - name: upload server logs
         if: always()
         uses: actions/upload-artifact@v4

@@ -13,7 +13,7 @@ Tests are written before implementation. Every issue names its test files and ca
 | Security | `apps/api/tests/security/` | injection fixtures, tool matrix, cross-tenant fuzz, retry proofs | yes, job `security` |
 | Contract | `apps/api/tests/contract/` | schemathesis over the OpenAPI spec, no 5xx, problem details on 4xx | yes |
 | Web unit | `apps/web/src/**/*.test.tsx` | Vitest, rendering rules and pure logic | yes |
-| E2E | `e2e/` (top-level package) | Playwright with real Better Auth accounts per role against the seeded dev or staging stack; specs, flows, API floor, route sweep. Catalog in `docs/e2e-flows.md` | yes, job `e2e` |
+| E2E | `e2e/` (top-level package) | Playwright with real Better Auth accounts per role against the seeded dev or staging stack; specs, flows, route sweep. The API floor (every operation, every role) is the Contract suite. Catalog in `docs/e2e-flows.md` | yes, job `e2e` |
 | Evals | nightly workflow | golden sets against the live model, `AI_CASSETTES=off` | nightly |
 | Load | `infra/load/` | k6 against staging with budgets | manual |
 

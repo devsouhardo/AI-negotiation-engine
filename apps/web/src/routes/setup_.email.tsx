@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -15,6 +16,10 @@ export const Route = createFileRoute("/setup_/email")({
 });
 
 export function SetupEmail(): ReactElement {
+  useEffect(() => {
+    document.title = "Email setup · APRON";
+  }, []);
+
   const role = useRole();
   const admin = isAdmin(role);
 
@@ -76,14 +81,20 @@ export function SetupEmail(): ReactElement {
   let primaryAction: ReactElement | undefined = undefined;
 
   if (mailboxes.isError) {
-    if (isApiError(mailboxes.error) && mailboxes.error.type === "feature_disabled") {
+    if (
+      isApiError(mailboxes.error) &&
+      mailboxes.error.type === "feature_disabled"
+    ) {
       primaryStatus = "pending";
       primaryDetail = "Gmail: pending, not connected yet";
     } else {
       primaryStatus = "error";
       primaryDetail =
-        mailboxes.error instanceof Error ? mailboxes.error.message : "Mailbox sync error";
-      primaryError = mailboxes.error instanceof Error ? mailboxes.error.message : null;
+        mailboxes.error instanceof Error
+          ? mailboxes.error.message
+          : "Mailbox sync error";
+      primaryError =
+        mailboxes.error instanceof Error ? mailboxes.error.message : null;
     }
   } else if (mailboxes.data !== undefined) {
     const googleMailbox =
@@ -113,7 +124,10 @@ export function SetupEmail(): ReactElement {
       }`;
       primaryLastSynced = googleMailbox.last_synced_at;
       primaryAction = (
-        <a href="/setup/mailboxes" className="underline text-xs hover:text-fg text-mut">
+        <a
+          href="/setup/mailboxes"
+          className="underline text-xs hover:text-fg text-mut"
+        >
           Choose folder
         </a>
       );
@@ -167,14 +181,17 @@ export function SetupEmail(): ReactElement {
     const count = stats.data.manual_forward_count_this_month;
     fallback2Status = count > 0 ? "connected" : "not_configured";
     fallback2Detail =
-      count > 0 ? `used ${count.toString()} times this month` : "not used this month";
+      count > 0
+        ? `used ${count.toString()} times this month`
+        : "not used this month";
   }
 
   return (
-    <main className="p-4 text-sm max-w-4xl">
+    <div className="p-4 text-sm max-w-4xl">
       <h1 className="text-base font-semibold">Email ingestion</h1>
       <p className="mt-1 text-xs text-mut">
-        Forwarding address, mailbox connectors, and ingestion status across four tiers.
+        Forwarding address, mailbox connectors, and ingestion status across four
+        tiers.
       </p>
 
       <div className="mt-6 border border-line p-3">
@@ -248,6 +265,6 @@ export function SetupEmail(): ReactElement {
         </a>
         .
       </p>
-    </main>
+    </div>
   );
 }

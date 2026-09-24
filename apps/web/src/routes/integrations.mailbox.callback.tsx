@@ -58,7 +58,7 @@ function MailboxCallback() {
     expected !== null && state !== undefined && expected !== state;
 
   return (
-    <main className="mx-auto max-w-2xl p-4 text-sm">
+    <div className="mx-auto max-w-2xl p-4 text-sm">
       <h1 className="text-base font-semibold">Connecting mailbox</h1>
       {error !== undefined && (
         <p className="mt-2 text-mut">
@@ -83,9 +83,12 @@ function MailboxCallback() {
             : "The mailbox could not be connected."}
         </p>
       )}
-      <a className="mt-5 inline-block underline text-xs" href="/setup/mailboxes">
+      <a
+        className="mt-5 inline-block underline text-xs"
+        href="/setup/mailboxes"
+      >
         Back to mailboxes
       </a>
-    </main>
+    </div>
   );
 }

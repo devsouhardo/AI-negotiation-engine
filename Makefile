@@ -52,13 +52,21 @@ web:
 api-types:
 	@pnpm -C apps/web run gen:api
 
+# The whole e2e/ suite against the running seeded stack (make dev, make seed). Outside
+# Doppler (DOPPLER_PROJECT unset) it wraps itself in the dev config; CI exports the env.
 e2e:
-	@echo "e2e: not wired yet, see plan/issues"
+	@if [ -z "$${DOPPLER_PROJECT:-}" ] && [ -z "$${CI:-}" ]; then \
+		doppler run --project apron --config dev -- pnpm e2e $(ARGS); \
+	else \
+		pnpm e2e $(ARGS); \
+	fi
 
 seed:
 	@test -n "$(TENANT)" || (echo "usage: make seed TENANT=harbor-fresh [RESET=1]" >&2; exit 1)
 	@test -f apps/auth/package.json && pnpm -C apps/auth seed || echo "seed: auth not present"
 	@cd apps/api && uv run python scripts/seed.py --tenant "$(TENANT)" $(if $(RESET),--reset,)
+	@# The e2e isolation flows sign in as Nordic Test Co's admin (apps/auth/scripts/seed.ts): an empty tenant.
+	@cd apps/api && uv run python scripts/seed.py --tenant nordic-test --empty
 
 # Run the API seed from the deployed staging compose project. The SSH connection and
 # compose-file path are deliberately required: this repository has no staging host.

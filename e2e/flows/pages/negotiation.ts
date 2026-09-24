@@ -62,4 +62,23 @@ export class NegotiationPage {
   async closeAndRecord(): Promise<void> {
     await this.page.getByRole("button", { name: /close and record/i }).click();
   }
+
+  // The workspace's own error line: an action the server refused (a policy violation, say).
+  alert() {
+    return this.page.getByRole("alert");
+  }
+
+  // One row of the evidence firewall table, by the claim's own text.
+  firewallRow(claimText: string) {
+    return this.page.getByTestId("firewall-table").getByRole("row").filter({ hasText: claimText });
+  }
+
+  // The approval decision control (DecisionButtons), shown while an approval is pending.
+  approveButton() {
+    return this.page.getByRole("button", { name: /^approve$/i });
+  }
+
+  async closeWithoutAgreement(): Promise<void> {
+    await this.page.getByRole("button", { name: /close without agreement/i }).click();
+  }
 }

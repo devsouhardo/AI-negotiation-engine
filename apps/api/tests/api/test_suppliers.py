@@ -157,6 +157,24 @@ async def test_list_limit_over_200_422(
 
 
 @pytest.mark.asyncio
+async def test_overlong_name_422(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "long-name", TenantIds.first)
+
+    response = await client.post(
+        "/suppliers",
+        headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id),
+        json={"name": "A" * 201},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
+
+
+@pytest.mark.asyncio
 async def test_patch_do_not_cite_requires_admin(
     client: httpx.AsyncClient,
     db: AsyncSession,

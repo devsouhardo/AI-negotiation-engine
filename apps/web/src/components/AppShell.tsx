@@ -10,7 +10,7 @@ const NAV = [
     links: [
       ["Overview", "/"],
       ["Opportunities", "/opportunities"],
-      ["Quote comparison", "/quote-comparison"],
+      ["Quote comparison", "/compare"],
       ["Negotiations", "/negotiations"],
       ["Approvals", "/approvals"],
       ["Review queue", "/review"],

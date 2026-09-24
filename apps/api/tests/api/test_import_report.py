@@ -211,6 +211,23 @@ async def test_report_counts_match_import_rows(db: AsyncSession, storage: Storag
     assert result.counts == {"rows": 12, "inserted": 9, "updated": 0, "skipped": 0, "rejected": 3}
 
 
+async def test_reimport_report_counts_skipped_rows(db: AsyncSession, storage: Storage) -> None:
+    """A re-import skips every accepted row without writing an import row for it."""
+
+    tenant = await _tenant(db, "reimport-counts")
+    document = await _document(db, storage, tenant, "import_netsuite_po_three_bad.csv")
+    mapping = await _mapping(db, tenant)
+    first = await _run(db, tenant, document, mapping)
+    async with with_tenant(db, tenant.id):
+        await run_import(db, first.id)
+    second = await _run(db, tenant, document, mapping)
+    async with with_tenant(db, tenant.id):
+        await run_import(db, second.id)
+        result = await report(db, second)
+
+    assert result.counts == {"rows": 12, "inserted": 0, "updated": 0, "skipped": 9, "rejected": 3}
+
+
 @pytest.mark.asyncio
 async def test_status_reflects_job_state(db: AsyncSession, storage: Storage) -> None:
     tenant = await _tenant(db, "status")

@@ -15,6 +15,7 @@ from app.models.document import (
     DocumentSource,
     DocumentStatus,
     set_status,
+    set_status_and_audit,
 )
 from app.models.tenant import Tenant
 from sqlalchemy import select
@@ -92,6 +93,23 @@ async def test_create_row_and_unique_sha_per_tenant(db: AsyncSession) -> None:
         async with with_tenant(db, tenant_a.id):
             db.add(_document(tenant_a.id))
             await db.flush()
+
+
+async def test_status_audit_after_an_update_flush(db: AsyncSession) -> None:
+    """The email pipeline flushes a meta change, then quarantines: the audit snapshot must not
+    lazy-load the expired updated_at (MissingGreenlet under asyncio)."""
+
+    tenant = await _tenant(db, "audit-after-update")
+    async with with_tenant(db, tenant.id):
+        document = _document(tenant.id, source=DocumentSource.EMAIL)
+        db.add(document)
+        await db.flush()
+        document.meta = {"header_from": "billing@lookalike.example"}
+        await db.flush()
+
+        await set_status_and_audit(db, document, DocumentStatus.QUARANTINED, "sender_mismatch")
+
+        assert document.status == DocumentStatus.QUARANTINED
 
 
 def test_status_helper_rejects_backwards_transition() -> None:

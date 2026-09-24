@@ -33,6 +33,7 @@ from app.jobs.queue import enqueue
 from app.models.document import Document, DocumentKind, DocumentStatus
 from app.models.tenant import Tenant
 from app.services.audit import audit
+from app.services.settings import lock_region
 
 MAX_EMAIL_BYTES = 26 * 1024 * 1024
 _SIGNATURE_PREFIX = "sha256="
@@ -201,6 +202,7 @@ async def ingest_raw_email(
             if existing is None:
                 raise
             return IngestResult(document_id=existing.id, duplicate=True)
+        await lock_region(scoped, tenant.id)
 
         async def _put() -> None:
             await run_in_threadpool(storage.put_bytes, storage_key, raw, "message/rfc822")

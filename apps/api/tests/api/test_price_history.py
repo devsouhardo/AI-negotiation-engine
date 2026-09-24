@@ -127,8 +127,9 @@ async def _normalize(  # noqa: PLR0913 -- test helper exposes each persisted nor
     *,
     status: str,
     price: Decimal | None,
-    detail: dict[str, object] | None = None,
+    reasons: list[str] | None = None,
 ) -> None:
+    # The same two places normalize_row writes an unresolved row's reasons to.
     async with with_tenant(db, tenant_id):
         await db.execute(
             update(PriceObservation)
@@ -136,7 +137,8 @@ async def _normalize(  # noqa: PLR0913 -- test helper exposes each persisted nor
             .values(
                 normalized_unit_price=price,
                 normalization_status=status,
-                normalization_detail={} if detail is None else detail,
+                unresolved_reasons=reasons or [],
+                normalization_detail={"unresolved_reasons": reasons or []},
             )
         )
 
@@ -242,7 +244,7 @@ async def test_monthly_series_excludes_unresolved(
         UUID(str(unresolved["id"])),
         status="unresolved",
         price=None,
-        detail={"reasons": ["pack_unconfirmed"]},
+        reasons=["pack_unconfirmed"],
     )
 
     response = await client.get(f"/items/{item['id']}/price-history", headers=headers)

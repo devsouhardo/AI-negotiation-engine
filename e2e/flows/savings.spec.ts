@@ -1,37 +1,102 @@
 import { test, expect } from "../fixtures";
 
-test("seed shows the four mock figures and SE-77 realized", async ({
-  buyer,
-  buyerApi,
-}) => {
-  const events = await buyerApi.json<
-    Array<{
-      id: string;
-      item_name: string;
-      status: string;
-      baseline_source: string;
-      invoice_ids: string[];
-    }>
-  >("GET", "/savings/events");
-  const realizedStretchFilm = events.find(
-    (event) =>
-      /stretch film/i.test(event.item_name) && event.status === "realized",
-  );
-  if (realizedStretchFilm === undefined) {
-    throw new Error("Seeded SE-77 realized event was not found");
-  }
+type SavingsEvent = {
+  id: string;
+  item_name: string;
+  status: string;
+  baseline_source: string;
+  invoice_ids: string[];
+  realized_savings: string | null;
+};
 
-  await buyer.goto("/savings");
-  for (const amount of ["48,200", "31,400", "12,900", "6,150"]) {
-    await expect(buyer.getByText(amount, { exact: true })).toBeVisible();
-  }
-  await expect(buyer.getByText(/total/i)).toHaveCount(0);
+type SavingsSummary = Record<string, unknown> & {
+  identified: string;
+  asked: string;
+  agreed: string;
+  realized: string;
+};
 
-  const row = buyer.getByTestId(`savings-event-row-${realizedStretchFilm.id}`);
-  await expect(row).toContainText("Stretch film");
-  await expect(row).toContainText("Realized");
-  await expect(row).toContainText(realizedStretchFilm.baseline_source);
-  for (const invoiceId of realizedStretchFilm.invoice_ids) {
-    await expect(row).toContainText(invoiceId);
-  }
+const STAGES = [
+  ["identified", "Identified"],
+  ["asked", "Asked"],
+  ["agreed", "Agreed"],
+  ["realized", "Realized"],
+] as const;
+
+// Flow: savings (catalog row "Savings"). Tests run in order on one seeded tenant.
+test.describe("savings", () => {
+  // The seed has one realized event (SE-77, stretch film, 1,632/yr) and the opportunity scan's
+  // identified gloves event; it does not carry the mock's quarter (48,200 / 31,400 / 12,900 / 6,150),
+  // so the figures asserted are the API's for the screen's default period, Q3 2026.
+  test("seed shows the four stage figures, no total, and SE-77 realized", async ({
+    buyer,
+    buyerApi,
+  }) => {
+    const events = await buyerApi.json<SavingsEvent[]>("GET", "/savings/events");
+    const realizedStretchFilm = events.find(
+      (event) =>
+        /stretch film/i.test(event.item_name) && event.status === "realized",
+    );
+    if (realizedStretchFilm === undefined) {
+      throw new Error("Seeded SE-77 realized event was not found");
+    }
+    const summary = await buyerApi.json<SavingsSummary>(
+      "GET",
+      "/savings/summary?from=2026-07-01&to=2026-09-30",
+    );
+    expect(Object.keys(summary).filter((key) => /total|net/i.test(key))).toEqual([]);
+    expect(summary.realized).toBe(realizedStretchFilm.realized_savings);
+
+    await buyer.goto("/savings");
+    for (const [key, label] of STAGES) {
+      const stage = buyer.getByTestId(`savings-stage-${key}`);
+      await expect(stage).toContainText(label);
+      const shown = (await stage.textContent()) ?? "";
+      expect(Number(shown.replace(/[^\d.]/g, "")), `${label} figure`).toBe(
+        Number(summary[key]),
+      );
+    }
+    await expect(buyer.getByTestId("savings-stage-realized")).toContainText("1,632");
+    await expect(buyer.getByText(/total/i)).toHaveCount(0);
+
+    const row = buyer.getByTestId(`savings-event-row-${realizedStretchFilm.id}`);
+    await expect(row).toContainText("Stretch film");
+    await expect(row).toContainText("Realized");
+    await expect(row).toContainText(realizedStretchFilm.baseline_source);
+    expect(realizedStretchFilm.invoice_ids.length).toBeGreaterThan(0);
+    for (const invoiceId of realizedStretchFilm.invoice_ids) {
+      await expect(row).toContainText(invoiceId);
+    }
+  });
+
+  test("realized cannot be set through the API", async ({ buyer, adminApi }) => {
+    const before = await adminApi.json<SavingsEvent[]>("GET", "/savings/events");
+    const identified = before.find((event) => event.status === "identified");
+    if (identified === undefined) {
+      throw new Error("Seeded identified savings event was not found");
+    }
+
+    // Realized is written only by the invoice matcher (issue 116): there is no route that writes a
+    // savings event, so both a direct PATCH and a create are refused with problem details.
+    await adminApi.expectProblem("PATCH", `/savings/events/${identified.id}`, 404, {
+      status: "realized",
+      realized_price: "0.40",
+      realized_savings: "1000",
+    });
+    await adminApi.expectProblem("POST", "/savings/events", 405, {
+      item_id: identified.id,
+      status: "realized",
+    });
+
+    const after = await adminApi.json<SavingsEvent[]>("GET", "/savings/events");
+    const unchanged = after.find((event) => event.id === identified.id);
+    expect(unchanged?.status).toBe("identified");
+    expect(unchanged?.realized_savings).toBeNull();
+    expect(after).toHaveLength(before.length);
+
+    await buyer.goto("/savings");
+    await expect(buyer.getByTestId(`savings-event-row-${identified.id}`)).toContainText(
+      "Identified",
+    );
+  });
 });

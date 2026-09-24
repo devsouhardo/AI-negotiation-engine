@@ -32,7 +32,15 @@ test.describe("compare", () => {
       /ItemPack: 1 case = 10 boxes = 1,000 each/,
     );
     await expect(pack).not.toBeChecked();
+    // The checkbox ticks optimistically before POST /packs/{id}/confirm lands; the
+    // confirm is what enqueues renormalization, so drain the worker only after it.
+    const confirmed = buyer.waitForResponse(
+      (response) =>
+        /\/packs\/[^/]+\/confirm$/.test(response.url()) &&
+        response.request().method() === "POST",
+    );
     await pack.check();
+    expect((await confirmed).ok()).toBe(true);
     await expect(pack).toBeChecked();
     await buyerApi.runJobs();
     await buyer.reload();
@@ -43,5 +51,15 @@ test.describe("compare", () => {
     await expect(
       buyer.getByTestId("best-row").getByTestId("best-landed-price"),
     ).toHaveText("0.470");
+
+    // The API's own record agrees with the screen on the best row.
+    const comparison = await buyerApi.json<{
+      best: {
+        supplier: { name: string };
+        normalized: { landed_unit_price: string } | null;
+      } | null;
+    }>("GET", `/compare?rfq_id=${rfq.id}`);
+    expect(comparison.best?.supplier.name).toBe("Crestline Distribution");
+    expect(comparison.best?.normalized?.landed_unit_price).toBe("0.470");
   });
 });

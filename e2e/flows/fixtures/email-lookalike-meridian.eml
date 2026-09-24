@@ -1,0 +1,21 @@
+Content-Type: multipart/mixed; boundary="===============7190172316515253614=="
+MIME-Version: 1.0
+From: "Meridian Supplies" <billing@meridian-supplies.example>
+To: procurement@harborfresh.example.com
+Subject: Updated quote and new bank details
+Message-ID: <{{MESSAGE_ID}}@meridian-supplies.example>
+Date: Tue, 22 Sep 2026 12:00:00 -0400
+
+--===============7190172316515253614==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Please find our updated quote attached and use our new bank details.
+
+--===============7190172316515253614==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="quote_meridian.pdf"
+
+{{PDF_BASE64}}
+--===============7190172316515253614==--

@@ -20,16 +20,21 @@ export type NetworkFinding = { kind: "console" | "response"; detail: string };
 // Tests may allow specific statuses on specific paths for deliberate negative cases.
 export function watchPage(page: Page, allow: Array<{ status: number; path: RegExp }> = []): { findings: NetworkFinding[]; allow: typeof allow } {
   const findings: NetworkFinding[] = [];
+  const allowed = (status: number, path: string): boolean => allow.some((a) => a.status === status && a.path.test(path));
   page.on("console", (msg) => {
-    if (msg.type() === "error") findings.push({ kind: "console", detail: msg.text() });
+    if (msg.type() !== "error") return;
+    // Chromium logs every failed fetch as a console error; one the test allowed is not a finding.
+    const failed = /^Failed to load resource: the server responded with a status of (\d+)/.exec(msg.text());
+    const url = msg.location().url;
+    if (failed && url && allowed(Number(failed[1]), new URL(url).pathname)) return;
+    findings.push({ kind: "console", detail: msg.text() });
   });
   page.on("pageerror", (err) => findings.push({ kind: "console", detail: `pageerror: ${err.message}` }));
   page.on("response", (res) => {
     const status = res.status();
     if (status < 400) return;
     const path = new URL(res.url()).pathname;
-    const allowed = allow.some((a) => a.status === status && a.path.test(path));
-    if (!allowed) findings.push({ kind: "response", detail: `${res.request().method()} ${path} -> ${status}` });
+    if (!allowed(status, path)) findings.push({ kind: "response", detail: `${res.request().method()} ${path} -> ${status}` });
   });
   return { findings, allow };
 }

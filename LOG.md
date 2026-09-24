@@ -354,3 +354,7 @@ Refs: loops/siam-lane/README.md, apps/api/app/ai/tools.py, apps/api/scripts/chec
 ## 2026-09-23 · siam-lane: #225 quote extraction merged, lane complete · #ai #backend #loop
 What: PR #499 adds the quote/invoice extractor: string-and-span proposals, deterministic post-checks in app/rules/quote_checks.py, quote_ingest persistence with evidence rows, extract_document dispatch, 25 golden cases with live-recorded cassettes, tests/golden in make test-api. All eight siam-lane issues are merged.
 Refs: loops/siam-lane/README.md, apps/api/app/jobs/extract_document.py, apps/api/tests/golden/extract_quote/, PR #499.
+
+## 2026-09-24 · full e2e suite in CI, contract fuzz on its routes · #infra #testing
+What: CI's e2e job runs the whole suite (123 passed, 17 fixme each owned by an open issue) with per-request tokens, paced sign-ins and a reseed per spec file; the running specs found and fixed a dozen app bugs (session token churn and sign-outs, region never pinned, same-day reruns deduped, re-import, email quarantine crash, invitation landing, API downloads). The contract fuzz bypasses the limiter, runs on four workers with a pooled engine, and fixed the out-of-range audit filters it found.
+Refs: e2e/README.md, docs/e2e-flows.md (updated), PR #505, PR #495, issues #503 #504 (new).

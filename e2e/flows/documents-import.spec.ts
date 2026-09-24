@@ -1,22 +1,244 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique } from "../helpers/api";
+import { unique } from "../helpers/api";
+import { DocumentsPage } from "./pages/documents";
+import { MappingPage } from "./pages/mapping";
 
-// Flow: upload, mapping, import status, rejected rows. Contract for issue 49; remove the fixme when the screen exists and this passes on the seeded stack.
+// Flow: presigned upload, column mapping with tax confirmation, import counts, rejected-row download,
+// re-import as a no-op, and a quarantined email row leading to its review item (docs/e2e-flows.md rows
+// "Upload, map, import CSV" and "Document pipeline and quarantine").
+//
+// The tests run serially and share one import in order: the admin imports the NetSuite export and saves the mapping (only
+// admins create mappings), the buyer downloads its rejected rows, then re-uploads the identical bytes and
+// re-imports with the saved mapping. The file starts from a fresh reseed, so the first upload is new and the
+// second is a sha256 duplicate of it. The quarantine test reads only seed data.
+const FIXTURES = path.resolve(import.meta.dirname, "fixtures");
+const CSV = path.join(FIXTURES, "netsuite_po_export.csv");
+
+// The NetSuite export: 1,243 data rows, 3 of them rejected, so 1,240 reach the ledger.
+const ROWS_TOTAL = 1243;
+const REJECTED = 3;
+const ACCEPTED = ROWS_TOTAL - REJECTED;
+
+type ImportRun = {
+  id: string;
+  document_id: string;
+  mapping_id: string;
+  status: string;
+  rows_total: number;
+  inserted: number;
+  updated: number;
+  skipped: number;
+  rejected: number;
+};
+type ImportReport = { status: string; counts: Record<string, number>; by_reason: Record<string, number> };
+type DocumentRead = { id: string; filename: string | null; sha256: string; size: number; source: string; status: string };
+type ImportMapping = { id: string; name: string; template: string; tax_convention: string; column_map: Record<string, string> };
+
+test.describe.configure({ mode: "serial" });
+
 test.describe("documents-import", () => {
-  test.fixme(true, "implemented by issue 49");
+  let csvId = "";
+  let mappingName = "";
+  let firstRun: ImportRun | undefined;
 
-  test("upload a CSV, map columns, confirm tax, import, download rejected rows", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/documents'); await buyer.getByTestId('upload').setInputFiles('fixtures/files/netsuite_po_export_aug.csv'); await buyer.waitForURL(/\/map/); await expect(buyer.getByRole('button',{name:/start import/i})).toBeDisabled(); /* required targets unmapped */ // map required targets then choose exclusive, start, runJobs, assert counts and the rejected.csv link
+  test("presigned upload, map columns, confirm tax, import 1,243 rows with 3 rejected", async ({ admin, adminApi }) => {
+    const documents = new DocumentsPage(admin);
+    const mapping = new MappingPage(admin);
+    const bytes = await readFile(CSV);
+
+    await documents.goto();
+    // Presigned upload: the API hands out a URL, the browser PUTs the bytes straight to object storage,
+    // then POST /documents finalizes. The file never passes through the API.
+    const presigned = admin.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/uploads" && response.request().method() === "POST",
+    );
+    const put = admin.waitForResponse((response) => response.request().method() === "PUT");
+    csvId = await documents.upload(CSV);
+    const { upload_url } = (await (await presigned).json()) as { upload_url: string };
+    const putResponse = await put;
+    expect(putResponse.url()).toBe(upload_url);
+    expect(putResponse.ok()).toBe(true);
+
+    await documents.waitForMapRedirect();
+    await expect(admin).toHaveURL(new RegExp(`/documents/${csvId}/map$`));
+    const stored = await adminApi.json<DocumentRead>("GET", `/documents/${csvId}`);
+    expect(stored).toMatchObject({
+      filename: "netsuite_po_export.csv",
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      source: "upload",
+    });
+
+    // Required targets unmapped: nothing can start.
+    const start = admin.getByRole("button", { name: /^start import$/i });
+    await expect(start).toBeDisabled();
+    await mapping.mapColumn("po_number", "PO Number");
+    await mapping.mapColumn("ordered_at", "Order Date");
+    await mapping.mapColumn("supplier_name", "Vendor");
+    await mapping.mapColumn("description", "Description");
+    await mapping.mapColumn("quantity", "Qty");
+    await mapping.mapColumn("unit_price", "Rate");
+    await mapping.mapColumn("currency", "Currency");
+    // Every column mapped, but prices cannot be imported until the tax convention is confirmed.
+    await expect(admin.getByText("Choose a tax convention to continue.")).toBeVisible();
+    await expect(start).toBeDisabled();
+    await mapping.chooseTaxConvention("exclusive");
+    await expect(start).toBeEnabled();
+    mappingName = unique("docimport-po");
+    await mapping.setMappingName(mappingName);
+    await mapping.startImport();
+    await adminApi.runJobs();
+
+    const saved = (await adminApi.json<ImportMapping[]>("GET", "/import-mappings")).find((m) => m.name === mappingName);
+    expect(saved).toMatchObject({ template: "po", tax_convention: "exclusive" });
+
+    const runs = await adminApi.json<ImportRun[]>("GET", `/imports?document_id=${csvId}`);
+    expect(runs).toHaveLength(1);
+    firstRun = runs[0];
+    expect(firstRun).toMatchObject({ status: "done", mapping_id: saved?.id, rows_total: ROWS_TOTAL, rejected: REJECTED });
+    if (firstRun === undefined) throw new Error("No import run was recorded for the CSV upload");
+    expect(firstRun.inserted + firstRun.updated + firstRun.skipped).toBe(ACCEPTED);
+    const report = await adminApi.json<ImportReport>("GET", `/imports/${firstRun.id}`);
+    expect(report.status).toBe("done");
+    expect(report.counts).toMatchObject({ rows: ROWS_TOTAL, rejected: REJECTED });
+    expect(Object.values(report.by_reason).reduce((sum, n) => sum + n, 0)).toBe(REJECTED);
+
+    await documents.goto();
+    const row = documents.rowById(csvId);
+    await expect(row).toContainText("Import complete");
+    await expect(row).toContainText(
+      `${ROWS_TOTAL} rows, ${firstRun.inserted} inserted, ${firstRun.updated} updated, ${firstRun.skipped} skipped, ${REJECTED} rejected`,
+    );
+    await expect(row.getByText("Download rejected rows")).toBeVisible();
+  });
+
+  test("quarantined email row links to its review item", async ({ buyer, buyerApi }) => {
+    // The seed's spoofed Apex billing email: visible From and header From disagree, so it is quarantined.
+    const quarantined = await buyerApi.json<{ items: DocumentRead[] }>("GET", "/documents?status=quarantined");
+    const spoof = quarantined.items.find((d) => d.filename === "apex_pack_billing_invoice.eml");
+    if (spoof === undefined) throw new Error("The seeded quarantined spoof email was not found");
+    expect(spoof.source).toBe("email");
+    const review = await buyerApi.json<Array<{ id: string; kind: string; subject_type: string; subject_id: string; status: string; reason: string | null }>>(
+      "GET",
+      "/review?kind=sender_mismatch",
+    );
+    const item = review.find((r) => r.subject_type === "document" && r.subject_id === spoof.id);
+    expect(item?.status).toBe("open");
+
+    const documents = new DocumentsPage(buyer);
+    await documents.goto();
+    await expect(buyer.getByRole("heading", { name: "Documents" })).toBeVisible();
+    await expect(buyer.getByTestId("documents-table")).toBeVisible();
+    await buyer.getByLabel("Status filter").selectOption("quarantined");
+    await expect(buyer).toHaveURL(/status=quarantined/);
+
+    const row = documents.rowById(spoof.id);
+    await expect(row).toContainText("apex_pack_billing_invoice.eml");
+    await expect(row).toContainText(/quarantined/i);
+    await row.getByRole("link", { name: "Review queue" }).click();
+    await buyer.waitForURL(/\/review\?subject_type=document/);
+    await expect(buyer.getByRole("heading", { name: "Review queue" })).toBeVisible();
+
+    // Its review item is on the queue, pointing back at this document.
+    if (item === undefined) throw new Error("The spoof email has no sender_mismatch review item");
+    // Rows carry no per-item handle (uuid7 id prefixes collide within a minute), so match the reason and
+    // check that one of those rows' source links is this document.
+    const reasonRows = buyer.getByRole("row").filter({ hasText: item.reason ?? "" });
+    await expect(reasonRows.first()).toBeVisible();
+    const sources = await reasonRows
+      .getByRole("link", { name: "document" })
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    expect(sources).toContain(`/documents/${spoof.id}`);
+  });
+
+  test("rejected rows download as a CSV of the original columns plus a reason", async ({ buyer, buyerApi }) => {
+    if (firstRun === undefined) throw new Error("The import test did not record a run");
+    const runId = firstRun.id;
+    const header = "PO Number,Order Date,Vendor,Vendor SKU,Description,Qty,Rate,Currency,reason";
+
+    // The API record: the header, then exactly the three rejected rows, each with its reason.
+    const res = await buyerApi.raw("GET", `/imports/${runId}/rejected.csv`, undefined, { accept: "text/csv" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    const fromApi = (await res.text()).trim().split(/\r?\n/);
+    expect(fromApi[0]).toBe(header);
+    expect(fromApi).toHaveLength(REJECTED + 1);
+    const report = await buyerApi.json<ImportReport>("GET", `/imports/${runId}`);
+    for (const line of fromApi.slice(1)) {
+      const reason = line.split(",").at(-1) ?? "";
+      expect(Object.keys(report.by_reason)).toContain(reason);
+    }
+
+    // The screen: the link on the document row downloads that same file.
+    const documents = new DocumentsPage(buyer);
+    await documents.goto();
+    const download = buyer.waitForEvent("download", { timeout: 10_000 });
+    await documents.rowById(csvId).getByText("Download rejected rows").click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.csv$/);
+    const filePath = await file.path();
+    const downloaded = (await readFile(filePath, "utf8")).trim().split(/\r?\n/);
+    expect(downloaded).toEqual(fromApi);
+  });
+
+  test("re-importing the same file is a no-op", async ({ buyer, buyerApi }) => {
+    if (firstRun === undefined) throw new Error("The import test did not record a run");
+    const documents = new DocumentsPage(buyer);
+
+    // Same bytes: the upload dedupes by sha256 and hands back the first document (200, not 201).
+    await documents.goto();
+    const finalized = buyer.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/documents" && response.request().method() === "POST",
+    );
+    const duplicateId = await documents.upload(CSV);
+    expect((await finalized).status()).toBe(200);
+    expect(duplicateId).toBe(csvId);
+    await documents.waitForMapRedirect();
+    await expect(buyer).toHaveURL(new RegExp(`/documents/${csvId}/map$`));
+
+    // The buyer reuses the saved mapping; picking it still leaves the tax convention to confirm.
+    const start = buyer.getByRole("button", { name: /^start import$/i });
+    await expect(start).toBeDisabled();
+    await buyer.getByLabel("Saved mapping").selectOption({ label: mappingName });
+    await expect(buyer.getByText("Suggested mapping shown.", { exact: false })).toBeVisible();
+    await expect(start).toBeDisabled();
+    await buyer.getByRole("radio", { name: /exclusive/i }).check();
+
+    const started = buyer.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/imports" && response.request().method() === "POST",
+    );
+    await start.click();
+    const startedResponse = await started;
+    expect(startedResponse.status()).toBe(202);
+    const second = (await startedResponse.json()) as ImportRun;
+    // Reused, not a second mapping: the per-mapping row hashes are what make this a no-op.
+    expect(second).toMatchObject({ document_id: csvId, mapping_id: firstRun.mapping_id, status: "queued" });
+    await buyer.waitForURL(/\/documents\/upload$/);
     await buyerApi.runJobs();
-  });
 
-  test("re-importing the same file is a no-op", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    // second import of the identical file: inserted 0, updated 0, skipped 1,240
-  });
+    const runs = await buyerApi.json<ImportRun[]>("GET", `/imports?document_id=${csvId}`);
+    expect(runs).toHaveLength(2);
+    const rerun = runs.find((r) => r.id === second.id);
+    expect(rerun).toMatchObject({
+      status: "done",
+      rows_total: ROWS_TOTAL,
+      inserted: 0,
+      updated: 0,
+      skipped: ACCEPTED,
+      rejected: REJECTED,
+    });
+    const report = await buyerApi.json<ImportReport>("GET", `/imports/${second.id}`);
+    expect(report.status).toBe("done");
+    expect(report.counts).toEqual({ rows: ROWS_TOTAL, inserted: 0, updated: 0, skipped: ACCEPTED, rejected: REJECTED });
+    // The first run's record is untouched.
+    expect(runs.find((r) => r.id === firstRun?.id)).toEqual(firstRun);
 
-  test("quarantined email row links to its review item", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/documents?status=quarantined'); await buyer.getByRole('row').first().getByRole('link',{name:/review/i}).click(); await buyer.waitForURL(/\/review/);
+    await documents.goto();
+    const row = documents.rowById(csvId);
+    await expect(row).toContainText("Import complete");
+    await expect(row).toContainText(`${ROWS_TOTAL} rows, 0 inserted, 0 updated, ${ACCEPTED} skipped, ${REJECTED} rejected`);
   });
-
 });

@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { apiClient } from "@/lib/apiClient";
+import { downloadFromApi } from "@/lib/download";
 
 type ImportRun = components["schemas"]["ImportRunRead"];
 type ImportReport = components["schemas"]["ImportReport"];
@@ -32,6 +33,7 @@ export type ImportProgressProps = {
 };
 
 export function ImportProgress({ run }: ImportProgressProps): ReactElement {
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const reportQuery = useQuery({
     queryKey: ["import-report", run.id],
     queryFn: async (): Promise<ImportReport> => {
@@ -69,12 +71,24 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
         <p className="mt-1 text-bad">Unable to load import report</p>
       ) : null}
       {rejected > 0 && report !== undefined ? (
-        <a
+        <button
+          type="button"
           className="mt-1 inline-block underline"
-          href={`/imports/${run.id}/rejected.csv`}
+          onClick={() => {
+            setDownloadFailed(false);
+            downloadFromApi(
+              `/imports/${run.id}/rejected.csv`,
+              `import-${run.id}-rejected.csv`,
+            ).catch(() => {
+              setDownloadFailed(true);
+            });
+          }}
         >
           Download rejected rows
-        </a>
+        </button>
+      ) : null}
+      {downloadFailed ? (
+        <p className="mt-1 text-bad">Unable to download rejected rows</p>
       ) : null}
     </div>
   );

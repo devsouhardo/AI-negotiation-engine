@@ -129,6 +129,33 @@ async def test_pending_rows_normalized_with_values_from_rule(db: AsyncSession) -
 
 
 @pytest.mark.asyncio
+async def test_a_later_quote_rescans_the_item_after_the_first_scan_ran(db: AsyncSession) -> None:
+    """The scan key used to be permanent per item: a second quote never got its own scan."""
+
+    tenant = await _tenant(db, "rescan")
+    item, supplier = await _item_supplier(db, tenant)
+    scan_key = f"scan_opportunities:canonical_item:{item.id}"
+
+    async def scans() -> list[Job]:
+        rows = await db.scalars(select(Job).where(Job.idempotency_key.startswith(scan_key)))
+        return list(rows.all())
+
+    for price in ("48.00", "47.00"):
+        async with with_tenant(db, tenant.id):
+            observation = _observation(tenant, item, supplier, price=price)
+            db.add(observation)
+            await db.flush()
+        await _run(db, tenant, {"observation_ids": [str(observation.id)]})
+        async with with_tenant(db, tenant.id):
+            for scan in await scans():
+                scan.status = "done"
+            await db.flush()
+
+    async with with_tenant(db, tenant.id):
+        assert len(await scans()) == 2
+
+
+@pytest.mark.asyncio
 async def test_unresolved_pack_creates_review_item_once(db: AsyncSession) -> None:
     tenant = await _tenant(db, "pack-review")
     item, supplier = await _item_supplier(db, tenant)
@@ -201,6 +228,24 @@ async def test_pack_confirm_enqueues_renormalize_and_resolves(db: AsyncSession) 
         await db.refresh(observation)
         assert observation.normalization_status == "normalized"
         assert observation.normalized_unit_price == Decimal("0.470000")
+
+
+@pytest.mark.asyncio
+async def test_renormalize_dedupes_only_while_a_run_is_queued(db: AsyncSession) -> None:
+    """A second same-day change reruns once the first run finished; a double request does not."""
+
+    tenant = await _tenant(db, "rerun")
+    item, _supplier = await _item_supplier(db, tenant)
+    async with with_tenant(db, tenant.id):
+        first = await enqueue_renormalize(db, canonical_item_id=item.id)
+        assert first is not None
+        assert await enqueue_renormalize(db, canonical_item_id=item.id) is None
+        first.status = "done"
+        await db.flush()
+        second = await enqueue_renormalize(db, canonical_item_id=item.id)
+        assert second is not None
+        assert second.idempotency_key != first.idempotency_key
+        assert await enqueue_renormalize(db, canonical_item_id=item.id) is None
 
 
 @pytest.mark.asyncio

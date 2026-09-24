@@ -31,6 +31,7 @@ from app.models.document import Document
 from app.routers.documents import DocumentRead
 from app.schemas.uploads import DocumentCreate, UploadRequest, UploadResponse
 from app.services.audit import audit, snapshot
+from app.services.settings import lock_region
 
 router = APIRouter(tags=["uploads"])
 logger = get_logger()
@@ -155,6 +156,7 @@ async def finalize_document(
             sha256=sha256,
         )
         return DocumentRead.model_validate(existing)
+    await lock_region(session, principal.tenant_id)
 
     # Every other document-creation path (CSV import, email ingestion) already
     # enqueues its own parse; a plain upload was the one path that never did,

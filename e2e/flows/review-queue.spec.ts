@@ -1,21 +1,157 @@
-import { readFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique } from "../helpers/api";
+import { unique, type Api } from "../helpers/api";
+import { ReviewPage } from "./pages/review";
 
-// Flow: typed resolutions. Contract for issue 61; remove the fixme when the screen exists and this passes on the seeded stack.
+// Flow: typed resolutions from the review queue (issues 060, 061). Tests share one seeded tenant in order.
+
+type ReviewItem = {
+  id: string;
+  kind: string;
+  status: string;
+  subject_type: string;
+  subject_id: string;
+  reason: string;
+  resolution: Record<string, unknown> | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  subject_summary: string | null;
+};
+type Comparison = {
+  best: { supplier: { name: string }; normalized: { landed_unit_price: string } | null } | null;
+  rows: Array<{ supplier: { name: string }; status: string; blocked_reasons: string[] }>;
+};
+type Pack = { id: string; pack_name: string; units_per_pack: string | null; confirmed: boolean };
+
+async function rfq2031(api: Api): Promise<{ rfqId: string; itemId: string }> {
+  const rfqs = await api.json<{ items: Array<{ id: string; title: string }> }>("GET", "/rfqs");
+  const rfq = rfqs.items.find((candidate) => candidate.title.startsWith("RFQ-2031"));
+  if (rfq === undefined) throw new Error("Seed RFQ-2031 was not found");
+  const detail = await api.json<{ lines: Array<{ line_no: number; canonical_item_id: string }> }>("GET", `/rfqs/${rfq.id}`);
+  const line = detail.lines.find((candidate) => candidate.line_no === 1);
+  if (line === undefined) throw new Error("RFQ-2031 has no first line");
+  return { rfqId: rfq.id, itemId: line.canonical_item_id };
+}
+
+// Clicks a queue action and waits for its POST: the row leaves the screen optimistically, before the server answers.
+async function resolveFrom(page: Page, itemId: string, click: () => Promise<void>): Promise<void> {
+  const resolved = page.waitForResponse(
+    (response) => response.url().endsWith(`/review/${itemId}/resolve`) && response.request().method() === "POST",
+  );
+  await click();
+  expect((await resolved).ok()).toBe(true);
+}
+
 test.describe("review-queue", () => {
-  test.fixme(true, "implemented by issue 61");
+  test("confirm a pack from the queue and see the comparison unblock", async ({ buyer, buyerApi }) => {
+    const { rfqId, itemId } = await rfq2031(buyerApi);
+    const item = await buyerApi.json<{ packs: Pack[] }>("GET", `/items/${itemId}`);
+    const casePack = item.packs.find((pack) => pack.pack_name === "case");
+    if (casePack === undefined) throw new Error("The gloves item has no case pack");
+    expect(casePack.confirmed).toBe(false);
 
-  test("confirm a pack from the queue and see the comparison unblock", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/review'); await buyer.getByRole('row',{name:/case/}).getByRole('button',{name:/confirm/i}).click(); await buyerApi.runJobs(); await buyer.goto('/compare?rfq=RFQ-2031'); await expect(buyer.getByRole('row',{name:/Crestline/})).toContainText('0.470');
+    // The seed normalizes RFQ-2031 inline without routing its blocked Crestline line to review, so a fresh
+    // seed has no pack item in the queue (reported as a seed gap). Mapping a new Crestline catalog row to
+    // the gloves case pack is a real action that reruns the normalize job, which routes the unconfirmed
+    // pack to review exactly as it would for a newly ingested quote.
+    const suppliers = await buyerApi.json<{ items: Array<{ id: string; name: string }> }>("GET", "/suppliers?limit=100");
+    const crestline = suppliers.items.find((supplier) => supplier.name === "Crestline Distribution");
+    if (crestline === undefined) throw new Error("Seed supplier Crestline Distribution was not found");
+    await buyerApi.json("POST", "/catalog-items", {
+      supplier_id: crestline.id,
+      supplier_sku: unique("CR-GLV"),
+      description: "Nitrile gloves, medium, case of 10 boxes",
+      canonical_item_id: itemId,
+      item_pack_id: casePack.id,
+    });
+    await buyerApi.runJobs();
+
+    const before = await buyerApi.json<Comparison>("GET", `/compare?rfq_id=${rfqId}`);
+    expect(before.rows.find((row) => row.supplier.name === "Crestline Distribution")?.blocked_reasons).toContain(
+      "pack_unresolved",
+    );
+    const open = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open&kind=pack_unresolved");
+    const packItem = open.find((candidate) => candidate.subject_id === casePack.id);
+    if (packItem === undefined) throw new Error("No open pack_unresolved review item for the case pack");
+    expect(packItem.subject_type).toBe("item_pack");
+
+    // Units per pack is in the item's base unit: 1 case = 10 boxes = 1,000 each.
+    const review = new ReviewPage(buyer);
+    await review.goto();
+    const row = review.row(/Nitrile gloves, medium.*pack_unconfirmed/);
+    await expect(row).toBeVisible();
+    await row.getByLabel("Units per pack").fill("1000");
+    await resolveFrom(buyer, packItem.id, () => row.getByRole("button", { name: "Confirm pack" }).click());
+    await expect(row).toBeHidden();
+
+    const resolved = await buyerApi.json<ReviewItem>("GET", `/review/${packItem.id}`);
+    expect(resolved.status).toBe("resolved");
+    expect(resolved.resolution?.action).toBe("confirm_pack");
+    expect(resolved.resolved_by).not.toBeNull();
+    const after = await buyerApi.json<{ packs: Pack[] }>("GET", `/items/${itemId}`);
+    const confirmedPack = after.packs.find((pack) => pack.id === casePack.id);
+    expect(confirmedPack?.confirmed).toBe(true);
+    expect(Number(confirmedPack?.units_per_pack)).toBe(1000);
+
+    await buyerApi.runJobs();
+    await buyer.goto(`/compare?rfqId=${rfqId}`);
+    const table = buyer.getByTestId("compare-table");
+    await expect(table.getByRole("row", { name: /Crestline Distribution/ })).toContainText("0.470");
+    await expect(buyer.getByTestId("best-row")).toContainText("Crestline Distribution");
+    await expect(buyer.getByTestId("best-row").getByTestId("best-landed-price")).toHaveText("0.470");
+    const comparison = await buyerApi.json<Comparison>("GET", `/compare?rfq_id=${rfqId}`);
+    expect(comparison.best?.supplier.name).toBe("Crestline Distribution");
+    expect(comparison.best?.normalized?.landed_unit_price).toBe("0.470");
   });
 
-  test("dismiss an item with a reason", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/review'); await buyer.getByRole('row').first().getByRole('button',{name:/dismiss/i}).click(); await buyer.getByLabel(/reason/i).fill('duplicate'); await buyer.getByRole('button',{name:/confirm/i}).click();
+  // The catalog asks for a required dismissal reason. The API's DiscardAction carries none and issue 061
+  // forbids a free-text resolution field, so no reason can be entered or recorded yet (reported, no owning
+  // issue). This proves the rest: the dismissal, its typed record and its audit row.
+  test("dismiss an item from the queue records the dismissal and its audit row", async ({ buyer, buyerApi }) => {
+    const open = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open&kind=sender_mismatch");
+    const mismatch = open.find((candidate) => candidate.subject_summary === "apex_pack_billing_invoice.eml");
+    if (mismatch === undefined) throw new Error("Seed sender-mismatch review item was not found");
+
+    const review = new ReviewPage(buyer);
+    await review.goto();
+    const row = review.row(/apex_pack_billing_invoice\.eml/);
+    await expect(row).toBeVisible();
+    await resolveFrom(buyer, mismatch.id, () => row.getByRole("button", { name: "Remove claim" }).click());
+    await expect(row).toBeHidden();
+
+    const dismissed = await buyerApi.json<ReviewItem>("GET", `/review/${mismatch.id}`);
+    expect(dismissed.status).toBe("dismissed");
+    expect(dismissed.resolution).toEqual({ action: "discard" });
+    expect(dismissed.resolved_by).not.toBeNull();
+    expect(dismissed.resolved_at).not.toBeNull();
+
+    await buyer.getByLabel("Status filter").selectOption("dismissed");
+    await expect(row).toBeVisible();
+
+    const audit = await buyerApi.json<{ items: Array<{ id: string; action: string; after: Record<string, unknown> | null }> }>(
+      "GET",
+      `/activity/audit?entity_type=review_item&entity_id=${mismatch.id}`,
+    );
+    const entry = audit.items.find((candidate) => candidate.action === "review.resolved");
+    if (entry === undefined) throw new Error("No review.resolved audit row for the dismissed item");
+    expect(entry.after?.status).toBe("dismissed");
+    await buyer.goto(`/activity?tab=audit&entity_type=review_item&entity_id=${mismatch.id}`);
+    await expect(buyer.getByTestId(`audit-row-${entry.id}`)).toContainText("review.resolved");
   });
 
-  test("admin-audience items are hidden from buyers", async ({ buyer, admin, buyerApi, adminApi, allow }) => {
-    await buyer.goto('/review'); await expect(buyer.getByText(/notice window missed/i)).toHaveCount(0); await admin.goto('/review'); await expect(admin.getByText(/notice window missed/i)).toBeVisible();
-  });
+  test("admin-audience items are hidden from buyers", async ({ buyer, admin, buyerApi, adminApi }) => {
+    test.fixme(true, "review items have no audience column and no contract alert job raises the seeded missed notice yet (#245)");
+    // CON-11 Apex: the missed renewal notice is raised for admins only.
+    const missed = /notice deadline .* missed/i;
+    const adminItems = await adminApi.json<ReviewItem[]>("GET", "/review?status=open");
+    expect(adminItems.some((candidate) => missed.test(candidate.reason))).toBe(true);
+    const buyerItems = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open");
+    expect(buyerItems.some((candidate) => missed.test(candidate.reason))).toBe(false);
 
+    await admin.goto("/review");
+    await expect(admin.getByText(missed)).toBeVisible();
+    await buyer.goto("/review");
+    await expect(buyer.getByRole("heading", { name: "Review queue" })).toBeVisible();
+    await expect(buyer.getByText(missed)).toHaveCount(0);
+  });
 });

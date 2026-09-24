@@ -156,6 +156,34 @@ async def test_finalize_creates_document(
 
 
 @pytest.mark.asyncio
+async def test_first_document_pins_the_region(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    storage: Storage,
+) -> None:
+    """Region is a week-1 decision: once a document is ingested it cannot move."""
+
+    tenant = await _tenant(db, "region")
+    admin = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+    assert (await client.get("/settings", headers=admin)).json()["region_locked"] is False
+    presigned = await _presign(client, tenant, auth_headers)
+    await _put_fixture(presigned["upload_url"])
+
+    created = await client.post(
+        "/documents",
+        json={"storage_key": presigned["storage_key"], "filename": "quote.pdf"},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert created.status_code == 201
+    assert (await client.get("/settings", headers=admin)).json()["region_locked"] is True
+    moved = await client.put("/settings", headers=admin, json={"region": "eu"})
+    assert moved.status_code == 409
+    del storage
+
+
+@pytest.mark.asyncio
 async def test_finalize_missing_object_409(
     client: httpx.AsyncClient,
     db: AsyncSession,

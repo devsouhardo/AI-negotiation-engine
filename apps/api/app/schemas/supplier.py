@@ -9,13 +9,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.supplier import ContactSource
 from app.schemas.base import NulFreeModel
 
+# Longer than any real company name; every form rejects overlong input (docs/e2e-flows.md).
+SUPPLIER_NAME_MAX = 200
+
 
 class SupplierCreate(NulFreeModel):
     """Fields accepted when creating a supplier."""
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=SUPPLIER_NAME_MAX)
     do_not_cite: bool = True
     notes: str | None = None
 
@@ -25,7 +28,7 @@ class SupplierPatch(NulFreeModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str | None = Field(default=None, min_length=1)
+    name: str | None = Field(default=None, min_length=1, max_length=SUPPLIER_NAME_MAX)
     notes: str | None = None
     do_not_cite: bool | None = None
 

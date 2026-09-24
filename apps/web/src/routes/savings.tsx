@@ -12,6 +12,7 @@ import {
 } from "@/components/savings/PeriodPicker";
 import { StageBars } from "@/components/savings/StageBars";
 import { apiClient } from "@/lib/apiClient";
+import { downloadFromApi } from "@/lib/download";
 
 type SavingsSummary = components["schemas"]["SavingsSummary"];
 type SavingsEvent = components["schemas"]["SavingsEventRead"];
@@ -66,13 +67,9 @@ function periodQuery(period: SavingsPeriodSelection): {
   };
 }
 
-function exportHref(): string {
-  const base = import.meta.env.VITE_API_BASE_URL || "";
-  return `${base.replace(/\/$/u, "")}/savings/events.csv`;
-}
-
 export function SavingsPage(): ReactElement {
   const [period, setPeriod] = useState<SavingsPeriodSelection>(DEFAULT_PERIOD);
+  const [exportFailed, setExportFailed] = useState(false);
   const summaryQuery = useQuery({
     queryKey: ["savings-summary", period.from, period.to],
     queryFn: async (): Promise<SavingsSummary> => {
@@ -105,7 +102,8 @@ export function SavingsPage(): ReactElement {
   const summary = summaryQuery.data;
 
   return (
-    <div className="grid gap-8">
+    // grid-cols-1 lets the column shrink below the events table, which scrolls instead of the page.
+    <div className="grid grid-cols-1 gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-medium">Savings</h1>
@@ -114,13 +112,26 @@ export function SavingsPage(): ReactElement {
             realized.
           </p>
         </div>
-        <a
-          href={exportHref()}
-          download="savings-events.csv"
-          className="border border-line px-3 py-2 text-xs text-fg hover:bg-line focus:bg-line"
-        >
-          Export CSV
-        </a>
+        <div className="grid justify-items-end gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setExportFailed(false);
+              downloadFromApi(
+                "/savings/events.csv",
+                "savings-events.csv",
+              ).catch(() => {
+                setExportFailed(true);
+              });
+            }}
+            className="border border-line px-3 py-2 text-xs text-fg hover:bg-line focus:bg-line"
+          >
+            Export CSV
+          </button>
+          {exportFailed ? (
+            <p className="text-xs text-bad">Unable to export savings events</p>
+          ) : null}
+        </div>
       </div>
 
       <PeriodPicker value={period} onChange={setPeriod} />

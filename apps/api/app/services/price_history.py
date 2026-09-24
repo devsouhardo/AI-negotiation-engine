@@ -1,6 +1,5 @@
 """Read-only canonical-item price history queries."""
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
@@ -42,19 +41,6 @@ class PriceHistoryFilters:
     limit: int = 100
     offset: int = 0
     tenant_id: UUID | None = None
-
-
-def _reasons(detail: Mapping[str, object], status: str) -> list[str]:
-    """Read normalization reasons without inventing data for other states."""
-
-    if status != NormalizationStatus.UNRESOLVED.value:
-        return []
-    value = detail.get("reasons")
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, (list, tuple)):
-        return [reason for reason in value if isinstance(reason, str)]
-    return []
 
 
 def _conditions(
@@ -164,7 +150,6 @@ async def history(
         supplier = cast("Supplier", row[1])
         pack = cast("ItemPack | None", row[2])
         site = cast("Site | None", row[3])
-        detail = observation.normalization_detail
         observations.append(
             PriceHistoryObservation(
                 id=observation.id,
@@ -199,7 +184,12 @@ async def history(
                 ),
                 normalized_unit_price=observation.normalized_unit_price,
                 normalization_status=observation.normalization_status,
-                unresolved_reasons=_reasons(detail, observation.normalization_status),
+                # The row's own column, which normalize_row writes (never other states' leftovers).
+                unresolved_reasons=(
+                    list(observation.unresolved_reasons)
+                    if observation.normalization_status == NormalizationStatus.UNRESOLVED.value
+                    else []
+                ),
             )
         )
 

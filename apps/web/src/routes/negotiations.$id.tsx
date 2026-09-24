@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
@@ -144,6 +144,8 @@ export function NegotiationWorkspacePage(): ReactElement {
   const [mailto, setMailto] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<NegotiationActionId | null>(null);
+  // `busy` disables the buttons only after a re-render; a double click lands before it.
+  const inFlight = useRef(false);
 
   useEffect(() => {
     document.title = "Negotiation · APRON";
@@ -155,7 +157,8 @@ export function NegotiationWorkspacePage(): ReactElement {
       const { data } = await apiClient.GET("/negotiations/{negotiation_id}", {
         params: { path: { negotiation_id: id } },
       });
-      if (data === undefined) throw new Error("The API returned no negotiation");
+      if (data === undefined)
+        throw new Error("The API returned no negotiation");
       return data;
     },
     staleTime: 0,
@@ -169,6 +172,8 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   function fail(error: unknown): void {
     setActionError(errorTitle(error));
+    // A conflict means the negotiation moved on (another tab, a double submit): show where it is.
+    invalidate();
   }
 
   const targetMutation = useMutation({
@@ -179,11 +184,15 @@ export function NegotiationWorkspacePage(): ReactElement {
       target: string;
       walkAway: string;
     }) => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/target", {
-        params: { path: { negotiation_id: id } },
-        body: { target_price: target, walk_away_price: walkAway },
-      });
-      if (data === undefined) throw new Error("The API returned no negotiation");
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/target",
+        {
+          params: { path: { negotiation_id: id } },
+          body: { target_price: target, walk_away_price: walkAway },
+        },
+      );
+      if (data === undefined)
+        throw new Error("The API returned no negotiation");
       return data;
     },
     onSuccess: invalidate,
@@ -192,9 +201,12 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const draftMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/draft", {
-        params: { path: { negotiation_id: id } },
-      });
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/draft",
+        {
+          params: { path: { negotiation_id: id } },
+        },
+      );
       if (data === undefined) throw new Error("The API returned no draft");
       return data;
     },
@@ -204,10 +216,13 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const editMutation = useMutation({
     mutationFn: async (body: string) => {
-      const { data } = await apiClient.PUT("/negotiations/{negotiation_id}/draft", {
-        params: { path: { negotiation_id: id } },
-        body: { body },
-      });
+      const { data } = await apiClient.PUT(
+        "/negotiations/{negotiation_id}/draft",
+        {
+          params: { path: { negotiation_id: id } },
+          body: { body },
+        },
+      );
       if (data === undefined) throw new Error("The API returned no draft");
       return data;
     },
@@ -217,9 +232,12 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const submitMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/submit", {
-        params: { path: { negotiation_id: id } },
-      });
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/submit",
+        {
+          params: { path: { negotiation_id: id } },
+        },
+      );
       if (data === undefined) throw new Error("The API returned no approval");
       return data;
     },
@@ -238,9 +256,12 @@ export function NegotiationWorkspacePage(): ReactElement {
       note?: string;
     }): Promise<Approval> => {
       if (action === "approve") {
-        const { data } = await apiClient.POST("/approvals/{approval_id}/approve", {
-          params: { path: { approval_id: approval.id } },
-        });
+        const { data } = await apiClient.POST(
+          "/approvals/{approval_id}/approve",
+          {
+            params: { path: { approval_id: approval.id } },
+          },
+        );
         if (data === undefined) throw new Error("The API returned no approval");
         return data;
       }
@@ -257,10 +278,14 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const sendMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/send", {
-        params: { path: { negotiation_id: id } },
-      });
-      if (data === undefined) throw new Error("The API returned no send result");
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/send",
+        {
+          params: { path: { negotiation_id: id } },
+        },
+      );
+      if (data === undefined)
+        throw new Error("The API returned no send result");
       return data;
     },
     onSuccess: (data) => {
@@ -272,11 +297,15 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const markSentMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/mark-sent", {
-        params: { path: { negotiation_id: id } },
-        body: {},
-      });
-      if (data === undefined) throw new Error("The API returned no negotiation");
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/mark-sent",
+        {
+          params: { path: { negotiation_id: id } },
+          body: {},
+        },
+      );
+      if (data === undefined)
+        throw new Error("The API returned no negotiation");
       return data;
     },
     onSuccess: () => {
@@ -288,10 +317,14 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const reassessMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/reassess", {
-        params: { path: { negotiation_id: id } },
-      });
-      if (data === undefined) throw new Error("The API returned no recommendation");
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/reassess",
+        {
+          params: { path: { negotiation_id: id } },
+        },
+      );
+      if (data === undefined)
+        throw new Error("The API returned no recommendation");
       return data;
     },
     onSuccess: invalidate,
@@ -304,7 +337,8 @@ export function NegotiationWorkspacePage(): ReactElement {
         "/negotiations/{negotiation_id}/accept-counter",
         { params: { path: { negotiation_id: id } } },
       );
-      if (data === undefined) throw new Error("The API returned no negotiation");
+      if (data === undefined)
+        throw new Error("The API returned no negotiation");
       return data;
     },
     onSuccess: invalidate,
@@ -313,11 +347,15 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   const closeMutation = useMutation({
     mutationFn: async (outcome: "won" | "lost") => {
-      const { data } = await apiClient.POST("/negotiations/{negotiation_id}/close", {
-        params: { path: { negotiation_id: id } },
-        body: { outcome },
-      });
-      if (data === undefined) throw new Error("The API returned no negotiation");
+      const { data } = await apiClient.POST(
+        "/negotiations/{negotiation_id}/close",
+        {
+          params: { path: { negotiation_id: id } },
+          body: { outcome },
+        },
+      );
+      if (data === undefined)
+        throw new Error("The API returned no negotiation");
       return data;
     },
     onSuccess: invalidate,
@@ -345,9 +383,9 @@ export function NegotiationWorkspacePage(): ReactElement {
   const relevantApproval =
     outMessage === null
       ? null
-      : (negotiation.approvals.filter(
-          (approval) => approval.subject_id === outMessage.id,
-        ).at(-1) ?? null);
+      : (negotiation.approvals
+          .filter((approval) => approval.subject_id === outMessage.id)
+          .at(-1) ?? null);
   const firewallReasons = (firewall?.claims ?? [])
     .filter((claim) => claim.status !== "ok")
     .map((claim) => claim.reason)
@@ -365,9 +403,12 @@ export function NegotiationWorkspacePage(): ReactElement {
   });
 
   function runAction(actionId: NegotiationActionId): void {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setActionError(null);
     setBusy(actionId);
     const done = (): void => {
+      inFlight.current = false;
       setBusy(null);
     };
     switch (actionId) {
@@ -433,7 +474,8 @@ export function NegotiationWorkspacePage(): ReactElement {
         <div>
           <p className="font-mono text-[11px] text-mut">{negotiation.id}</p>
           <h1 id="negotiation-heading" className="mt-1 text-lg font-semibold">
-            {negotiation.supplier_name ?? "unknown supplier"}{" · "}
+            {negotiation.supplier_name ?? "unknown supplier"}
+            {" · "}
             {negotiation.item_name ?? "unknown item"}
           </h1>
         </div>
@@ -465,8 +507,8 @@ export function NegotiationWorkspacePage(): ReactElement {
           <div>
             <p className="text-xs text-mut">
               Baseline {negotiation.baseline_price ?? "not available"},
-              reference {negotiation.reference_price ?? "not available"},
-              policy floor {negotiation.policy_floor ?? "not available"}{" "}
+              reference {negotiation.reference_price ?? "not available"}, policy
+              floor {negotiation.policy_floor ?? "not available"}{" "}
               {negotiation.currency}.
             </p>
             <TargetForm
@@ -534,8 +576,8 @@ export function NegotiationWorkspacePage(): ReactElement {
                   />
                 </div>
                 <p className="mt-2 text-[11px] text-dim">
-                  green = verified against the ledger, grey strike = excluded
-                  by do-not-cite, red = blocked, no evidence
+                  green = verified against the ledger, grey strike = excluded by
+                  do-not-cite, red = blocked, no evidence
                 </p>
               </div>
               <div>
@@ -578,7 +620,9 @@ export function NegotiationWorkspacePage(): ReactElement {
             {state === "SENT" ? (
               <p className="mt-3 text-xs text-ok">
                 Sent{outMessage.sent_at ? ` ${outMessage.sent_at}` : ""}
-                {outMessage.message_id ? `, message ${outMessage.message_id}` : ""}
+                {outMessage.message_id
+                  ? `, message ${outMessage.message_id}`
+                  : ""}
                 . Waiting for the supplier's reply.
               </p>
             ) : null}

@@ -72,7 +72,12 @@ export function RiskTierTable({ policy }: RiskTierTableProps): ReactElement {
       >
         Risk tier policy
       </h2>
-      <div className="mt-2 overflow-x-auto">
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <div
+        className="mt-2 overflow-x-auto"
+        tabIndex={0}
+        aria-label="Risk tier policy"
+      >
         <table className="w-full border-collapse text-xs">
           <thead>
             <tr className="border-b border-line text-left text-mut">

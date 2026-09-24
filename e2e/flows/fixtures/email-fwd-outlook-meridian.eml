@@ -1,0 +1,32 @@
+Content-Type: multipart/mixed; boundary="===============6450085920739475950=="
+MIME-Version: 1.0
+From: "Priya Buyer" <priya@harborfresh.example.com>
+To: procurement@harborfresh.example.com
+Subject: FW: Quote for nitrile gloves
+Message-ID: <{{MESSAGE_ID}}@harborfresh.example.com>
+Date: Tue, 22 Sep 2026 11:00:00 -0400
+
+--===============6450085920739475950==
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+Forwarding the quote from Meridian.
+
+--===============6450085920739475950==
+Content-Type: message/rfc822
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="Quote for nitrile gloves.eml"
+
+From: "Meridian Supplies" <quotes@meridiansupplies.example>
+To: priya@harborfresh.example.com
+Subject: Quote for nitrile gloves
+Message-ID: <{{MESSAGE_ID}}-original@meridiansupplies.example>
+Date: Mon, 21 Sep 2026 10:00:00 -0400
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hi Priya, our quote for nitrile gloves, medium, follows by separate mail.
+
+--===============6450085920739475950==--

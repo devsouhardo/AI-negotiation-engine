@@ -78,7 +78,7 @@ apps/
       lib/
     (no e2e here; system tests live in the top-level e2e/ package)
 docs/                    this file, the plan, ADRs
-e2e/                     system tests: specs (auth, crud, routes, journey), flows per user flow, helpers, fixtures
+e2e/                     system tests: specs (auth, routes, polish), flows per user flow (journey included), helpers, fixtures
 plan/                    issue spec and generated issue bodies
 infra/                   docker-compose.yml (local), Dockerfile, dokploy/compose.yml, scripts
 ```

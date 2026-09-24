@@ -33,12 +33,13 @@ from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier, SupplierContact
+from app.models.supplier_score import supplier_score_history
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
 from app.seed.harbor_fresh import SeedRefused, _reset_seeded, _seed_id, seed_tenant
 from app.services import evidence as evidence_service
 from app.services import opportunities as opportunities_service
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -300,6 +301,53 @@ async def test_reset_removes_only_seeded_rows(
         }
 
 
+async def test_reset_removes_run_rows_built_on_seeded_rows(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    """A run's savings event and score history point at seeded rows; reset still succeeds."""
+
+    session, tenant = seeded_session
+    observation_id = _seed_id(tenant.id, "observation:invoice:INV-8790")
+    async with with_tenant(session, tenant.id):
+        observation = await session.get(PriceObservation, observation_id)
+        assert observation is not None
+        assert observation.canonical_item_id is not None
+        run_event = SavingsEvent.new(
+            tenant_id=tenant.id,
+            canonical_item_id=observation.canonical_item_id,
+            supplier_id=observation.supplier_id,
+            baseline_price=Decimal("4.85"),
+            baseline_source="invoice",
+            baseline_observation_id=observation_id,
+            baseline_date=datetime.now(UTC).date(),
+            quantity=Decimal(10),
+            currency="USD",
+        )
+        session.add(run_event)
+        await session.flush()
+        run_event_id = run_event.id
+        # The score job's history is a plain table with no mapped class.
+        score_id = uuid4()
+        await session.execute(
+            insert(supplier_score_history).values(
+                id=score_id,
+                tenant_id=tenant.id,
+                supplier_id=observation.supplier_id,
+                scored_at=datetime.now(UTC),
+                score=Decimal(80),
+                components={},
+            )
+        )
+
+    await seed_tenant(tenant.slug, session=session, reset=True)
+
+    async with with_tenant(session, tenant.id):
+        assert await session.get(SavingsEvent, run_event_id) is None
+        assert await session.get(PriceObservation, observation_id) is not None
+        history = select(supplier_score_history.c.id).where(supplier_score_history.c.id == score_id)
+        assert await session.scalar(history) is None
+
+
 async def test_reset_removes_seeded_evidence_but_preserves_non_seed_evidence(
     seeded_session: tuple[AsyncSession, Tenant],
 ) -> None:
@@ -535,6 +583,9 @@ async def test_reset_preserves_tenant_settings(
         )
         assert before is not None
         before_id = before.id
+        seeded_retention = before.retention_days
+        before.retention_days = seeded_retention + 1
+        await session.flush()
 
     await seed_tenant(tenant.slug, session=session, reset=True)
 
@@ -544,6 +595,7 @@ async def test_reset_preserves_tenant_settings(
         )
         assert after is not None
         assert after.id == before_id
+        assert after.retention_days == seeded_retention
 
 
 async def test_seed_links_real_auth_org_id(settings: Settings) -> None:
@@ -600,6 +652,52 @@ async def test_seed_links_real_auth_org_id(settings: Settings) -> None:
                 await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
                 await session.execute(
                     text("DELETE FROM auth.organization WHERE id = :id"), {"id": str(real_org_id)}
+                )
+                await session.commit()
+    finally:
+        await migrate_engine.dispose()
+
+
+async def test_empty_seed_provisions_the_organization_tenant_without_data(
+    settings: Settings,
+) -> None:
+    """``--empty`` provisions the second e2e tenant: named after its organization, no rows."""
+
+    migrate_url = str(settings.DATABASE_URL_TEST_MIGRATE or settings.DATABASE_URL_TEST)
+    migrate_engine = create_async_engine(_async_database_url(migrate_url), poolclass=NullPool)
+    slug = f"empty-{uuid4().hex[:12]}"
+    org_id = uuid4()
+    try:
+        async with AsyncSession(migrate_engine, expire_on_commit=False) as session:
+            await session.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
+            await session.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS auth.organization "
+                    "(id uuid PRIMARY KEY, name text NOT NULL, slug text NOT NULL UNIQUE, "
+                    '"createdAt" timestamptz NOT NULL)'
+                )
+            )
+            await session.execute(
+                text(
+                    'INSERT INTO auth.organization (id, name, slug, "createdAt") '
+                    "VALUES (:id, :name, :slug, now())"
+                ),
+                {"id": str(org_id), "name": "Nordic Test Co", "slug": slug},
+            )
+            await session.commit()
+            tenant = (await seed_tenant(slug, session=session, empty=True)).tenant
+            try:
+                assert (tenant.name, tenant.auth_org_id) == ("Nordic Test Co", str(org_id))
+                async with with_tenant(session, tenant.id):
+                    suppliers = await session.scalars(
+                        select(Supplier).where(Supplier.tenant_id == tenant.id)
+                    )
+                    assert suppliers.all() == []
+                assert (await seed_tenant(slug, session=session, empty=True)).changed is False
+            finally:
+                await session.execute(delete(Tenant).where(Tenant.id == tenant.id))
+                await session.execute(
+                    text("DELETE FROM auth.organization WHERE id = :id"), {"id": str(org_id)}
                 )
                 await session.commit()
     finally:

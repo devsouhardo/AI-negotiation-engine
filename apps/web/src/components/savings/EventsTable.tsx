@@ -66,7 +66,12 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
           SavingsEvents
         </h2>
       </div>
-      <div className="overflow-x-auto border border-line">
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <div
+        className="overflow-x-auto border border-line"
+        tabIndex={0}
+        aria-label="Savings events"
+      >
         <table
           data-testid="savings-events-table"
           className="w-full border-collapse text-xs"

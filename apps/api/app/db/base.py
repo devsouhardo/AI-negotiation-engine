@@ -44,6 +44,11 @@ def uuid7() -> UUID:
 class Base(DeclarativeBase):
     """Base class with stable constraint names and an application UUID key."""
 
+    # Fetch server-generated values (updated_at's onupdate) with RETURNING on every flush,
+    # so none is left expired: under asyncio a later synchronous read, such as the audit
+    # snapshot, cannot lazy-load it.
+    __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012 -- DeclarativeBase types it per instance
+
     metadata = MetaData(
         naming_convention={
             "ix": "ix_%(column_0_label)s",

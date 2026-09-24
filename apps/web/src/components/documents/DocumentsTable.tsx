@@ -196,8 +196,9 @@ export function DocumentsTable({
     [suppliersQuery.data],
   );
 
-  function handleDocumentCreated(document: Document): void {
-    setUploadOpen(false);
+  function handleDocumentCreated(document: Document, message?: string): void {
+    // A duplicate keeps the panel open so its "Already uploaded as" message stays readable.
+    if (message === undefined) setUploadOpen(false);
     if (onDocumentCreated !== undefined) {
       onDocumentCreated(document);
     } else {

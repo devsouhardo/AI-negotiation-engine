@@ -38,11 +38,15 @@ export type MappingScreenProps = {
   documentId: string;
 };
 
-export function MappingScreen({ documentId }: MappingScreenProps): ReactElement {
+export function MappingScreen({
+  documentId,
+}: MappingScreenProps): ReactElement {
   const navigate = useNavigate();
   const [template, setTemplate] = useState<Template>("po");
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
-  const [taxConvention, setTaxConvention] = useState<TaxConvention | null>(null);
+  const [taxConvention, setTaxConvention] = useState<TaxConvention | null>(
+    null,
+  );
   const [selectedMappingId, setSelectedMappingId] = useState("");
   const [mappingName, setMappingName] = useState("Purchase order mapping");
   const [suggested, setSuggested] = useState(false);
@@ -188,7 +192,9 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
       setSuggested(false);
       return;
     }
-    const mapping = matchingSavedMappings.find((candidate) => candidate.id === mappingId);
+    const mapping = matchingSavedMappings.find(
+      (candidate) => candidate.id === mappingId,
+    );
     if (mapping === undefined) return;
     setColumnMap({ ...mapping.column_map });
     setMappingName(mapping.name);
@@ -225,12 +231,17 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
       }
       return response.data;
     } catch (error) {
-      if (!isApiError(error) || error.status !== 409 || error.type !== "duplicate_name") {
+      if (
+        !isApiError(error) ||
+        error.status !== 409 ||
+        error.type !== "duplicate_name"
+      ) {
         throw error;
       }
       const response = await apiClient.GET("/import-mappings", {});
       const existing = response.data?.find(
-        (mapping) => mapping.name === body.name && mapping.template === body.template,
+        (mapping) =>
+          mapping.name === body.name && mapping.template === body.template,
       );
       if (
         existing === undefined ||
@@ -263,7 +274,9 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
       // TODO(#197): Navigate to the documents list and highlight this import once that route exists.
       await navigate({ to: "/documents/upload" });
     } catch (error) {
-      setStartError(error instanceof Error ? error.message : "Import could not start");
+      setStartError(
+        error instanceof Error ? error.message : "Import could not start",
+      );
     } finally {
       setIsStarting(false);
     }
@@ -273,16 +286,19 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
     return <div className="p-4 text-xs text-mut">Loading detected columns</div>;
   }
   if (columnsQuery.isError) {
-    return <div className="p-4 text-xs text-bad">{columnsQuery.error.message}</div>;
+    return (
+      <div className="p-4 text-xs text-bad">{columnsQuery.error.message}</div>
+    );
   }
 
   return (
-    <main className="max-w-7xl">
+    <div className="max-w-7xl">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold">Map document</h1>
           <p className="mt-1 text-xs text-mut">
-            Map detected columns explicitly, then confirm how prices relate to tax.
+            Map detected columns explicitly, then confirm how prices relate to
+            tax.
           </p>
         </div>
         <label className="block text-xs">
@@ -292,7 +308,11 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
             value={template}
             onChange={(event) => {
               const next = event.currentTarget.value;
-              if (next === "po" || next === "invoice" || next === "item_master") {
+              if (
+                next === "po" ||
+                next === "invoice" ||
+                next === "item_master"
+              ) {
                 handleTemplateChange(next);
               }
             }}
@@ -313,7 +333,9 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
 
       {matchingSavedMappings.length > 0 ? (
         <label className="mb-5 block max-w-md text-xs">
-          <span className="mb-1 block font-semibold">Saved mapping with matching columns</span>
+          <span className="mb-1 block font-semibold">
+            Saved mapping with matching columns
+          </span>
           <select
             aria-label="Saved mapping"
             value={selectedMappingId}
@@ -337,7 +359,9 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
           <section>
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <h2 className="text-xs font-semibold">Detected columns</h2>
-              <span className="text-[10px] text-mut">{columns.length} columns</span>
+              <span className="text-[10px] text-mut">
+                {columns.length} columns
+              </span>
             </div>
             <SamplePreview columns={columns} sample={sample} />
           </section>
@@ -356,7 +380,8 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
             />
             {suggested ? (
               <p className="mt-2 text-xs text-warn">
-                Suggested mapping shown. Clicking Start confirms it for this import.
+                Suggested mapping shown. Clicking Start confirms it for this
+                import.
               </p>
             ) : null}
           </section>
@@ -401,7 +426,9 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
             </p>
           ))}
           {taxConvention === null ? (
-            <p className="mt-3 text-xs text-warn">Choose a tax convention to continue.</p>
+            <p className="mt-3 text-xs text-warn">
+              Choose a tax convention to continue.
+            </p>
           ) : null}
         </section>
 
@@ -431,7 +458,7 @@ export function MappingScreen({ documentId }: MappingScreenProps): ReactElement 
           </button>
         </section>
       </form>
-    </main>
+    </div>
   );
 }
 
@@ -445,8 +472,12 @@ function mapsEqual(
   left: Readonly<Record<string, string>>,
   right: Readonly<Record<string, string>>,
 ): boolean {
-  const leftEntries = Object.entries(left).sort(([a], [b]) => a.localeCompare(b));
-  const rightEntries = Object.entries(right).sort(([a], [b]) => a.localeCompare(b));
+  const leftEntries = Object.entries(left).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  const rightEntries = Object.entries(right).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   if (leftEntries.length !== rightEntries.length) return false;
   return leftEntries.every(
     ([target, source], index) =>

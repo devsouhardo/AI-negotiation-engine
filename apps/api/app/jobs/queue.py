@@ -54,6 +54,22 @@ async def enqueue(  # noqa: PLR0913, PLR0917 -- public queue contract
     return result.scalar_one_or_none()
 
 
+async def rerun_key(session: AsyncSession, base_key: str) -> str:
+    """Idempotency key for work that must rerun whenever its inputs change.
+
+    It dedupes only against a job with this key still queued, which will read the
+    new inputs when it runs. Once one has started or finished it read the old
+    inputs, so the next request gets its own key (``base_key:1``, ``:2``, ...).
+    """
+
+    started = await session.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(Job.idempotency_key.startswith(base_key), Job.status != "queued")
+    )
+    return f"{base_key}:{started}" if started else base_key
+
+
 async def dequeue(
     session: AsyncSession,
     worker_id: str,

@@ -52,8 +52,17 @@ export function Setup(): ReactElement {
   }, [tenantName]);
 
   if (settings.isPending) return <div className="p-4">Loading</div>;
-  if (settings.isError)
+  if (settings.isError) {
+    // Settings are admin-read (issue 023); a buyer gets the 403 and this, not an error.
+    if (isApiError(settings.error) && settings.error.status === 403)
+      return (
+        <div className="max-w-4xl">
+          <h1 className="text-lg font-semibold mb-1">Setup</h1>
+          <p className="text-xs text-mut">Admin only</p>
+        </div>
+      );
     return <div className="p-4 text-bad">{settings.error.message}</div>;
+  }
 
   const members = organization.data?.members ?? [];
   const invitations = organization.data?.invitations ?? [];

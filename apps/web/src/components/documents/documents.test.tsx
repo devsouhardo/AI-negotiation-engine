@@ -104,13 +104,14 @@ describe("documents screen", () => {
     expect(screen.getByText("Quarantined")).toHaveClass("text-bad");
   });
 
-  it("rejected link only when rejected > 0", async () => {
+  it("rejected download only when rejected > 0", async () => {
     mocks.GET.mockResolvedValueOnce({ data: reportFixture("done", 2) });
     const firstView = renderWithQuery(<ImportProgress run={importFixture()} />);
 
+    // A button, not a link: the file needs the bearer token a plain link cannot send.
     expect(
-      await screen.findByRole("link", { name: /download rejected rows/i }),
-    ).toHaveAttribute("href", `/imports/${importId}/rejected.csv`);
+      await screen.findByRole("button", { name: /download rejected rows/i }),
+    ).toBeInTheDocument();
 
     firstView.unmount();
     mocks.GET.mockReset();
@@ -119,7 +120,7 @@ describe("documents screen", () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByRole("link", { name: /download rejected rows/i }),
+        screen.queryByRole("button", { name: /download rejected rows/i }),
       ).not.toBeInTheDocument();
     });
   });

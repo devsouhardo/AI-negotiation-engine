@@ -57,15 +57,6 @@ def _storage_client() -> Storage:
     return get_storage(get_settings())
 
 
-async def _outcome_counts(session: AsyncSession, import_run_id: UUID) -> dict[str, int]:
-    result = await session.execute(
-        select(ImportRow.outcome, func.count())
-        .where(ImportRow.import_run_id == import_run_id)
-        .group_by(ImportRow.outcome)
-    )
-    return {outcome: count for outcome, count in result.all()}
-
-
 async def _reason_counts(session: AsyncSession, import_run_id: UUID) -> dict[str, int]:
     result = await session.execute(
         select(ImportRow.reason, func.count())
@@ -108,15 +99,19 @@ def _duration_ms(started_at: datetime | None, finished_at: datetime | None) -> i
 
 
 async def report(session: AsyncSession, run: ImportRun) -> ImportReport:
-    """Build the validation report for one import run from its row outcomes."""
+    """Build the validation report for one import run.
 
-    outcome_counts = await _outcome_counts(session, run.id)
+    Counts come from the run's own counters: a row the run skipped because an earlier
+    run already imported it gets no ``import_row`` of its own, so counting row
+    outcomes reported a re-import as its rejected rows only.
+    """
+
     counts = {
-        "rows": sum(outcome_counts.values()),
-        "inserted": outcome_counts.get(ImportRowOutcome.INSERTED.value, 0),
-        "updated": outcome_counts.get(ImportRowOutcome.UPDATED.value, 0),
-        "skipped": outcome_counts.get(ImportRowOutcome.SKIPPED.value, 0),
-        "rejected": outcome_counts.get(ImportRowOutcome.REJECTED.value, 0),
+        "rows": run.rows_total,
+        "inserted": run.inserted,
+        "updated": run.updated,
+        "skipped": run.skipped,
+        "rejected": run.rejected,
     }
     return ImportReport(
         status=await _status(session, run),

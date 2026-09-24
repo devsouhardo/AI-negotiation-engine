@@ -8,6 +8,11 @@ export class ReviewPage {
     await this.page.goto("/review");
   }
 
+  // One queue row, matched by its accessible name (subject summary, reason, source, age).
+  row(pattern: RegExp) {
+    return this.page.getByRole("row", { name: pattern });
+  }
+
   // A no-op when the pack was already resolved (e.g. a prior local run): resolving
   // removes the row from the queue for good, so a rerun against the same tenant
   // finds nothing left to confirm -- the resolved fact itself still stands. Waits

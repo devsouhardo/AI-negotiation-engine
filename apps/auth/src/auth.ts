@@ -73,7 +73,21 @@ export const auth = betterAuth({
     // Behind Traefik the socket address is the proxy, so per-IP rate limiting needs the forwarded header.
     ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
   },
-  rateLimit: { enabled: true, storage: "database" },
+  // Better Auth's database limiter resets a key only after `window` seconds with no request, so its
+  // default (100 per 10 s) caps a whole burst of use per IP: an office behind one address, or one busy
+  // session reloading screens, gets 429s on these per-page reads and the app loses its session state.
+  // They only answer for a valid session cookie. Sign-in, sign-up and password routes keep their limits.
+  rateLimit: {
+    enabled: true,
+    storage: "database",
+    customRules: {
+      "/get-session": false,
+      "/token": false,
+      "/organization/get-full-organization": false,
+      "/organization/list": false,
+      "/organization/get-active-member-role": false,
+    },
+  },
   plugins: [
     organization({
       invitationExpiresIn: 60 * 60 * 24 * 7,

@@ -76,7 +76,7 @@ describe("UploadFile", () => {
     expect(await screen.findByText("1 of 2 MB")).toBeInTheDocument();
     finishUpload?.();
     await waitFor(() => {
-      expect(onCreated).toHaveBeenCalledWith(document);
+      expect(onCreated).toHaveBeenCalledWith(document, undefined);
     });
     expect(screen.getByText("quote.pdf")).toBeInTheDocument();
   });

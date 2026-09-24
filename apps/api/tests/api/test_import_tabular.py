@@ -679,7 +679,7 @@ async def test_start_import_202_and_enqueues(
     body = response.json()
     assert body["status"] == ImportStatus.QUEUED.value
 
-    key = f"import:{document.id}:{mapping.id}"
+    key = f"import:{body['id']}"
     job = await db.scalar(select(Job).where(Job.idempotency_key == key))
     assert job is not None
     assert job.name == "import_tabular"
@@ -704,6 +704,34 @@ async def test_start_twice_409(
     assert first.status_code == 202
     assert second.status_code == 409
     assert second.json()["type"] == "import_already_running"
+
+
+@pytest.mark.asyncio
+async def test_reimport_after_a_finished_run_gets_its_own_job(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    storage: Storage,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Re-importing the same file with the same mapping runs (as a no-op), never sits queued."""
+
+    tenant = await _tenant(db, "reimport")
+    document = await _document(db, storage, tenant, "import_netsuite_po.csv")
+    mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    body = {"document_id": str(document.id), "mapping_id": str(mapping.id)}
+
+    first = await client.post("/imports", headers=headers, json=body)
+    async with with_tenant(db, tenant.id):
+        run = await db.get(ImportRun, UUID(first.json()["id"]))
+        assert run is not None
+        run.status = ImportStatus.DONE.value
+        await db.flush()
+    second = await client.post("/imports", headers=headers, json=body)
+
+    assert second.status_code == 202
+    job = await db.scalar(select(Job).where(Job.idempotency_key == f"import:{second.json()['id']}"))
+    assert job is not None
 
 
 @pytest.mark.asyncio

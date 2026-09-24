@@ -18,7 +18,7 @@ Rebuild the snapshot when `devbox/Dockerfile` changes (tool versions), not when 
 ## Per run
 ```sh
 bash cbx.sh up demo                 # mints a Doppler dev token for this box, leases, boots, waits for STACK READY
-bash cbx.sh e2e demo specs/crud.spec.ts   # run e2e specs in the box against its own stack
+bash cbx.sh e2e demo specs/routes.spec.ts # run e2e specs in the box against its own stack
 bash cbx.sh pw demo -- open http://localhost:5173 --screenshot /tmp/home.png
 bash cbx.sh get demo /tmp/home.png evidence/<issue>/home.png
 bash cbx.sh tunnel demo &           # optional: see the box's app in your own browser at localhost:5173
