@@ -17,7 +17,7 @@ from app.errors import NotFound
 from app.models.document import Document
 from app.models.item import CanonicalItem, ItemPack
 from app.models.quote import QuoteLine
-from app.models.review import ReviewItem, ReviewKind, ReviewStatus
+from app.models.review import ReviewAudience, ReviewItem, ReviewKind, ReviewStatus
 from app.schemas.review import DiscardAction, ResolveAction, ReviewItemOut
 from app.services import review as review_service
 
@@ -92,6 +92,7 @@ def _response(item: ReviewItem, age_days: int, subject_summary: str | None) -> R
         resolved_by=item.resolved_by,
         resolved_at=item.resolved_at,
         dedupe_key=item.dedupe_key,
+        audience=ReviewAudience(item.audience),
         created_at=item.created_at,
         updated_at=item.updated_at,
         age_days=age_days,

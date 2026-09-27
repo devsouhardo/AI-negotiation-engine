@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.review import ReviewKind, ReviewStatus
+from app.models.review import ReviewAudience, ReviewKind, ReviewStatus
 
 
 class ConfirmPackAction(BaseModel):
@@ -68,6 +68,22 @@ class ClassifyReplyManualAction(BaseModel):
     incoterm: str | None = None
 
 
+class AcknowledgeAction(BaseModel):
+    """Acknowledge a contract renewal or expiry alert without a domain change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["acknowledge"]
+
+
+class NoticeSentAction(BaseModel):
+    """Record that a renewal notice was sent, without a domain change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["notice_sent"]
+
+
 class RemoveClaimAction(BaseModel):
     """Remove one firewall-blocked claim's sentence span from a drafted message.
 
@@ -89,6 +105,8 @@ ResolveAction = Annotated[
     | MarkSenderTrustedAction
     | ClassifyReplyManualAction
     | RemoveClaimAction
+    | AcknowledgeAction
+    | NoticeSentAction
     | DiscardAction,
     Field(discriminator="action"),
 ]
@@ -110,6 +128,7 @@ class ReviewItemOut(BaseModel):
     resolved_by: UUID | None
     resolved_at: datetime | None
     dedupe_key: str
+    audience: ReviewAudience
     created_at: datetime
     updated_at: datetime
     age_days: int
@@ -117,12 +136,14 @@ class ReviewItemOut(BaseModel):
 
 
 __all__ = [
+    "AcknowledgeAction",
     "AttributeSupplierAction",
     "ClassifyReplyManualAction",
     "ConfirmPackAction",
     "ConfirmTaxAction",
     "DiscardAction",
     "MarkSenderTrustedAction",
+    "NoticeSentAction",
     "RemoveClaimAction",
     "ResolveAction",
     "ReviewItemOut",

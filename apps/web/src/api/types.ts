@@ -2308,6 +2308,17 @@ export interface components {
        */
       written_confirmation_message_id: string;
     };
+    /**
+     * AcknowledgeAction
+     * @description Acknowledge a contract renewal or expiry alert without a domain change.
+     */
+    AcknowledgeAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "acknowledge";
+    };
     /** ActionOut */
     ActionOut: {
       /** Allowed */
@@ -4845,6 +4856,17 @@ export interface components {
      */
     NormalizationStatus: "pending" | "normalized" | "unresolved";
     /**
+     * NoticeSentAction
+     * @description Record that a renewal notice was sent, without a domain change.
+     */
+    NoticeSentAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "notice_sent";
+    };
+    /**
      * OAuthCallback
      * @description The hosted-auth code the web app forwards after Nylas redirects back.
      *
@@ -6096,12 +6118,19 @@ export interface components {
       purged_count: number;
     };
     /**
+     * ReviewAudience
+     * @description Who a review item is assigned to.
+     * @enum {string}
+     */
+    ReviewAudience: "buyer" | "admin";
+    /**
      * ReviewItemOut
      * @description A review item with SQL-computed age and a related subject summary.
      */
     ReviewItemOut: {
       /** Age Days */
       age_days: number;
+      audience: components["schemas"]["ReviewAudience"];
       /**
        * Created At
        * Format: date-time
@@ -12170,6 +12199,8 @@ export interface operations {
           | components["schemas"]["MarkSenderTrustedAction"]
           | components["schemas"]["ClassifyReplyManualAction"]
           | components["schemas"]["RemoveClaimAction"]
+          | components["schemas"]["AcknowledgeAction"]
+          | components["schemas"]["NoticeSentAction"]
           | components["schemas"]["DiscardAction"];
       };
     };

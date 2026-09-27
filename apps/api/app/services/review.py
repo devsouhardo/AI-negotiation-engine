@@ -22,12 +22,14 @@ from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
 from app.rules.types import NormalizedPrice
 from app.schemas.review import (
+    AcknowledgeAction,
     AttributeSupplierAction,
     ClassifyReplyManualAction,
     ConfirmPackAction,
     ConfirmTaxAction,
     DiscardAction,
     MarkSenderTrustedAction,
+    NoticeSentAction,
     RemoveClaimAction,
     ResolveAction,
 )
@@ -45,6 +47,7 @@ async def route_to_review(  # noqa: PLR0913 -- public routing helper contract
     reason: str,
     dedupe_key: str | None = None,
     payload: dict[str, object] | None = None,
+    audience: str = "buyer",
 ) -> ReviewItem:
     """Insert or update one review item in the caller's tenant context.
 
@@ -68,6 +71,7 @@ async def route_to_review(  # noqa: PLR0913 -- public routing helper contract
             subject_id=subject_id,
             reason=reason,
             dedupe_key=key,
+            audience=audience,
         )
         .on_conflict_do_update(
             index_elements=[ReviewItem.tenant_id, ReviewItem.dedupe_key],
@@ -327,6 +331,8 @@ async def resolve(
         "mark_sender_trusted": (ReviewKind.SENDER_MISMATCH.value,),
         "classify_reply_manual": (ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,),
         "remove_claim": (ReviewKind.FIREWALL_BLOCKED.value, ReviewKind.FABRICATED_NUMBER.value),
+        "acknowledge": (ReviewKind.CONTRACT_RENEWAL.value, ReviewKind.CONTRACT_EXPIRY.value),
+        "notice_sent": (ReviewKind.CONTRACT_RENEWAL.value,),
         "discard": None,
     }
     valid_kinds = kinds_by_action[action.action]
@@ -346,7 +352,7 @@ async def resolve(
         await _apply_manual_classification(session, item, action, actor)
     elif isinstance(action, RemoveClaimAction):
         await _remove_claim(session, item, action, actor)
-    elif isinstance(action, DiscardAction):
+    elif isinstance(action, (AcknowledgeAction, NoticeSentAction, DiscardAction)):
         pass
 
     item.resolution = cast("dict[str, object]", action.model_dump(mode="json"))

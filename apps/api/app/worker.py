@@ -11,6 +11,7 @@ import signal
 import app.jobs.classify_document
 import app.jobs.classify_reply
 import app.jobs.cleanup
+import app.jobs.contract_alerts
 import app.jobs.embed_document
 import app.jobs.extract_contract
 import app.jobs.extract_document
