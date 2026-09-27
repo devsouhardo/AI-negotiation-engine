@@ -12,7 +12,7 @@ Consumes: open GitHub issues under Epic #136 / spec epic E07 (`plan/issues.yaml`
 Produces: one merged PR per issue, title equal to the issue title, body ending `Closes #n`.
 
 ## Current focus
-#204 merged as PR #430 (squash, `ab35e3b`) 2026-09-16. Next: #205 (chunking and Vertex AI embeddings), now unblocked.
+#204 merged as PR #430 (squash, `ab35e3b`) 2026-09-16. #205 shipped as PR #485 (merged, Sou-hardo) 2026-09-22. #206 (retrieval) merged as PR #518 (squash, `a6c6839`) 2026-09-27. Next: #207 once #203 closes, then #210.
 
 ## Done: #204 run notes
 Dispatched via orchestration to a codex worker: `run_42d55da5d0f8` / `task_27ab4d0b0cbd`. First dispatch (`ctx_0b80421c4a2b`) failed immediately with codex's refresh token revoked — no code written, worktree stayed clean, released (benign `identity_unproven`). Retried fresh (`ctx_40362999870c`, worktree `apron-204-pdf-extract-r2`).
@@ -29,8 +29,8 @@ Verified independently before merge, not just on the worker's say-so: reran the 
 - [ ] #202 feat(ai): provider abstraction with structured outputs, retries, cost and agent_run logging — code merged (PR #402/#409) but issue intentionally left open pending a real Vertex AI cassette recording (see issue-runner loop notes); not this loop's to close
 - [ ] #203 feat(ai): prompt files with versions and a prompt registry test — blocked_by #202 (open)
 - [x] #204 feat(integrations): PDF text extraction with page and bbox spans — merged PR #430
-- [ ] #205 feat(ai): chunking and Vertex AI embeddings into document_chunk — all blockers closed (#204, #185, #338); ready
-- [ ] #206 feat(api): tenant-scoped retrieval endpoint and service (vector + keyword) — blocked_by #205
+- [x] #205 feat(ai): chunking and Vertex AI embeddings into document_chunk — merged PR #485
+- [x] #206 feat(api): tenant-scoped retrieval endpoint and service (vector + keyword) — merged PR #518
 - [ ] #207 feat(ai): document classification with golden set — blocked_by #203 (open), #204
 - [ ] #210 feat(api): document processing pipeline job chain (parse, classify, embed, extract) — blocked_by #204, #205, #207
 - [x] #208 feat(api): review queue API (list, resolve, reassign) and routing helper — already merged before this loop existed
@@ -43,3 +43,5 @@ Verified independently before merge, not just on the worker's say-so: reran the 
 ## Timeline
 2026-09-16 | test run: loop created; dispatched #204 (PDF text extraction) to a codex worker via orchestration.
 2026-09-16 | #204 merged as PR #430 after a codex-login retry, a coordinator-authorized narrow mypy fix (Pillow transitively narrowing google-genai's type union), and a PR-title allowlist fix (PDF). CI green, worktrees cleaned up. Next: #205.
+2026-09-27 | #206 dispatched via orchestration (`run_3e69baa0f8ca` / `task_8db3732f4715` / `ctx_031dc6d06f26`, codex, worktree `apron-206-retrieval`). Worker opened PR #518: one commit `7d7bfbb` authored and committed by nasifsafwan, no trailers; 7 named tests pass, pooled RLS isolation test passes, worker's `make check` and `make test` clean. Coordinator re-read the service and router against the issue's Do/Don't list (RLS-only tenancy, quarantine filter, no query text logged, RRF k=60) and checked authorship on GitHub. Worker released. Machine note again: port 5432 is squatted, worker used isolated ports 55432/56432/59000.
+2026-09-27 | #206 merged as PR #518 after all 11 CI jobs went green on the exact head commit; worktree, branch removed.

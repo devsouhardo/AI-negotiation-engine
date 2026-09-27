@@ -376,3 +376,7 @@ Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-tea
 ## 2026-09-27 · contract renewal and expiry alerts as review items · #backend #contracts
 What: Added `rules/contract_dates.py::alerts_for` (pure renewal/expiry date math), the `contract_alerts` cron job (dedupes by `kind:contract_id:expires_at`, skips existing items so a rerun never duplicates or reopens a resolved item), `review_item.audience` (buyer/admin) with `acknowledge`/`notice_sent` resolve actions, and regenerated web API types. 6/6 named tests, full api and web suites green.
 Refs: loops/opportunity-evidence/README.md (updated), apps/api/app/jobs/contract_alerts.py, apps/api/app/rules/contract_dates.py, issue #245.
+
+## 2026-09-27 · document-pipeline #206 tenant-scoped retrieval shipped via codex/orchestration · #ops #backend
+What: codex worker implemented hybrid vector + keyword retrieval (RRF) and GET /search with the pooled cross-tenant isolation test; coordinator reviewed the diff and authorship, all 11 CI jobs green, squash-merged as PR #518 (`a6c6839`), worktree and branch removed.
+Refs: loops/document-pipeline/README.md.
