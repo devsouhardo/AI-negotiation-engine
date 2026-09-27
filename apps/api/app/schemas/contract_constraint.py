@@ -6,6 +6,20 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class PaymentTermsValue(BaseModel):
+    """Payment terms clause value as stored in a contract constraint.
+
+    ``discount_pct`` and ``discount_days`` are optional together: a clause
+    with no early-payment discount carries neither.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    net_days: int = Field(ge=0)
+    discount_pct: Decimal | None = Field(default=None, gt=0, le=100)
+    discount_days: int | None = Field(default=None, ge=0)
+
+
 class PriceAdjustmentValue(BaseModel):
     """Annual price-adjustment cap as stored in a contract constraint.
 
@@ -22,4 +36,4 @@ class PriceAdjustmentValue(BaseModel):
     index: str | None = None
 
 
-__all__ = ["PriceAdjustmentValue"]
+__all__ = ["PaymentTermsValue", "PriceAdjustmentValue"]
