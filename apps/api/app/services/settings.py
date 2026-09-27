@@ -32,6 +32,7 @@ async def get_or_create_settings(session: AsyncSession, tenant_id: UUID) -> Tena
             tenant_id=tenant_id,
             base_currency="USD",
             region="us",
+            timezone="UTC",
             retention_days=365,
             tax_default="unknown",
             digest_enabled=True,
@@ -70,6 +71,31 @@ async def _check_autonomy_level(session: AsyncSession, requested: int | None, cu
         )
 
 
+def _apply_scalar_fields(settings: TenantSettings, patch: TenantSettingsUpdate) -> None:
+    """Copy every simple field a patch sets onto the row; region's lock is checked by the caller."""
+
+    if patch.base_currency is not None:
+        settings.base_currency = patch.base_currency
+    if patch.region is not None:
+        settings.region = patch.region.value
+    if patch.timezone is not None:
+        settings.timezone = patch.timezone
+    if patch.retention_days is not None:
+        settings.retention_days = patch.retention_days
+    if patch.tax_default is not None:
+        settings.tax_default = patch.tax_default.value
+    if patch.digest_enabled is not None:
+        settings.digest_enabled = patch.digest_enabled
+    if patch.autonomy_level is not None:
+        settings.autonomy_level = patch.autonomy_level
+    if patch.won_definition is not None:
+        settings.won_definition = patch.won_definition
+    if patch.single_site is not None:
+        settings.single_site = patch.single_site
+    if patch.compare_across_sites is not None:
+        settings.compare_across_sites = patch.compare_across_sites
+
+
 async def update_settings(
     session: AsyncSession,
     tenant_id: UUID,
@@ -95,24 +121,7 @@ async def update_settings(
     await _check_autonomy_level(session, patch.autonomy_level, level_before)
 
     before = snapshot(settings)
-    if patch.base_currency is not None:
-        settings.base_currency = patch.base_currency
-    if patch.region is not None:
-        settings.region = patch.region.value
-    if patch.retention_days is not None:
-        settings.retention_days = patch.retention_days
-    if patch.tax_default is not None:
-        settings.tax_default = patch.tax_default.value
-    if patch.digest_enabled is not None:
-        settings.digest_enabled = patch.digest_enabled
-    if patch.autonomy_level is not None:
-        settings.autonomy_level = patch.autonomy_level
-    if patch.won_definition is not None:
-        settings.won_definition = patch.won_definition
-    if patch.single_site is not None:
-        settings.single_site = patch.single_site
-    if patch.compare_across_sites is not None:
-        settings.compare_across_sites = patch.compare_across_sites
+    _apply_scalar_fields(settings, patch)
     if patch.checklist is not None:
         checklist = dict(settings.checklist)
         checklist.update({item.value: status.value for item, status in patch.checklist.items()})

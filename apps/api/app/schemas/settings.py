@@ -6,6 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar, Self, cast
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -96,6 +97,7 @@ class TenantSettingsRead(BaseModel):
     tenant_id: UUID
     base_currency: str
     region: Region
+    timezone: str
     region_locked_at: datetime | None
     retention_days: int
     tax_default: TaxDefault
@@ -135,6 +137,7 @@ class TenantSettingsUpdate(BaseModel):
 
     base_currency: str | None = None
     region: Region | None = None
+    timezone: str | None = None
     retention_days: int | None = Field(default=None, ge=30, le=2_147_483_647)
     tax_default: TaxDefault | None = None
     digest_enabled: bool | None = None
@@ -159,6 +162,26 @@ class TenantSettingsUpdate(BaseModel):
             raise ValueError("base_currency must contain exactly three letters")
         return normalized
 
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def validate_timezone(cls, value: object) -> object:
+        """Reject a timezone name that ``zoneinfo`` cannot resolve."""
+
+        if not isinstance(value, str):
+            return value
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError("timezone must be a valid IANA zone name") from error
+        return value
+
+
+class TenantDisplaySettings(BaseModel):
+    """The handful of tenant settings every role may read to format a screen."""
+
+    timezone: str
+    base_currency: str
+
 
 __all__ = [
     "ChecklistItem",
@@ -166,6 +189,7 @@ __all__ = [
     "Region",
     "ScoreWeights",
     "TaxDefault",
+    "TenantDisplaySettings",
     "TenantSettingsRead",
     "TenantSettingsUpdate",
     "default_checklist",

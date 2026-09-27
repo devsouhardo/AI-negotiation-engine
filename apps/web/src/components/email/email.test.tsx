@@ -62,6 +62,7 @@ function settingsFixture(overrides: Partial<SettingsRead> = {}): SettingsRead {
     tenant_id: "22222222-2222-7222-8222-222222222222",
     base_currency: "USD",
     region: "us",
+    timezone: "UTC",
     region_locked_at: null,
     retention_days: 365,
     tax_default: "unknown",

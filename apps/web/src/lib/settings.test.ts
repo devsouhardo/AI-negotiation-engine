@@ -4,6 +4,7 @@ import { validateSettings, settingsDiff, type SettingsDraft } from "./settings";
 const seed: SettingsDraft = {
   base_currency: "USD",
   region: "us",
+  timezone: "UTC",
   retention_days: 365,
   tax_default: "exclusive",
   digest_enabled: true,
@@ -32,6 +33,14 @@ describe("settings", () => {
   it("validateSettings accepts the seed values", () => {
     const result = validateSettings(seed);
     expect(result).toEqual({});
+  });
+
+  it("validateSettings flags an empty timezone", () => {
+    const empty = validateSettings({ ...seed, timezone: "" });
+    expect(empty).toHaveProperty("timezone");
+
+    const blank = validateSettings({ ...seed, timezone: "   " });
+    expect(blank).toHaveProperty("timezone");
   });
 
   it("settingsDiff returns only changed keys", () => {

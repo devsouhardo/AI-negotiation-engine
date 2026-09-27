@@ -416,8 +416,29 @@ test.describe("edge cases", () => {
       await expect(buyer.getByText(`${base_currency} /yr equivalent`, { exact: false })).toBeVisible();
     });
 
-    test("dates render in the tenant timezone", async () => {
-      test.fixme(true, "tenant_settings.timezone only drives cron fan-out: /settings does not expose it and no screen formats dates with it, so dates render in the browser's locale (#478)");
+    test("dates render in the tenant timezone", async ({ buyer, buyerApi, adminApi }) => {
+      const before = await adminApi.json<{ timezone: string }>("GET", "/settings");
+      // UTC+14, far enough from the seed's UTC default that a timezone bug (e.g. code
+      // silently keeping UTC) produces a visibly different hour/day, not a flaky one-hour-off pass.
+      const timezone = "Pacific/Kiritimati";
+      await adminApi.json("PUT", "/settings", { timezone });
+
+      const pending = await buyerApi.json<Array<{ id: string; created_at: string }>>("GET", "/approvals?status=pending");
+      const approval = pending[0];
+      if (approval === undefined) throw new Error("No pending approval: the seed has one and the double-submit test adds one");
+      const expected = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: timezone,
+      }).format(new Date(approval.created_at));
+
+      await buyer.goto("/approvals");
+      // Scoped to this approval's own row: two approvals created in the same minute format
+      // to the same medium/short string, so a page-wide getByText can match more than one.
+      await expect(buyer.getByTestId(`approval-row-${approval.id}`).getByText(expected)).toBeVisible();
+
+      // Restore, matching the setup.spec.ts precedent of leaving shared tenant state clean.
+      await adminApi.json("PUT", "/settings", { timezone: before.timezone });
     });
 
     test("an EUR quote shows its FX rate and date in the comparison inputs table", async () => {

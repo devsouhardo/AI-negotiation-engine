@@ -6,6 +6,7 @@ import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { apiClient } from "@/lib/apiClient";
 import { authClient } from "@/lib/auth";
+import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
 
 import { DecisionButtons, type ApprovalAction } from "./DecisionButtons";
 
@@ -105,15 +106,6 @@ function errorTitle(error: unknown): string {
   return "The approval action could not be completed";
 }
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
 function riskClass(tier: RiskTier): string {
   switch (tier) {
     case "low":
@@ -172,6 +164,7 @@ type DecisionVariables = {
 
 export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
   const organization = authClient.useActiveOrganization();
+  const timezone = useTenantTimezone();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tierFilter, setTierFilter] = useState<RiskTier | "">("");
   const [actionError, setActionError] = useState<{
@@ -400,7 +393,7 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
                         {requesterLabel(approval, organization)}
                       </span>
                       <span className="block text-dim">
-                        {formatDate(approval.created_at)}
+                        {formatTenantDate(approval.created_at, timezone)}
                       </span>
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4">

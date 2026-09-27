@@ -20,6 +20,7 @@ def _row(*, checklist: dict[str, str]) -> SimpleNamespace:
         tenant_id=UUID("22222222-2222-2222-2222-222222222222"),
         base_currency="USD",
         region="us",
+        timezone="UTC",
         region_locked_at=None,
         retention_days=365,
         tax_default="unknown",
@@ -87,3 +88,18 @@ def test_currency_uppercased_and_three_letters() -> None:
 
     with pytest.raises(ValidationError):
         TenantSettingsUpdate(base_currency="euro")
+
+
+def test_read_round_trips_timezone() -> None:
+    result = TenantSettingsRead.model_validate(_row(checklist={}))
+
+    assert result.timezone == "UTC"
+
+
+def test_update_accepts_a_valid_iana_zone() -> None:
+    assert TenantSettingsUpdate(timezone="Pacific/Kiritimati").timezone == "Pacific/Kiritimati"
+
+
+def test_update_rejects_an_unresolvable_timezone() -> None:
+    with pytest.raises(ValidationError):
+        TenantSettingsUpdate(timezone="not/a/zone")

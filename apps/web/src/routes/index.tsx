@@ -7,6 +7,7 @@ import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { authClient } from "@/lib/auth";
 import { apiClient } from "@/lib/apiClient";
+import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
 import { Kpis } from "@/components/overview/Kpis";
 import { NeedsYou } from "@/components/overview/NeedsYou";
 import { RecentActivity } from "@/components/overview/RecentActivity";
@@ -85,12 +86,12 @@ function errorTitle(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function weekLabel(): string {
-  return new Intl.DateTimeFormat("en-US", {
+function weekLabel(timezone: string | undefined): string {
+  return formatTenantDate(new Date().toISOString(), timezone, {
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(new Date());
+  });
 }
 
 export function OverviewPage({
@@ -98,6 +99,7 @@ export function OverviewPage({
 }: {
   tenantName?: string;
 } = {}): ReactElement {
+  const timezone = useTenantTimezone();
   const summaryQuery = useQuery({
     queryKey: ["savings-summary"],
     queryFn: async (): Promise<SavingsSummary> => {
@@ -210,7 +212,7 @@ export function OverviewPage({
       <header>
         <h1 className="text-lg font-semibold">{tenantName ?? "Overview"}</h1>
         <p className="mt-1 text-xs text-mut">
-          Week of {weekLabel()} · {summaryQuery.data?.currency ?? "Currency unavailable"} ·
+          Week of {weekLabel(timezone)} · {summaryQuery.data?.currency ?? "Currency unavailable"} ·
           {" "}
           {policyQuery.data
             ? `autonomy level ${String(policyQuery.data.autonomy_level)}`

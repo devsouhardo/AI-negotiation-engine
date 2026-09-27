@@ -175,13 +175,18 @@ async def test_put_updates_and_audits(
     response = await client.put(
         "/settings",
         headers=headers,
-        json={"retention_days": 90, "checklist": {"nda_dpa_signed": "done"}},
+        json={
+            "retention_days": 90,
+            "checklist": {"nda_dpa_signed": "done"},
+            "timezone": "Pacific/Kiritimati",
+        },
     )
 
     assert response.status_code == 200
     body = response.json()
     assert body["retention_days"] == 90
     assert body["checklist"]["nda_dpa_signed"] == "done"
+    assert body["timezone"] == "Pacific/Kiritimati"
     async with with_tenant(db, tenant.id):
         audit = await db.scalar(
             select(AuditLog).where(
@@ -321,6 +326,40 @@ async def test_buyer_put_403(
 
 
 @pytest.mark.asyncio
+async def test_display_settings_readable_by_buyer(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "display-buyer", TenantIds.first)
+
+    response = await client.get(
+        "/settings/display",
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"timezone": "UTC", "base_currency": "USD"}
+
+
+@pytest.mark.asyncio
+async def test_display_settings_readable_by_admin_and_omits_ingest_key(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "display-admin", TenantIds.first)
+
+    response = await client.get(
+        "/settings/display",
+        headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    assert set(response.json()) == {"timezone", "base_currency"}
+
+
+@pytest.mark.asyncio
 async def test_unauthenticated_401(client: httpx.AsyncClient) -> None:
     response = await client.get("/settings")
 
@@ -401,5 +440,6 @@ async def test_get_settings_returns_formatted_ingest_key(
 
 COVERS = [
     "GET /settings",
+    "GET /settings/display",
     "PUT /settings",
 ]

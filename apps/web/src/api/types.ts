@@ -2012,6 +2012,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/settings/display": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Display Settings
+     * @description Return the handful of settings any tenant member may read to format a screen.
+     */
+    get: operations["get_display_settings_settings_display_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sites": {
     parameters: {
       query?: never;
@@ -7040,6 +7060,16 @@ export interface components {
       confirm: string;
     };
     /**
+     * TenantDisplaySettings
+     * @description The handful of tenant settings every role may read to format a screen.
+     */
+    TenantDisplaySettings: {
+      /** Base Currency */
+      base_currency: string;
+      /** Timezone */
+      timezone: string;
+    };
+    /**
      * TenantExportEnqueueResponse
      * @description Acknowledgement returned while an export job is queued.
      */
@@ -7157,6 +7187,8 @@ export interface components {
        * Format: uuid
        */
       tenant_id: string;
+      /** Timezone */
+      timezone: string;
       /**
        * Updated At
        * Format: date-time
@@ -7192,6 +7224,8 @@ export interface components {
       /** Single Site */
       single_site?: boolean | null;
       tax_default?: components["schemas"]["TaxDefault"] | null;
+      /** Timezone */
+      timezone?: string | null;
       /** Won Definition */
       won_definition?: string | null;
     };
@@ -13122,6 +13156,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_display_settings_settings_display_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantDisplaySettings"];
         };
       };
       /** @description Client error */

@@ -9,6 +9,7 @@ const createSettings = (overrides?: Partial<Settings>): Settings => ({
   tenant_id: "22222222-2222-2222-2222-222222222222",
   base_currency: "USD",
   region: "us",
+  timezone: "UTC",
   region_locked: false,
   region_locked_at: null,
   retention_days: 365,
@@ -56,6 +57,22 @@ describe("SettingsForm", () => {
 
     const baseCurrencyInput = screen.getByDisplayValue("USD");
     expect(baseCurrencyInput).toBeDisabled();
+
+    unmount();
+  });
+
+  it("selecting a timezone marks the form dirty and saveable", (): void => {
+    const settings = createSettings();
+    const onSave = vi.fn();
+
+    const { unmount } = render(
+      <SettingsForm settings={settings} readOnly={false} onSave={onSave} />,
+    );
+
+    const timezoneSelect = screen.getByLabelText(/Timezone/);
+    fireEvent.change(timezoneSelect, { target: { value: "Pacific/Kiritimati" } });
+
+    expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
 
     unmount();
   });

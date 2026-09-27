@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 
 import type { components } from "@/api/types";
 import { apiClient } from "@/lib/apiClient";
+import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
 import { ImportProgress } from "./ImportProgress";
 import { PipelineStages } from "./PipelineStages";
 import { StatusBadge } from "./StatusBadge";
@@ -109,17 +110,13 @@ function sourceLabel(source: DocumentSource): string {
   return source === "csv" ? "CSV" : displayLabel(source);
 }
 
-function dateLabel(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString();
-}
-
 export function DocumentsTable({
   search,
   onSearchChange,
   onDocumentCreated,
 }: DocumentsTableProps): ReactElement {
   const [uploadOpen, setUploadOpen] = useState(false);
+  const timezone = useTenantTimezone();
   const queryClient = useQueryClient();
   const documentQuery = useInfiniteQuery({
     queryKey: [
@@ -423,7 +420,7 @@ export function DocumentsTable({
                       )}
                     </td>
                     <td className="whitespace-nowrap py-3 text-mut">
-                      {dateLabel(document.created_at)}
+                      {formatTenantDate(document.created_at, timezone)}
                     </td>
                   </tr>
                 );

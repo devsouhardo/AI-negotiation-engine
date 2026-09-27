@@ -5,6 +5,7 @@ export type Settings = components["schemas"]["TenantSettingsRead"];
 export const DRAFT_FIELDS = [
   "base_currency",
   "region",
+  "timezone",
   "retention_days",
   "tax_default",
   "digest_enabled",
@@ -30,6 +31,10 @@ export function validateSettings(draft: SettingsDraft): FieldMessages {
 
   if (!draft.base_currency || !/^[A-Z]{3}$/.test(draft.base_currency)) {
     messages.base_currency = "Use a three letter ISO code in uppercase.";
+  }
+
+  if (!draft.timezone || draft.timezone.trim() === "") {
+    messages.timezone = "Choose a timezone.";
   }
 
   if (!Number.isInteger(draft.retention_days) || draft.retention_days < 30) {

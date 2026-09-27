@@ -9,6 +9,8 @@ import {
 } from "@/lib/settings";
 import { isApiError } from "@/api/client";
 
+const TIMEZONES = Intl.supportedValuesOf("timeZone");
+
 export type SettingsFormProps = {
   settings: Settings;
   readOnly: boolean;
@@ -163,6 +165,33 @@ export function SettingsForm({
         )}
         {regionMessage && <p className="text-xs text-bad">{regionMessage}</p>}
       </fieldset>
+
+      <label className="block">
+        <span className="text-xs font-semibold">Timezone</span>
+        <p className="text-xs text-mut mb-1">used to format every date shown</p>
+        <select
+          id="timezone"
+          value={draft.timezone || ""}
+          onChange={(e) => {
+            handleFieldChange("timezone", e.target.value);
+          }}
+          disabled={readOnly}
+          aria-invalid={!!messages.timezone}
+          aria-describedby={messages.timezone ? "timezone-error" : undefined}
+          className="w-full px-2 py-1 border border-line text-xs bg-bg text-fg"
+        >
+          {TIMEZONES.map((tz) => (
+            <option key={tz} value={tz}>
+              {tz}
+            </option>
+          ))}
+        </select>
+        {messages.timezone && (
+          <p id="timezone-error" className="mt-1 text-xs text-bad">
+            {messages.timezone}
+          </p>
+        )}
+      </label>
 
       <label className="block">
         <span className="text-xs font-semibold">Retention days</span>
