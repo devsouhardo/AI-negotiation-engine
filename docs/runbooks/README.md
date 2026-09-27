@@ -23,5 +23,6 @@ part of the runbook.
 - [Release](release.md)
 - [Staging](staging.md)
 - [Database](database.md)
+- [Restore](restore.md)
 - [Storage](storage.md)
 - [Web deploy](web-deploy.md)

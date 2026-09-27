@@ -7,7 +7,7 @@ provider.
 
 Context: issue #282 (this runbook, roles, pooling), #281 (api/worker Dockerfile and compose stack,
 still open at the time this was written), #285 (deploy pipeline that triggers migrations), #280
-(disaster recovery and restore drill, consumes section 9).
+(backups and the restore drill, `restore.md`).
 
 ## 1. Service layout
 
@@ -252,20 +252,13 @@ Getting this backwards looks like: the container's healthcheck stays green (it n
 `POSTGRES_PASSWORD` after init), but `psql` using the new Doppler value is rejected because the
 database is still on the old password.
 
-## 9. Backups (feeds #280)
+## 9. Backups
 
-What exists today: a plain `pgdata` volume, no managed backup, no point-in-time recovery, no
-failover. Nothing in this issue ships a backup mechanism. The plan is a nightly `pg_dump -Fc` from a
-small sidecar or host cron into a versioned R2 bucket, as future work under #280. RPO would equal the
-backup interval (24h with a nightly dump) because there is no WAL archiving; do not advertise a
-tighter RPO than the mechanism will actually deliver once built. #280 owns implementing the dump,
-the restore drill, the measured RTO, and `docs/runbooks/restore.md`.
-
-```sh
-pg_dump -Fc "$DATABASE_URL" > "apron-$(date +%Y%m%d).dump"
-# restore (destination database must exist and be empty):
-pg_restore -d "$DATABASE_URL" apron-20260101.dump
-```
+The `apron-backup` service in `infra/dokploy/web.compose.yml` takes a nightly `pg_dump -Fc` (plus
+one on every web deploy) into the R2 bucket `apron-db-backups` and copies new document objects
+beside it. RPO is 24 hours: there is no WAL archiving and no point-in-time recovery.
+`docs/runbooks/restore.md` covers the mechanism, the retention, the restore steps, the verifier
+and the measured drill.
 
 **A complete dump requires a role that bypasses RLS entirely: use the superuser `apron` in dev/CI,
 or a future dedicated role explicitly granted `BYPASSRLS`. Neither `apron_migrate` nor `apron_app`

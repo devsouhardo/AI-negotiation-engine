@@ -19,6 +19,7 @@ Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in `dev
 | `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE` (api), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `AUTH_DATABASE_URL`, `AUTH_JWT_TTL`, `AUTH_FROM` (auth service), `E2E_*_PASSWORD` | Better Auth service and seeded test users | 148, 014, 021, 138 |
 | `DATABASE_URL*` | the `postgres` service in `infra/dokploy/web.compose.yml` (stg, prd, already set); local compose values are already in dev. `POSTGRES_PASSWORD` lives in the same configs | 134 |
 | `STORAGE_*` (stg, prd) | R2 buckets and tokens | 135 |
+| `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY`, `BACKUP_SECRET_KEY` (prd; blank in dev) | `apron-db-backups` bucket and its token `apron-db-backups-rw`, read by `apron-backup` (`docs/runbooks/restore.md`) | 280 |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Google Cloud project `apron-508204` with Vertex AI enabled; the key is Doppler's rotated secret `VERTEX_SA_KEY` (see Google Cloud below) | 202 |
 | `AI_MODEL`, `AI_MODEL_FAST`, `AI_EMBED_MODEL` | model ids chosen by the AI lane, set only in Doppler | 202, 205 |
 | `NYLAS_CLIENT_ID`, `NYLAS_API_KEY` | Nylas application and API key, see `docs/integrations/nylas.md` | 342 |

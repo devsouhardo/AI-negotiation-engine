@@ -1,6 +1,6 @@
 # Dokploy compose stack for the web domain: the static web image, the Better Auth
-# service under /api/auth on the same origin, and pgbouncer in front of Postgres for the pooled
-# application DSN. Postgres itself is a Dokploy database service (pgvector/pgvector:pg18) reached
+# service under /api/auth on the same origin, pgbouncer in front of Postgres for the pooled
+# application DSN, and the nightly backup. Postgres itself is a Dokploy database service (pgvector/pgvector:pg18) reached
 # as POSTGRES_HOST on dokploy-network. See docs/runbooks/database.md.
 # Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
 # Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills per environment.
@@ -88,6 +88,40 @@ services:
       - dokploy-network
     # No `ports:`, no Traefik labels: reachable only from other containers on the
     # shared dokploy-network (apron-api and apron-worker in infra/dokploy/compose.yml).
+
+  # Backups (docs/runbooks/restore.md): infra/backup/pg-backup.sh dumps the database and copies new
+  # document objects into the apron-db-backups R2 bucket, once at start (so every deploy leaves a
+  # dump) and then daily at 03:15 UTC. Unhealthy when the last success is older than 26 hours.
+  apron-backup:
+    build:
+      context: ../..
+      dockerfile: infra/backup.Dockerfile
+    restart: unless-stopped
+    environment:
+      PGHOST: ${POSTGRES_HOST}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_BUCKET: ${BACKUP_BUCKET}
+      STORAGE_BUCKET: ${STORAGE_BUCKET}
+      AWS_ENDPOINT_URL: ${STORAGE_ENDPOINT}
+      AWS_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_SECRET_KEY}
+      AWS_DEFAULT_REGION: auto
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while :; do
+          pg-backup || echo "backup failed" >&2
+          now=$$(date -u +%s); next=$$(( now - now % 86400 + 11700 ))
+          [ "$$next" -gt "$$now" ] || next=$$(( next + 86400 ))
+          sleep $$(( next - now ))
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/last-ok -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      start_period: 10m
+    networks:
+      - dokploy-network
 
 networks:
   dokploy-network:

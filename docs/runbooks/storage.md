@@ -15,7 +15,7 @@ Integration context:
 - Presigned upload and download flows: issue #190 (storage client).
 - Web origins allowed by CORS: issue #284 (staging and production web domains).
 - Object deletion and tenant retention: issue #176 (scheduled retention worker job).
-- Object recovery drill: issue #280 (disaster recovery and restore drill).
+- Object recovery: issue #280, `docs/runbooks/restore.md`.
 
 ## Buckets
 
@@ -120,19 +120,12 @@ wrangler r2 bucket cors set apron-production --file infra/r2-cors.json
 
 *(Note: Wrangler CLI uses the `cors set` subcommand; some S3 REST guides refer to this as `cors put`)*.
 
-### Step 6: Enable Object Versioning
+### Step 6: Object recovery
 
-Enable object versioning on both buckets for disaster recovery:
-
-1. In Cloudflare Dashboard, go to **R2** > **apron-staging** > **Settings**.
-2. Locate **Object Versioning** and click **Enable**.
-3. Repeat for **apron-production**: Settings > Object Versioning > **Enable**.
-
-Fallback if Object Versioning is unavailable on the plan:
-If Cloudflare R2 object versioning is not supported on the active subscription tier:
-1. Create backup buckets: `apron-staging-backup` and `apron-production-backup`.
-2. Configure a daily worker cron job that syncs objects from `apron-<env>` to `apron-<env>-backup` using S3 copy operations.
-3. Keep the backup bucket private with retention managed alongside primary retention.
+R2 has no object versioning: Cloudflare's S3 compatibility table lists `PutBucketVersioning` as
+unsupported, and the dashboard has no toggle. Deleted `apron-production` objects are recovered
+from the nightly copy in `apron-db-backups` under `objects/` instead. See
+`docs/runbooks/restore.md`, "Restore a document object".
 
 ## No Lifecycle Expiry Rules
 
@@ -154,64 +147,9 @@ Public bucket access must remain disabled:
 
 ## Recovery Drill
 
-Run this drill once during initial qualification and periodically to verify object recovery:
-
-1. Upload a test object:
-   Using a presigned PUT or S3 CLI against `apron-staging`:
-   ```sh
-   echo "recovery-drill-payload" > /tmp/drill.txt
-   aws s3 cp /tmp/drill.txt s3://apron-staging/tenants/test-drill/upload/drill.txt \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   ```
-
-2. Confirm object exists:
-   ```sh
-   aws s3 cp s3://apron-staging/tenants/test-drill/upload/drill.txt - \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   # expected: recovery-drill-payload
-   ```
-
-3. Delete the object:
-   ```sh
-   aws s3 rm s3://apron-staging/tenants/test-drill/upload/drill.txt \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   ```
-
-4. Inspect version history:
-   Verify a Delete Marker was created while the original version remains intact:
-   ```sh
-   aws s3api list-object-versions \
-     --bucket apron-staging \
-     --prefix tenants/test-drill/upload/drill.txt \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   ```
-
-5. Recover the object:
-   Delete the Delete Marker using its version ID:
-   ```sh
-   aws s3api delete-object \
-     --bucket apron-staging \
-     --key tenants/test-drill/upload/drill.txt \
-     --version-id "<delete-marker-version-id>" \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   ```
-
-   *(Or if using the backup bucket fallback, restore from backup)*:
-   ```sh
-   aws s3 cp s3://apron-staging-backup/tenants/test-drill/upload/drill.txt \
-     s3://apron-staging/tenants/test-drill/upload/drill.txt \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   ```
-
-6. Confirm restored content:
-   ```sh
-   aws s3 cp s3://apron-staging/tenants/test-drill/upload/drill.txt - \
-     --endpoint-url "$STORAGE_ENDPOINT"
-   # expected: recovery-drill-payload
-   ```
-
-7. Cleanup drill artifact:
-   Permanently remove the test object and all versions created for the drill.
+The object recovery drill is part of the database restore drill in `docs/runbooks/restore.md`.
+It was run on 2026-09-27: an object was deleted from `apron-production`, then restored from
+`apron-db-backups/objects/` and verified by its sha256.
 
 ## Verify Commands
 
@@ -224,5 +162,5 @@ wrangler r2 bucket cors list apron-staging
 Additional verification checks from issue #283:
 1. `curl -X PUT` with a presigned URL from `POST /uploads` on staging returns 200.
 2. `wrangler r2 bucket cors list apron-staging` shows the committed policy.
-3. A deleted object can be recovered (recovery drill executed and confirmed).
+3. A deleted object can be recovered (`docs/runbooks/restore.md` drill record).
 4. Browser upload on preview/staging URL succeeds (browser network tab shows 200 on the PUT to R2).
