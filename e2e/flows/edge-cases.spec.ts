@@ -441,8 +441,26 @@ test.describe("edge cases", () => {
       await adminApi.json("PUT", "/settings", { timezone: before.timezone });
     });
 
-    test("an EUR quote shows its FX rate and date in the comparison inputs table", async () => {
-      test.fixme(true, "the mock's 'EUR @1.09 ECB 09-04' needs the rate and date per quote line; normalization does not persist them, so /compare's currency / FX input carries only the currency (#478)");
+    test("an EUR quote shows its FX rate and date in the comparison inputs table", async ({ buyer, buyerApi }) => {
+      const rfqs = await buyerApi.json<{ items: Array<{ id: string; title: string }> }>("GET", "/rfqs");
+      const rfq = rfqs.items.find((r) => r.title.startsWith("RFQ-2031"));
+      if (rfq === undefined) throw new Error("Seed RFQ-2031 was not found");
+
+      // The seeded Delta Gloves EUR line needs this global ECB rate to normalize (mock: "EUR
+      // @1.09 ECB 09-04"); the seed deliberately does not carry it (see harbor_fresh.py's own
+      // comment), so this test inserts and cleans it up itself through the test-only router.
+      const put = await buyerApi.raw("PUT", "/testing/fx-rate", { rate_date: "2026-09-04", quote: "USD", rate: "1.09" });
+      if (put.status !== 204) throw new Error(`PUT /testing/fx-rate -> ${put.status}: ${await put.text()}`);
+      await buyerApi.runJobs();
+
+      try {
+        await buyer.goto(`/compare?rfqId=${rfq.id}`);
+        const cell = buyer.getByTestId("input-cell-Delta Gloves GmbH-currency / FX");
+        await expect(cell).toHaveText("EUR @1.09 ECB 09-04");
+      } finally {
+        const del = await buyerApi.raw("DELETE", "/testing/fx-rate/2026-09-04/USD");
+        if (del.status !== 204) throw new Error(`DELETE /testing/fx-rate -> ${del.status}: ${await del.text()}`);
+      }
     });
   });
 });

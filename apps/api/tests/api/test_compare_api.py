@@ -169,6 +169,9 @@ async def test_seed_rfq_2031_rows_match_mock(
     delta = _row_by_supplier(rows, "Delta Gloves GmbH")
     assert delta["status"] == "blocked"
     assert delta["blocked_reasons"] == ["tier_incompatible"]
+    delta_normalized = cast("dict[str, object]", delta["normalized"])
+    assert Decimal(str(delta_normalized["fx_rate"])) == Decimal("1.090000")
+    assert delta_normalized["fx_rate_date"] == "2026-09-04"
 
     best = cast("dict[str, object]", body["best"])
     assert cast("dict[str, object]", best["supplier"])["name"] == "Meridian Supplies"
@@ -287,6 +290,11 @@ async def test_inputs_table_marks_unresolved_cells(
     tier_cells = by_label["quantity tier"]
     assert cast("dict[str, object]", tier_cells["Delta Gloves GmbH"])["resolved"] is False
     assert cast("dict[str, object]", tier_cells["Meridian Supplies"])["resolved"] is True
+
+    fx_cells = by_label["currency / FX"]
+    delta_fx = cast("dict[str, object]", fx_cells["Delta Gloves GmbH"])
+    assert delta_fx["value"] == "EUR @1.09 ECB 09-04"
+    assert cast("dict[str, object]", fx_cells["Apex Packaging Co"])["value"] == "USD"
 
 
 @pytest.mark.asyncio

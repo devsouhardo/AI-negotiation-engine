@@ -112,6 +112,9 @@ async def normalize_row(
         row.confidence = "probable" if result.assumptions else "verified"
         row.normalized_at = now
         row.stale = False
+        if isinstance(row, QuoteLine):
+            row.fx_rate = result.fx_rate
+            row.fx_rate_date = result.fx_rate_date
         _write_detail(row)
         return result
 
@@ -135,6 +138,9 @@ async def normalize_row(
     row.confidence = "unverified"
     row.normalized_at = now
     row.stale = False
+    if isinstance(row, QuoteLine):
+        row.fx_rate = None
+        row.fx_rate_date = None
     _write_detail(row)
     return result
 

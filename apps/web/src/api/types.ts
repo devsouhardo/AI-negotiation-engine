@@ -2958,12 +2958,19 @@ export interface components {
      *     ``unit_price_ex_tax`` and ``freight_per_unit`` are ``None`` today: the
      *     normalize job (#231) persists only the landed price, not the full
      *     breakdown, so there is nothing stored to read for those two fields yet.
+     *     ``fx_rate`` and ``fx_rate_date`` (#514) are real, read straight off the
+     *     stored ``QuoteLine`` row -- the FX rate and date actually used to land
+     *     the price, not recomputed against today's rate.
      */
     CompareNormalized: {
       /** Currency */
       currency: string;
       /** Freight Per Unit */
       freight_per_unit: string | null;
+      /** Fx Rate */
+      fx_rate: string | null;
+      /** Fx Rate Date */
+      fx_rate_date: string | null;
       /** Landed Unit Price */
       landed_unit_price: string;
       /** Unit Price Ex Tax */

@@ -6,23 +6,33 @@ anything else -- see ``e2e/helpers/guard.ts`` and ``global-setup.ts``.
 ``POST /testing/run-jobs`` drains the job queue to exhaustion, synchronously,
 in this request, so e2e never sleeps waiting for the worker container.
 ``POST /testing/reseed`` puts the seeded tenant back to exactly the dataset.
+``PUT``/``DELETE /testing/fx-rate`` let e2e insert and remove one global ECB
+rate row directly (issue 514): the seeded Delta Gloves EUR quote line needs a
+real ECB-sourced rate to normalize, and there is no other way to put one in
+deterministically without growing the shared seed's global FX_RATES tuple
+per test (see ``app/seed/harbor_fresh.py``'s own comment on that tuple).
 """
 
 import asyncio
 import time
+from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db.engine import get_engine
 from app.db.session import SessionLocal, get_session
+from app.db.tenant import with_tenant
 from app.jobs.queue import dequeue
 from app.jobs.registry import handlers
 from app.jobs.worker import Worker
+from app.models.fx import FxRate
 from app.models.job import Job
 from app.models.tenant import Tenant
 
@@ -107,6 +117,80 @@ async def reseed() -> None:
     from app.seed.harbor_fresh import reseed_tenant  # noqa: PLC0415
 
     await reseed_tenant(_SEEDED_TENANT_SLUG)
+
+
+class FxRateWrite(BaseModel):
+    """One global ECB reference rate an e2e test wants to insert directly."""
+
+    rate_date: date
+    quote: str
+    rate: Decimal
+
+
+async def _reenqueue_currency(session: AsyncSession, currency: str) -> None:
+    """Renormalize every line an ECB rate for ``currency`` can affect.
+
+    A ``quote`` row (e.g. ``USD``) prices lines quoted directly in that
+    currency *and* EUR-denominated lines converting to a non-EUR base, since
+    EUR itself always resolves as identity and the ratio is what matters
+    (``app.rules.fx.convert``). Rescan both currency scopes rather than
+    guessing which one the caller meant.
+    """
+
+    tenant = await session.scalar(select(Tenant).where(Tenant.slug == _SEEDED_TENANT_SLUG))
+    # The lookup above autobegins a transaction; close it before ``with_tenant``
+    # opens its own, or ``session.begin()`` raises "already begun".
+    await session.commit()
+    if tenant is None:
+        return
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+    currencies = {currency, "EUR"}
+    async with with_tenant(session, tenant.id) as scoped:
+        for one_currency in currencies:
+            await enqueue_renormalize(scoped, currency=one_currency)
+
+
+@router.put("/fx-rate", status_code=204, include_in_schema=False)
+async def put_fx_rate(
+    payload: FxRateWrite,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    """Upsert one global ECB rate row directly, bypassing the real ECB fetch.
+
+    e2e-only: a tenant override (``PUT /fx/overrides/{currency}``) would
+    render "Override" rather than "ECB" wherever a comparison surfaces its
+    source, so the seeded EUR quote line needs a real global rate instead.
+    """
+
+    quote = payload.quote.upper()
+    statement = (
+        insert(FxRate)
+        .values(rate_date=payload.rate_date, quote=quote, rate=payload.rate)
+        .on_conflict_do_update(
+            index_elements=[FxRate.rate_date, FxRate.quote],
+            set_={"rate": payload.rate},
+        )
+    )
+    await session.execute(statement)
+    await session.commit()
+    await _reenqueue_currency(session, quote)
+
+
+@router.delete("/fx-rate/{rate_date}/{quote}", status_code=204, include_in_schema=False)
+async def delete_fx_rate(
+    rate_date: date,
+    quote: str,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    """Remove one global rate row an e2e test inserted, and re-enqueue."""
+
+    normalized_quote = quote.upper()
+    row = await session.get(FxRate, {"rate_date": rate_date, "quote": normalized_quote})
+    if row is not None:
+        await session.delete(row)
+        await session.commit()
+    await _reenqueue_currency(session, normalized_quote)
 
 
 class RunJobsResponse(BaseModel):

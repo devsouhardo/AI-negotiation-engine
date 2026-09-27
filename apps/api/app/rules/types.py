@@ -49,6 +49,7 @@ class NormalizedPrice:
     landed_unit_price: Decimal
     currency: str
     fx_rate: Decimal
+    fx_rate_date: date
     fx_source: str
     assumptions: tuple[Assumption, ...]
 

@@ -114,6 +114,7 @@ def test_eur_quote_converted_with_fx_rate_recorded() -> None:
     assert result.currency == "USD"
     assert result.unit_price_ex_tax == Decimal("2.200000")
     assert result.fx_rate == Decimal("1.100000")
+    assert result.fx_rate_date == _DATE
     assert result.fx_source == "ecb"
 
 

@@ -7,10 +7,11 @@ from uuid import UUID, uuid4
 import pytest
 from app.db.tenant import with_tenant
 from app.jobs.normalize import normalize_observations
-from app.models.fx import FxOverride
+from app.models.fx import FxOverride, FxRate
 from app.models.item import CanonicalItem, ItemPack
 from app.models.job import Job
 from app.models.price_observation import PriceObservation
+from app.models.quote import QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
@@ -282,6 +283,49 @@ async def test_fx_override_renormalizes_currency_rows(db: AsyncSession) -> None:
     async with with_tenant(db, tenant.id):
         await db.refresh(observation)
         assert observation.normalized_unit_price == Decimal("110.000000")
+
+
+@pytest.mark.asyncio
+async def test_quote_line_persists_fx_rate_and_date(db: AsyncSession) -> None:
+    """A currency quote line stores the FX rate and date normalize() used, not just the price."""
+
+    tenant = await _tenant(db, "quote-fx")
+    item, supplier = await _item_supplier(db, tenant)
+    rate_date = date(2026, 9, 15)
+
+    async with with_tenant(db, tenant.id):
+        db.add(FxRate(rate_date=rate_date, quote="USD", rate=Decimal("1.09")))
+        quote = SupplierQuote.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            quoted_at=rate_date,
+            currency="EUR",
+            status=QuoteStatus.EXTRACTED,
+        )
+        db.add(quote)
+        await db.flush()
+        line = QuoteLine.new(
+            tenant_id=tenant.id,
+            supplier_quote_id=quote.id,
+            line_no=1,
+            supplier_description=item.name,
+            canonical_item_id=item.id,
+            quoted_price=Decimal("2.00"),
+            quoted_unit="each",
+            currency="EUR",
+            tax_included=False,
+            effective_date=rate_date,
+        )
+        db.add(line)
+        await db.flush()
+
+    await _run(db, tenant, {"observation_ids": [str(line.id)]})
+    async with with_tenant(db, tenant.id):
+        await db.refresh(line)
+        assert line.normalization_status == "normalized"
+        assert line.normalized_unit_price == Decimal("2.180000")
+        assert line.fx_rate == Decimal("1.090000")
+        assert line.fx_rate_date == rate_date
 
 
 @pytest.mark.asyncio

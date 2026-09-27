@@ -61,6 +61,8 @@ function row(
             freight_per_unit: "0.000",
             landed_unit_price: "0.480",
             currency: "USD",
+            fx_rate: "1",
+            fx_rate_date: "2026-09-15",
           }
         : values.normalized,
     blocked_reasons: values.blocked_reasons ?? [],
@@ -82,6 +84,8 @@ const apex = row({
     freight_per_unit: "0.000",
     landed_unit_price: "0.480",
     currency: "USD",
+    fx_rate: "1",
+    fx_rate_date: "2026-09-15",
   },
 });
 
@@ -96,6 +100,8 @@ const meridian = row({
     freight_per_unit: null,
     landed_unit_price: "0.488",
     currency: "USD",
+    fx_rate: "1",
+    fx_rate_date: "2026-09-15",
   },
 });
 

@@ -41,12 +41,17 @@ class CompareNormalized(BaseModel):
     ``unit_price_ex_tax`` and ``freight_per_unit`` are ``None`` today: the
     normalize job (#231) persists only the landed price, not the full
     breakdown, so there is nothing stored to read for those two fields yet.
+    ``fx_rate`` and ``fx_rate_date`` (#514) are real, read straight off the
+    stored ``QuoteLine`` row -- the FX rate and date actually used to land
+    the price, not recomputed against today's rate.
     """
 
     unit_price_ex_tax: Decimal | None
     freight_per_unit: Decimal | None
     landed_unit_price: Decimal
     currency: str
+    fx_rate: Decimal | None
+    fx_rate_date: date | None
 
 
 class CompareAssumption(BaseModel):

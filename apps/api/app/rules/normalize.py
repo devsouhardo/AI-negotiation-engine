@@ -154,6 +154,7 @@ def normalize(
         landed_unit_price=_quantize(landed),
         currency=base_ccy.upper(),
         fx_rate=_quantize(converted.rate),
+        fx_rate_date=converted.rate_date,
         fx_source=converted.source,
         assumptions=tuple(assumptions),
     )

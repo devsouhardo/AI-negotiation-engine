@@ -182,6 +182,8 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
     extraction_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
 
     normalized_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
+    fx_rate_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     normalization_status: Mapped[str] = mapped_column(
         Text,
         nullable=False,

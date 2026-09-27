@@ -196,7 +196,10 @@ def _quote_candidate(row: QuoteLine, base_currency: str) -> Candidate:
             discount_per_unit=Decimal("0"),
             landed_unit_price=row.normalized_unit_price,
             currency=base_currency,
-            fx_rate=Decimal("1"),
+            fx_rate=row.fx_rate if row.fx_rate is not None else Decimal("1"),
+            fx_rate_date=(
+                row.fx_rate_date if row.fx_rate_date is not None else datetime.now(UTC).date()
+            ),
             fx_source="stored",
             assumptions=assumptions,
         )
@@ -234,6 +237,7 @@ async def _cheaper_quote(
             landed_unit_price=baseline.price,
             currency=baseline.currency,
             fx_rate=Decimal("1"),
+            fx_rate_date=datetime.now(UTC).date(),
             fx_source="stored",
             assumptions=(),
         ),

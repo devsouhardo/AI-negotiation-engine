@@ -131,7 +131,10 @@ def _reconstruct_normalized(row: QuoteLine) -> NormalizedPrice | Unresolved:
             discount_per_unit=Decimal("0"),
             landed_unit_price=row.normalized_unit_price,
             currency=row.currency,
-            fx_rate=Decimal("1"),
+            fx_rate=row.fx_rate if row.fx_rate is not None else Decimal("1"),
+            fx_rate_date=(
+                row.fx_rate_date if row.fx_rate_date is not None else datetime.now(UTC).date()
+            ),
             fx_source="stored",
             assumptions=assumptions,
         )
@@ -326,6 +329,8 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
             freight_per_unit=None,
             landed_unit_price=landed,
             currency=base_ccy,
+            fx_rate=row.fx_rate,
+            fx_rate_date=row.fx_rate_date,
         )
         delta_pct = _delta_pct(landed, baseline_price)
 
@@ -373,7 +378,9 @@ def _best(rows: list[CompareRow], baseline_supplier_id: UUID) -> CompareRow | No
     return min(candidates, key=lambda row: row.normalized.landed_unit_price)  # type: ignore[union-attr]
 
 
-def _input_value(label: str, row: QuoteLine) -> str | None:  # noqa: PLR0911 -- one branch per input row
+def _input_value(  # noqa: PLR0911 -- one branch per input row
+    label: str, row: QuoteLine, base_ccy: str
+) -> str | None:
     if label == "tax":
         if row.tax_included is None:
             return None
@@ -384,7 +391,10 @@ def _input_value(label: str, row: QuoteLine) -> str | None:  # noqa: PLR0911 -- 
     if label == "quantity tier":
         return None if row.min_quantity is None else f"{row.min_quantity}+"
     if label == "currency / FX":
-        return row.currency
+        if row.currency == base_ccy or row.fx_rate is None or row.fx_rate_date is None:
+            return row.currency
+        rate_text = format(row.fx_rate.normalize(), "f")
+        return f"{row.currency} @{rate_text} ECB {row.fx_rate_date:%m-%d}"
     if label == "freight / incoterm":
         freight = f"+{row.freight_amount}" if row.freight_amount else "incl."
         return f"{row.incoterm or ''} {freight}".strip()
@@ -398,7 +408,9 @@ def _input_value(label: str, row: QuoteLine) -> str | None:  # noqa: PLR0911 -- 
 
 
 def _build_inputs(
-    entries: list[_Entry], reasons_by_line: dict[UUID, tuple[BlockReason | str, ...]]
+    entries: list[_Entry],
+    reasons_by_line: dict[UUID, tuple[BlockReason | str, ...]],
+    base_ccy: str,
 ) -> list[CompareInputRow]:
     input_rows: list[CompareInputRow] = []
     for label, reason in _INPUT_LABELS:
@@ -408,7 +420,7 @@ def _build_inputs(
             reasons = reasons_by_line.get(row.id, ())
             resolved = reason is None or reason not in reasons
             cells[entry.supplier.name] = CompareInputCell(
-                value=_input_value(label, row), resolved=resolved
+                value=_input_value(label, row, base_ccy), resolved=resolved
             )
         input_rows.append(CompareInputRow(label=label, cells=cells))
     return input_rows
@@ -452,7 +464,7 @@ async def compare(
             baseline_reason=baseline_result.reason,
             rows=no_baseline_rows,
             best=None,
-            inputs=_build_inputs(entries, {}),
+            inputs=_build_inputs(entries, {}, base_ccy),
             annual_volume=annual_volume,
             currency=base_ccy,
             savings_per_year=None,
@@ -470,6 +482,7 @@ async def compare(
             landed_unit_price=baseline_price,
             currency=base_ccy,
             fx_rate=Decimal("1"),
+            fx_rate_date=as_of.date(),
             fx_source="stored",
             assumptions=(),
         ),
@@ -525,7 +538,7 @@ async def compare(
         baseline_reason=None,
         rows=rows,
         best=best,
-        inputs=_build_inputs(entries, reasons_by_line),
+        inputs=_build_inputs(entries, reasons_by_line, base_ccy),
         annual_volume=annual_volume,
         currency=base_ccy,
         savings_per_year=savings_per_year,

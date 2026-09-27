@@ -1,5 +1,6 @@
 """Tests for the pure comparison blocking rules."""
 
+from datetime import date
 from decimal import Decimal
 
 from app.rules.compare import (
@@ -25,6 +26,7 @@ def _normalized(
         landed_unit_price=amount,
         currency="USD",
         fx_rate=Decimal("1"),
+        fx_rate_date=date(2026, 1, 1),
         fx_source="identity",
         assumptions=assumptions,
     )
