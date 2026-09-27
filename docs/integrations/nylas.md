@@ -1,6 +1,6 @@
 # Nylas mailbox integration
 
-APRON reads buyer mailboxes through Nylas v3 instead of talking to Gmail and Microsoft Graph directly. This file is the record of that decision, the configuration it needs, and the human steps that only a Nylas account owner can do.
+APRON reads buyer mailboxes through Nylas v3 instead of talking to Gmail and Microsoft Graph directly. This file is the record of that decision, the configuration it needs, and the handover steps that the customer's Nylas account owner does.
 
 ## Decision
 
@@ -29,14 +29,18 @@ The decision was made on 2026-09-10 with the trade-off stated. Three facts are w
 | `NYLAS_API_URI` | `https://api.us.nylas.com`, the code default | Set in code |
 | `NYLAS_ENABLED` | `false` everywhere until a connector exists and a mailbox has been connected end to end | Default in code |
 
-### Console checklist (human, once)
+## Handover
 
-1. Create the Nylas application in the US region. Record its client id.
-2. Buy the annual Pro plan and add the Shared Google App add-on. Both are required; the add-on is not available on Free or on monthly Pro.
-3. Create the Google connector, toggle **Use Nylas Google OAuth Credentials**, and select only `gmail.readonly`. Screenshot to `docs/integrations/screenshots/nylas-google-connector.png`.
-4. Register the hosted-auth redirect URI for each environment: `https://apron.tuiber.com/integrations/mailbox/callback` for production, and the staging equivalent once `WEB_BASE_URL` exists in Doppler `stg`.
-5. Create the API key. `doppler secrets set NYLAS_CLIENT_ID NYLAS_API_KEY --project apron --config prd`, then the same for `stg`. Never paste the key anywhere else.
-6. Connect one real mailbox end to end against staging, confirm the folder list and one message, then set `NYLAS_ENABLED=true` for that environment only. Add a row to the Status log.
+The Nylas account belongs to the customer, not to development. Nylas holds the Google OAuth tokens for every connected mailbox, which makes it the customer's subprocessor, so the account, the contract and the annual bill are in the customer's name. Development does not buy Nylas: the code ships tested against a faked Nylas API and switched off behind `NYLAS_ENABLED=false`, and nothing else in APRON depends on it. Mail comes in through forwarding until these steps are done. Issue #342 tracks them.
+
+The customer's Nylas account owner does this once, with the developer on hand:
+
+1. Create the Nylas application in the US region. Buy the annual Pro plan and add the Shared Google App add-on. Both are required; the add-on is not available on Free or on monthly Pro.
+2. Create the Google connector, turn on **Use Nylas Google OAuth Credentials**, and select only `gmail.readonly`. Register the hosted-auth redirect URI `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment (production today: `https://apron.tuiber.com/integrations/mailbox/callback`).
+3. Create the API key. `doppler secrets set NYLAS_CLIENT_ID NYLAS_API_KEY --project apron --config prd`. Never paste the key anywhere else.
+4. Connect one real mailbox end to end, confirm the folder list and one synced message, then set `NYLAS_ENABLED=true` for that environment. Add a row to the Status log.
+
+No code change is part of this. One known risk: the code has never called the live Nylas API, because its tests encode our reading of that API. The first live connection can surface a small bug, as the live Gemini API did with a schema that passed every test (#529). Plan a short fix window after the customer's account exists.
 
 ## Redirect and tenant safety
 
@@ -58,6 +62,7 @@ Only the Nylas `grant_id`, the buyer's mailbox address, the chosen folder, a pag
 | --- | --- | --- | --- |
 | 2026-09-10 | decided | Chose Nylas with the Shared Google App over direct Gmail OAuth. Code, model, migration and sync job merged behind `NYLAS_ENABLED=false` | Siam |
 | 2026-09-10 | narrowed | Microsoft dropped: no Entra app, so Nylas is Google only and Outlook customers use forwarding. Outbound supplier mail is a `mailto:` draft with no send transport | Siam |
+| 2026-09-27 | handover | Nylas account moves to the customer: the customer buys and owns it at handover, development does not buy it. #342 rewritten as the handover task | Siam |
 
 Filled in as real status changes happen. No Nylas account has been created yet.
 
@@ -65,7 +70,7 @@ Filled in as real status changes happen. No Nylas account has been created yet.
 
 Tell a customer today:
 
-- Use the forwarding tier now. Mailbox sync is off in every environment until the checklist above is done.
+- Use the forwarding tier now. Mailbox sync is off in every environment until the Handover steps above are done.
 - When mailbox sync arrives, the Google consent screen will name Nylas, the service APRON uses to read the folder you choose. Access is read only and limited to that folder.
 - Outlook and Microsoft 365 mailboxes are not supported. Those customers use the forwarding tier.
 

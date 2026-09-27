@@ -5,8 +5,8 @@ APRON's current mailbox path is Nylas v3 with the Shared Google App. Read
 the authoritative record for the Nylas account, connector, redirect URI,
 scope, consent wording and status. This runbook does not make mailbox sync
 available by itself: the Nylas application and connector are not yet created,
-and `NYLAS_ENABLED` remains `false` until the integration checklist is
-complete.
+and `NYLAS_ENABLED` remains `false` until the customer-owned account from
+the `## Handover` section of nylas.md exists.
 
 ## Customer conversation
 
@@ -45,9 +45,10 @@ Microsoft connector or IMAP workaround.
   `brew install jq` on macOS or `sudo apt-get install -y jq` on Debian or
   Ubuntu if needed.
 
-## 1. Complete the Nylas console checklist
+## 1. Complete the Nylas handover
 
-An operator with Nylas access performs these steps once per environment:
+The customer's Nylas account owner performs these steps once per environment
+(`docs/integrations/nylas.md`, `## Handover`; development does not buy Nylas):
 
 1. Create the Nylas application in the US region and record its client id in
    the approved secret manager.
@@ -154,7 +155,7 @@ editing the database.
 
 | Symptom | Meaning and action |
 | --- | --- |
-| `feature_disabled` or “Mailbox sync is off” | `NYLAS_ENABLED` is false or the environment is not configured. Check Doppler and the Nylas checklist; do not enable it before the connector is ready. |
+| `feature_disabled` or “Mailbox sync is off” | `NYLAS_ENABLED` is false or the environment is not configured. Check Doppler and the Nylas handover steps; do not enable it before the connector is ready. |
 | Connect response is 502 | The API could not reach Nylas or Nylas rejected the request. Check `NYLAS_API_URI`, connector state and the API logs without exposing the key. Retry only after the cause is understood. |
 | Consent screen names an unexpected app | Stop. Do not approve. Confirm the browser opened the Nylas hosted-auth URL and the Shared Google App is the selected connector. |
 | Callback reports a state mismatch | Keep the same browser session, restart from `/setup/mailboxes` and use a fresh connect response. Never paste a callback code into another session. |
