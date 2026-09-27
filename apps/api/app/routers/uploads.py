@@ -28,6 +28,7 @@ from app.integrations.storage import (
 from app.jobs.queue import enqueue
 from app.logging import get_logger
 from app.models.document import Document, DocumentKind
+from app.models.supplier import Supplier
 from app.routers.documents import DocumentRead
 from app.schemas.uploads import DocumentCreate, UploadRequest, UploadResponse
 from app.services.audit import audit, snapshot
@@ -99,6 +100,13 @@ async def finalize_document(
     tenant_prefix = f"t/{principal.tenant_id}/"
     if not body.storage_key.startswith(tenant_prefix):
         raise NotFound("Document not found")
+
+    if body.supplier_id is not None:
+        # RLS scopes this lookup to the caller's tenant, so a supplier_id
+        # from another tenant resolves to None here, not their row.
+        supplier = await session.scalar(select(Supplier.id).where(Supplier.id == body.supplier_id))
+        if supplier is None:
+            raise NotFound(f"Supplier {body.supplier_id} was not found")
 
     async def _head() -> ObjectInfo | None:
         return await run_in_threadpool(storage.head, body.storage_key)

@@ -106,6 +106,21 @@ async def test_presign_rejects_unknown_mime_415(
     assert response.json()["type"] == "unsupported_media_type"
 
 
+async def _supplier(
+    client: httpx.AsyncClient,
+    tenant: Tenant,
+    auth_headers: Callable[..., dict[str, str]],
+    name: str = "Apex Master Supply",
+) -> dict[str, object]:
+    response = await client.post(
+        "/suppliers",
+        json={"name": name},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+    assert response.status_code == 201
+    return cast("dict[str, object]", response.json())
+
+
 async def _presign(
     client: httpx.AsyncClient,
     tenant: Tenant,
@@ -152,6 +167,62 @@ async def test_finalize_creates_document(
     assert body["sha256"] == hashlib.sha256(FIXTURE_PDF).hexdigest()
     assert body["status"] == "received"
     assert body["size"] == len(FIXTURE_PDF)
+    del storage
+
+
+@pytest.mark.asyncio
+async def test_finalize_with_supplier_id_stores_it(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    storage: Storage,
+) -> None:
+    tenant = await _tenant(db, "with-supplier")
+    supplier = await _supplier(client, tenant, auth_headers)
+    presigned = await _presign(client, tenant, auth_headers)
+    await _put_fixture(presigned["upload_url"])
+
+    response = await client.post(
+        "/documents",
+        json={
+            "storage_key": presigned["storage_key"],
+            "filename": "contract.pdf",
+            "kind": "contract",
+            "supplier_id": supplier["id"],
+        },
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["supplier_id"] == supplier["id"]
+    del storage
+
+
+@pytest.mark.asyncio
+async def test_finalize_cross_tenant_supplier_id_404(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    storage: Storage,
+) -> None:
+    owner = await _tenant(db, "supplier-owner")
+    caller = await _tenant(db, "supplier-caller")
+    supplier = await _supplier(client, owner, auth_headers)
+    presigned = await _presign(client, caller, auth_headers)
+    await _put_fixture(presigned["upload_url"])
+
+    response = await client.post(
+        "/documents",
+        json={
+            "storage_key": presigned["storage_key"],
+            "filename": "contract.pdf",
+            "supplier_id": supplier["id"],
+        },
+        headers=auth_headers(caller.id, "buyer", org_id=caller.auth_org_id),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["type"] == "not_found"
     del storage
 
 

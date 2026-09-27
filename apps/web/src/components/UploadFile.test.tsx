@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runUploadMock = vi.hoisted(() => vi.fn());
@@ -93,5 +95,102 @@ describe("UploadFile", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Empty file");
     expect(runUploadMock).not.toHaveBeenCalled();
+  });
+
+  it("no supplier slot when the prop is omitted", () => {
+    render(<UploadFile onCreated={vi.fn()} />);
+
+    expect(screen.queryByLabelText("Supplier")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Upload file")).not.toBeDisabled();
+  });
+
+  it("supplier slot renders options and disables upload until chosen", () => {
+    const onSupplierChange = vi.fn();
+    render(
+      <UploadFile
+        onCreated={vi.fn()}
+        supplier={{
+          suppliers: [
+            { id: "s1", name: "Apex Packaging Co" },
+            { id: "s2", name: "Meridian Foods" },
+          ],
+          supplierId: null,
+          onSupplierChange,
+        }}
+      />,
+    );
+
+    const select = screen.getByLabelText("Supplier");
+    expect(select).toBeInTheDocument();
+    expect(screen.getByText("Apex Packaging Co")).toBeInTheDocument();
+    expect(screen.getByText("Meridian Foods")).toBeInTheDocument();
+    expect(screen.getByLabelText("Upload file")).toBeDisabled();
+
+    fireEvent.change(select, { target: { value: "s1" } });
+    expect(onSupplierChange).toHaveBeenCalledWith("s1");
+
+    fireEvent.change(screen.getByLabelText("Upload file"), {
+      target: {
+        files: [new File(["x"], "contract.pdf", { type: "application/pdf" })],
+      },
+    });
+    expect(runUploadMock).not.toHaveBeenCalled();
+  });
+
+  it("re-choosing the placeholder disables upload again", () => {
+    function Wrapper(): ReactElement {
+      const [supplierId, setSupplierId] = useState<string | null>(null);
+      return (
+        <UploadFile
+          onCreated={vi.fn()}
+          supplier={{
+            suppliers: [{ id: "s1", name: "Apex Packaging Co" }],
+            supplierId,
+            onSupplierChange: setSupplierId,
+          }}
+        />
+      );
+    }
+    render(<Wrapper />);
+
+    const select = screen.getByLabelText("Supplier");
+    fireEvent.change(select, { target: { value: "s1" } });
+    expect(screen.getByLabelText("Upload file")).not.toBeDisabled();
+
+    fireEvent.change(select, { target: { value: "" } });
+    expect(screen.getByLabelText("Upload file")).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Upload file"), {
+      target: {
+        files: [new File(["x"], "contract.pdf", { type: "application/pdf" })],
+      },
+    });
+    expect(runUploadMock).not.toHaveBeenCalled();
+  });
+
+  it("upload proceeds and sends supplier_id once a supplier is chosen", () => {
+    runUploadMock.mockResolvedValue(document);
+    render(
+      <UploadFile
+        onCreated={vi.fn()}
+        kind="contract"
+        supplier={{
+          suppliers: [{ id: "s1", name: "Apex Packaging Co" }],
+          supplierId: "s1",
+          onSupplierChange: vi.fn(),
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText("Upload file")).not.toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Upload file"), {
+      target: {
+        files: [new File(["x"], "contract.pdf", { type: "application/pdf" })],
+      },
+    });
+
+    expect(runUploadMock).toHaveBeenCalledTimes(1);
+    const deps = runUploadMock.mock.calls[0]?.[1] as { supplierId?: string };
+    expect(deps.supplierId).toBe("s1");
   });
 });

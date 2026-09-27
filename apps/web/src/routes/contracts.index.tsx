@@ -27,6 +27,7 @@ function errorTitle(error: unknown): string {
 export function ContractsPage(): ReactElement {
   const queryClient = useQueryClient();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadSupplierId, setUploadSupplierId] = useState<string | null>(null);
   const contractsQuery = useQuery({
     queryKey: ["contracts"],
     queryFn: async (): Promise<Contract[]> => {
@@ -58,6 +59,7 @@ export function ContractsPage(): ReactElement {
 
   function handleDocumentCreated(): void {
     setUploadOpen(false);
+    setUploadSupplierId(null);
     void queryClient.invalidateQueries({ queryKey: ["contracts"] });
     void queryClient.invalidateQueries({ queryKey: ["documents"] });
   }
@@ -79,6 +81,7 @@ export function ContractsPage(): ReactElement {
           className="border border-fg px-3 py-1.5 text-xs font-semibold hover:bg-fg hover:text-bg"
           onClick={() => {
             setUploadOpen((open) => !open);
+            setUploadSupplierId(null);
           }}
         >
           {uploadOpen ? "Close upload" : "Upload contract"}
@@ -87,7 +90,15 @@ export function ContractsPage(): ReactElement {
 
       {uploadOpen ? (
         <div className="mt-4 max-w-xl">
-          <UploadFile kind="contract" onCreated={handleDocumentCreated} />
+          <UploadFile
+            kind="contract"
+            onCreated={handleDocumentCreated}
+            supplier={{
+              suppliers: suppliersQuery.data ?? [],
+              supplierId: uploadSupplierId,
+              onSupplierChange: setUploadSupplierId,
+            }}
+          />
         </div>
       ) : null}
 

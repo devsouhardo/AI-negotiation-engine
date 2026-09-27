@@ -220,6 +220,28 @@ describe("uploadReducer", () => {
     });
   });
 
+  it("runUpload sends the chosen supplier_id when provided", async () => {
+    const finalize = vi.fn().mockResolvedValue(document);
+    await runUpload(file, {
+      kind: "contract",
+      supplierId: "33333333-3333-3333-3333-333333333333",
+      presign: vi.fn().mockResolvedValue({
+        upload_url: "https://storage.test/upload",
+        storage_key: "t/tenant/doc/contract.pdf",
+      }),
+      put: vi.fn().mockResolvedValue(undefined),
+      finalize,
+    });
+
+    expect(finalize).toHaveBeenCalledWith({
+      storage_key: "t/tenant/doc/contract.pdf",
+      filename: file.name,
+      source: "upload",
+      kind: "contract",
+      supplier_id: "33333333-3333-3333-3333-333333333333",
+    });
+  });
+
   it("runUpload retries one expired storage URL", async () => {
     let state: UploadState = selected();
     const dispatch = (event: UploadEvent): void => {

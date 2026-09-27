@@ -30,6 +30,7 @@ export type FinalizeUpload = {
   filename: string;
   source: "upload";
   kind?: DocumentKind;
+  supplier_id?: string;
 };
 
 export type FinalizeResult =
@@ -342,6 +343,7 @@ function formatMegabytes(bytes: number): string {
 
 export type UploadDependencies = {
   kind?: DocumentKind;
+  supplierId?: string;
   presign: (metadata: UploadMetadata) => Promise<PresignedUpload>;
   put?: (
     uploadUrl: string,
@@ -410,6 +412,7 @@ export async function runUpload(
           filename: file.name,
           source: "upload",
           ...(deps.kind === undefined ? {} : { kind: deps.kind }),
+          ...(deps.supplierId === undefined ? {} : { supplier_id: deps.supplierId }),
         });
         const normalized = normalizeFinalizeResult(result);
         if (normalized.status === 200) {

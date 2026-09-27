@@ -13,18 +13,35 @@ import {
   uploadReducer,
 } from "@/lib/upload";
 
+export type SupplierOption = { id: string; name: string };
+
 export type UploadFileProps = {
   // `message` is set for a duplicate ("Already uploaded as ..."), which the caller must leave visible.
   onCreated: (document: Document, message?: string) => void;
   kind?: DocumentKind;
+  // Optional slot: when set, a supplier picker renders above the file input
+  // and upload is disabled until supplierId is chosen. Omitted by the
+  // generic documents upload page, which has no supplier to attach.
+  supplier?: {
+    suppliers: SupplierOption[];
+    supplierId: string | null;
+    onSupplierChange: (supplierId: string) => void;
+  };
 };
 
-export function UploadFile({ kind, onCreated }: UploadFileProps): ReactElement {
+export function UploadFile({
+  kind,
+  onCreated,
+  supplier,
+}: UploadFileProps): ReactElement {
   const [state, dispatch] = useReducer(uploadReducer, INITIAL_UPLOAD_STATE);
   const selectedFile = useRef<File | null>(null);
+  const supplierRequired = supplier !== undefined;
+  const supplierChosen = supplier === undefined || Boolean(supplier.supplierId);
 
   const startUpload = useCallback(
     (file: File): void => {
+      if (supplierRequired && !supplierChosen) return;
       selectedFile.current = file;
       const emit = (event: UploadEvent): void => {
         dispatch(event);
@@ -38,6 +55,7 @@ export function UploadFile({ kind, onCreated }: UploadFileProps): ReactElement {
 
       void runUpload(file, {
         ...(kind === undefined ? {} : { kind }),
+        ...(supplier?.supplierId ? { supplierId: supplier.supplierId } : {}),
         presign: async (metadata: UploadMetadata) => {
           const response = await apiClient.POST("/uploads", {
             body: metadata,
@@ -57,7 +75,7 @@ export function UploadFile({ kind, onCreated }: UploadFileProps): ReactElement {
         onEvent: emit,
       }).catch(() => undefined);
     },
-    [kind, onCreated],
+    [kind, onCreated, supplier, supplierChosen, supplierRequired],
   );
 
   const onChange = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -80,7 +98,37 @@ export function UploadFile({ kind, onCreated }: UploadFileProps): ReactElement {
 
   return (
     <section className="max-w-xl border border-line p-4">
-      <label className="block text-xs font-semibold" htmlFor="upload-file">
+      {supplier !== undefined && (
+        <>
+          <label className="block text-xs font-semibold" htmlFor="upload-supplier">
+            Supplier
+          </label>
+          <select
+            id="upload-supplier"
+            aria-label="Supplier"
+            className="mt-1 block w-full border border-line bg-bg px-2 py-1 text-xs text-fg"
+            value={supplier.supplierId ?? ""}
+            onChange={(event) => {
+              supplier.onSupplierChange(event.target.value);
+            }}
+          >
+            <option value="">Choose supplier</option>
+            {supplier.suppliers.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+          {!supplierChosen && (
+            <p className="mt-1 text-xs text-mut">Choose a supplier before uploading.</p>
+          )}
+        </>
+      )}
+
+      <label
+        className={`block text-xs font-semibold ${supplier === undefined ? "" : "mt-3"}`}
+        htmlFor="upload-file"
+      >
         Upload file
       </label>
       <input
@@ -88,6 +136,7 @@ export function UploadFile({ kind, onCreated }: UploadFileProps): ReactElement {
         className="mt-3 block w-full text-xs"
         type="file"
         accept=".pdf,.csv,.xlsx,.xls,.eml,.msg,application/pdf,text/csv,message/rfc822"
+        disabled={supplierRequired && !supplierChosen}
         onChange={onChange}
       />
 
