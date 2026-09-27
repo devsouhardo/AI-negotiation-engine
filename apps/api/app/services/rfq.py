@@ -187,7 +187,7 @@ async def draft_rfq_messages(  # noqa: PLR0913 -- every keyword is a distinct dr
     body = numeric_block
     if notes:
         result = await draft_wording(provider, notes, subject_id=rfq.id)
-        offending = numbers_not_in_source(result.value.body, f"{notes}\n{numeric_block}")
+        offending = numbers_not_in_source(result.value.body, notes)
         if offending:
             raise ValidationFailed(
                 "The model's RFQ wording introduced a number the buyer's notes did not contain",
