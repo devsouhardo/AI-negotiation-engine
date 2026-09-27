@@ -8,7 +8,7 @@ Extract only explicit contractual facts from the supplied page blocks. Each page
 
 Return constraints for these kinds when the page text contains an explicit clause: dates, pricing, min_volume, payment_terms, renewal, termination, exclusivity, price_adjustment, and confidentiality. Do not return a kind when its clause is absent. In particular, an absent pricing, exclusivity, or confidentiality clause is unknown; it is not a negative or unrestricted value.
 
-For every returned fact, copy one contiguous clause verbatim into `clause_text`. Set `page` from the trusted page metadata. `char_start` and `char_end` are zero-based offsets into that page's untrusted text block, with `char_end` exclusive. Do not trim, reformat, or join text when reporting the span. Return a confidence from 0 to 1 for the constraint as a whole.
+For every returned fact, copy one contiguous clause verbatim into `clause_text`. Do not trim, reformat, or join text from the page. Set `page` from the trusted page metadata. Return a confidence from 0 to 1 for the constraint as a whole.
 
 Every number, date, percentage, quantity, currency, period, and notice duration in a value must appear in that exact clause span. Do not calculate, normalize, or infer values. Percentages use human percent points from 0 to 100, so a clause saying 3 percent has `cap_pct: 3`; deterministic code converts it to the stored fraction. Date values use ISO format. Use null only for an unknown optional field on an explicitly present clause.
 

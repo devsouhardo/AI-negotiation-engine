@@ -1,5 +1,6 @@
 """Extract typed contract clauses while retaining their exact page evidence."""
 
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -17,6 +18,7 @@ _PAGES_PER_REQUEST = 10
 # little room once the model's own thinking tokens are counted against it, and
 # truncates before finishing even a one-clause contract's JSON.
 MAX_OUTPUT_TOKENS = 16384
+_WHITESPACE = re.compile(r"\s+")
 
 
 class _Value(BaseModel):
@@ -78,6 +80,13 @@ class ConfidentialityValue(_Value):
 
 
 class _ExtractedBase(BaseModel):
+    """Fields the model reports for a clause.
+
+    char_start/char_end are deliberately absent: a model is bad at counting
+    characters, so offsets are derived in code from clause_text against the
+    page text (see _find_span), never trusted from the model (golden rule 6).
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     clause_text: str = Field(min_length=1)
@@ -86,54 +95,120 @@ class _ExtractedBase(BaseModel):
     # extra="forbid" issue as the discriminator above); ge=1 is equivalent for
     # a positive int.
     page: int = Field(ge=1)
-    char_start: int = Field(ge=0)
-    char_end: int = Field(ge=1)
     confidence: Decimal = Field(ge=0, le=1)
 
 
-class DatesConstraint(_ExtractedBase):
+class _DatesConstraintIn(_ExtractedBase):
     kind: Literal["dates"]
     value: DatesValue
 
 
-class PricingConstraint(_ExtractedBase):
+class _PricingConstraintIn(_ExtractedBase):
     kind: Literal["pricing"]
     value: PricingValue
 
 
-class MinVolumeConstraint(_ExtractedBase):
+class _MinVolumeConstraintIn(_ExtractedBase):
     kind: Literal["min_volume"]
     value: MinVolumeValue
 
 
-class PaymentTermsConstraint(_ExtractedBase):
+class _PaymentTermsConstraintIn(_ExtractedBase):
     kind: Literal["payment_terms"]
     value: PaymentTermsValue
 
 
-class RenewalConstraint(_ExtractedBase):
+class _RenewalConstraintIn(_ExtractedBase):
     kind: Literal["renewal"]
     value: RenewalValue
 
 
-class TerminationConstraint(_ExtractedBase):
+class _TerminationConstraintIn(_ExtractedBase):
     kind: Literal["termination"]
     value: TerminationValue
 
 
-class ExclusivityConstraint(_ExtractedBase):
+class _ExclusivityConstraintIn(_ExtractedBase):
     kind: Literal["exclusivity"]
     value: ExclusivityValue
 
 
-class PriceAdjustmentConstraint(_ExtractedBase):
+class _PriceAdjustmentConstraintIn(_ExtractedBase):
     kind: Literal["price_adjustment"]
     value: PriceAdjustmentValue
 
 
-class ConfidentialityConstraint(_ExtractedBase):
+class _ConfidentialityConstraintIn(_ExtractedBase):
     kind: Literal["confidentiality"]
     value: ConfidentialityValue
+
+
+# Not a discriminated union, for the same reason as ExtractedConstraint below:
+# google-genai's Schema type rejects JSON Schema's oneOf + discriminator.
+type _IncomingConstraint = (
+    _DatesConstraintIn
+    | _PricingConstraintIn
+    | _MinVolumeConstraintIn
+    | _PaymentTermsConstraintIn
+    | _RenewalConstraintIn
+    | _TerminationConstraintIn
+    | _ExclusivityConstraintIn
+    | _PriceAdjustmentConstraintIn
+    | _ConfidentialityConstraintIn
+)
+
+
+class _IncomingExtraction(BaseModel):
+    """The schema actually sent to and parsed from the model: no offsets."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    constraints: list[_IncomingConstraint] = Field(default_factory=list)
+
+
+class DatesConstraint(_DatesConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class PricingConstraint(_PricingConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class MinVolumeConstraint(_MinVolumeConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class PaymentTermsConstraint(_PaymentTermsConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class RenewalConstraint(_RenewalConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class TerminationConstraint(_TerminationConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class ExclusivityConstraint(_ExclusivityConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class PriceAdjustmentConstraint(_PriceAdjustmentConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
+
+
+class ConfidentialityConstraint(_ConfidentialityConstraintIn):
+    char_start: int = Field(ge=0)
+    char_end: int = Field(ge=1)
 
 
 # Not a discriminated union (no Field(discriminator=...)): Pydantic would render
@@ -162,6 +237,39 @@ class ContractExtraction(BaseModel):
     constraints: list[ExtractedConstraint] = Field(default_factory=list)
 
 
+_FINAL_BY_KIND: dict[str, type[ExtractedConstraint]] = {
+    "dates": DatesConstraint,
+    "pricing": PricingConstraint,
+    "min_volume": MinVolumeConstraint,
+    "payment_terms": PaymentTermsConstraint,
+    "renewal": RenewalConstraint,
+    "termination": TerminationConstraint,
+    "exclusivity": ExclusivityConstraint,
+    "price_adjustment": PriceAdjustmentConstraint,
+    "confidentiality": ConfidentialityConstraint,
+}
+
+
+def _find_span(clause_text: str, page_text: str) -> tuple[int, int]:
+    """The clause's true offsets in page_text; refuse rather than guess (golden rule 6).
+
+    Tries an exact substring first, then a whitespace-tolerant search (the
+    model may join lines or re-space a quote); a clause not on the page at
+    all is rejected the same way a bad model-reported span always was.
+    """
+
+    start = page_text.find(clause_text)
+    if start != -1:
+        return start, start + len(clause_text)
+    wanted = _WHITESPACE.sub(" ", clause_text).strip()
+    if wanted:
+        pattern = r"\s+".join(re.escape(part) for part in wanted.split(" "))
+        match = re.search(pattern, page_text)
+        if match is not None:
+            return match.start(), match.end()
+    raise ValueError("clause span does not match the supplied page text")
+
+
 async def extract(
     provider: Provider,
     pages: list[Page],
@@ -172,6 +280,7 @@ async def extract(
     """Extract in page-index batches, with each page text kept untrusted."""
 
     ordered_pages = list(pages)
+    page_texts = {page.number: page.text for page in ordered_pages}
     constraints: list[ExtractedConstraint] = []
     batches = [
         ordered_pages[index : index + _PAGES_PER_REQUEST]
@@ -182,12 +291,7 @@ async def extract(
         for page in batch:
             blocks.extend(
                 [
-                    TrustedText(
-                        text=(
-                            f"Page metadata: {page.number}. Character offsets in the next block "
-                            "start at zero and refer only to that block."
-                        )
-                    ),
+                    TrustedText(text=f"Page metadata: {page.number}."),
                     UntrustedText(text=page.text),
                 ]
             )
@@ -196,16 +300,29 @@ async def extract(
         )
         result = await provider.complete_structured(
             prompt=load_prompt("extract_contract"),
-            schema=ContractExtraction,
+            schema=_IncomingExtraction,
             user_blocks=blocks,
             subject=subject,
             tier="pro",
             max_output_tokens=MAX_OUTPUT_TOKENS,
             case=batch_case,
         )
-        constraints.extend(result.value.constraints)
+        for incoming in result.value.constraints:
+            page_text = page_texts.get(incoming.page)
+            if page_text is None:
+                raise ValueError(f"constraint page {incoming.page} is not available")
+            char_start, char_end = _find_span(incoming.clause_text, page_text)
+            final_cls = _FINAL_BY_KIND[incoming.kind]
+            constraints.append(
+                final_cls(
+                    **incoming.model_dump(exclude={"clause_text"}),
+                    clause_text=page_text[char_start:char_end],
+                    char_start=char_start,
+                    char_end=char_end,
+                )
+            )
     extraction = ContractExtraction(constraints=constraints)
-    validate_extraction(extraction, {page.number: page.text for page in ordered_pages})
+    validate_extraction(extraction, page_texts)
     return extraction
 
 
