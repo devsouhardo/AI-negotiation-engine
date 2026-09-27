@@ -333,6 +333,11 @@ jobs:
       DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron_test
       DATABASE_URL_TEST: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron_test
       DATABASE_URL_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+      # apron_app has no DDL privileges; tests/conftest.py's session-scoped `engine`
+      # fixture (now exercised in this job by tests/security/test_prompt_injection.py)
+      # prefers this superuser URL over DATABASE_URL_TEST for its upgrade/downgrade,
+      # same as the api and contract jobs below.
+      DATABASE_URL_TEST_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
       AUTH_JWKS_URL: http://auth.example.test/.well-known/jwks.json
       AUTH_ISSUER: http://auth.example.test
       AUTH_AUDIENCE: http://api.example.test
@@ -397,6 +402,9 @@ jobs:
       - name: run cross-tenant route sweep
         working-directory: apps/api
         run: uv run pytest tests/security/test_cross_tenant_fuzz.py -q
+      - name: run prompt-injection security suite
+        working-directory: apps/api
+        run: uv run pytest tests/security/test_prompt_injection.py -q
       - name: upload cross-tenant fuzz report
         if: always()
         uses: actions/upload-artifact@v4

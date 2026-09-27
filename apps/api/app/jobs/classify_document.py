@@ -24,6 +24,7 @@ from app.jobs.registry import job
 from app.logging import get_logger
 from app.models.document import Document, DocumentStatus, set_status_and_audit
 from app.models.review import ReviewKind
+from app.rules.injection_scan import scan
 from app.services.review import route_to_review
 
 _CONFIDENCE_THRESHOLD = 0.8
@@ -112,11 +113,34 @@ def _store_classification(document: Document, result: Classification) -> None:
     }
 
 
+async def _flag_injection_signals(session: AsyncSession, document: Document, text: str) -> None:
+    """Advisory-only: never gates classification, never blocks extraction (#224)."""
+
+    signals = scan(text)
+    document.meta = {
+        **document.meta,
+        "injection_signals": [
+            {"category": signal.category, "pattern": signal.pattern, "excerpt": signal.excerpt}
+            for signal in signals
+        ],
+    }
+    if signals:
+        await route_to_review(
+            session,
+            kind=ReviewKind.OTHER.value,
+            subject_type="document",
+            subject_id=document.id,
+            reason="instruction_like_content",
+        )
+
+
 async def _classify_document(
     session: AsyncSession,
     document: Document,
     text: str,
     sender_domain: str | None,
+    *,
+    case: str | None = None,
 ) -> None:
     deterministic = precheck(document, text)
     if deterministic is not None:
@@ -128,6 +152,7 @@ async def _classify_document(
                 document,
                 text,
                 sender_domain=sender_domain,
+                case=case,
             )
         except ModelRefused:
             await _route_classification_review(
@@ -139,6 +164,7 @@ async def _classify_document(
             return
 
     _store_classification(document, result)
+    await _flag_injection_signals(session, document, text)
     if result.confidence < _CONFIDENCE_THRESHOLD:
         await _route_classification_review(session, document)
         return
@@ -173,9 +199,12 @@ async def classify_document(session: AsyncSession, payload: dict[str, object]) -
     if not begin_pipeline_stage(document, "classify", payload):
         return
 
+    raw_case = payload.get("case")
+    case = raw_case if isinstance(raw_case, str) else None
+
     text = await _page_one_text(document)
     sender_domain = await _sender_domain(session, document)
-    await _classify_document(session, document, text, sender_domain)
+    await _classify_document(session, document, text, sender_domain, case=case)
     await finish_pipeline_stage(session, document, "classify", payload)
     await session.flush()
 
