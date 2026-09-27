@@ -47,8 +47,12 @@ def _import_job_modules() -> None:
     global _job_modules_imported  # noqa: PLW0603 -- import-once guard, same shape as a cache
     if _job_modules_imported:
         return
+    import app.jobs.classify_document  # noqa: PLC0415
     import app.jobs.classify_reply  # noqa: PLC0415 -- imported lazily so a prod boot never pays for it
     import app.jobs.cleanup  # noqa: PLC0415
+    import app.jobs.embed_document  # noqa: PLC0415
+    import app.jobs.extract_contract  # noqa: PLC0415
+    import app.jobs.extract_document  # noqa: PLC0415
     import app.jobs.fx  # noqa: PLC0415
     import app.jobs.handlers  # noqa: PLC0415
     import app.jobs.import_tabular  # noqa: PLC0415

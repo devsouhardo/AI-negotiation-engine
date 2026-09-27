@@ -22,7 +22,7 @@ from pydantic import BaseModel, ValidationError
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.cassette import CassetteStore
+from app.ai.cassette import CassetteStore, request_key
 from app.ai.errors import (
     CassetteMissing,
     ModelRefused,
@@ -365,10 +365,44 @@ class Provider:
         output_dimensionality: int,
         attempts_box: list[int] | None = None,
     ) -> genai_types.EmbedContentResponse:
-        """Send one embedding request through this provider's shared client."""
+        """Send one embedding request through this provider's shared client.
+
+        Cassette-backed like ``complete_structured``, but keyed by a hash of
+        the input texts rather than a caller-supplied case: embeddings are a
+        pure function of their input, and one document embeds many distinct
+        chunks through this same call site, each needing its own recording.
+        """
 
         call_attempts = attempts_box if attempts_box is not None else [0]
         call_attempts[0] = 0
+        request = {
+            "model": model,
+            "texts": texts,
+            "task": task,
+            "output_dimensionality": output_dimensionality,
+        }
+        cassette_case = request_key(request)[:32]
+
+        if self._cassettes.mode == "replay":
+            cassette = self._cassettes.load("embed_content", cassette_case, request)
+            response_value = cassette.get("response")
+            if not isinstance(response_value, dict):
+                raise CassetteMissing(
+                    f"cassette response is invalid: embed_content/{cassette_case}"
+                )
+            vectors = response_value.get("vectors")
+            if not isinstance(vectors, list):
+                raise CassetteMissing(
+                    f"cassette response has no vectors: embed_content/{cassette_case}"
+                )
+            return cast(
+                "genai_types.EmbedContentResponse",
+                SimpleNamespace(
+                    embeddings=[SimpleNamespace(values=vector) for vector in vectors],
+                    usage_metadata=None,
+                ),
+            )
+
         models = self.client().aio.models
 
         async def _attempt() -> genai_types.EmbedContentResponse:
@@ -382,12 +416,16 @@ class Provider:
                 ),
             )
 
-        return await retry_async(
+        response = await retry_async(
             _attempt,
             retry_on=_is_retryable,
             session=cast("AsyncSession", self._session) if self._session is not None else None,
             service="ai.embed_content",
         )
+        if self._cassettes.mode == "record":
+            vectors = [list(embedding.values or []) for embedding in response.embeddings or []]
+            self._cassettes.save("embed_content", cassette_case, request, {"vectors": vectors})
+        return response
 
     async def record_embedding_usage(  # noqa: PLR0913 -- usage and attribution fields are explicit
         self,

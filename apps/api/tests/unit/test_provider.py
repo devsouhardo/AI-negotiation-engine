@@ -59,6 +59,13 @@ class FakeModels:
             raise response
         return response
 
+    async def embed_content(self, **kwargs: object) -> object:
+        self.calls.append(kwargs)
+        response = self.responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        return response
+
 
 class FakeClient:
     def __init__(self, responses: list[object]) -> None:
@@ -319,6 +326,61 @@ async def test_cassette_replay_hits_and_missing_raises(
             user_blocks=[],
             subject=subject(),
             max_output_tokens=1234,
+        )
+
+
+async def test_embed_content_cassette_record_then_replay(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """#508: extraction depends on embedding completing; it must be cassette-backed too."""
+
+    embed_response = SimpleNamespace(
+        embeddings=[SimpleNamespace(values=[0.1, 0.2, 0.3])],
+        usage_metadata=None,
+    )
+    recording_client = FakeClient([embed_response])
+    recorder, _ = provider(
+        settings,
+        monkeypatch,
+        client=recording_client,
+        cassette_dir=tmp_path,
+        cassette_mode="record",
+    )
+    recorded = await recorder.embed_content(
+        model="text-embedding-005",
+        texts=["Annual price adjustments are capped at 3 percent."],
+        task="RETRIEVAL_DOCUMENT",
+        output_dimensionality=3,
+    )
+    assert [list(e.values or []) for e in recorded.embeddings or []] == [[0.1, 0.2, 0.3]]
+
+    cassette_files = await asyncio.to_thread(
+        lambda: list((tmp_path / "embed_content").glob("*.json"))
+    )
+    assert len(cassette_files) == 1
+
+    replay, _ = provider(
+        settings,
+        monkeypatch,
+        client=FakeClient([]),
+        cassette_dir=tmp_path,
+        cassette_mode="replay",
+    )
+    replayed = await replay.embed_content(
+        model="text-embedding-005",
+        texts=["Annual price adjustments are capped at 3 percent."],
+        task="RETRIEVAL_DOCUMENT",
+        output_dimensionality=3,
+    )
+    assert [list(e.values or []) for e in replayed.embeddings or []] == [[0.1, 0.2, 0.3]]
+
+    # A different input text has never been recorded and must fail closed.
+    with pytest.raises(CassetteMissing):
+        await replay.embed_content(
+            model="text-embedding-005",
+            texts=["Some other clause entirely."],
+            task="RETRIEVAL_DOCUMENT",
+            output_dimensionality=3,
         )
 
 
