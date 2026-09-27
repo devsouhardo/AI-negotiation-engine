@@ -1908,6 +1908,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search Chunks
+     * @description Search the caller's non-quarantined document chunks.
+     */
+    get: operations["search_chunks_search_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/settings": {
     parameters: {
       query?: never;
@@ -3855,6 +3875,40 @@ export interface components {
     HTTPValidationError: {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
+    };
+    /**
+     * Hit
+     * @description One fused vector/keyword retrieval result.
+     */
+    Hit: {
+      /**
+       * Chunk Id
+       * Format: uuid
+       */
+      chunk_id: string;
+      document: components["schemas"]["HitDocument"];
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      document_id: string;
+      /** Page */
+      page: number | null;
+      /** Score */
+      score: number;
+      /** Text */
+      text: string;
+    };
+    /**
+     * HitDocument
+     * @description Document metadata attached to a retrieval hit.
+     */
+    HitDocument: {
+      /** Filename */
+      filename: string | null;
+      kind: components["schemas"]["DocumentKind"];
+      /** Supplier Id */
+      supplier_id: string | null;
     };
     /**
      * ImportCreate
@@ -12617,6 +12671,58 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SavingsSummary"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  search_chunks_search_get: {
+    parameters: {
+      query: {
+        q: string;
+        k?: number;
+        supplier_id?: string | null;
+        kind?: components["schemas"]["DocumentKind"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Hit"][];
         };
       };
       /** @description Validation Error */
