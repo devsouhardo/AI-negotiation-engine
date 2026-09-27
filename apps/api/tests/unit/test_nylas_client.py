@@ -20,7 +20,7 @@ def _client(handler: object) -> NylasClient:
     )
 
 
-def test_hosted_auth_url_carries_client_id_provider_and_state() -> None:
+def test_hosted_auth_url_carries_client_id_provider_state_and_readonly_scope() -> None:
     url = _client(lambda request: httpx.Response(200)).hosted_auth_url(
         redirect_uri="https://apron.tuiber.com/integrations/mailbox/callback",
         provider=MailboxProvider.GOOGLE,
@@ -34,6 +34,9 @@ def test_hosted_auth_url_carries_client_id_provider_and_state() -> None:
     assert query["provider"] == ["google"]
     assert query["state"] == ["state-token"]
     assert query["access_type"] == ["offline"]
+    # Requested per connect, so a connector configured with broader defaults
+    # (gmail.modify, calendar) never widens what APRON can do with a mailbox.
+    assert query["scope"] == ["https://www.googleapis.com/auth/gmail.readonly"]
 
 
 async def test_exchange_code_returns_grant() -> None:

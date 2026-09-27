@@ -36,6 +36,9 @@ __all__ = [
 
 _TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 _MESSAGE_PAGE_LIMIT = 50
+# The only Google scope APRON ever asks for. Sent on every connect so the grant
+# never inherits broader defaults configured on the Nylas connector.
+_GOOGLE_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 
 
 class MailboxProvider(StrEnum):
@@ -188,6 +191,8 @@ class NylasClient:
             "access_type": "offline",
             "state": state,
         }
+        if provider is MailboxProvider.GOOGLE:
+            query["scope"] = _GOOGLE_SCOPE
         if login_hint is not None:
             query["login_hint"] = login_hint
         return f"{self._api_uri}/v3/connect/auth?{urlencode(query)}"
