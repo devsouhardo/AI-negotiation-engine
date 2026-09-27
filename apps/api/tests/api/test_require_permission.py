@@ -100,3 +100,8 @@ async def test_me_permissions_lists_role_permissions(
             "review.resolve",
         ]
     }
+
+
+COVERS = [
+    "GET /me/permissions",
+]

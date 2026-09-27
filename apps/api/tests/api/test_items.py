@@ -396,3 +396,12 @@ async def test_cross_tenant_pack_confirm_404(  # noqa: PLR0913, PLR0917 -- isola
 
     assert response.status_code == 404
     assert response.json()["type"] == "not_found"
+
+
+COVERS = [
+    "POST /catalog-items",
+    "POST /items",
+    "POST /items/{item_id}/packs",
+    "POST /packs/{pack_id}/confirm",
+    "POST /suppliers",
+]

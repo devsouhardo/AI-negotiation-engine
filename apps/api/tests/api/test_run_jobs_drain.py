@@ -59,3 +59,8 @@ async def test_run_jobs_waits_for_a_job_held_by_another_worker(
         async with AsyncSession(bind=committed_engine) as session:
             await session.execute(delete(Job).where(Job.id == job_id))
             await session.commit()
+
+
+COVERS = [
+    "POST /testing/run-jobs",
+]

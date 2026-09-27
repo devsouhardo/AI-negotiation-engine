@@ -435,3 +435,5 @@ async def test_seed_gloves_rows_match_mock_values(db: AsyncSession) -> None:
 
 
 __all__: list[str] = []
+
+COVERS: list[str] = []

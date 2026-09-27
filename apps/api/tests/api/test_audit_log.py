@@ -212,3 +212,6 @@ def test_snapshot_serialises_decimal_uuid_datetime() -> None:
 def test_snapshot_rejects_secret_like_keys() -> None:
     with pytest.raises(ValueError, match="secret-like"):
         snapshot({"supplier_id": "safe", "access_token": "must-not-log"})
+
+
+COVERS: list[str] = []

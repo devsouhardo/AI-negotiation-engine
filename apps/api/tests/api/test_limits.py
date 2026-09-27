@@ -187,3 +187,8 @@ async def test_rate_limiter_fails_open_on_db_error(
         await broken_engine.dispose()
 
     assert response.status_code == 200
+
+
+COVERS = [
+    "GET /me",
+]

@@ -409,3 +409,9 @@ async def test_flag_change_audited(
     assert audit_row is not None
     assert audit_row.before is not None and audit_row.before["do_not_cite"] is True
     assert audit_row.after is not None and audit_row.after["do_not_cite"] is False
+
+
+COVERS = [
+    "PATCH /suppliers/{supplier_id}",
+    "POST /suppliers",
+]

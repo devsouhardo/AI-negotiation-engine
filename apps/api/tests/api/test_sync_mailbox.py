@@ -237,3 +237,6 @@ async def test_a_temporary_failure_leaves_the_connection_connected(
         stored = await scoped.get(MailboxConnection, mailbox_id)
     assert stored is not None
     assert stored.status == MailboxStatus.CONNECTED.value
+
+
+COVERS: list[str] = []

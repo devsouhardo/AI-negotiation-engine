@@ -161,3 +161,8 @@ async def test_get_document_columns_returns_not_found_for_invisible_document(
 
     assert response.status_code == 404
     assert response.json()["type"] == "not_found"
+
+
+COVERS = [
+    "GET /documents/{document_id}/columns",
+]

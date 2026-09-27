@@ -311,3 +311,6 @@ async def test_audit_row_per_purge(db: AsyncSession) -> None:
         audit.after == {"storage_key": document.storage_key, "size": 128}
         for audit, document in zip(audits, documents, strict=False)
     )
+
+
+COVERS: list[str] = []

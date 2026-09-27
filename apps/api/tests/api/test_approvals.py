@@ -681,3 +681,13 @@ async def test_approve_without_a_note_leaves_reason_blank(
     body = approve.json()
     assert body["status"] == "approved"
     assert body["reason"] == ""
+
+
+COVERS = [
+    "GET /me",
+    "POST /approvals/{approval_id}/approve",
+    "POST /approvals/{approval_id}/reject",
+    "POST /negotiations/{negotiation_id}/draft",
+    "POST /negotiations/{negotiation_id}/submit",
+    "PUT /policy",
+]

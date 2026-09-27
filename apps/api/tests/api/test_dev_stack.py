@@ -113,3 +113,6 @@ def test_minio_buckets_exist() -> None:
     bucket_names = {bucket["Name"] for bucket in client.list_buckets()["Buckets"]}
 
     assert {"apron", "apron-test"}.issubset(bucket_names)
+
+
+COVERS: list[str] = []

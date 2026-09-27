@@ -151,3 +151,10 @@ async def test_other_tenant_item_404(  # noqa: PLR0913, PLR0917 -- isolation fix
 
     assert response.status_code == 404
     assert response.json()["type"] == "not_found"
+
+
+COVERS = [
+    "GET /items/{item_id}",
+    "POST /items",
+    "PUT /items/{item_id}",
+]

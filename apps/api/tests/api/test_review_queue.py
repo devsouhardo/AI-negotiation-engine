@@ -245,3 +245,11 @@ async def test_cross_tenant_404(
     )
 
     assert response.status_code == 404
+
+
+COVERS = [
+    "GET /review",
+    "GET /review/{item_id}",
+    "POST /review/{item_id}/dismiss",
+    "POST /review/{item_id}/resolve",
+]

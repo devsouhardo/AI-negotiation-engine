@@ -337,3 +337,10 @@ async def test_seed_summary_matches_mock_figures(
     assert body["asked"] == "31400.000000"
     assert body["agreed"] == "12900.000000"
     assert body["realized"] == "6150.000000"
+
+
+COVERS = [
+    "GET /savings/by",
+    "GET /savings/events.csv",
+    "GET /savings/summary",
+]

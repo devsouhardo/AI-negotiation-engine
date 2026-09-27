@@ -25,6 +25,7 @@ export function SetupEmail(): ReactElement {
 
   const settings = useQuery({
     queryKey: ["settings"],
+    enabled: admin,
     queryFn: async () => {
       const { data } = await apiClient.GET("/settings", {});
       return data ?? null;
@@ -71,7 +72,7 @@ export function SetupEmail(): ReactElement {
   const ingestAddress =
     settings.data?.ingest_address ??
     settings.data?.ingest_key ??
-    (settings.isError ? "not available" : "");
+    (settings.isError || !admin ? "not available" : "");
 
   // Primary row state derivation
   let primaryStatus: TierRowStatus = "pending";

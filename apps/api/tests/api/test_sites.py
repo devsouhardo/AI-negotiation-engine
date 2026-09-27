@@ -241,3 +241,10 @@ async def test_buyer_cannot_create_site_403(
 
     assert response.status_code == 403
     assert response.json()["type"] == "forbidden"
+
+
+COVERS = [
+    "GET /sites",
+    "POST /sites",
+    "PUT /settings",
+]

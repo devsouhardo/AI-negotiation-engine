@@ -354,3 +354,6 @@ async def test_unknown_sender_does_not_auto_create_supplier(
         )
         assert final_supplier_count == initial_supplier_count
         assert final_contact_count == initial_contact_count
+
+
+COVERS: list[str] = []

@@ -322,3 +322,12 @@ async def test_rls_policy_exists(db: AsyncSession) -> None:
 
     assert "supplier_tenant_isolation" in policies
     assert "supplier_contact_tenant_isolation" in policies
+
+
+COVERS = [
+    "GET /suppliers",
+    "GET /suppliers/{supplier_id}",
+    "PATCH /suppliers/{supplier_id}",
+    "POST /suppliers",
+    "POST /suppliers/{supplier_id}/contacts",
+]

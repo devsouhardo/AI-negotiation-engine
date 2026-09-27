@@ -282,3 +282,6 @@ async def test_no_direct_state_assignment_outside_fsm() -> None:
                     offenders.append(f"{path}:{node.lineno}")
 
     assert offenders == []
+
+
+COVERS: list[str] = []

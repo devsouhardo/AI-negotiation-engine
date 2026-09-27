@@ -263,3 +263,9 @@ async def test_cross_tenant_isolation(
         assert rows == []
     finally:
         await _delete_committed_tenant(engine, tenant_a.id)
+
+
+COVERS = [
+    "GET /policy",
+    "PUT /policy",
+]

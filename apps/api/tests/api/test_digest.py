@@ -438,3 +438,12 @@ async def test_preview_json_and_send_test(
     assert again.status_code == 429, again.text
     assert again.json()["type"] == "rate_limited"
     assert len(fake_resend.calls) == 1
+
+
+COVERS = [
+    "GET /digest/preview",
+    "GET /digest/preview/json",
+    "GET /me/digest",
+    "POST /digest/send-test",
+    "PUT /me/digest",
+]

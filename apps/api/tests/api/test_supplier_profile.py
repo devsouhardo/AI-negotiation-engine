@@ -345,3 +345,8 @@ async def test_profile_under_300ms_on_seed(
 
     assert result.supplier.name == "Apex Packaging Co"
     assert elapsed < 0.3
+
+
+COVERS = [
+    "GET /suppliers/{supplier_id}/profile",
+]

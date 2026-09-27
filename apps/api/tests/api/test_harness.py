@@ -89,3 +89,6 @@ async def test_client_reaches_healthz(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+COVERS: list[str] = []

@@ -239,3 +239,9 @@ async def test_buyer_cannot_export_or_delete_403(
     )
     assert export_response.status_code == 403
     assert delete_response.status_code == 403
+
+
+COVERS = [
+    "POST /tenant/delete",
+    "POST /tenant/export",
+]

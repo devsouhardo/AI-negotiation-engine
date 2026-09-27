@@ -375,3 +375,8 @@ async def test_pipeline_endpoint_reports_stage_status(
     body = response.json()
     assert body["document_id"] == str(document.id)
     assert body["pipeline"]["parse"]["status"] == "completed"
+
+
+COVERS = [
+    "GET /documents/{document_id}/pipeline",
+]

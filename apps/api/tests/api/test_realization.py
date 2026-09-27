@@ -378,3 +378,5 @@ async def test_seed_inv_9012_realizes_se_80(db: AsyncSession) -> None:
 
 
 __all__: list[str] = []
+
+COVERS: list[str] = []

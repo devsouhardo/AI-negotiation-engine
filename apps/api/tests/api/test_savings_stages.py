@@ -386,3 +386,6 @@ async def test_amounts_independent_identified_not_recomputed(db: AsyncSession) -
     assert opportunity.identified_savings == Decimal("5000.00")
     assert savings_event.identified_savings == IDENTIFIED_SAVINGS
     assert count == 1
+
+
+COVERS: list[str] = []

@@ -319,3 +319,10 @@ async def test_validate_against_document(
 
     assert bad_response.status_code == 200
     assert bad_response.json()["ok"] is False
+
+
+COVERS = [
+    "GET /import-mappings/{mapping_id}",
+    "POST /import-mappings",
+    "POST /import-mappings/validate",
+]

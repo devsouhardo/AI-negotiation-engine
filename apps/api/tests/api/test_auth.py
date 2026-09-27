@@ -298,3 +298,8 @@ async def test_unknown_kid_refetches_jwks_once(
     assert valid_response.status_code == 200
     assert unknown_response.status_code == 401
     assert len(calls) == 2
+
+
+COVERS = [
+    "GET /me",
+]

@@ -143,3 +143,6 @@ async def test_sync_schedules_upserts_code_list(
     assert row is not None
     assert row.schedule == "0 2 * * *"
     assert row.tenant_fanout is False
+
+
+COVERS: list[str] = []

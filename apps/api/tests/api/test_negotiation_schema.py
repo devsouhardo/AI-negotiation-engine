@@ -364,3 +364,5 @@ async def test_rls_filters_all_four_tables(
 
 
 __all__ = []
+
+COVERS: list[str] = []

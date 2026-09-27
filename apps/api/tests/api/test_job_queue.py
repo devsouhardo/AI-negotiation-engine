@@ -209,3 +209,6 @@ def test_rls_exempt_entry_present_with_reason() -> None:
     assert [fields for fields in lines if fields and fields[0] == "job"] == [
         ["job", "worker dequeues across tenants; handlers open with_tenant themselves"]
     ]
+
+
+COVERS: list[str] = []

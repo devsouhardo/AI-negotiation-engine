@@ -174,12 +174,15 @@ describe("email setup screen", () => {
     const buyerView = renderWithQuery(<SetupEmail />);
     await screen.findByText("Google mailbox connector");
     expect(screen.queryByRole("button", { name: /connect/i })).toBeNull();
+    expect(mocks.GET).not.toHaveBeenCalledWith("/settings", {});
     buyerView.unmount();
 
+    mocks.GET.mockClear();
     mocks.role = "admin";
     renderWithQuery(<SetupEmail />);
     await screen.findByText("Google mailbox connector");
     expect(screen.getByRole("button", { name: /connect/i })).toBeInTheDocument();
+    expect(mocks.GET).toHaveBeenCalledWith("/settings", {});
   });
 
   it("copy field falls back when clipboard unavailable", async () => {

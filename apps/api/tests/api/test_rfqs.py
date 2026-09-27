@@ -186,3 +186,11 @@ async def test_cross_tenant_rfq_404(
 
     assert response.status_code == 404
     assert response.json()["type"] == "not_found"
+
+
+COVERS = [
+    "GET /rfqs/{rfq_id}",
+    "POST /items",
+    "POST /rfqs",
+    "POST /rfqs/{rfq_id}/lines",
+]

@@ -77,3 +77,8 @@ async def test_version_route(version_client: httpx.AsyncClient) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert re.fullmatch(r"\d+\.\d+\.\d+", payload["version"])
+
+
+COVERS = [
+    "GET /version",
+]

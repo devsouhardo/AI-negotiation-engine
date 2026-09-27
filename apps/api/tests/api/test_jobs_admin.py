@@ -270,3 +270,10 @@ async def test_cleanup_deletes_only_old_done_jobs(db: AsyncSession) -> None:
     assert old_done.id not in remaining_ids
     assert recent_done.id in remaining_ids
     assert old_dead.id in remaining_ids
+
+
+COVERS = [
+    "GET /jobs",
+    "GET /jobs/{job_id}",
+    "POST /jobs/{job_id}/retry",
+]

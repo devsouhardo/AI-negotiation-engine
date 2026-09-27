@@ -944,7 +944,7 @@ export interface paths {
     };
     /**
      * List Mailboxes
-     * @description List the tenant's mailbox connections, newest first.
+     * @description List the tenant's mailbox connections, newest first, even when sync is disabled.
      */
     get: operations["list_mailboxes_mailboxes_get"];
     put?: never;

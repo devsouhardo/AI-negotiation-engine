@@ -386,3 +386,5 @@ async def test_evidence_rows_created_per_constraint(db: AsyncSession) -> None:
 
 
 __all__: list[str] = []
+
+COVERS: list[str] = []

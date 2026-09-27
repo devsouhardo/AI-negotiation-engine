@@ -758,3 +758,8 @@ async def test_redraft_allowed_from_ask_drafted(
 
 
 __all__: list[str] = []
+
+COVERS = [
+    "POST /negotiations/{negotiation_id}/draft",
+    "POST /negotiations/{negotiation_id}/submit",
+]

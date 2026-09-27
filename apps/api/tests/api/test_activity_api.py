@@ -276,3 +276,11 @@ async def test_out_of_range_query_values_are_422_not_500(
         response = await client.get(url, headers=headers)
         assert response.status_code == 422, (url, response.text)
         assert response.headers["content-type"].startswith("application/problem+json")
+
+
+COVERS = [
+    "GET /activity/audit",
+    "GET /activity/runs",
+    "GET /activity/runs/{run_id}",
+    "GET /activity/tools",
+]

@@ -233,3 +233,6 @@ async def _any_user_id(engine: AsyncEngine) -> uuid.UUID:
         user_id = await session.scalar(select(AppUser.id).limit(1))
     assert user_id is not None
     return user_id
+
+
+COVERS: list[str] = []

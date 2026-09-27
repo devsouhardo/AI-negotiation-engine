@@ -226,3 +226,6 @@ async def test_batching_respects_configured_limit(
 def test_dims_mismatch_fails_startup(settings: Settings) -> None:
     with pytest.raises(ValidationError, match="AI_EMBED_DIMS"):
         Settings.model_validate(settings.model_dump() | {"AI_EMBED_DIMS": 768})
+
+
+COVERS: list[str] = []

@@ -376,3 +376,8 @@ async def test_404_and_422(
     neither = await client.get("/compare", headers=headers)
     assert neither.status_code == 422
     assert neither.json()["type"] == "validation_error"
+
+
+COVERS = [
+    "GET /compare",
+]

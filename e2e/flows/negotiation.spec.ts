@@ -295,6 +295,7 @@ test.describe("negotiation", () => {
     // in a draft written while Apex may be cited. That draft's request (baseline, calc and quote
     // evidence lines) has no recorded draft_ask cassette, so locally the draft call fails with
     // CassetteMissing (500). Needs that cassette recorded, then this runs as written.
+    test.fixme(true, "no draft_ask cassette for an ask citing the Apex baseline with do-not-cite off (#477)");
     const negotiation = new NegotiationPage(buyer);
     const apexToggle = admin.getByLabel("Do not cite Apex Packaging Co");
     type Supplier = { id: string; name: string; do_not_cite: boolean };

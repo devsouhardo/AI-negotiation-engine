@@ -330,3 +330,10 @@ async def test_cross_tenant_404(
     )
 
     assert response.status_code == 404
+
+
+COVERS = [
+    "GET /negotiations/{negotiation_id}",
+    "POST /negotiations/{negotiation_id}/target",
+    "POST /opportunities/{opportunity_id}/negotiate",
+]

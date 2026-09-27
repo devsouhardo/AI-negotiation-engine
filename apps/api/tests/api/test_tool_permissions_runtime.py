@@ -285,3 +285,6 @@ async def test_injected_text_never_dispatches(
     assert {action.tool for action in actions} <= {"classify_document"}
     assert denied == []
     assert sent == 0
+
+
+COVERS: list[str] = []

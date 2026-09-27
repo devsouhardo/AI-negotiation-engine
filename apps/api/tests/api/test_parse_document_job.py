@@ -113,3 +113,6 @@ async def test_job_idempotent_on_rerun(db: AsyncSession, monkeypatch: pytest.Mon
         )
 
     assert review_count == 1
+
+
+COVERS: list[str] = []

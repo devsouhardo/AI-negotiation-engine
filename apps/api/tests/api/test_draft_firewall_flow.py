@@ -496,3 +496,10 @@ async def test_audit_per_check(
 
 
 __all__: list[str] = []
+
+COVERS = [
+    "POST /negotiations/{negotiation_id}/draft/recheck",
+    "POST /negotiations/{negotiation_id}/submit",
+    "POST /review/{item_id}/resolve",
+    "PUT /negotiations/{negotiation_id}/draft",
+]

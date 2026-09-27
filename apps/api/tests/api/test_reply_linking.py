@@ -272,3 +272,5 @@ async def test_supplier_match_ignores_stale_sent_message(db: AsyncSession) -> No
 
 
 __all__: list[str] = []
+
+COVERS: list[str] = []

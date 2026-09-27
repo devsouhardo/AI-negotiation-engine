@@ -168,3 +168,5 @@ async def test_refusal_routes_to_review(db: AsyncSession, monkeypatch: pytest.Mo
 
 
 __all__: list[str] = []
+
+COVERS: list[str] = []

@@ -32,3 +32,6 @@ async def test_csp_report_not_in_openapi_schema(client: httpx.AsyncClient) -> No
     response = await client.get("/openapi.json")
 
     assert "/csp-report" not in response.json()["paths"]
+
+
+COVERS: list[str] = []

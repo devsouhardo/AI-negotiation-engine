@@ -175,3 +175,6 @@ async def test_store_is_idempotent(db: AsyncSession) -> None:
             .where(Job.name == "parse_document", Job.tenant_id == tenant.id)
         )
         assert job_count == 1
+
+
+COVERS: list[str] = []

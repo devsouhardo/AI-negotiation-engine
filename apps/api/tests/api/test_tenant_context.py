@@ -219,3 +219,6 @@ async def test_dependency_uses_principal_tenant(
     assert response.status_code == 200
     # tenant_b's membership exists and stays invisible: the policy read app.tenant_id.
     assert response.json() == [str(tenant_a.id)]
+
+
+COVERS: list[str] = []

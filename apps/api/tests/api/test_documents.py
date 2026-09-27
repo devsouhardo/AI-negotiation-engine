@@ -278,3 +278,9 @@ async def test_vector_column_accepts_1024_dims_and_rejects_others(db: AsyncSessi
         )
         with pytest.raises(StatementError, match="1024"):
             await db.flush()
+
+
+COVERS = [
+    "DELETE /documents/{document_id}",
+    "GET /documents",
+]

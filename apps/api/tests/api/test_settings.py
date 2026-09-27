@@ -397,3 +397,9 @@ async def test_get_settings_returns_formatted_ingest_key(
     expected_address = f"in+{tenant.ingest_key}@{settings.INBOUND_EMAIL_DOMAIN}"
     assert body.get("ingest_key") == expected_address
     assert body.get("ingest_address") == expected_address
+
+
+COVERS = [
+    "GET /settings",
+    "PUT /settings",
+]

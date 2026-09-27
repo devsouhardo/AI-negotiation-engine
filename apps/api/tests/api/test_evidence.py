@@ -543,3 +543,8 @@ async def test_delete_source_with_evidence_fails(db: AsyncSession) -> None:
                 text("DELETE FROM contract_constraint WHERE id = :id"), {"id": constraint.id}
             )
     await db.rollback()
+
+
+COVERS = [
+    "GET /evidence/{evidence_id}",
+]

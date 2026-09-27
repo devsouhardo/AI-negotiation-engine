@@ -117,3 +117,6 @@ async def test_probes_absent_from_openapi(client: httpx.AsyncClient) -> None:
     paths = response.json()["paths"]
     assert "/healthz" not in paths
     assert "/readyz" not in paths
+
+
+COVERS: list[str] = []

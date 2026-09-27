@@ -431,3 +431,6 @@ async def test_result_persisted_on_message(db: AsyncSession) -> None:
     assert persisted.firewall_result is not None
     assert persisted.firewall_result["ok"] is True
     assert persisted.status == "draft"
+
+
+COVERS: list[str] = []

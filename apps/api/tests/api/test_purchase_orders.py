@@ -278,3 +278,11 @@ async def test_cross_tenant_get_404(  # noqa: PLR0913, PLR0917 -- RLS fixture wi
 
     assert response.status_code == 404
     assert response.json()["type"] == "not_found"
+
+
+COVERS = [
+    "GET /purchase-orders",
+    "GET /purchase-orders/{order_id}",
+    "POST /purchase-orders",
+    "POST /suppliers",
+]

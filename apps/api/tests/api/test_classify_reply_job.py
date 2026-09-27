@@ -324,3 +324,7 @@ async def test_manual_classification_action_applies(
 
 
 __all__: list[str] = []
+
+COVERS = [
+    "POST /review/{item_id}/resolve",
+]

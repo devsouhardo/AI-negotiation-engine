@@ -352,3 +352,8 @@ async def test_cross_tenant_404(  # noqa: PLR0913, PLR0917 -- RLS fixture wiring
             app.dependency_overrides[get_session] = original_override
 
     assert response.status_code == 404
+
+
+COVERS = [
+    "GET /imports/{import_run_id}",
+]

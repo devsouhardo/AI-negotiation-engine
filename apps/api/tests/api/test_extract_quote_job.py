@@ -328,3 +328,6 @@ async def test_other_kinds_still_route_to_review(
     assert document.status == DocumentStatus.REVIEW.value
     [review] = await _rows(db, tenant, ReviewItem)
     assert review.reason == "extractor_not_implemented"
+
+
+COVERS: list[str] = []

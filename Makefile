@@ -90,7 +90,7 @@ check:
 	@$(MAKE) lint
 
 check-api:
-	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests
+	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests && uv run mypy scripts/check_api_coverage.py && uv run python scripts/check_api_coverage.py
 
 check-web:
 	@if [ -f apps/web/tsconfig.json ]; then pnpm -C apps/web run check && pnpm -C apps/web run check:api-types; else echo "web: skipped, no tsconfig yet"; fi

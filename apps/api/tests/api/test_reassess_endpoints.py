@@ -147,3 +147,9 @@ async def test_accept_counter_records_written_reference(
     assert accepted_message.classification is not None
     assert accepted_message.classification["written_confirmation"] is True
     assert accepted_message.classification["written_confirmation_reference"] == str(message.id)
+
+
+COVERS = [
+    "POST /negotiations/{negotiation_id}/accept-counter",
+    "POST /negotiations/{negotiation_id}/reassess",
+]

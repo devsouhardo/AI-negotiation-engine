@@ -518,3 +518,9 @@ async def test_seed_scan_creates_expected_set(
         gloves_row.currency,
     )
     assert gloves_row.identified_savings == expected_savings
+
+
+COVERS = [
+    "GET /opportunities/{opportunity_id}",
+    "POST /opportunities/{opportunity_id}/dismiss",
+]

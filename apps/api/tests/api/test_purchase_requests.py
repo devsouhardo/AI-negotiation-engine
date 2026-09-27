@@ -158,3 +158,9 @@ async def test_line_quantity_zero_422(
 
     assert response.status_code == 422
     assert response.json()["type"] == "validation_error"
+
+
+COVERS = [
+    "PATCH /purchase-requests/{request_id}",
+    "POST /purchase-requests",
+]

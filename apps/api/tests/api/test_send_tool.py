@@ -378,3 +378,9 @@ def test_only_send_tool_imports_a_send_function() -> None:
                     offenders.append(f"{path}:{node.lineno}")
 
     assert offenders == []
+
+
+COVERS = [
+    "POST /negotiations/{negotiation_id}/mark-sent",
+    "POST /negotiations/{negotiation_id}/send",
+]

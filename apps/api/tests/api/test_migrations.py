@@ -82,3 +82,6 @@ def test_no_pending_autogenerate_diff(alembic_config: Config) -> None:
 def test_readyz_uses_shared_engine() -> None:
     assert "asyncpg.connect" not in Path(health.__file__).read_text()
     assert "get_engine" in Path(health.__file__).read_text()
+
+
+COVERS: list[str] = []

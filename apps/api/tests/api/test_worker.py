@@ -336,3 +336,6 @@ async def test_heartbeat_row_written(engine: AsyncEngine) -> None:
                 delete(WorkerHeartbeat).where(WorkerHeartbeat.worker_id == worker.worker_id)
             )
             await cleanup.commit()
+
+
+COVERS: list[str] = []

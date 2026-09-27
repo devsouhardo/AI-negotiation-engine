@@ -818,3 +818,10 @@ async def test_unparseable_file_marks_failed(db: AsyncSession, storage: Storage)
 
     assert run.status == ImportStatus.FAILED.value
     assert run.error is not None
+
+
+COVERS = [
+    "POST /documents",
+    "POST /import-mappings",
+    "POST /imports",
+]

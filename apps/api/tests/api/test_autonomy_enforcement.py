@@ -196,3 +196,11 @@ async def test_level_change_audited_admin_only(
     assert rows[0].before == {"autonomy_level": 1}
     assert rows[0].after == {"autonomy_level": 0}
     assert rows[0].actor_type == "user"
+
+
+COVERS = [
+    "GET /policy",
+    "POST /negotiations/{negotiation_id}/reassess",
+    "POST /negotiations/{negotiation_id}/send",
+    "PUT /settings",
+]

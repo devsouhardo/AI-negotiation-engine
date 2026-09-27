@@ -276,3 +276,6 @@ async def test_seed_scores_within_expected_bands(db: AsyncSession) -> None:
     assert scores["Nordic Labels AB"] is not None
     assert scores["Delta Gloves GmbH"] is not None
     assert scores["Nordic Labels AB"] > scores["Delta Gloves GmbH"]
+
+
+COVERS: list[str] = []

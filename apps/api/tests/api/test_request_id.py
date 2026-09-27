@@ -102,3 +102,8 @@ async def test_access_log_has_duration_and_status(client: httpx.AsyncClient) -> 
     assert access_event["status"] == 404
     assert isinstance(access_event["duration_ms"], float)
     assert "?" not in str(access_event["path"])
+
+
+COVERS = [
+    "GET /version",
+]

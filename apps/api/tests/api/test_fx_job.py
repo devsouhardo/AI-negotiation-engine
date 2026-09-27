@@ -88,3 +88,8 @@ async def test_override_put_requires_admin_and_validates_currency(
     assert admin.status_code == 200
     assert admin.json()["currency"] == "SEK"
     assert admin.json()["rate_to_base"] == "0.09650000"
+
+
+COVERS = [
+    "PUT /fx/overrides/{currency}",
+]

@@ -710,3 +710,8 @@ async def test_refuses_in_production(
     session, tenant = seeded_session
     with pytest.raises(SeedRefused, match="production"):
         await seed_tenant(tenant.slug, session=session, env="production")
+
+
+COVERS = [
+    "GET /policy",
+]

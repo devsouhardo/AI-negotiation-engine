@@ -160,9 +160,8 @@ async def callback(
 async def list_mailboxes(
     _: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    __: Annotated[NylasClient, Depends(nylas_client)],
 ) -> list[MailboxConnection]:
-    """List the tenant's mailbox connections, newest first."""
+    """List the tenant's mailbox connections, newest first, even when sync is disabled."""
 
     return list(
         (

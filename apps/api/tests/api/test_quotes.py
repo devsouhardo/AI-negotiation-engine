@@ -627,3 +627,14 @@ async def test_cross_tenant_quote_404(
 
     assert response.status_code == 404
     assert response.json()["type"] == "not_found"
+
+
+COVERS = [
+    "GET /quotes",
+    "GET /quotes/{quote_id}",
+    "PATCH /quotes/{quote_id}",
+    "POST /items",
+    "POST /quotes",
+    "POST /rfqs",
+    "POST /suppliers",
+]

@@ -391,3 +391,9 @@ async def test_get_ingest_stats_returns_counts_for_current_tenant(
     assert body_after["manual_forward_count_this_month"] == 1
     assert body_after["email_count_this_month"] == 1
     assert body_after["total_count_this_month"] == 1
+
+
+COVERS = [
+    "GET /ingest/stats",
+    "POST /ingest/email",
+]

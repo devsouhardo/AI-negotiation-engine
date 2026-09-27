@@ -415,3 +415,6 @@ async def test_display_name_not_used_for_attribution(db: AsyncSession) -> None:
         # Domain wins: Supplier B is returned, not Supplier A
         assert attributed is not None
         assert attributed.id == supplier_b.id
+
+
+COVERS: list[str] = []

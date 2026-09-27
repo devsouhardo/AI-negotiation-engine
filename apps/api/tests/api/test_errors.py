@@ -159,3 +159,6 @@ async def test_openapi_declares_problem_responses(client: httpx.AsyncClient) -> 
             assert responses["5XX"]["content"]["application/problem+json"]["schema"] == {
                 "$ref": "#/components/schemas/ProblemDetails"
             }
+
+
+COVERS: list[str] = []

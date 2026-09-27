@@ -501,3 +501,7 @@ async def test_audit_and_evidence_refs(
 
 
 __all__: list[str] = []
+
+COVERS = [
+    "POST /negotiations/{negotiation_id}/close",
+]

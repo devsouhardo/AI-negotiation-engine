@@ -293,3 +293,11 @@ async def test_unauthenticated_401(client: httpx.AsyncClient) -> None:
     )
 
     assert response.status_code == 401
+
+
+COVERS = [
+    "GET /settings",
+    "POST /documents",
+    "POST /uploads",
+    "PUT /settings",
+]

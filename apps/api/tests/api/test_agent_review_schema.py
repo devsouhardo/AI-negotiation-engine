@@ -275,3 +275,6 @@ async def test_rls_on_all_three_tables(
     assert list(runs) == [tenant_a.id]
     assert list(actions) == [tenant_a.id]
     assert list(reviews) == [tenant_a.id]
+
+
+COVERS: list[str] = []

@@ -51,3 +51,8 @@ async def test_dry_run_reports_the_ask_failing_a_lower_concession_limit(
     async with with_tenant(db, tenant_id):
         policy = await get_or_create_policy(db, tenant_id)
     assert policy.max_concession_pct == Decimal("12")
+
+
+COVERS = [
+    "POST /policy/dry-run",
+]

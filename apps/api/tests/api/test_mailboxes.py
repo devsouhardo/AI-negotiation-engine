@@ -170,6 +170,21 @@ async def test_routes_404_feature_disabled_when_flag_off(
 
 
 @pytest.mark.asyncio
+async def test_list_mailboxes_returns_empty_when_nylas_disabled(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "disabled-list", TenantIds.first)
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    response = await client.get("/mailboxes", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
 async def test_connect_returns_hosted_auth_url(
     nylas_client_app: httpx.AsyncClient,
     db: AsyncSession,
@@ -422,3 +437,12 @@ async def test_rls_policy_exists(db: AsyncSession) -> None:
     }
 
     assert "mailbox_connection_tenant_isolation" in policies
+
+
+COVERS = [
+    "DELETE /mailboxes/{mailbox_id}",
+    "GET /mailboxes",
+    "PATCH /mailboxes/{mailbox_id}",
+    "POST /mailboxes/callback",
+    "POST /mailboxes/connect",
+]

@@ -171,3 +171,8 @@ async def test_compare_item_without_history_reports_no_baseline(
         async with with_tenant(session, tenant.id):
             await session.execute(delete(CanonicalItem).where(CanonicalItem.id == item_id))
             await session.commit()
+
+
+COVERS = [
+    "GET /compare",
+]

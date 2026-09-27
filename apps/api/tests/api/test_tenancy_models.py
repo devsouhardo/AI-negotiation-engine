@@ -275,3 +275,6 @@ async def test_membership_rls_hides_other_tenant(session: AsyncSession, database
             await connection.rollback()
     finally:
         await probe_engine.dispose()
+
+
+COVERS: list[str] = []
