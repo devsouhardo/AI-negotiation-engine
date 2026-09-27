@@ -36,6 +36,13 @@ class ReviewStatus(StrEnum):
     DISMISSED = "dismissed"
 
 
+class ReviewAudience(StrEnum):
+    """Who a review item is assigned to."""
+
+    BUYER = "buyer"
+    ADMIN = "admin"
+
+
 class ReviewItem(TenantMixin, TimestampMixin, Base):
     """A typed uncertainty that must be resolved or dismissed by a human."""
 
@@ -58,6 +65,12 @@ class ReviewItem(TenantMixin, TimestampMixin, Base):
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dedupe_key: Mapped[str] = mapped_column(Text, nullable=False)
+    audience: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default=ReviewAudience.BUYER,
+        server_default=ReviewAudience.BUYER.value,
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -68,6 +81,10 @@ class ReviewItem(TenantMixin, TimestampMixin, Base):
             f"status IN ({', '.join(repr(status.value) for status in ReviewStatus)})",
             name="valid_status",
         ),
+        CheckConstraint(
+            f"audience IN ({', '.join(repr(a.value) for a in ReviewAudience)})",
+            name="valid_audience",
+        ),
         UniqueConstraint(
             "tenant_id",
             "dedupe_key",
@@ -77,4 +94,4 @@ class ReviewItem(TenantMixin, TimestampMixin, Base):
     )
 
 
-__all__ = ["ReviewItem", "ReviewKind", "ReviewStatus"]
+__all__ = ["ReviewAudience", "ReviewItem", "ReviewKind", "ReviewStatus"]

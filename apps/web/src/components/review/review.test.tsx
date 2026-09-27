@@ -36,6 +36,7 @@ function item(
     resolved_by: null,
     resolved_at: null,
     dedupe_key: `${kind}:item:${subjectId}`,
+    audience: "buyer",
     created_at: "2026-09-14T00:00:00Z",
     updated_at: "2026-09-14T00:00:00Z",
     age_days: 1,
