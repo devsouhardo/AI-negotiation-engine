@@ -1,0 +1,14 @@
+Dear Supplier,
+
+{{ tenant_name }} requests a quote for the item(s) below.
+
+{% for line in lines %}{{ loop.index }}. {{ line.name }}, quantity {{ line.quantity }} {{ line.unit }}{% if line.site %}, site {{ line.site }}{% endif %}
+{% endfor %}
+{% if due_at %}Needed by: {{ due_at }}
+
+{% endif %}For each line, please state: unit price, pack size, tax treatment, currency, incoterm, payment terms, and quote validity period.
+
+Reference: {{ reference }}
+
+Regards,
+{{ tenant_name }}

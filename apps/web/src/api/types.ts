@@ -1616,6 +1616,26 @@ export interface paths {
     patch: operations["patch_purchase_request_purchase_requests__request_id__patch"];
     trace?: never;
   };
+  "/purchase-requests/{request_id}/rfq": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Rfq From Purchase Request
+     * @description Turn a purchase request into an RFQ, with one draft per selected supplier.
+     */
+    post: operations["create_rfq_from_purchase_request_purchase_requests__request_id__rfq_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/quotes": {
     parameters: {
       query?: never;
@@ -1808,6 +1828,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/rfqs/{rfq_id}/drafts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Rfq Drafts
+     * @description List every supplier draft an RFQ has, each with a fresh ``mailto:``.
+     */
+    get: operations["list_rfq_drafts_rfqs__rfq_id__drafts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/rfqs/{rfq_id}/lines": {
     parameters: {
       query?: never;
@@ -1822,6 +1862,26 @@ export interface paths {
      * @description Add a line to an existing RFQ.
      */
     post: operations["add_line_rfqs__rfq_id__lines_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/rfqs/{rfq_id}/mark-sent": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Mark Rfq Sent
+     * @description Record the buyer's own confirmation that they sent every draft.
+     */
+    post: operations["mark_rfq_sent_rfqs__rfq_id__mark_sent_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -6302,6 +6362,59 @@ export interface components {
       purchase_request_id?: string | null;
       /** Title */
       title: string;
+    };
+    /**
+     * RfqDraftOut
+     * @description One supplier draft, with its ``mailto:`` recomputed at read time.
+     */
+    RfqDraftOut: {
+      /** Body */
+      body: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Mailto Url */
+      mailto_url: string | null;
+      /**
+       * Rfq Id
+       * Format: uuid
+       */
+      rfq_id: string;
+      /** Status */
+      status: string;
+      /** Subject */
+      subject: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /** To */
+      to: string;
+    };
+    /**
+     * RfqFromPurchaseRequestCreate
+     * @description Fields accepted when turning a purchase request into an RFQ.
+     */
+    RfqFromPurchaseRequestCreate: {
+      /** Needed By */
+      needed_by?: string | null;
+      /** Notes */
+      notes?: string | null;
+      /** Supplier Ids */
+      supplier_ids?: string[];
     };
     /**
      * RfqLineCreate
@@ -11867,6 +11980,59 @@ export interface operations {
       };
     };
   };
+  create_rfq_from_purchase_request_purchase_requests__request_id__rfq_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RfqFromPurchaseRequestCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   list_quotes_quotes_get: {
     parameters: {
       query?: {
@@ -12485,6 +12651,55 @@ export interface operations {
       };
     };
   };
+  list_rfq_drafts_rfqs__rfq_id__drafts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        rfq_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqDraftOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   add_line_rfqs__rfq_id__lines_post: {
     parameters: {
       query?: never;
@@ -12507,6 +12722,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RfqLineOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  mark_rfq_sent_rfqs__rfq_id__mark_sent_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        rfq_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RfqOut"];
         };
       };
       /** @description Validation Error */

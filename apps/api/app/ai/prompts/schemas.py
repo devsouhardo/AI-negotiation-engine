@@ -56,4 +56,21 @@ class Draft(BaseModel):
     claims: list[Claim] = Field(default_factory=list)
 
 
-__all__ = ["Claim", "ClaimOperation", "Draft", "PingResponse", "ReplyClassification"]
+class RfqWording(BaseModel):
+    """One polite paragraph rephrasing the buyer's RFQ notes, with no number of its own.
+
+    ``app/rules/rfq_wording_checks.py`` is what verifies that: every digit
+    sequence in ``body`` must already be in the notes the model was given.
+    """
+
+    body: str
+
+
+__all__ = [
+    "Claim",
+    "ClaimOperation",
+    "Draft",
+    "PingResponse",
+    "ReplyClassification",
+    "RfqWording",
+]

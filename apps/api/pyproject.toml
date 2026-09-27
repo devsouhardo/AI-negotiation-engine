@@ -15,6 +15,7 @@ dependencies = [
   "defusedxml",
   "fastapi",
   "httpx",
+  "jinja2",
   "openpyxl",
   "pyjwt[crypto]",
   "pydantic-settings",
