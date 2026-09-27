@@ -6,6 +6,7 @@ import { Api, ingestEmail, unique } from "../helpers/api";
 import { memberIdByEmail, organizationIdByName, setOrganizationRole } from "../helpers/auth";
 import { account, env } from "../helpers/env";
 import { DocumentsPage } from "./pages/documents";
+import { MappingPage } from "./pages/mapping";
 
 // The things real users do that happy paths miss. Tests in this file share the seeded Harbor Fresh tenant in
 // order (the file starts from a reseed); the Nordic tenant (otherAdmin) is only read, never written.
@@ -163,8 +164,42 @@ test.describe("edge cases", () => {
       expect((await buyerApi.json<Negotiation>("GET", `/negotiations/${negotiation.id}`)).state).toBe("WAITING_APPROVAL");
     });
 
-    test("refresh in the middle of the mapping screen keeps the mapping draft", async () => {
-      test.fixme(true, "the mapping screen holds its column map in component state only; nothing persists a draft across a reload, and no issue specified that it should (#478)");
+    test("refresh in the middle of the mapping screen keeps the mapping draft", async ({ admin }) => {
+      const documents = new DocumentsPage(admin);
+      const mapping = new MappingPage(admin);
+      const invoiceCsv = path.join(FIXTURES, "invoice_meridian_0420.csv");
+
+      await documents.goto();
+      const documentId = await documents.upload(invoiceCsv);
+      await documents.waitForMapRedirect();
+      await expect(admin).toHaveURL(new RegExp(`/documents/${documentId}/map$`));
+
+      await admin.getByLabel("Template").selectOption("invoice");
+      await mapping.mapColumn("invoice_number", "Invoice Number");
+      await mapping.mapColumn("issued_at", "Invoice Date");
+      await mapping.mapColumn("supplier_name", "Vendor");
+      await mapping.mapColumn("description", "Description");
+      await mapping.mapColumn("quantity", "Qty");
+      await mapping.mapColumn("unit_price", "Rate");
+      await mapping.mapColumn("currency", "Currency");
+      await mapping.chooseTaxConvention("exclusive");
+      const mappingName = "Draft persistence test mapping";
+      await mapping.setMappingName(mappingName);
+      await expect(admin.getByRole("button", { name: /^start import$/i })).toBeEnabled();
+
+      await admin.reload();
+
+      await expect(admin.getByLabel("Template")).toHaveValue("invoice");
+      await expect(admin.getByLabel("Map invoice_number", { exact: true })).toHaveValue("Invoice Number");
+      await expect(admin.getByLabel("Map issued_at", { exact: true })).toHaveValue("Invoice Date");
+      await expect(admin.getByLabel("Map supplier_name", { exact: true })).toHaveValue("Vendor");
+      await expect(admin.getByLabel("Map description", { exact: true })).toHaveValue("Description");
+      await expect(admin.getByLabel("Map quantity", { exact: true })).toHaveValue("Qty");
+      await expect(admin.getByLabel("Map unit_price", { exact: true })).toHaveValue("Rate");
+      await expect(admin.getByLabel("Map currency", { exact: true })).toHaveValue("Currency");
+      await expect(admin.getByRole("radio", { name: /^exclusive\b/i })).toBeChecked();
+      await expect(admin.getByLabel("Mapping name")).toHaveValue(mappingName);
+      await expect(admin.getByRole("button", { name: /^start import$/i })).toBeEnabled();
     });
 
     test("browser back from a linked screen returns to the list with the same filters", async ({ buyer, buyerApi }) => {

@@ -12,6 +12,11 @@ import {
   type TaxConvention,
 } from "@/components/mapping/TaxConventionChoice";
 import { apiClient } from "@/lib/apiClient";
+import {
+  clearMappingDraft,
+  readMappingDraft,
+  writeMappingDraft,
+} from "@/lib/mappingDraft";
 
 export const Route = createFileRoute("/documents/$id/map")({
   component: MappingPage,
@@ -42,13 +47,20 @@ export function MappingScreen({
   documentId,
 }: MappingScreenProps): ReactElement {
   const navigate = useNavigate();
-  const [template, setTemplate] = useState<Template>("po");
-  const [columnMap, setColumnMap] = useState<Record<string, string>>({});
+  const restoredDraft = readMappingDraft(documentId);
+  const [template, setTemplate] = useState<Template>(
+    restoredDraft?.template ?? "po",
+  );
+  const [columnMap, setColumnMap] = useState<Record<string, string>>(
+    restoredDraft?.columnMap ?? {},
+  );
   const [taxConvention, setTaxConvention] = useState<TaxConvention | null>(
-    null,
+    restoredDraft?.taxConvention ?? null,
   );
   const [selectedMappingId, setSelectedMappingId] = useState("");
-  const [mappingName, setMappingName] = useState("Purchase order mapping");
+  const [mappingName, setMappingName] = useState(
+    restoredDraft?.mappingName ?? "Purchase order mapping",
+  );
   const [suggested, setSuggested] = useState(false);
   const [templateRequiredTargets, setTemplateRequiredTargets] = useState<
     ReadonlyArray<string>
@@ -118,6 +130,15 @@ export function MappingScreen({
   useEffect(() => {
     document.title = "Map document · APRON";
   }, []);
+
+  useEffect(() => {
+    writeMappingDraft(documentId, {
+      template,
+      columnMap,
+      taxConvention,
+      mappingName,
+    });
+  }, [documentId, template, columnMap, taxConvention, mappingName]);
 
   useEffect(() => {
     if (validationQuery.data === undefined) return;
@@ -271,6 +292,7 @@ export function MappingScreen({
       if (response.data === undefined) {
         throw new Error("No import run returned");
       }
+      clearMappingDraft(documentId);
       // TODO(#197): Navigate to the documents list and highlight this import once that route exists.
       await navigate({ to: "/documents/upload" });
     } catch (error) {
