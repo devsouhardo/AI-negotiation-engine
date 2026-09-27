@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.guard import current_tenant_id
 from app.jobs.queue import enqueue, rerun_key
 from app.jobs.registry import job
+from app.models.enums import LineType
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.tenant_settings import TenantSettings
@@ -53,7 +54,10 @@ async def _load_rows(session: AsyncSession, payload: dict[str, object]) -> list[
     observation_query = select(PriceObservation).where(
         PriceObservation.canonical_item_id.is_not(None)
     )
-    quote_query = select(QuoteLine).where(QuoteLine.canonical_item_id.is_not(None))
+    quote_query = select(QuoteLine).where(
+        QuoteLine.canonical_item_id.is_not(None),
+        QuoteLine.line_type == LineType.GOODS.value,
+    )
     all_pending = payload.get("all_pending") is True
     observation_ids: list[UUID] | None = None
     if "observation_ids" in payload:

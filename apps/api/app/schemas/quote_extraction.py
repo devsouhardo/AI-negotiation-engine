@@ -10,7 +10,7 @@ in ``app/rules`` can share it without importing the model layer.
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 QuotedUnit = Literal["each", "box", "case", "roll", "L", "kg", "pack", "other"]
 TaxIncluded = Literal["true", "false", "unknown"]
@@ -99,6 +99,17 @@ class ExtractedLine(BaseModel):
     confidence: int = Field(ge=0, le=100)
     evidence: SpanRef
     field_spans: list[FieldSpan] = Field(default_factory=list)
+    _meta: dict[str, object] = PrivateAttr(default_factory=dict)
+
+    @property
+    def meta(self) -> dict[str, object]:
+        """Application provenance kept outside the model's supplier-facing schema."""
+
+        return self._meta
+
+    @meta.setter
+    def meta(self, value: dict[str, object]) -> None:
+        self._meta = dict(value)
 
 
 class _Header(BaseModel):

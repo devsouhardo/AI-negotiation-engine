@@ -98,7 +98,7 @@ class _Keep:
     price: Decimal
 
 
-def _keep_or_skip(
+def _keep_or_skip(  # noqa: PLR0911 -- each missing ledger fact has its own reason
     line_no: int, line: ExtractedLine, header_currency: str | None, *, needs_quantity: bool
 ) -> _Keep | Skipped:
     currency = line.currency or header_currency
@@ -111,8 +111,16 @@ def _keep_or_skip(
         return Skipped(line_no, "currency_unresolved")
     if price is None:
         return Skipped(line_no, "price_unresolved")
+    if line.line_type == "goods" and price <= 0:
+        return Skipped(line_no, "goods_price_not_positive")
     if needs_quantity and parse_decimal(line.quantity) is None:
         return Skipped(line_no, "quantity_missing")
+    if line.line_type == "goods":
+        # A tiered quote often states only its minimum priced quantity; that is
+        # the quantity basis available for a per-order freight allocation.
+        quantity = parse_decimal(line.quantity) or parse_decimal(line.min_quantity)
+        if quantity is None or quantity <= 0:
+            return Skipped(line_no, "goods_quantity_missing")
     return _Keep(line_no, line, line.quoted_unit, currency, price)
 
 
@@ -195,7 +203,8 @@ async def persist_quote(
             quoted_unit=kept.unit,
             pack_name=line.pack_description,
             pack_qty_claimed=parse_decimal(line.pack_quantity),
-            quantity=parse_decimal(line.quantity),
+            quantity=parse_decimal(line.quantity)
+            or parse_decimal(_text(line, extraction, "min_quantity")),
             min_quantity=parse_decimal(_text(line, extraction, "min_quantity")),
             currency=kept.currency,
             tax_included=_tax_included(line, extraction),
@@ -214,6 +223,7 @@ async def persist_quote(
                 "char_end": line.evidence.char_end,
             },
             extraction_confidence=Decimal(line.confidence) / _HUNDRED,
+            meta=line.meta,
         )
         session.add(row)
         await session.flush()
@@ -261,6 +271,7 @@ async def persist_invoice(
             line_type=LineType(line.line_type),
             tax_included=_tax_included(line, extraction),
             tax_rate=_fraction(_text(line, extraction, "tax_rate")),
+            meta=line.meta,
         )
         session.add(row)
         await session.flush()

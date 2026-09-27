@@ -180,6 +180,12 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
     evidence_span: Mapped[str | None] = mapped_column(Text, nullable=True)
     evidence_offsets: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     extraction_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
+    meta: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
     normalized_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
@@ -287,6 +293,7 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
         evidence_span: str | None = None,
         evidence_offsets: dict[str, object] | None = None,
         extraction_confidence: Decimal | None = None,
+        meta: dict[str, object] | None = None,
     ) -> Self:
         """Build a quote line with an application-generated UUID.
 
@@ -328,6 +335,7 @@ class QuoteLine(TenantMixin, TimestampMixin, Base):
             evidence_span=evidence_span,
             evidence_offsets=evidence_offsets,
             extraction_confidence=extraction_confidence,
+            meta=meta or {},
         )
 
 

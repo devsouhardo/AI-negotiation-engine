@@ -17,7 +17,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     desc,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TenantMixin, TimestampMixin, uuid7
@@ -117,6 +119,12 @@ class InvoiceLine(TenantMixin, TimestampMixin, Base):
     tax_included: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
     site_id: Mapped[UUID | None] = mapped_column(ForeignKey("site.id"), nullable=True, index=True)
+    meta: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
     catalog_item: Mapped[CatalogItem | None] = relationship()
@@ -160,6 +168,7 @@ class InvoiceLine(TenantMixin, TimestampMixin, Base):
         tax_included: bool | None = None,
         tax_rate: Decimal | None = None,
         site_id: UUID | None = None,
+        meta: dict[str, object] | None = None,
     ) -> Self:
         """Build an invoice line with an application-generated UUID."""
 
@@ -177,6 +186,7 @@ class InvoiceLine(TenantMixin, TimestampMixin, Base):
             tax_included=tax_included,
             tax_rate=tax_rate,
             site_id=site_id,
+            meta=meta or {},
         )
 
 

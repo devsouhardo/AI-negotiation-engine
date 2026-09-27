@@ -28,6 +28,7 @@ from app.models.review import ReviewKind
 from app.rules.quote_checks import post_check, settle
 from app.schemas.quote_extraction import Extraction, PageText
 from app.services import quote_ingest
+from app.services.line_classification import classify_lines
 from app.services.review import route_to_review
 
 type Extractor[E: Extraction] = Callable[[Provider, Document, list[PageText]], Awaitable[E]]
@@ -65,13 +66,14 @@ async def _review(
     )
 
 
-async def _run[E: Extraction](
+async def _run[E: Extraction](  # noqa: PLR0913 -- extraction and classification seams are explicit
     session: AsyncSession,
     document: Document,
     payload: dict[str, object],
     *,
     extract: Extractor[E],
     persist: Persister[E],
+    classify_line_types: bool = False,
 ) -> None:
     pages = [
         PageText(number=page.number, text=page.text)
@@ -81,7 +83,8 @@ async def _run[E: Extraction](
         await _review(session, document, payload, "no_text")
         return
     try:
-        proposal = await extract(_provider(session), document, pages)
+        provider = _provider(session)
+        proposal = await extract(provider, document, pages)
     except ModelRefused:
         await _review(session, document, payload, "model_refused")
         return
@@ -102,6 +105,9 @@ async def _run[E: Extraction](
     if not settled.lines:
         await _review(session, document, payload, "no_lines")
         return
+    if classify_line_types:
+        await classify_lines(session, provider, settled.lines, subject_id=document.id)
+        document.meta = {**document.meta, "extraction": settled.model_dump(mode="json")}
     supplier_id = await quote_ingest.resolve_supplier(session, document, settled.supplier_name)
     if supplier_id is None:
         await _review(session, document, payload, "supplier_unresolved")
@@ -159,7 +165,12 @@ async def extract_quote_job(session: AsyncSession, payload: dict[str, object]) -
     document = await _document_to_extract(session, payload, "extract_quote")
     if document is not None:
         await _run(
-            session, document, payload, extract=extract_quote, persist=quote_ingest.persist_quote
+            session,
+            document,
+            payload,
+            extract=extract_quote,
+            persist=quote_ingest.persist_quote,
+            classify_line_types=True,
         )
 
 
@@ -200,7 +211,12 @@ async def extract_document(session: AsyncSession, payload: dict[str, object]) ->
         return
     if document.kind == DocumentKind.QUOTE.value:
         await _run(
-            session, document, payload, extract=extract_quote, persist=quote_ingest.persist_quote
+            session,
+            document,
+            payload,
+            extract=extract_quote,
+            persist=quote_ingest.persist_quote,
+            classify_line_types=True,
         )
         return
     if document.kind == DocumentKind.INVOICE.value:

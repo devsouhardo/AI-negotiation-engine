@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
+from app.models.enums import LineType
 from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
@@ -167,7 +168,10 @@ async def _latest_quote_per_supplier(
             select(QuoteLine, Supplier)
             .join(SupplierQuote, SupplierQuote.id == QuoteLine.supplier_quote_id)
             .join(Supplier, Supplier.id == SupplierQuote.supplier_id)
-            .where(QuoteLine.canonical_item_id == canonical_item_id)
+            .where(
+                QuoteLine.canonical_item_id == canonical_item_id,
+                QuoteLine.line_type == LineType.GOODS.value,
+            )
             .order_by(SupplierQuote.supplier_id, SupplierQuote.quoted_at.desc())
         )
     ).all()

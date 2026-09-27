@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
 from app.jobs.queue import enqueue, rerun_key
+from app.models.enums import LineType
 from app.models.fx import FxOverride, FxRate
 from app.models.item import CanonicalItem, ItemPack
 from app.models.job import Job
@@ -99,6 +100,18 @@ async def normalize_row(
     base_ccy: str,
 ) -> NormalizedPrice | Unresolved:
     """Normalize and persist one observation or quote line using pure rules."""
+
+    if isinstance(row, QuoteLine) and row.line_type != LineType.GOODS.value:
+        blocked = Unresolved(reasons=("line_type_not_goods",))
+        row.normalized_unit_price = None
+        row.normalization_status = "unresolved"
+        row.assumptions = []
+        row.unresolved_reasons = list(blocked.reasons)
+        row.confidence = "unverified"
+        row.normalized_at = datetime.now(UTC)
+        row.stale = False
+        _write_detail(row)
+        return blocked
 
     line, pack, _ = await _line_input(session, row)
     result = normalize(line, pack, fx, base_ccy)
@@ -217,7 +230,10 @@ async def _matching_ids(
     observation_filters: list[ColumnElement[bool]] = [
         PriceObservation.canonical_item_id.is_not(None)
     ]
-    quote_filters: list[ColumnElement[bool]] = [QuoteLine.canonical_item_id.is_not(None)]
+    quote_filters: list[ColumnElement[bool]] = [
+        QuoteLine.canonical_item_id.is_not(None),
+        QuoteLine.line_type == LineType.GOODS.value,
+    ]
     if canonical_item_id is not None:
         observation_filters.append(PriceObservation.canonical_item_id == canonical_item_id)
         quote_filters.append(QuoteLine.canonical_item_id == canonical_item_id)

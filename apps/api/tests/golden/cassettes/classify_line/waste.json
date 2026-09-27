@@ -1,0 +1,1 @@
+{"model":"<redacted>","request_hash":"a91fab438943558a171c381c7dfd823a5b92ff0ba43982740d1e91c0f9bab90c","response":{"finish_reason":"STOP","parsed":[{"index":0,"line_type":"other","confidence":0.94}],"usage":{"input_tokens":0,"output_tokens":0}}}

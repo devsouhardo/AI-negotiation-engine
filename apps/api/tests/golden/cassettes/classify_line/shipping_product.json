@@ -1,0 +1,1 @@
+{"model":"<redacted>","request_hash":"9afd21a78f61093bd0d5251bd22317d538245c849066f5c49cdb970db4183d10","response":{"finish_reason":"STOP","parsed":[{"index":0,"line_type":"freight","confidence":0.96}],"usage":{"input_tokens":0,"output_tokens":0}}}

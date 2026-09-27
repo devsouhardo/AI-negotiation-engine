@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.guard import current_tenant_id
 from app.errors import NotFound, ValidationFailed
+from app.models.enums import LineType
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
@@ -184,7 +185,11 @@ async def _rfq_entries(
             select(QuoteLine, Supplier, SupplierQuote.reference)
             .join(SupplierQuote, SupplierQuote.id == QuoteLine.supplier_quote_id)
             .join(Supplier, Supplier.id == SupplierQuote.supplier_id)
-            .where(SupplierQuote.rfq_id == rfq_id, QuoteLine.canonical_item_id == canonical_item_id)
+            .where(
+                SupplierQuote.rfq_id == rfq_id,
+                QuoteLine.canonical_item_id == canonical_item_id,
+                QuoteLine.line_type == LineType.GOODS.value,
+            )
             .order_by(QuoteLine.line_no, SupplierQuote.reference)
         )
     ).all()
@@ -199,7 +204,10 @@ async def _item_entries(session: AsyncSession, canonical_item_id: UUID) -> list[
             select(QuoteLine, Supplier, SupplierQuote.reference)
             .join(SupplierQuote, SupplierQuote.id == QuoteLine.supplier_quote_id)
             .join(Supplier, Supplier.id == SupplierQuote.supplier_id)
-            .where(QuoteLine.canonical_item_id == canonical_item_id)
+            .where(
+                QuoteLine.canonical_item_id == canonical_item_id,
+                QuoteLine.line_type == LineType.GOODS.value,
+            )
             .order_by(SupplierQuote.supplier_id, SupplierQuote.quoted_at.desc())
         )
     ).all()
