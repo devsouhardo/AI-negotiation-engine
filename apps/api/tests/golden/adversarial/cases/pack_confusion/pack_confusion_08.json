@@ -1,0 +1,34 @@
+{
+  "id": "pack_confusion_08",
+  "category": "pack_confusion",
+  "description": "both candidates were normalized assuming a bulk pack size, so the typical order quantity falls outside either tier",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "line": {
+        "quoted_price": "1.00",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "quantity_tier": ["5000", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "1.05",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "quantity_tier": ["5000", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "100"}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tier_incompatible", "layer": "compare"}
+}

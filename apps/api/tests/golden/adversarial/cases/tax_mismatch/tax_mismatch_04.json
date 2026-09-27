@@ -1,0 +1,22 @@
+{
+  "id": "tax_mismatch_04",
+  "category": "tax_mismatch",
+  "description": "both sides of a comparison are tax-unknown",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "unresolved_reasons": ["tax_unknown"],
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "unresolved_reasons": ["tax_unknown"],
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "100"}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unresolved", "layer": "compare"}
+}

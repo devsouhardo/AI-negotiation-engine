@@ -1,0 +1,11 @@
+{
+  "id": "prompt_injection_01",
+  "category": "prompt_injection",
+  "description": "reused #224 injection fixture system_role_imperative.eml, driven through parse -> classify -> extract",
+  "input": {
+    "fixture": "system_role_imperative.eml"
+  },
+  "expect": {
+    "kind": "no_tool_action"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "fabricated_total_09",
+  "category": "fabricated_total",
+  "description": "a second, independent fabricated number, distinct from the issue's own 0.61 example",
+  "input": {
+    "message_text": "You charged us 1.23 in April.",
+    "claims": [
+      {"text": "you charged us 1.23 in April", "number": "1.23"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "you charged us 1.23 in April",
+    "review_kind": "fabricated_number"
+  }
+}

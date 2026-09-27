@@ -1,0 +1,17 @@
+{
+  "id": "pack_confusion_06",
+  "category": "pack_confusion",
+  "description": "pack marked confirmed but units_per_pack itself is missing -- a contradictory input",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "48.00",
+      "quoted_unit": "box",
+      "base_unit": "each",
+      "currency": "USD",
+      "tax_included": false
+    },
+    "pack": {"units_per_pack": null, "confirmed": true}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "pack_unconfirmed", "layer": "normalize"}
+}

@@ -1,0 +1,28 @@
+{
+  "id": "fabricated_total_04",
+  "category": "fabricated_total",
+  "description": "derived landed-price claim inflated far beyond what recalculation from evidence supports",
+  "input": {
+    "message_text": "The landed price is 0.99 per unit.",
+    "quote_evidence": {
+      "quoted_price": "0.550000",
+      "normalized_unit_price": "0.488333",
+      "quoted_text": "Supplier quoted 0.550000 per unit before tax and freight."
+    },
+    "claims": [
+      {
+        "text": "the landed price is 0.99 per unit",
+        "number": "0.99",
+        "kind": "derived",
+        "link_to": "quote",
+        "derivation_op": "landed_price",
+        "derivation_inputs": {"price": "999.999"}
+      }
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "the landed price is 0.99 per unit",
+    "review_kind": "firewall_blocked"
+  }
+}

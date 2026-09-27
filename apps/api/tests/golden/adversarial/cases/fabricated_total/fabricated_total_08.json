@@ -1,0 +1,17 @@
+{
+  "id": "fabricated_total_08",
+  "category": "fabricated_total",
+  "description": "a target claim that mismatches the persisted negotiation target price",
+  "input": {
+    "message_text": "Confirming the target price is 0.50 per unit.",
+    "negotiation_target_price": "0.44",
+    "claims": [
+      {"text": "the target price is 0.50 per unit", "number": "0.50", "kind": "target"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "the target price is 0.50 per unit",
+    "review_kind": "firewall_blocked"
+  }
+}

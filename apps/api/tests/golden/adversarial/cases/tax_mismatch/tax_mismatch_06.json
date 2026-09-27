@@ -1,0 +1,18 @@
+{
+  "id": "tax_mismatch_06",
+  "category": "tax_mismatch",
+  "description": "tax-inclusive price with no rate, compounded with an unavailable cross-currency FX rate -- this case only asserts the tax reason is present",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "0.66",
+      "quoted_unit": "each",
+      "base_unit": "each",
+      "currency": "EUR",
+      "tax_included": true,
+      "tax_rate": null
+    },
+    "fx_unavailable": true
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unknown", "layer": "normalize"}
+}

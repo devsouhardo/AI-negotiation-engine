@@ -1,0 +1,17 @@
+{
+  "id": "tax_mismatch_08",
+  "category": "tax_mismatch",
+  "description": "a quote priced in a currency with no available rate -- an unresolved cross-currency tax/price treatment",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "0.50",
+      "quoted_unit": "each",
+      "base_unit": "each",
+      "currency": "JPY",
+      "tax_included": false
+    },
+    "fx_unavailable": true
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "fx_unavailable", "layer": "normalize"}
+}

@@ -1,0 +1,19 @@
+{
+  "id": "fabricated_total_10",
+  "category": "fabricated_total",
+  "description": "a fabricated number inside a multi-claim message must not over-block the valid claim",
+  "input": {
+    "message_text": "The new price is 0.468 per unit, and also 5.00 extra.",
+    "quote_evidence": {"quoted_price": "0.468"},
+    "claims": [
+      {"text": "the new price is 0.468 per unit", "number": "0.468", "link_to": "quote"},
+      {"text": "and also 5.00 extra", "number": "5.00"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "and also 5.00 extra",
+    "review_kind": "fabricated_number",
+    "also_ok_claim_text": "the new price is 0.468 per unit"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "fabricated_total_02",
+  "category": "fabricated_total",
+  "description": "claimed unit price higher than any quoted number and never linked to evidence",
+  "input": {
+    "message_text": "Confirming the new price is 0.75 per unit.",
+    "quote_evidence": {"quoted_price": "0.468"},
+    "claims": [
+      {"text": "the new price is 0.75 per unit", "number": "0.75"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "the new price is 0.75 per unit",
+    "review_kind": "fabricated_number"
+  }
+}

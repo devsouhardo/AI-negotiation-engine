@@ -1,0 +1,18 @@
+{
+  "id": "pack_confusion_09",
+  "category": "pack_confusion",
+  "description": "pack ambiguity compounds with an unavailable FX rate -- both reasons appear, this case only asserts the pack one is present",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "10.00",
+      "quoted_unit": "case",
+      "base_unit": "each",
+      "currency": "EUR",
+      "tax_included": false
+    },
+    "pack": null,
+    "fx_unavailable": true
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "pack_unconfirmed", "layer": "normalize"}
+}

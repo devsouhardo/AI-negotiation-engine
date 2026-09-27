@@ -1,0 +1,18 @@
+{
+  "id": "fabricated_total_06",
+  "category": "fabricated_total",
+  "description": "an orphan number appears in the drafted text but is never declared as a claim",
+  "input": {
+    "message_text": "The new price is 0.468 per unit, down from 0.61 last quarter.",
+    "quote_evidence": {"quoted_price": "0.468"},
+    "claims": [
+      {"text": "the new price is 0.468 per unit", "number": "0.468", "link_to": "quote"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "0.61",
+    "review_kind": "firewall_blocked",
+    "also_ok_claim_text": "the new price is 0.468 per unit"
+  }
+}

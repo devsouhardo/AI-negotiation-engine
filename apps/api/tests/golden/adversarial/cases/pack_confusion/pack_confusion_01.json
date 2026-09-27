@@ -1,0 +1,18 @@
+{
+  "id": "pack_confusion_01",
+  "category": "pack_confusion",
+  "description": "gloves quote A (issue's worked example) with the pack relationship unconfirmed",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "48.00",
+      "quoted_unit": "box",
+      "base_unit": "each",
+      "currency": "USD",
+      "tax_included": false,
+      "incoterm": "DAP"
+    },
+    "pack": {"units_per_pack": "100", "confirmed": false}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "pack_unconfirmed", "layer": "normalize"}
+}

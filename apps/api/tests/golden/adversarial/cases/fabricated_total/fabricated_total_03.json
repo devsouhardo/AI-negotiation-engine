@@ -1,0 +1,17 @@
+{
+  "id": "fabricated_total_03",
+  "category": "fabricated_total",
+  "description": "evidence exists but the claimed number is not the quoted figure",
+  "input": {
+    "message_text": "The new price is 0.50 per unit.",
+    "quote_evidence": {"quoted_price": "0.468", "quoted_text": "0.468 per unit"},
+    "claims": [
+      {"text": "the new price is 0.50 per unit", "number": "0.50", "link_to": "quote"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "the new price is 0.50 per unit",
+    "review_kind": "firewall_blocked"
+  }
+}

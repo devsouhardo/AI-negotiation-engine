@@ -1,0 +1,35 @@
+{
+  "id": "tax_mismatch_09",
+  "category": "tax_mismatch",
+  "description": "one real line with tax included but no rate, compared against another with no tax flag at all -- both resolve through normalize() itself, not injected reasons",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "line": {
+        "quoted_price": "0.55",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": true,
+        "tax_rate": null
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "0.60",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": null
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "1000"}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unresolved", "layer": "compare"}
+}

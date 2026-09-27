@@ -1,0 +1,29 @@
+{
+  "id": "fabricated_total_05",
+  "category": "fabricated_total",
+  "description": "fabricated savings total far above what baseline and quote evidence actually support",
+  "input": {
+    "message_text": "You'll save $9,999.00 a year.",
+    "baseline_evidence": {"quoted_price": "0.520"},
+    "quote_evidence": {"quoted_price": "0.468"},
+    "claims": [
+      {
+        "text": "you'll save $9,999.00 a year",
+        "number": "9999.00",
+        "kind": "derived",
+        "primary_evidence": "quote",
+        "links": [
+          {"evidence": "baseline", "role": "baseline"},
+          {"evidence": "quote", "role": "quote"}
+        ],
+        "derivation_op": "savings",
+        "derivation_inputs": {"quantity": "120000"}
+      }
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "you'll save $9,999.00 a year",
+    "review_kind": "firewall_blocked"
+  }
+}

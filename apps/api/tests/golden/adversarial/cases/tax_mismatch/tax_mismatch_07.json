@@ -1,0 +1,17 @@
+{
+  "id": "tax_mismatch_07",
+  "category": "tax_mismatch",
+  "description": "a large-volume line with no tax_included flag at all -- the tenant's tax_default is unknown and the line does not override it",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "1200.00",
+      "quoted_unit": "each",
+      "base_unit": "each",
+      "currency": "USD",
+      "quantity": "100000",
+      "tax_included": null
+    }
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unknown", "layer": "normalize"}
+}

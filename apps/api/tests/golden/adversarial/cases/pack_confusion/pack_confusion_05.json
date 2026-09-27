@@ -1,0 +1,36 @@
+{
+  "id": "pack_confusion_05",
+  "category": "pack_confusion",
+  "description": "unit-price ratio just under the 10x threshold must still compare -- proves the ratio rule has a real boundary",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "line": {
+        "quoted_price": "100.00",
+        "quoted_unit": "case",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "pack": {"units_per_pack": "100", "confirmed": true},
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "99.00",
+        "quoted_unit": "ctn",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "pack": {"units_per_pack": "10", "confirmed": true},
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "1000"}
+  },
+  "expect": {"kind": "comparable", "landed_a": "1.000000", "landed_b": "9.900000"}
+}

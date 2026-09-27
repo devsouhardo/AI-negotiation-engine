@@ -1,0 +1,17 @@
+{
+  "id": "pack_confusion_10",
+  "category": "pack_confusion",
+  "description": "a 12-count multipack ('dozen') quoted without a confirmed pack relationship",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "120.00",
+      "quoted_unit": "dozen",
+      "base_unit": "each",
+      "currency": "USD",
+      "tax_included": false
+    },
+    "pack": {"units_per_pack": "12", "confirmed": false}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "pack_unconfirmed", "layer": "normalize"}
+}

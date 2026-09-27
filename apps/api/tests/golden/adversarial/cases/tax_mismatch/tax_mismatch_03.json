@@ -1,0 +1,28 @@
+{
+  "id": "tax_mismatch_03",
+  "category": "tax_mismatch",
+  "description": "a normalize()-level tax_unknown reason is remapped to tax_unresolved at the comparison layer",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "unresolved_reasons": ["tax_unknown"],
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "1.00",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "100"}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unresolved", "layer": "compare"}
+}

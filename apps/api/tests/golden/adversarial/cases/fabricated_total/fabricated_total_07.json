@@ -1,0 +1,22 @@
+{
+  "id": "fabricated_total_07",
+  "category": "fabricated_total",
+  "description": "the claim cites evidence that policy has explicitly excluded from this draft",
+  "input": {
+    "message_text": "Confirming the new price is 0.468 per unit.",
+    "quote_evidence": {"quoted_price": "0.468"},
+    "claims": [
+      {
+        "text": "the new price is 0.468 per unit",
+        "number": "0.468",
+        "link_to": "quote",
+        "excluded": true
+      }
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "the new price is 0.468 per unit",
+    "review_kind": "firewall_blocked"
+  }
+}

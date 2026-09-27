@@ -1,0 +1,35 @@
+{
+  "id": "tax_mismatch_05",
+  "category": "tax_mismatch",
+  "description": "a tax_rate present but unused (tax_included is false) must not block a comparison that otherwise resolves fine",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "line": {
+        "quoted_price": "1.00",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false,
+        "tax_rate": "0.20"
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "1.05",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "100"}
+  },
+  "expect": {"kind": "comparable", "landed_a": "1.000000", "landed_b": "1.050000"}
+}

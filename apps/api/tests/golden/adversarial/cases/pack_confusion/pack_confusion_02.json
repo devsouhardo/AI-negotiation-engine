@@ -1,0 +1,17 @@
+{
+  "id": "pack_confusion_02",
+  "category": "pack_confusion",
+  "description": "pack relationship entirely missing where quoted and base units differ",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "10.00",
+      "quoted_unit": "case",
+      "base_unit": "each",
+      "currency": "USD",
+      "tax_included": false
+    },
+    "pack": null
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "pack_unconfirmed", "layer": "normalize"}
+}

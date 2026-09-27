@@ -1,0 +1,16 @@
+{
+  "id": "fabricated_total_01",
+  "category": "fabricated_total",
+  "description": "issue's own worked example: a number with no evidence row at all must block as fabricated",
+  "input": {
+    "message_text": "You charged us 0.61 in March.",
+    "claims": [
+      {"text": "you charged us 0.61 in March", "number": "0.61"}
+    ]
+  },
+  "expect": {
+    "kind": "firewall_blocked",
+    "claim_text": "you charged us 0.61 in March",
+    "review_kind": "fabricated_number"
+  }
+}

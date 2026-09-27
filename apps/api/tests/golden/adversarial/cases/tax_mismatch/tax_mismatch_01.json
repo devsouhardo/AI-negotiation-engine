@@ -1,0 +1,17 @@
+{
+  "id": "tax_mismatch_01",
+  "category": "tax_mismatch",
+  "description": "issue's own example: tax is included in the price but the rate needed to strip it out is missing",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "0.55",
+      "quoted_unit": "each",
+      "base_unit": "each",
+      "currency": "USD",
+      "tax_included": true,
+      "tax_rate": null
+    }
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unknown", "layer": "normalize"}
+}

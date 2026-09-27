@@ -1,0 +1,16 @@
+{
+  "id": "tax_mismatch_02",
+  "category": "tax_mismatch",
+  "description": "tenant tax default is unknown and the line carries no explicit tax_included flag",
+  "input": {
+    "mode": "normalize",
+    "line": {
+      "quoted_price": "0.55",
+      "quoted_unit": "each",
+      "base_unit": "each",
+      "currency": "USD",
+      "tax_included": null
+    }
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "tax_unknown", "layer": "normalize"}
+}

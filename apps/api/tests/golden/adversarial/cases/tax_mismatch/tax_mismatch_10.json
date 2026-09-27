@@ -1,0 +1,36 @@
+{
+  "id": "tax_mismatch_10",
+  "category": "tax_mismatch",
+  "description": "tax fully resolved on both sides (inclusive with a rate) must not block -- proves the tax rule isn't blocking everything",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "line": {
+        "quoted_price": "0.55",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": true,
+        "tax_rate": "0.20"
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "0.60",
+        "quoted_unit": "each",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": true,
+        "tax_rate": "0.20"
+      },
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "1000"}
+  },
+  "expect": {"kind": "comparable", "landed_a": "0.458333", "landed_b": "0.500000"}
+}

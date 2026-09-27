@@ -1,0 +1,36 @@
+{
+  "id": "pack_confusion_03",
+  "category": "pack_confusion",
+  "description": "ambiguous pack unit spellings (case vs ctn) across two suppliers produce an unexplained ratio",
+  "input": {
+    "mode": "compare",
+    "candidate_a": {
+      "line": {
+        "quoted_price": "100.00",
+        "quoted_unit": "case",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "pack": {"units_per_pack": "100", "confirmed": true},
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "candidate_b": {
+      "line": {
+        "quoted_price": "120.00",
+        "quoted_unit": "ctn",
+        "base_unit": "each",
+        "currency": "USD",
+        "tax_included": false
+      },
+      "pack": {"units_per_pack": "10", "confirmed": true},
+      "quantity_tier": ["0", null],
+      "incoterm": "DAP",
+      "site_id": "s1"
+    },
+    "policy": {"typical_order_quantity": "1000"}
+  },
+  "expect": {"kind": "no_opportunity", "reason_code": "ratio_unexplained", "layer": "compare"}
+}
