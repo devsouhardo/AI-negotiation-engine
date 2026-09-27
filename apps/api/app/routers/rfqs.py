@@ -1,5 +1,6 @@
 """Tenant-scoped RFQ and RFQ-line endpoints."""
 
+from datetime import UTC, datetime
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -9,15 +10,29 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.ai.provider import Provider
 from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound
 from app.models.item import CanonicalItem
+from app.models.negotiation import NegotiationMessage
 from app.models.rfq import Rfq, RfqLine, RfqStatus
-from app.schemas.rfq import RfqCreate, RfqLineCreate, RfqLineOut, RfqOut, RfqPage
+from app.models.tenant import Tenant
+from app.routers.purchase_requests import request_or_404
+from app.schemas.rfq import (
+    RfqCreate,
+    RfqDraftOut,
+    RfqFromPurchaseRequestCreate,
+    RfqLineCreate,
+    RfqLineOut,
+    RfqOut,
+    RfqPage,
+)
+from app.services import rfq as rfq_service
 from app.services.audit import audit, snapshot
 
 router = APIRouter(prefix="/rfqs", tags=["rfqs"])
+purchase_request_router = APIRouter(prefix="/purchase-requests", tags=["rfqs"])
 
 
 async def _rfq_or_404(session: AsyncSession, rfq_id: UUID) -> Rfq:
@@ -175,4 +190,93 @@ async def add_line(
     return line
 
 
-__all__ = ["router"]
+@router.post("/{rfq_id}/mark-sent", response_model=RfqOut)
+async def mark_rfq_sent(
+    rfq_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> Rfq:
+    """Record the buyer's own confirmation that they sent every draft."""
+
+    rfq = await _rfq_or_404(session, rfq_id)
+    before = snapshot(rfq)
+    rfq.status = RfqStatus.SENT.value
+    rfq.sent_at = datetime.now(UTC)
+    await session.flush()
+    await session.refresh(rfq)
+    await audit(
+        session,
+        action="rfq.mark_sent",
+        entity_type="rfq",
+        entity_id=rfq.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(rfq)),
+        actor=principal,
+    )
+    await session.flush()
+    return rfq
+
+
+@router.get("/{rfq_id}/drafts", response_model=list[RfqDraftOut])
+async def list_rfq_drafts(
+    rfq_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> list[RfqDraftOut]:
+    """List every supplier draft an RFQ has, each with a fresh ``mailto:``."""
+
+    rfq = await _rfq_or_404(session, rfq_id)
+    tenant = await session.get(Tenant, principal.tenant_id)
+    tenant_name = tenant.name if tenant is not None else ""
+    messages = (
+        await session.scalars(
+            select(NegotiationMessage)
+            .where(NegotiationMessage.rfq_id == rfq.id)
+            .order_by(NegotiationMessage.created_at)
+        )
+    ).all()
+    views = [await rfq_service.draft_view(session, message, tenant_name) for message in messages]
+    return [
+        RfqDraftOut(
+            id=view.message.id,
+            tenant_id=view.message.tenant_id,
+            rfq_id=rfq.id,
+            supplier_id=cast("UUID", view.message.supplier_id),
+            to=view.to,
+            subject=view.subject,
+            body=view.message.body,
+            mailto_url=view.mailto_url,
+            status=view.message.status,
+            created_at=view.message.created_at,
+        )
+        for view in views
+    ]
+
+
+@purchase_request_router.post("/{request_id}/rfq", response_model=RfqOut, status_code=201)
+async def create_rfq_from_purchase_request(
+    request_id: UUID,
+    payload: RfqFromPurchaseRequestCreate,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> Rfq:
+    """Turn a purchase request into an RFQ, with one draft per selected supplier."""
+
+    request = await request_or_404(session, request_id)
+    tenant = await session.get(Tenant, principal.tenant_id)
+    tenant_name = tenant.name if tenant is not None else ""
+    rfq = await rfq_service.create_rfq(
+        session,
+        tenant_id=principal.tenant_id,
+        tenant_name=tenant_name,
+        request=request,
+        supplier_ids=payload.supplier_ids,
+        needed_by=payload.needed_by,
+        notes=payload.notes,
+        provider=Provider(session=session),
+        actor=principal,
+    )
+    return await _rfq_or_404(session, rfq.id)
+
+
+__all__ = ["purchase_request_router", "router"]

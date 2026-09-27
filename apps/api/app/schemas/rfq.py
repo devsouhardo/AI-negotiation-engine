@@ -76,8 +76,37 @@ class RfqPage(BaseModel):
     offset: int
 
 
+class RfqFromPurchaseRequestCreate(NulFreeModel):
+    """Fields accepted when turning a purchase request into an RFQ."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_ids: list[UUID] = Field(default_factory=list)
+    needed_by: date | None = None
+    notes: str | None = None
+
+
+class RfqDraftOut(BaseModel):
+    """One supplier draft, with its ``mailto:`` recomputed at read time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tenant_id: UUID
+    rfq_id: UUID
+    supplier_id: UUID
+    to: str
+    subject: str
+    body: str
+    mailto_url: str | None
+    status: str
+    created_at: datetime
+
+
 __all__ = [
     "RfqCreate",
+    "RfqDraftOut",
+    "RfqFromPurchaseRequestCreate",
     "RfqLineCreate",
     "RfqLineOut",
     "RfqOut",

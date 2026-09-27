@@ -40,6 +40,7 @@ from app.routers.purchase_requests import router as purchase_requests_router
 from app.routers.quotes import router as quotes_router
 from app.routers.retention import router as retention_router
 from app.routers.review import router as review_router
+from app.routers.rfqs import purchase_request_router as rfq_from_purchase_request_router
 from app.routers.rfqs import router as rfqs_router
 from app.routers.savings import router as savings_router
 from app.routers.search import router as search_router
@@ -104,6 +105,7 @@ def register_routers(app: FastAPI, settings: Settings) -> None:
     app.include_router(metrics_router)
     app.include_router(price_observations_router)
     app.include_router(purchase_requests_router)
+    app.include_router(rfq_from_purchase_request_router)
     app.include_router(purchase_orders_router)
     app.include_router(suppliers_router)
     app.include_router(contracts_router)

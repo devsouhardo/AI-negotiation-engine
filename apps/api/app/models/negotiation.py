@@ -6,7 +6,17 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Self
 from uuid import UUID
 
-from sqlalchemy import CHAR, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, Text
+from sqlalchemy import (
+    CHAR,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -137,9 +147,13 @@ class NegotiationMessage(TenantMixin, TimestampMixin, Base):
     __tablename__ = "negotiation_message"
 
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenant.id"), index=True, nullable=False)
-    negotiation_id: Mapped[UUID] = mapped_column(
-        ForeignKey("negotiation.id", ondelete="CASCADE"), nullable=False
+    negotiation_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("negotiation.id", ondelete="CASCADE"), nullable=True
     )
+    rfq_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("rfq.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    supplier_id: Mapped[UUID | None] = mapped_column(ForeignKey("supplier.id"), nullable=True)
     round: Mapped[int] = mapped_column(Integer, nullable=False)
     direction: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
@@ -154,7 +168,7 @@ class NegotiationMessage(TenantMixin, TimestampMixin, Base):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     classification: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
 
-    negotiation: Mapped[Negotiation] = relationship(back_populates="messages")
+    negotiation: Mapped[Negotiation | None] = relationship(back_populates="messages")
     document: Mapped["Document | None"] = relationship()
 
     __table_args__ = (
@@ -170,6 +184,7 @@ class NegotiationMessage(TenantMixin, TimestampMixin, Base):
             "round",
             "direction",
         ),
+        UniqueConstraint("rfq_id", "supplier_id", name="uq_negotiation_message_rfq_supplier"),
     )
 
     @classmethod
@@ -177,7 +192,9 @@ class NegotiationMessage(TenantMixin, TimestampMixin, Base):
         cls,
         *,
         tenant_id: UUID,
-        negotiation_id: UUID,
+        negotiation_id: UUID | None = None,
+        rfq_id: UUID | None = None,
+        supplier_id: UUID | None = None,
         round: int,
         direction: str,
         status: str,
@@ -196,6 +213,8 @@ class NegotiationMessage(TenantMixin, TimestampMixin, Base):
             id=uuid7(),
             tenant_id=tenant_id,
             negotiation_id=negotiation_id,
+            rfq_id=rfq_id,
+            supplier_id=supplier_id,
             round=round,
             direction=direction,
             status=status,

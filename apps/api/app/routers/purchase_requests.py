@@ -38,7 +38,7 @@ _LEGAL_TRANSITIONS: dict[PurchaseRequestStatus, set[PurchaseRequestStatus]] = {
 }
 
 
-async def _request_or_404(session: AsyncSession, request_id: UUID) -> PurchaseRequest:
+async def request_or_404(session: AsyncSession, request_id: UUID) -> PurchaseRequest:
     request = await session.scalar(
         select(PurchaseRequest)
         .options(selectinload(PurchaseRequest.lines))
@@ -134,7 +134,7 @@ async def get_purchase_request(
 ) -> PurchaseRequest:
     """Return one tenant-visible purchase request with its lines."""
 
-    return await _request_or_404(session, request_id)
+    return await request_or_404(session, request_id)
 
 
 @router.patch("/{request_id}", response_model=PurchaseRequestOut)
@@ -146,7 +146,7 @@ async def patch_purchase_request(
 ) -> PurchaseRequest:
     """Apply one named legal status transition and audit it."""
 
-    request = await _request_or_404(session, request_id)
+    request = await request_or_404(session, request_id)
     current = PurchaseRequestStatus(request.status)
     target = PurchaseRequestStatus(payload.status)
     if target not in _LEGAL_TRANSITIONS.get(current, set()):
@@ -172,4 +172,4 @@ async def patch_purchase_request(
     return request
 
 
-__all__ = ["router"]
+__all__ = ["request_or_404", "router"]

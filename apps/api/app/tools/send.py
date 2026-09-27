@@ -42,7 +42,7 @@ from app.services import savings as savings_service
 from app.services.audit import Actor, audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 
-__all__ = ["SendResult", "mark_sent", "send_supplier_message"]
+__all__ = ["SendResult", "mailto_url", "mark_sent", "send_supplier_message"]
 
 _DECIDED_APPROVAL_STATUSES = (ApprovalStatus.APPROVED.value, ApprovalStatus.AUTO.value)
 
@@ -71,8 +71,12 @@ def _subject(negotiation: Negotiation) -> str:
     return f"Negotiation ask - ref {negotiation.id}"
 
 
-def _mailto_url(*, to: str, subject: str, body: str) -> str:
-    """Build an RFC 6068 ``mailto:`` URL with every value percent-encoded."""
+def mailto_url(*, to: str, subject: str, body: str) -> str:
+    """Build an RFC 6068 ``mailto:`` URL with every value percent-encoded.
+
+    The one encoder for a supplier-facing ``mailto:`` link (golden rule 3):
+    ``app/services/rfq.py`` imports this rather than writing a second one.
+    """
 
     query = "&".join(
         f"{name}={quote(value, safe='')}" for name, value in (("subject", subject), ("body", body))
@@ -155,6 +159,8 @@ async def send_supplier_message(
     """
 
     message = await _message_or_404(session, message_id)
+    if message.negotiation_id is None:
+        raise NotFound(f"Negotiation message {message_id} has no negotiation to send")
     negotiation = await _locked_negotiation(session, message.negotiation_id)
     idempotency_key = _idempotency_key(negotiation)
 
@@ -163,7 +169,7 @@ async def send_supplier_message(
         to = await _to_address(session, negotiation)
         return SendResult(
             mode="mailto",
-            mailto=_mailto_url(to=to, subject=_subject(negotiation), body=message.body),
+            mailto=mailto_url(to=to, subject=_subject(negotiation), body=message.body),
         )
 
     approval = await session.scalar(
@@ -178,7 +184,7 @@ async def send_supplier_message(
     _check_preconditions(negotiation, message, approval, decision)
 
     to = await _to_address(session, negotiation)
-    mailto = _mailto_url(to=to, subject=_subject(negotiation), body=message.body)
+    mailto = mailto_url(to=to, subject=_subject(negotiation), body=message.body)
 
     attempt = SendAttempt.new(
         tenant_id=negotiation.tenant_id,

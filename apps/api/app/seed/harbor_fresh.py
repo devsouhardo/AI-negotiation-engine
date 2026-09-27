@@ -373,7 +373,12 @@ ITEMS = (
             _d(value) for value in ("0.47", "0.47", "0.48", "0.49", "0.49", "0.51", "0.52", "0.52")
         ),
         "Apex Packaging Co",
-        ("Apex Packaging Co", "Meridian Supplies", "Delta Gloves GmbH"),
+        (
+            "Apex Packaging Co",
+            "Meridian Supplies",
+            "Delta Gloves GmbH",
+            "Crestline Distribution",
+        ),
     ),
     ItemSeed(
         "ITM-1002",
