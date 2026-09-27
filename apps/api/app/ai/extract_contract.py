@@ -2,7 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -13,6 +13,10 @@ from app.integrations.pdf import Page
 from app.rules.contract_checks import validate_extraction
 
 _PAGES_PER_REQUEST = 10
+# Matches app/ai/extract_quote.py's MAX_OUTPUT_TOKENS: the 4096 default leaves too
+# little room once the model's own thinking tokens are counted against it, and
+# truncates before finishing even a one-clause contract's JSON.
+MAX_OUTPUT_TOKENS = 16384
 
 
 class _Value(BaseModel):
@@ -77,9 +81,13 @@ class _ExtractedBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     clause_text: str = Field(min_length=1)
-    page: int = Field(gt=0)
+    # ge, not gt: gt/lt render as JSON Schema exclusiveMinimum/Maximum, which
+    # google-genai's Schema type has no field for and rejects outright (same
+    # extra="forbid" issue as the discriminator above); ge=1 is equivalent for
+    # a positive int.
+    page: int = Field(ge=1)
     char_start: int = Field(ge=0)
-    char_end: int = Field(gt=0)
+    char_end: int = Field(ge=1)
     confidence: Decimal = Field(ge=0, le=1)
 
 
@@ -128,7 +136,12 @@ class ConfidentialityConstraint(_ExtractedBase):
     value: ConfidentialityValue
 
 
-type ExtractedConstraint = Annotated[
+# Not a discriminated union (no Field(discriminator=...)): Pydantic would render
+# that as JSON Schema's oneOf + discriminator, which google-genai's Schema type
+# has no field for (only any_of) and rejects outright under its extra="forbid"
+# config. A plain union renders as anyOf, which Gemini's structured output
+# supports, and Pydantic still disambiguates members on their `kind` Literal.
+type ExtractedConstraint = (
     DatesConstraint
     | PricingConstraint
     | MinVolumeConstraint
@@ -137,9 +150,8 @@ type ExtractedConstraint = Annotated[
     | TerminationConstraint
     | ExclusivityConstraint
     | PriceAdjustmentConstraint
-    | ConfidentialityConstraint,
-    Field(discriminator="kind"),
-]
+    | ConfidentialityConstraint
+)
 
 
 class ContractExtraction(BaseModel):
@@ -188,6 +200,7 @@ async def extract(
             user_blocks=blocks,
             subject=subject,
             tier="pro",
+            max_output_tokens=MAX_OUTPUT_TOKENS,
             case=batch_case,
         )
         constraints.extend(result.value.constraints)
