@@ -403,3 +403,7 @@ Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-tea
 ## 2026-09-27 · #239 consolidation and payment-terms detectors · #opportunity-evidence #orchestration
 What: two parallel sonnet workers shipped #239 tests-first (pure `rules/detect_consolidation.py` and `rules/detect_terms.py`, `PaymentTermsValue` schema); coordinator fixed the spec ambiguity that quotes are never consolidation candidates, so the gloves case yields 6,000.00 only after the Crestline pack confirm and None before it. 18 tests (16 named, one parametrized), `make check` green.
 Refs: loops/opportunity-evidence/README.md, issue #239.
+
+## 2026-09-27 · #526 and #527 fixed via sonnet orchestration workers · #ops #ai #contracts #frontend
+What: two `claude-sonnet-5` workers on Run `run_da73a23acb12` shipped the user-chosen fixes: extract_contract clause offsets now derived in code from `clause_text` (refuse when not on the page) plus a relaxed golden comparison (PR #533, merged, 10/10 golden live + replay, no xfail), and a supplier picker on the contracts upload with a tenant check on `supplier_id` (PR #534, merged). Coordinator review sent back two real bugs (containment match on `frequency`, empty placeholder counted as a chosen supplier) and renamed #526 to drop an AI-tool name the title lint rejects.
+Refs: loops/issue-runner/README.md (updated), https://github.com/ledgercross-team/APRON/pull/533 (merged, #526), https://github.com/ledgercross-team/APRON/pull/534 (merged, #527).
