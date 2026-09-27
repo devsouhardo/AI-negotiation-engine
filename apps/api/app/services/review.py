@@ -1,6 +1,7 @@
 """Route uncertain pipeline outcomes to, and resolve, the review queue."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
@@ -15,7 +16,7 @@ from app.db.guard import current_tenant_id
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.jobs.queue import enqueue
 from app.models.document import Document, DocumentStatus, set_status_and_audit
-from app.models.item import ItemPack
+from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
@@ -28,6 +29,7 @@ from app.schemas.review import (
     ConfirmPackAction,
     ConfirmTaxAction,
     DiscardAction,
+    LinkItemAction,
     MarkSenderTrustedAction,
     NoticeSentAction,
     RemoveClaimAction,
@@ -51,12 +53,10 @@ async def route_to_review(  # noqa: PLR0913 -- public routing helper contract
 ) -> ReviewItem:
     """Insert or update one review item in the caller's tenant context.
 
-    ``payload`` remains part of the routing API for pipeline callers, but the
-    existing ``review_item`` table has no payload column. It is intentionally
-    not copied into ``resolution`` because that field describes a human action.
+    ``payload`` contains machine-readable context for the reviewer; the human
+    action remains separately recorded in ``resolution``.
     """
 
-    del payload
     tenant_id = current_tenant_id.get()
     if tenant_id is None:
         raise RuntimeError("route_to_review requires tenant context")
@@ -72,10 +72,11 @@ async def route_to_review(  # noqa: PLR0913 -- public routing helper contract
             reason=reason,
             dedupe_key=key,
             audience=audience,
+            payload=payload,
         )
         .on_conflict_do_update(
             index_elements=[ReviewItem.tenant_id, ReviewItem.dedupe_key],
-            set_={"reason": reason, "updated_at": func.now()},
+            set_={"reason": reason, "payload": payload, "updated_at": func.now()},
         )
         .returning(ReviewItem)
     )
@@ -309,6 +310,54 @@ async def _remove_claim(
     await drafts.remove_claim(session, message, action.claim_text, actor)
 
 
+async def _link_item(
+    session: AsyncSession,
+    item: ReviewItem,
+    action: LinkItemAction,
+    actor: Principal,
+) -> None:
+    if item.subject_type != "catalog_item":
+        raise _invalid_action(item, action)
+    catalog_item = await session.scalar(
+        select(CatalogItem).where(CatalogItem.id == item.subject_id)
+    )
+    if catalog_item is None:
+        raise NotFound(f"Catalog item {item.subject_id} was not found")
+
+    canonical_item: CanonicalItem | None = None
+    if action.canonical_item_id is not None:
+        canonical_item = await session.scalar(
+            select(CanonicalItem).where(CanonicalItem.id == action.canonical_item_id)
+        )
+        if canonical_item is None:
+            raise NotFound(f"Canonical item {action.canonical_item_id} was not found")
+    elif action.create_item is not None:
+        canonical_item = CanonicalItem.new(
+            tenant_id=item.tenant_id,
+            name=action.create_item.name,
+            base_unit=action.create_item.base_unit,
+            category=action.create_item.category,
+        )
+        session.add(canonical_item)
+        try:
+            await session.flush()
+        except IntegrityError as error:
+            raise Conflict(
+                "A canonical item with this name already exists",
+                type="canonical_item_exists",
+                title="Canonical item already exists",
+            ) from error
+
+    if canonical_item is None:  # pragma: no cover - schema validation guarantees a target
+        raise RuntimeError("link_item has no target")
+
+    # Imported lazily because matching routes uncertainty through this module.
+    from app.services.item_matching import link  # noqa: PLC0415
+
+    catalog_item.match_confidence = Decimal("1")
+    await link(session, catalog_item, canonical_item, "human", actor)
+
+
 async def resolve(
     session: AsyncSession,
     item: ReviewItem,
@@ -331,6 +380,7 @@ async def resolve(
         "mark_sender_trusted": (ReviewKind.SENDER_MISMATCH.value,),
         "classify_reply_manual": (ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,),
         "remove_claim": (ReviewKind.FIREWALL_BLOCKED.value, ReviewKind.FABRICATED_NUMBER.value),
+        "link_item": (ReviewKind.ITEM_MATCH.value,),
         "acknowledge": (ReviewKind.CONTRACT_RENEWAL.value, ReviewKind.CONTRACT_EXPIRY.value),
         "notice_sent": (ReviewKind.CONTRACT_RENEWAL.value,),
         "discard": None,
@@ -352,6 +402,8 @@ async def resolve(
         await _apply_manual_classification(session, item, action, actor)
     elif isinstance(action, RemoveClaimAction):
         await _remove_claim(session, item, action, actor)
+    elif isinstance(action, LinkItemAction):
+        await _link_item(session, item, action, actor)
     elif isinstance(action, (AcknowledgeAction, NoticeSentAction, DiscardAction)):
         pass
 

@@ -81,6 +81,7 @@ const review: ReviewItem = {
   dedupe_key: "pack_unresolved:item:subject",
   id: "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa",
   kind: "pack_unresolved",
+  payload: null,
   reason: "Confirm the pack size",
   resolution: null,
   resolved_at: null,

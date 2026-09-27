@@ -20,11 +20,12 @@ class CanonicalItemCreate(NulFreeModel):
 
 
 class CanonicalItemUpdate(BaseModel):
-    """Fields accepted when updating a canonical item's declared volume."""
+    """Fields accepted when updating mutable canonical-item attributes."""
 
     model_config = ConfigDict(extra="forbid")
 
     declared_annual_volume: Decimal | None = Field(default=None, ge=0)
+    name: str | None = Field(default=None, min_length=1)
 
 
 class ItemPackCreate(NulFreeModel):
@@ -119,6 +120,8 @@ class CatalogItemOut(BaseModel):
     description: str
     canonical_item_id: UUID | None
     item_pack_id: UUID | None
+    match_confidence: Decimal | None
+    match_method: str | None
     created_at: datetime
     updated_at: datetime
 

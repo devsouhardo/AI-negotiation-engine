@@ -805,7 +805,7 @@ export interface paths {
     get: operations["get_item_items__item_id__get"];
     /**
      * Update Item
-     * @description Update a canonical item's declared annual volume.
+     * @description Update a canonical item's mutable fields and refresh a changed name vector.
      */
     put: operations["update_item_items__item_id__put"];
     post?: never;
@@ -2583,11 +2583,13 @@ export interface components {
     };
     /**
      * CanonicalItemUpdate
-     * @description Fields accepted when updating a canonical item's declared volume.
+     * @description Fields accepted when updating mutable canonical-item attributes.
      */
     CanonicalItemUpdate: {
       /** Declared Annual Volume */
       declared_annual_volume?: number | string | null;
+      /** Name */
+      name?: string | null;
     };
     /**
      * CatalogItemCreate
@@ -2629,6 +2631,10 @@ export interface components {
       id: string;
       /** Item Pack Id */
       item_pack_id: string | null;
+      /** Match Confidence */
+      match_confidence: string | null;
+      /** Match Method */
+      match_method: string | null;
       /**
        * Supplier Id
        * Format: uuid
@@ -4402,6 +4408,20 @@ export interface components {
      */
     LineType: "goods" | "freight" | "discount" | "tax" | "other";
     /**
+     * LinkItemAction
+     * @description Link a catalog row to a chosen item or explicitly create one first.
+     */
+    LinkItemAction: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      action: "link_item";
+      /** Canonical Item Id */
+      canonical_item_id?: string | null;
+      create_item?: components["schemas"]["NewCanonicalItem"] | null;
+    };
+    /**
      * MailboxOut
      * @description A connected mailbox as the API returns it.
      */
@@ -4902,6 +4922,18 @@ export interface components {
       payment_terms_max_days?: number | null;
       /** Spend High Threshold */
       spend_high_threshold?: number | string | null;
+    };
+    /**
+     * NewCanonicalItem
+     * @description Canonical item fields supplied by an explicit human review action.
+     */
+    NewCanonicalItem: {
+      /** Base Unit */
+      base_unit: string;
+      /** Category */
+      category?: string | null;
+      /** Name */
+      name: string;
     };
     /**
      * NormalizationStatus
@@ -6198,6 +6230,10 @@ export interface components {
        */
       id: string;
       kind: components["schemas"]["ReviewKind"];
+      /** Payload */
+      payload: {
+        [key: string]: unknown;
+      } | null;
       /** Reason */
       reason: string;
       /** Resolution */
@@ -12253,6 +12289,7 @@ export interface operations {
           | components["schemas"]["MarkSenderTrustedAction"]
           | components["schemas"]["ClassifyReplyManualAction"]
           | components["schemas"]["RemoveClaimAction"]
+          | components["schemas"]["LinkItemAction"]
           | components["schemas"]["AcknowledgeAction"]
           | components["schemas"]["NoticeSentAction"]
           | components["schemas"]["DiscardAction"];

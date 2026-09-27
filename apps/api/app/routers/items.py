@@ -254,11 +254,19 @@ async def update_item(
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> CanonicalItem:
-    """Update a canonical item's declared annual volume."""
+    """Update a canonical item's mutable fields and refresh a changed name vector."""
 
     item = await _item_or_404(session, item_id)
     before = snapshot(item)
     item.declared_annual_volume = payload.declared_annual_volume
+    name_changed = payload.name is not None and payload.name != item.name
+    if payload.name is not None:
+        item.name = payload.name
+    if name_changed:
+        from app.ai.provider import Provider  # noqa: PLC0415
+        from app.services.item_matching import refresh_embedding  # noqa: PLC0415
+
+        await refresh_embedding(session, Provider(session=session), item)
     await session.flush()
     await session.refresh(item)
     await audit(

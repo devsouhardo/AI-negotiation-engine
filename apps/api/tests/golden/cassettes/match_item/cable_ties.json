@@ -1,0 +1,15 @@
+{
+  "model": "<redacted>",
+  "request_hash": "a41dd94ee1301ec547ae46a000fa56d5e17dfd38fdc3c137f04df15e4ea4b8d4",
+  "response": {
+    "finish_reason": "STOP",
+    "parsed": {
+      "candidate_index": 0,
+      "confidence": 0.98
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0
+    }
+  }
+}

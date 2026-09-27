@@ -89,6 +89,7 @@ def _response(item: ReviewItem, age_days: int, subject_summary: str | None) -> R
         reason=item.reason,
         status=ReviewStatus(item.status),
         resolution=item.resolution,
+        payload=item.payload,
         resolved_by=item.resolved_by,
         resolved_at=item.resolved_at,
         dedupe_key=item.dedupe_key,

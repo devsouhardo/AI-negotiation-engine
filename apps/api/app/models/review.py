@@ -59,6 +59,7 @@ class ReviewItem(TenantMixin, TimestampMixin, Base):
         server_default=ReviewStatus.OPEN.value,
     )
     resolution: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    payload: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     resolved_by: Mapped[UUID | None] = mapped_column(
         ForeignKey("app_user.id"),
         nullable=True,

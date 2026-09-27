@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.review import ReviewAudience, ReviewKind, ReviewStatus
 
@@ -98,6 +98,32 @@ class RemoveClaimAction(BaseModel):
     claim_text: str
 
 
+class NewCanonicalItem(BaseModel):
+    """Canonical item fields supplied by an explicit human review action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    base_unit: str = Field(min_length=1)
+    category: str | None = None
+
+
+class LinkItemAction(BaseModel):
+    """Link a catalog row to a chosen item or explicitly create one first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["link_item"]
+    canonical_item_id: UUID | None = None
+    create_item: NewCanonicalItem | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_target(self) -> "LinkItemAction":
+        if (self.canonical_item_id is None) == (self.create_item is None):
+            raise ValueError("choose canonical_item_id or create_item, but not both")
+        return self
+
+
 ResolveAction = Annotated[
     ConfirmPackAction
     | ConfirmTaxAction
@@ -105,6 +131,7 @@ ResolveAction = Annotated[
     | MarkSenderTrustedAction
     | ClassifyReplyManualAction
     | RemoveClaimAction
+    | LinkItemAction
     | AcknowledgeAction
     | NoticeSentAction
     | DiscardAction,
@@ -125,6 +152,7 @@ class ReviewItemOut(BaseModel):
     reason: str
     status: ReviewStatus
     resolution: dict[str, object] | None
+    payload: dict[str, object] | None
     resolved_by: UUID | None
     resolved_at: datetime | None
     dedupe_key: str
@@ -142,7 +170,9 @@ __all__ = [
     "ConfirmPackAction",
     "ConfirmTaxAction",
     "DiscardAction",
+    "LinkItemAction",
     "MarkSenderTrustedAction",
+    "NewCanonicalItem",
     "NoticeSentAction",
     "RemoveClaimAction",
     "ResolveAction",

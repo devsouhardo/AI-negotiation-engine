@@ -33,6 +33,7 @@ function item(
     reason: `${kind} needs a decision`,
     status: "open",
     resolution: null,
+    payload: null,
     resolved_by: null,
     resolved_at: null,
     dedupe_key: `${kind}:item:${subjectId}`,

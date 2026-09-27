@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TenantMixin, TimestampMixin, uuid7
+from app.models.document import EmbeddingVector
 from app.models.supplier import Supplier
 
 
@@ -31,6 +32,7 @@ class CanonicalItem(TenantMixin, TimestampMixin, Base):
     base_unit: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str | None] = mapped_column(Text, nullable=True)
     declared_annual_volume: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(EmbeddingVector(1024), nullable=True)
 
     packs: Mapped[list["ItemPack"]] = relationship(
         back_populates="canonical_item",
@@ -40,6 +42,12 @@ class CanonicalItem(TenantMixin, TimestampMixin, Base):
 
     __table_args__ = (
         Index("ix_canonical_item_tenant_category", "tenant_id", "category"),
+        Index(
+            "ix_canonical_item_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
         UniqueConstraint("tenant_id", "name", name="uq_canonical_item_tenant_name"),
     )
 
@@ -132,6 +140,8 @@ class CatalogItem(TenantMixin, TimestampMixin, Base):
         ForeignKey("canonical_item.id"), nullable=True
     )
     item_pack_id: Mapped[UUID | None] = mapped_column(ForeignKey("item_pack.id"), nullable=True)
+    match_confidence: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    match_method: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     supplier: Mapped[Supplier] = relationship()
     canonical_item: Mapped[CanonicalItem | None] = relationship()
