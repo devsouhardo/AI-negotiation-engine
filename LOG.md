@@ -452,3 +452,7 @@ Refs: [load re-run](docs/reports/load-2026-10-04-rerun.md) (new), [infra/load](i
 ## 2026-10-04 · Gates green run recorded · #docs #ops
 What: first fully green `gates.yml` run (all 22 rows PASS on `c08bc51`, clean tree) linked in every GATES.md row; load re-run numbers added.
 Refs: [GATES](docs/GATES.md) (updated), run https://github.com/ledgercross-team/APRON/actions/runs/37189979532, #294
+
+## 2026-10-04 · Security test fixtures migrate as the superuser, not apron_app · #security #testing
+What: tests/security/conftest.py exported apron_app runtime URLs with no migrate URL, so its upgrade and the shared engine's downgrade ran as apron_app ("must be owner of relation recommendation"); both migrate URLs now default to the superuser. CI already runs every tests/security file.
+Refs: apps/api/tests/security/conftest.py (updated), #565

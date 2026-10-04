@@ -98,9 +98,15 @@ def _settings_values() -> dict[str, object]:
         "STORAGE_ACCESS_KEY": _env_or("STORAGE_ACCESS_KEY", "apron"),
         "STORAGE_SECRET_KEY": _env_or("STORAGE_SECRET_KEY", "apronapron"),
     }
-    migrate_url = os.environ.get("DATABASE_URL_MIGRATE")
-    if migrate_url:
-        values["DATABASE_URL_MIGRATE"] = migrate_url
+    # The runtime URLs above default to apron_app, which owns nothing and has no
+    # DDL rights. security_settings exports them into the environment, where
+    # tests/conftest.py's `settings` picks DATABASE_URL_TEST up too, so without a
+    # superuser default here both migrate fixtures (ours and its session `engine`,
+    # whose teardown downgrades to base) would run as apron_app and fail with
+    # "must be owner of relation ..." (#565).
+    superuser = "postgresql://apron:apron@localhost:5432/apron_test"
+    values["DATABASE_URL_MIGRATE"] = _env_or("DATABASE_URL_MIGRATE", superuser)
+    values["DATABASE_URL_TEST_MIGRATE"] = _env_or("DATABASE_URL_TEST_MIGRATE", superuser)
     return values
 
 
