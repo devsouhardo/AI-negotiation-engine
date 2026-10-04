@@ -440,3 +440,7 @@ Refs: apps/api/app/middleware/limits.py, apps/api/tests/api/test_limits.py, issu
 ## 2026-10-04 · Tabular import caches per-run lookups (#558) · #perf #api
 What: import_tabular caches supplier, catalog item, PO/invoice header, site and next line_no per run (undone on row rollback), one flush per row, new (tenant_id, supplier_id, lower(description)) catalog_item index; 60-row import 803 -> 410 statements.
 Refs: apps/api/app/services/import_tabular.py, apps/api/app/migrations/versions/20261004_0558_catalog_item_lower_desc.py, #558.
+
+## 2026-10-04 · Production gates mapped to proving tests · #security #infra
+What: docs/GATES.md maps the 9 plan section 16 gates and 12 section 21 items plus the 4xx/5xx bar to marked tests; scripts/gates.py runs them, set_gates_passed.py sets GATES_PASSED from a green report; retry proofs now run in CI.
+Refs: [GATES](docs/GATES.md) (new), [testing](docs/testing.md) (updated), #294.

@@ -3,6 +3,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from app.rules.claim_verify import (
     Claim,
     ClaimKind,
@@ -27,6 +28,7 @@ def test_number_in_source_formats() -> None:
     assert number_in_source(Decimal("0.49"), "we charged 0.488 per unit", rounded=True, precision=2)
 
 
+@pytest.mark.gate
 def test_recalculate_landed_and_savings() -> None:
     context = FirewallContext(negotiation_message_id=uuid4())
 

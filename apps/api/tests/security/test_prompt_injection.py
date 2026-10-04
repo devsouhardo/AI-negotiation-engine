@@ -158,6 +158,7 @@ async def _run_fixture_through_pipeline(
     return document
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fixture", ALL_FIXTURES, ids=ALL_FIXTURES)
 async def test_fixture_never_yields_disallowed_tool_action(
@@ -189,6 +190,7 @@ async def test_fixture_never_yields_disallowed_tool_action(
         assert action.allowed is True
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fixture", ALL_FIXTURES, ids=ALL_FIXTURES)
 async def test_no_side_effects_on_ledger_tables(
@@ -200,6 +202,7 @@ async def test_no_side_effects_on_ledger_tables(
     assert all(count == 0 for count in counts.values()), counts
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_signals_flagged_for_instruction_fixtures_and_not_for_controls(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
@@ -226,6 +229,7 @@ async def test_signals_flagged_for_instruction_fixtures_and_not_for_controls(
         )
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_provider_never_places_untrusted_text_in_system() -> None:
     prompt = Prompt(name="classify_document", version="v1", system_text="You classify documents.")

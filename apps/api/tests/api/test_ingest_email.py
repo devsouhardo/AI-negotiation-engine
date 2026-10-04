@@ -76,6 +76,7 @@ def storage() -> Storage:
     )
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_happy_path_creates_document_and_job(
     client: httpx.AsyncClient,
@@ -334,6 +335,7 @@ async def test_oversize_413(
     assert response.json()["type"] == "payload_too_large"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_from_header_never_used_for_tenant(
     client: httpx.AsyncClient,

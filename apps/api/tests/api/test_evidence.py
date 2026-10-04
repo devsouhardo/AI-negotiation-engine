@@ -173,6 +173,7 @@ async def _document_chunk(
     return chunk
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_create_from_price_observation_and_link_to_subject(db: AsyncSession) -> None:
     tenant = await _tenant(db, "create-link", TenantIds.first)
@@ -321,6 +322,7 @@ async def test_link_is_idempotent(db: AsyncSession) -> None:
     assert count == 1
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_gloves_chain_has_five_items_in_order(db: AsyncSession) -> None:
     """Baseline PO-5521, quote SQ-2031-B, two freight/VAT assumptions, calc; no contract."""

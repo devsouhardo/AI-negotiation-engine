@@ -33,3 +33,4 @@ apps/api/tests/golden/adversarial/last_run.json
 # Local Hypothesis example database for the contract fuzz; CI runs derandomized without one.
 apps/api/tests/contract/hypothesis_db/*
 !apps/api/tests/contract/hypothesis_db/.gitkeep
+apps/api/gates-report.json

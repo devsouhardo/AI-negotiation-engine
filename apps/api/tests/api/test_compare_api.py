@@ -178,6 +178,7 @@ async def test_seed_rfq_2031_rows_match_mock(
     assert Decimal(str(best["delta_pct"])) == Decimal("-6.2")
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_naive_numbers_show_trap(
     client: httpx.AsyncClient,

@@ -271,6 +271,7 @@ async def test_ok_draft_status_draft(
     assert persisted.status == "draft"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_edit_adding_0_61_blocks_and_creates_review_rv(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
@@ -298,6 +299,7 @@ async def test_edit_adding_0_61_blocks_and_creates_review_rv(
     assert review.kind in ("firewall_blocked", "fabricated_number")
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_submit_blocked_409_with_claims(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]

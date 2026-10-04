@@ -74,6 +74,7 @@ async def _interleaved_pair(
     )
 
 
+@pytest.mark.gate
 async def test_interleaved_tenants_see_only_own_rows_50x(
     pooled_engine: AsyncEngine, two_tenants: TenantPair
 ) -> None:
@@ -104,6 +105,7 @@ async def test_setting_absent_on_fresh_session_after_block(
     assert value == ""
 
 
+@pytest.mark.gate
 async def test_no_context_sees_zero_rows_on_pooled_connection(
     pooled_engine: AsyncEngine, two_tenants: TenantPair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -147,6 +149,7 @@ async def test_plain_set_leaks_across_pool(pooled_engine: AsyncEngine) -> None:
     assert observed == leaked_value
 
 
+@pytest.mark.gate
 async def test_insert_with_wrong_tenant_id_rejected_by_with_check(
     pooled_engine: AsyncEngine, two_tenants: TenantPair
 ) -> None:

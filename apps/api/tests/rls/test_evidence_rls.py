@@ -17,6 +17,7 @@ FK-blocked when that teardown runs.
 
 from uuid import UUID, uuid4
 
+import pytest
 from app.config import Settings
 from app.db.tenant import with_tenant
 from app.models.evidence import Evidence, EvidenceLink, EvidenceRole, EvidenceSubjectType
@@ -84,6 +85,7 @@ async def _delete_evidence_fixtures(database_url: str, tenant_ids: tuple[UUID, .
         await connection.close()
 
 
+@pytest.mark.gate
 async def test_tenant_b_sees_no_evidence_or_links_of_tenant_a(
     pooled_engine: AsyncEngine,
     two_tenants: TenantPair,

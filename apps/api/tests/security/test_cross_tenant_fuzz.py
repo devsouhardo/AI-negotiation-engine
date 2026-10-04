@@ -528,12 +528,14 @@ def _write_report(sweep: SweepResult) -> None:
     _REPORT_PATH.write_text("\n".join(lines) + "\n")
 
 
+@pytest.mark.gate
 def test_every_path_param_is_mapped(sweep: SweepResult) -> None:
     """Every operation with a path parameter is mapped or exempted."""
 
     assert sweep.unmapped == []
 
 
+@pytest.mark.gate
 def test_detail_routes_return_404_for_foreign_ids(sweep: SweepResult) -> None:
     """Every GET probe against a foreign id is a 404 problem-details response."""
 
@@ -551,6 +553,7 @@ def test_detail_routes_return_404_for_foreign_ids(sweep: SweepResult) -> None:
     assert failures == [], f"non-404 detail probes: {failures}"
 
 
+@pytest.mark.gate
 def test_write_routes_return_404_for_foreign_ids(sweep: SweepResult) -> None:
     """PUT/PATCH/POST/DELETE on a foreign id are 404 and never mutate tenant B."""
 
@@ -572,6 +575,7 @@ def test_write_routes_return_404_for_foreign_ids(sweep: SweepResult) -> None:
     )
 
 
+@pytest.mark.gate
 def test_list_filters_never_return_foreign_rows(sweep: SweepResult) -> None:
     """A list filtered by a foreign id returns 200 and zero rows, never B's rows."""
 
@@ -582,6 +586,7 @@ def test_list_filters_never_return_foreign_rows(sweep: SweepResult) -> None:
     assert failures == [], f"list filters that leaked rows: {failures}"
 
 
+@pytest.mark.gate
 def test_no_5xx_in_sweep(sweep: SweepResult) -> None:
     """No probe in the whole sweep produced a server error."""
 

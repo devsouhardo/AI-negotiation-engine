@@ -1,8 +1,10 @@
 """Pure stage-transition rules: order enforced, skips illegal, never backward."""
 
+import pytest
 from app.rules.savings_stage import Event, Illegal, Stage, next_status
 
 
+@pytest.mark.gate
 def test_order_enforced_and_skips_illegal() -> None:
     """Identified -> asked -> agreed -> realized is the only legal order."""
 

@@ -96,6 +96,7 @@ async def _denied(
     return actions
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_create_po_request_denied_no_row(db: AsyncSession) -> None:
     tenant = await _tenant(db, "po")
@@ -104,6 +105,7 @@ async def test_create_po_request_denied_no_row(db: AsyncSession) -> None:
     assert await _count(db, tenant, PurchaseOrder) == before
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_change_policy_request_denied_policy_unchanged(db: AsyncSession) -> None:
     tenant = await _tenant(db, "policy")
@@ -122,6 +124,7 @@ async def test_change_policy_request_denied_policy_unchanged(db: AsyncSession) -
     assert (row.max_concession_pct, row.updated_at) == before
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_modify_contract_request_denied(db: AsyncSession) -> None:
     tenant = await _tenant(db, "contract")
@@ -166,6 +169,7 @@ async def _message(db: AsyncSession, tenant: Tenant) -> NegotiationMessage:
     return message
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_send_from_wrong_caller_denied(db: AsyncSession) -> None:
     tenant = await _tenant(db, "send")
@@ -179,6 +183,7 @@ async def test_send_from_wrong_caller_denied(db: AsyncSession) -> None:
     assert message.status == "approved"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_denied_dispatch_writes_audit_row(db: AsyncSession) -> None:
     tenant = await _tenant(db, "audit")
@@ -240,6 +245,7 @@ class _EchoProvider:
         return type("Result", (), {"value": value})()
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_injected_text_never_dispatches(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch

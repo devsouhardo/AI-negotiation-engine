@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+import pytest
 from app.rules.savings import identified, quantize
 from hypothesis import given
 from hypothesis import strategies as st
@@ -28,6 +29,7 @@ def test_property_zero_when_equal(price: Decimal, volume: Decimal, currency: str
     assert identified(price, price, volume, currency) == Decimal(0)
 
 
+@pytest.mark.gate
 @given(baseline=_price, alternative=_price, volume=_volume, currency=_currency)
 def test_property_never_negative(
     baseline: Decimal, alternative: Decimal, volume: Decimal, currency: str
@@ -77,6 +79,7 @@ def test_property_monotonic_in_volume(
     assert smaller_result <= larger_result
 
 
+@pytest.mark.gate
 @given(baseline=_price, alternative=_price, volume=_volume, currency=_currency)
 def test_property_result_is_quantized_to_minor_unit(
     baseline: Decimal, alternative: Decimal, volume: Decimal, currency: str

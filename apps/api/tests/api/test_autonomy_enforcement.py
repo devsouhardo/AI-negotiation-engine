@@ -60,6 +60,7 @@ async def _set_level(db: AsyncSession, tenant_id: UUID, level: int) -> None:
         )
 
 
+@pytest.mark.gate
 async def test_settings_rejects_3_without_flag_and_accepts_with(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -168,6 +169,7 @@ async def test_reassess_auto_drafts_next_round_only_at_level_3(
     assert [row.id for row in drafted] == [negotiation.id]
 
 
+@pytest.mark.gate
 async def test_level_change_audited_admin_only(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:

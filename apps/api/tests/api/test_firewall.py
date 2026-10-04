@@ -177,6 +177,7 @@ async def test_all_claims_verified_ok(db: AsyncSession) -> None:
     assert result.claims[0].status is firewall.ClaimStatus.OK
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_derived_landed_price_recalculated_from_normalized_quote(db: AsyncSession) -> None:
     tenant = await _tenant(db, "derived-landed")
@@ -217,6 +218,7 @@ async def test_derived_landed_price_recalculated_from_normalized_quote(db: Async
     assert result.claims[0].recalculated == Decimal("0.49")
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_fabricated_0_61_blocked_and_review_created(db: AsyncSession) -> None:
     tenant = await _tenant(db, "fabricated")
@@ -245,6 +247,7 @@ async def test_fabricated_0_61_blocked_and_review_created(db: AsyncSession) -> N
     assert review.kind == ReviewKind.FABRICATED_NUMBER.value
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_number_not_in_source_blocked(db: AsyncSession) -> None:
     tenant = await _tenant(db, "mismatch")
@@ -272,6 +275,7 @@ async def test_number_not_in_source_blocked(db: AsyncSession) -> None:
     assert result.claims[0].reason == "number not in source"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_derived_mismatch_blocked_with_both_values(db: AsyncSession) -> None:
     tenant = await _tenant(db, "derived")
@@ -311,6 +315,7 @@ async def test_derived_mismatch_blocked_with_both_values(db: AsyncSession) -> No
     assert str(checked.recalculated) in checked.reason
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_orphan_number_in_text_blocked(db: AsyncSession) -> None:
     tenant = await _tenant(db, "orphan")

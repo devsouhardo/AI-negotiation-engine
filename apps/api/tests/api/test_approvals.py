@@ -292,6 +292,7 @@ async def test_submit_medium_creates_pending_and_waits(
     assert await _negotiation_state(db, tenant, negotiation.id) == NegotiationState.WAITING_APPROVAL
 
 
+@pytest.mark.gate
 async def test_real_drafted_ask_above_concession_limit_requires_human(
     client: httpx.AsyncClient,
     db: AsyncSession,
@@ -412,6 +413,7 @@ async def test_submit_medium_auto_when_policy_does_not_require(
     assert body["status"] == "auto"
 
 
+@pytest.mark.gate
 async def test_high_requires_admin_buyer_403(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -438,6 +440,7 @@ async def test_high_requires_admin_buyer_403(
     assert approve.status_code == 403
 
 
+@pytest.mark.gate
 async def test_requester_cannot_approve_own_high(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -467,6 +470,7 @@ async def test_requester_cannot_approve_own_high(
     assert approve.status_code == 403
 
 
+@pytest.mark.gate
 async def test_high_never_auto_even_when_policy_allows(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -489,6 +493,7 @@ async def test_high_never_auto_even_when_policy_allows(
     assert body["status"] == "pending"
 
 
+@pytest.mark.gate
 async def test_reject_returns_to_draft_with_reason(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -543,6 +548,7 @@ async def test_reject_requires_reason(
     assert reject.status_code == 422
 
 
+@pytest.mark.gate
 async def test_blocked_draft_cannot_submit_409(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -594,6 +600,7 @@ async def test_policy_and_risk_stored_on_approval(
     assert approval.risk_assessment["tier"] == "medium"
 
 
+@pytest.mark.gate
 async def test_audit_rows_for_request_and_decision(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:

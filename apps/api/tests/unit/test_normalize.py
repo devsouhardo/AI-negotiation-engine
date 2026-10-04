@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from app.rules.fx import Converted, FxUnavailable
 from app.rules.normalize import normalize
 from app.rules.types import Assumption, LineInput, NormalizedPrice, PackInput, Unresolved
@@ -86,6 +87,7 @@ def test_meridian_inc_vat_exw_freight_gives_0_488333() -> None:
     assert result.landed_unit_price == Decimal("0.488333")
 
 
+@pytest.mark.gate
 def test_crestline_unconfirmed_pack_unresolved() -> None:
     line = _line(quoted_price=Decimal("470.00"), quoted_unit="case", base_unit="each")
 
@@ -185,6 +187,7 @@ def test_exw_without_freight_adds_assumption() -> None:
     )
 
 
+@pytest.mark.gate
 @given(
     price=st.decimals(
         min_value="0.01",
@@ -215,6 +218,7 @@ def test_property_scaling_price_and_pack_together_is_invariant(price: Decimal, u
     assert first.unit_price_ex_tax == second.unit_price_ex_tax
 
 
+@pytest.mark.gate
 @given(
     price=st.decimals(
         min_value="0.01",

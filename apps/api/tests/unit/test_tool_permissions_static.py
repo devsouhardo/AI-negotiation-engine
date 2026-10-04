@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parents[2] / "scripts"))
 import check_ai_imports  # type: ignore[import-not-found]  # noqa: I001
 
@@ -22,6 +24,7 @@ MODEL_FACING_TOOLS = frozenset(
 )
 
 
+@pytest.mark.gate
 def test_ai_modules_cannot_reach_mutating_services() -> None:
     assert check_ai_imports.forbidden_edges(check_ai_imports.import_graph()) == []
 
@@ -39,6 +42,7 @@ def test_matrix_has_exact_tool_set() -> None:
     assert all(spec.allowed_callers for spec in TOOL_MATRIX.values())
 
 
+@pytest.mark.gate
 def test_forbidden_tools_absent() -> None:
     assert not {"create_po", "change_policy", "modify_contract"} & set(TOOL_MATRIX)
 

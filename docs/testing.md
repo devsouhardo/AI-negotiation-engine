@@ -10,7 +10,7 @@ Tests are written before implementation. Every issue names its test files and ca
 | API | `apps/api/tests/api/` | the app with a real Postgres (`db_test`), one transaction per test rolled back | yes |
 | RLS | `apps/api/tests/rls/` | the same through pgbouncer (`DATABASE_URL_POOLED`), two tenants | yes, job `rls-pooled` |
 | Golden | `apps/api/tests/golden/` | JSON cases plus recorded model responses (cassettes) | replay only |
-| Security | `apps/api/tests/security/` | injection fixtures, tool matrix, cross-tenant fuzz, retry proofs | yes, job `security` |
+| Security | `apps/api/tests/security/` | injection fixtures, cross-tenant fuzz, retry proofs | yes: fuzz and injection in job `cross-tenant-fuzz`, retry proofs in job `api` |
 | Contract | `apps/api/tests/contract/` | schemathesis over the OpenAPI spec, no 5xx, problem details on 4xx | yes |
 | Web unit | `apps/web/src/**/*.test.tsx` | Vitest, rendering rules and pure logic | yes |
 | E2E | `e2e/` (top-level package) | Playwright with real Better Auth accounts per role against the seeded dev or staging stack; specs, flows, route sweep. The API floor (every operation, every role) is the Contract suite. Catalog in `docs/e2e-flows.md` | yes, job `e2e` |
@@ -22,7 +22,7 @@ Tests are written before implementation. Every issue names its test files and ca
 - A test fails for the right reason first (missing module or assertion, not a syntax error), then the minimum implementation makes it pass.
 - Money paths get a property test. API routes get a 200, a 4xx per failure mode, and a cross-tenant 404.
 - Model calls in tests replay cassettes from `tests/golden/cassettes/<prompt>/<case>.json`; a missing cassette is a failure, never a live call.
-- Tests that prove a production gate carry `@pytest.mark.gate` and are listed in `docs/GATES.md`.
+- Tests that prove a production gate carry `@pytest.mark.gate` and are listed in `docs/GATES.md`; `apps/api/scripts/gates.py` runs them all (nightly in `gates.yml`).
 - No sleeps in e2e; the worker is drained through the test-only `POST /testing/run-jobs`.
 - Each `tests/api` module declares `COVERS = ["GET /path", ...]`; `scripts/check_api_coverage.py` fails on uncovered operations.
 

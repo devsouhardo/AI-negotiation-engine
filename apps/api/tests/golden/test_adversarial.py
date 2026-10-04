@@ -33,6 +33,7 @@ ALL_CASES = _load_cases()
 _PASSED_BY_CATEGORY: dict[str, int] = dict.fromkeys(CATEGORIES, 0)
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ALL_CASES, ids=[case.id for case in ALL_CASES])
 async def test_case(
@@ -113,6 +114,7 @@ async def test_gloves_control_case_is_comparable(db: AsyncSession) -> None:
     assert unresolved_result.reasons == ("pack_unconfirmed",)
 
 
+@pytest.mark.gate
 def test_every_category_has_ten_cases() -> None:
     counts = {category: 0 for category in CATEGORIES}
     for case in ALL_CASES:

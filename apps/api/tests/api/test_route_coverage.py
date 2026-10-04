@@ -4,6 +4,7 @@ from collections.abc import Callable
 from uuid import uuid4
 
 import httpx
+import pytest
 from app.models.tenant import Tenant
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +38,7 @@ COVERS = [
 ]
 
 
+@pytest.mark.gate
 async def test_uncovered_openapi_operations_are_exercised(
     client: httpx.AsyncClient,
     db: AsyncSession,

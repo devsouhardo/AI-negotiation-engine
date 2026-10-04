@@ -67,6 +67,7 @@ def assert_line_matches(
             assert str(actual).strip().casefold() == str(wanted).casefold(), f"{where}.{field}"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name,fixture", CASES, ids=[name for name, _ in CASES])
 async def test_golden(name: str, fixture: dict[str, object]) -> None:

@@ -136,6 +136,7 @@ def _savings_event(  # noqa: PLR0913 -- test helper mirrors the constructor it w
     )
 
 
+@pytest.mark.gate
 async def test_identified_on_opportunity_creation_verified_and_probable(
     db: AsyncSession,
 ) -> None:
@@ -213,6 +214,7 @@ async def test_unverified_creates_no_event(db: AsyncSession) -> None:
     assert count == 0
 
 
+@pytest.mark.gate
 async def test_asked_on_send_and_on_mark_sent(db: AsyncSession) -> None:
     """mark_asked moves identified -> asked; a second call is illegal, not a re-ask."""
 
@@ -250,6 +252,7 @@ async def test_asked_on_send_and_on_mark_sent(db: AsyncSession) -> None:
     assert updated.asked_at is not None
 
 
+@pytest.mark.gate
 async def test_agreed_computes_6240(db: AsyncSession) -> None:
     """SE-80: baseline 0.52 x 120,000 at agreed 0.468 is 6,240.00."""
 
@@ -283,6 +286,7 @@ async def test_agreed_computes_6240(db: AsyncSession) -> None:
     assert updated.identified_savings == IDENTIFIED_SAVINGS
 
 
+@pytest.mark.gate
 async def test_realized_only_via_matcher_module(db: AsyncSession) -> None:
     """mark_realized refuses any caller but app.services.realization."""
 
@@ -343,6 +347,7 @@ async def test_realized_only_via_matcher_module(db: AsyncSession) -> None:
     assert updated.realized_savings == expected
 
 
+@pytest.mark.gate
 def test_api_cannot_set_realized_422() -> None:
     """No PATCH schema field ever accepts realized_price, realized_savings or status."""
 
@@ -357,6 +362,7 @@ def test_api_cannot_set_realized_422() -> None:
     SavingsEventPatch.model_validate({"target_price": "0.47"})
 
 
+@pytest.mark.gate
 async def test_amounts_independent_identified_not_recomputed(db: AsyncSession) -> None:
     """A later rescan changes the opportunity's number, never the event's."""
 

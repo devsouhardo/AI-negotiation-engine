@@ -99,6 +99,7 @@ async def _job_for(db: AsyncSession, document_id: UUID, name: str) -> Job:
     return result
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_upload_pdf_quote_runs_parse_classify_embed_extract_in_order(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch

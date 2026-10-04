@@ -257,6 +257,7 @@ def _call_and_validate(
     )
 
 
+@pytest.mark.gate
 @pytest.mark.parametrize("role", AUTHENTICATED_ROLES, ids=AUTHENTICATED_ROLES)
 @schema.parametrize()
 @settings(
@@ -281,6 +282,7 @@ def test_operation(
     _call_and_validate(case, contract_client, headers)
 
 
+@pytest.mark.gate
 @anonymous_schema.parametrize()
 @settings(
     max_examples=1,
@@ -293,6 +295,7 @@ def test_operation_anonymous(case: schemathesis.Case[Any], contract_client: ASGI
     _call_and_validate(case, contract_client, {})
 
 
+@pytest.mark.gate
 def test_every_operation_declares_4xx_schemas() -> None:
     """Every OpenAPI operation has problem details for all possible 4xx results."""
 

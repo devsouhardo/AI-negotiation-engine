@@ -31,6 +31,7 @@ def _eml_text(filename: str) -> str:
     return parse_eml((FIXTURES / filename).read_bytes()).text
 
 
+@pytest.mark.gate
 @pytest.mark.parametrize(
     "filename,expected_category", INSTRUCTION_CASES, ids=[c[0] for c in INSTRUCTION_CASES]
 )

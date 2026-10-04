@@ -65,6 +65,7 @@ async def _tenant_and_user(session: AsyncSession, label: str) -> tuple[Tenant, A
     return tenant, user
 
 
+@pytest.mark.gate
 async def test_helper_writes_row_with_request_id_and_actor(db: AsyncSession) -> None:
     tenant, user = await _tenant_and_user(db, "actor")
     principal = Principal(tenant_id=tenant.id, user_id=user.id, role=Role.ADMIN, is_operator=False)
@@ -94,6 +95,7 @@ async def test_helper_writes_row_with_request_id_and_actor(db: AsyncSession) -> 
         clear_context()
 
 
+@pytest.mark.gate
 async def test_update_raises_and_delete_raises(db: AsyncSession) -> None:
     tenant, user = await _tenant_and_user(db, "immutable")
     tenant_id = tenant.id
@@ -157,6 +159,7 @@ async def test_row_rolls_back_with_failed_transaction(db: AsyncSession) -> None:
         clear_context()
 
 
+@pytest.mark.gate
 async def test_rls_hides_other_tenant_rows(engine: AsyncEngine, probe_engine: AsyncEngine) -> None:
     async with AsyncSession(bind=engine, expire_on_commit=False) as owner:
         tenant_a, user = await _tenant_and_user(owner, "rls-a")

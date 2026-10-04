@@ -144,6 +144,7 @@ async def _rows[T](db: AsyncSession, tenant: Tenant, model: type[T]) -> list[T]:
         return list(await db.scalars(select(model)))
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_persists_quote_lines_with_spans(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
@@ -186,6 +187,7 @@ async def test_persists_quote_lines_with_spans(
     assert _stage_status(document) == "completed"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_check_failure_routes_to_review_without_persisting(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
@@ -211,6 +213,7 @@ async def test_check_failure_routes_to_review_without_persisting(
     assert _stage_status(document) == "review"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_low_confidence_line_to_review_others_persist(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch

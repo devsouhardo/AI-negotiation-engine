@@ -293,6 +293,7 @@ async def _create_mapping_via_api(
     return str(response.json()["id"])
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_po_import_creates_rows(db: AsyncSession, storage: Storage) -> None:
     tenant = await _tenant(db, "po-create")
@@ -397,6 +398,7 @@ async def test_import_links_catalog_mapping_and_template_source_type(
     assert invoice_observation.canonical_item_id == invoice_item.id
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_imported_mapped_observation_is_normalized(
     db: AsyncSession, storage: Storage
@@ -433,6 +435,7 @@ async def test_imported_mapped_observation_is_normalized(
     assert observation.confidence == "verified"
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_import_normalize_realize_chain(db: AsyncSession, storage: Storage) -> None:
     tenant = await _tenant(db, "mapped-realize")

@@ -9,6 +9,7 @@ from typing import Literal
 from uuid import uuid4
 
 import httpx
+import pytest
 from app.db.tenant import with_tenant
 from app.models.approval import Approval, ApprovalStatus
 from app.models.audit import AuditLog
@@ -193,6 +194,7 @@ async def _assert_precondition_409(  # noqa: PLR0913 -- test helper threads ever
     assert response.json()["type"] == expected_type
 
 
+@pytest.mark.gate
 async def test_preconditions_each_409_type(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -290,6 +292,7 @@ async def test_level_2_medium_still_mailto(
     assert response.json()["mode"] == "mailto"
 
 
+@pytest.mark.gate
 async def test_duplicate_call_same_key_no_second_send(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -319,6 +322,7 @@ async def test_duplicate_call_same_key_no_second_send(
     assert len(audit_rows) == 1
 
 
+@pytest.mark.gate
 async def test_audit_and_send_attempt_rows(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:

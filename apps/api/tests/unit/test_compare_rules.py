@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from app.rules.compare import (
     Blocked,
     Candidate,
@@ -66,6 +67,7 @@ def _policy(
     )
 
 
+@pytest.mark.gate
 def test_unresolved_side_blocks_with_reasons() -> None:
     result = can_compare(
         _candidate(
@@ -157,6 +159,7 @@ def test_site_mismatch_blocks_unless_policy_allows() -> None:
     assert isinstance(allowed, Comparable)
 
 
+@pytest.mark.gate
 def test_ratio_10x_blocks_even_when_both_normalized() -> None:
     result = can_compare(_candidate("10"), _candidate("1"), _policy())
 

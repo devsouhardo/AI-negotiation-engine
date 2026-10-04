@@ -158,6 +158,7 @@ def _reasons(body: dict[str, object]) -> dict[str, str]:
 # ``seeded_tenant`` comes first in each signature so it is torn down last: the
 # client's test transaction holds locks on seeded rows (its recommendation row
 # references them) until that transaction rolls back.
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_seed_gloves_recommends_crestline_after_pack_confirm_else_meridian(
     seeded_tenant: tuple[AsyncSession, Tenant],

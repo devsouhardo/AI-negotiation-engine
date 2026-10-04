@@ -1,0 +1,176 @@
+name: gates
+
+# Issue 294: every proof in docs/GATES.md in one run, on the same seeded stack the e2e job
+# uses, and the gates report as an artifact. A green report from this workflow is what an
+# operator hands to apps/api/scripts/set_gates_passed.py; the workflow never sets the flag.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: gates-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # The stack (api, worker) runs as the real runtime role on `apron`; pytest uses
+      # `apron_test` with the same split the ci `api` job uses.
+      DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
+      DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron
+      DATABASE_URL_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron
+      DATABASE_URL_TEST: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron_test
+      DATABASE_URL_TEST_POOLED: postgresql+asyncpg://apron:apron@localhost:6432/apron_test
+      DATABASE_URL_TEST_MIGRATE: postgresql+asyncpg://apron:apron@localhost:5432/apron_test
+      AUTH_JWKS_URL: http://localhost:3001/api/auth/jwks
+      AUTH_ISSUER: http://localhost:5173
+      AUTH_AUDIENCE: http://localhost:8000
+      STORAGE_ENDPOINT: http://localhost:9000
+      STORAGE_BUCKET: apron
+      STORAGE_ACCESS_KEY: apron
+      STORAGE_SECRET_KEY: apronapron
+      INBOUND_EMAIL_HMAC_SECRET: ${{ secrets.INBOUND_EMAIL_HMAC_SECRET }}
+      INBOUND_EMAIL_DOMAIN: ingest.localhost
+      AI_MODEL: test-model
+      AI_EMBED_MODEL: test-embed-model
+      AI_EMBED_DIMS: "1024"
+      AI_MODEL_FAST: test-model-fast
+      AI_CASSETTES: replay
+      ENV: local
+      APP_BASE_URL: http://localhost:8000
+      WEB_BASE_URL: http://localhost:5173
+      AUTH_DATABASE_URL: postgresql://apron:apron@localhost:5432/apron
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      BETTER_AUTH_URL: http://localhost:5173
+      VITE_API_BASE_URL: http://localhost:8000
+      E2E_WEB_URL: http://localhost:5173
+      E2E_API_URL: http://localhost:8000
+      E2E_BUYER_EMAIL: ${{ secrets.E2E_BUYER_EMAIL }}
+      E2E_BUYER_PASSWORD: ${{ secrets.E2E_BUYER_PASSWORD }}
+      E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+      E2E_OTHER_ADMIN_EMAIL: ${{ secrets.E2E_OTHER_ADMIN_EMAIL }}
+      E2E_OTHER_ADMIN_PASSWORD: ${{ secrets.E2E_OTHER_ADMIN_PASSWORD }}
+      E2E_OPERATOR_EMAIL: ${{ secrets.E2E_OPERATOR_EMAIL }}
+      E2E_OPERATOR_PASSWORD: ${{ secrets.E2E_OPERATOR_PASSWORD }}
+      E2E_NOORG_EMAIL: ${{ secrets.E2E_NOORG_EMAIL }}
+      E2E_NOORG_PASSWORD: ${{ secrets.E2E_NOORG_PASSWORD }}
+      E2E_ORG_NAME: ${{ secrets.E2E_ORG_NAME }}
+      E2E_OTHER_ORG_NAME: ${{ secrets.E2E_OTHER_ORG_NAME }}
+      E2E_INGEST_HMAC_SECRET: ${{ secrets.E2E_INGEST_HMAC_SECRET }}
+      E2E_INGEST_ADDRESS: ${{ secrets.E2E_INGEST_ADDRESS }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: apron
+          POSTGRES_PASSWORD: apron
+          POSTGRES_DB: apron
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U apron"
+          --health-interval 5s
+          --health-retries 10
+      pgbouncer:
+        image: edoburu/pgbouncer
+        env:
+          DB_HOST: postgres
+          DB_USER: apron
+          DB_PASSWORD: apron
+          POOL_MODE: transaction
+          AUTH_TYPE: scram-sha-256
+          MAX_CLIENT_CONN: 200
+          LISTEN_PORT: 6432
+          # As in the ci `rls-pooled` job: matches infra/pgbouncer/pgbouncer.ini.
+          SERVER_RESET_QUERY: DISCARD ALL
+          SERVER_RESET_QUERY_ALWAYS: 1
+        ports:
+          - 6432:6432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-api
+      - uses: ./.github/actions/setup-web
+      - name: create test database, vector extension and apron_app role
+        env:
+          PGPASSWORD: apron
+        run: |
+          psql --host localhost --username apron --dbname apron --set ON_ERROR_STOP=1 <<'SQL'
+          SELECT format('CREATE DATABASE %I OWNER %I', 'apron_test', 'apron')
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'apron_test') \gexec
+          CREATE EXTENSION IF NOT EXISTS vector;
+          DO $$
+          BEGIN
+              IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app') THEN
+                  CREATE ROLE apron_app LOGIN PASSWORD 'apron_app' NOSUPERUSER NOBYPASSRLS;
+              END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE apron TO apron_app;
+          GRANT CONNECT ON DATABASE apron_test TO apron_app;
+          SQL
+          psql --host localhost --username apron --dbname apron_test --set ON_ERROR_STOP=1 \
+            --command 'CREATE EXTENSION IF NOT EXISTS vector;'
+      - name: start MinIO
+        run: |
+          docker run --detach --name ci-minio --publish 9000:9000 \
+            --env MINIO_ROOT_USER=apron --env MINIO_ROOT_PASSWORD=apronapron \
+            cgr.dev/chainguard/minio:latest server /data
+      - name: install MinIO client
+        run: |
+          curl --fail --silent --show-error --location \
+            https://dl.min.io/aistor/mc/release/linux-amd64/mc \
+            --output "$RUNNER_TEMP/mc"
+          chmod +x "$RUNNER_TEMP/mc"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: create MinIO buckets
+        run: |
+          until curl --fail --silent http://localhost:9000/minio/health/live; do sleep 1; done
+          mc alias set local http://localhost:9000 apron apronapron
+          mc mb --ignore-existing local/apron
+          mc mb --ignore-existing local/apron-test
+      - name: install Playwright browsers
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+      - name: migrate and seed the auth service
+        working-directory: apps/auth
+        run: |
+          pnpm run migrate
+          pnpm run seed
+      - name: migrate and seed the API
+        working-directory: apps/api
+        run: |
+          uv run alembic upgrade head
+          uv run python scripts/seed.py --tenant harbor-fresh
+          uv run python scripts/seed.py --tenant nordic-test --empty
+      - name: start api, worker, auth and web in the background
+        run: |
+          mkdir -p /tmp/e2e-logs
+          (cd apps/api && uv run uvicorn app.main:app --port 8000 > /tmp/e2e-logs/api.log 2>&1 &)
+          (cd apps/api && uv run python -m app.worker > /tmp/e2e-logs/worker.log 2>&1 &)
+          (cd apps/auth && pnpm dev > /tmp/e2e-logs/auth.log 2>&1 &)
+          (cd apps/web && pnpm dev --port 5173 --host > /tmp/e2e-logs/web.log 2>&1 &)
+      - name: wait for the stack
+        run: |
+          for url in http://localhost:8000/testing/ping http://localhost:3001/api/auth/jwks http://localhost:5173/; do
+            echo "waiting for $url"
+            timeout 60 bash -c "until curl --fail --silent $url >/dev/null; do sleep 1; done"
+          done
+      - name: run every gate
+        working-directory: apps/api
+        run: uv run python scripts/gates.py --report gates-report.json
+      - name: upload gates report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gates-report
+          path: |
+            apps/api/gates-report.json
+            e2e/playwright-report
+            /tmp/e2e-logs

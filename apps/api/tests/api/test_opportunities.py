@@ -278,6 +278,7 @@ async def test_opportunity_negotiation_eligibility_uses_supplier_score_policy(
     assert allowed.json()["negotiate_block_reason"] is None
 
 
+@pytest.mark.gate
 @pytest.mark.asyncio
 async def test_detail_evidence_chain_order_and_calc_string(
     client: httpx.AsyncClient,
