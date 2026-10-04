@@ -855,6 +855,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/items/{item_id}/recommendation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Recommendation
+     * @description Return which supplier to buy the item from, with stable reason codes.
+     *
+     *     The stored row is reused while its inputs are unchanged, so the answer
+     *     matches what the opportunity scan last recorded unless a price, score,
+     *     constraint or policy moved since.
+     */
+    get: operations["get_recommendation_items__item_id__recommendation_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/jobs": {
     parameters: {
       query?: never;
@@ -4450,6 +4474,44 @@ export interface components {
       updated_at: string;
     };
     /**
+     * ItemRecommendation
+     * @description The latest recommendation for one canonical item.
+     */
+    ItemRecommendation: {
+      /** Alternatives */
+      alternatives: components["schemas"]["RecommendationCandidate"][];
+      /** Blocked By Constraints */
+      blocked_by_constraints: components["schemas"]["RecommendationReason"][];
+      /** Candidates */
+      candidates: components["schemas"]["RecommendationCandidate"][];
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /**
+       * Computed At
+       * Format: date-time
+       */
+      computed_at: string;
+      /** Currency */
+      currency: string;
+      /** Inputs Hash */
+      inputs_hash: string;
+      /** Landed Unit Price */
+      landed_unit_price: string | null;
+      /** Min Supplier Score */
+      min_supplier_score: string;
+      /** Reasons */
+      reasons: components["schemas"]["RecommendationReason"][];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "recommended" | "insufficient_data" | "blocked";
+      supplier: components["schemas"]["CompareSupplier"] | null;
+    };
+    /**
      * JobRead
      * @description Admin-facing job row with its payload redacted for display.
      */
@@ -6234,6 +6296,67 @@ export interface components {
       walk_away_price: string | null;
     };
     /**
+     * RecommendationCandidate
+     * @description One supplier considered for the item, with its price, score and source.
+     */
+    RecommendationCandidate: {
+      /** Confidence */
+      confidence: string | null;
+      evidence: components["schemas"]["RecommendationEvidence"] | null;
+      /** Incumbent */
+      incumbent: boolean;
+      /** Landed Unit Price */
+      landed_unit_price: string | null;
+      /** Score */
+      score: string | null;
+      /** Score Components */
+      score_components: {
+        [key: string]: number | null;
+      };
+      supplier: components["schemas"]["CompareSupplier"];
+    };
+    /**
+     * RecommendationEvidence
+     * @description The source row a candidate price or a constraint reason was read from.
+     */
+    RecommendationEvidence: {
+      /**
+       * Source Id
+       * Format: uuid
+       */
+      source_id: string;
+      /**
+       * Source Type
+       * @enum {string}
+       */
+      source_type: "price_observation" | "quote_line" | "contract_constraint";
+    };
+    /**
+     * RecommendationReason
+     * @description One stable reason code with deterministic human text.
+     */
+    RecommendationReason: {
+      /** Clause Ref */
+      clause_ref: string | null;
+      /** Clause Text */
+      clause_text: string | null;
+      /**
+       * Code
+       * @enum {string}
+       */
+      code:
+        | "lowest_landed"
+        | "score_tiebreak"
+        | "excluded_unverified"
+        | "excluded_score"
+        | "blocked_exclusivity"
+        | "warning_min_volume";
+      evidence: components["schemas"]["RecommendationEvidence"] | null;
+      supplier: components["schemas"]["CompareSupplier"];
+      /** Text */
+      text: string;
+    };
+    /**
      * Region
      * @description Supported processing regions.
      * @enum {string}
@@ -6811,6 +6934,16 @@ export interface components {
       compliance: number;
       /** Price */
       price: number;
+      /**
+       * Quote Discipline
+       * @default 5
+       */
+      quote_discipline: number;
+      /**
+       * Reliability
+       * @default 15
+       */
+      reliability: number;
       /** Responsiveness */
       responsiveness: number;
     };
@@ -7235,10 +7368,12 @@ export interface components {
       /**
        * Score Weights
        * @default {
-       *       "accuracy": 25,
-       *       "compliance": 15,
-       *       "price": 40,
-       *       "responsiveness": 20
+       *       "accuracy": 20,
+       *       "compliance": 10,
+       *       "price": 35,
+       *       "quote_discipline": 5,
+       *       "reliability": 15,
+       *       "responsiveness": 15
        *     }
        */
       score_weights: {
@@ -9907,6 +10042,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PriceHistory"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_recommendation_items__item_id__recommendation_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ItemRecommendation"];
         };
       };
       /** @description Validation Error */

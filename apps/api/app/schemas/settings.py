@@ -78,12 +78,23 @@ class ScoreWeights(BaseModel):
     accuracy: int = Field(ge=0)
     responsiveness: int = Field(ge=0)
     compliance: int = Field(ge=0)
+    # Score v2 (#267) components: optional so a v1-shaped body stays valid.
+    reliability: int = Field(default=DEFAULT_SCORE_WEIGHTS["reliability"], ge=0)
+    quote_discipline: int = Field(default=DEFAULT_SCORE_WEIGHTS["quote_discipline"], ge=0)
 
     @model_validator(mode="after")
     def reject_all_zero(self) -> Self:
         """A total of zero has no meaningful renormalisation."""
 
-        if self.price + self.accuracy + self.responsiveness + self.compliance == 0:
+        total = (
+            self.price
+            + self.accuracy
+            + self.responsiveness
+            + self.compliance
+            + self.reliability
+            + self.quote_discipline
+        )
+        if total == 0:
             raise ValueError("score_weights must not all be zero")
         return self
 

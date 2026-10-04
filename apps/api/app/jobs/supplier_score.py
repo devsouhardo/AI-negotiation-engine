@@ -13,16 +13,9 @@ from app.db.tenant import with_tenant
 from app.jobs.registry import job
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
-from app.rules.supplier_score import DEFAULT_WEIGHTS, ScoreResult, Weights, score
+from app.rules.supplier_score import DEFAULT_WEIGHTS, ScoreResult, Weights, score, weights_from
 from app.services.audit import audit
 from app.services.supplier_score import gather_inputs, supplier_score_history
-
-_DEFAULT_COMPONENTS = {
-    "price": 40,
-    "accuracy": 25,
-    "responsiveness": 20,
-    "compliance": 15,
-}
 
 
 async def _tenant_weights(session: AsyncSession, tenant_id: UUID) -> Weights:
@@ -34,13 +27,7 @@ async def _tenant_weights(session: AsyncSession, tenant_id: UUID) -> Weights:
     )
     if not isinstance(raw, Mapping):
         return DEFAULT_WEIGHTS
-    values = dict(raw)
-    return Weights(
-        price=values.get("price", _DEFAULT_COMPONENTS["price"]),
-        accuracy=values.get("accuracy", _DEFAULT_COMPONENTS["accuracy"]),
-        responsiveness=values.get("responsiveness", _DEFAULT_COMPONENTS["responsiveness"]),
-        compliance=values.get("compliance", _DEFAULT_COMPONENTS["compliance"]),
-    )
+    return weights_from(raw)
 
 
 def _score_value(result: ScoreResult) -> Decimal | None:

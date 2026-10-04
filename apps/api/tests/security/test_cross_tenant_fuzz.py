@@ -79,6 +79,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/items/{item_id}", "item_id"): "canonical_item",
     ("/items/{item_id}/price-history", "item_id"): "canonical_item",
     ("/items/{item_id}/packs", "item_id"): "canonical_item",
+    ("/items/{item_id}/recommendation", "item_id"): "canonical_item",
     ("/packs/{pack_id}/confirm", "pack_id"): "item_pack",
     ("/catalog-items/{catalog_item_id}", "catalog_item_id"): "catalog_item",
     ("/price-observations/{observation_id}", "observation_id"): "price_observation",

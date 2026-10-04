@@ -4,7 +4,8 @@ Payload is ``{"canonical_item_id": "<uuid>"}`` for the single-item
 rescan ``app/jobs/normalize.py`` already enqueues after normalization
 changes an item's prices (#231, merged), ``{"canonical_item_ids": [...]}``
 for a multi-item rescan, or ``{}``/``{"all": true}`` for the nightly full
-scan the cron registry enqueues (``app/jobs/cron.py``).
+scan the cron registry enqueues (``app/jobs/cron.py``). Each scanned item's
+supplier recommendation (#267) is refreshed in the same pass.
 """
 
 from uuid import UUID
@@ -18,6 +19,7 @@ from app.jobs.registry import job
 from app.models.item import CanonicalItem
 from app.models.tenant import Tenant
 from app.services import opportunities as opportunities_service
+from app.services import recommendation as recommendation_service
 
 
 async def _scan_tenant(session: AsyncSession, tenant_id: UUID, item_ids: list[UUID] | None) -> None:
@@ -25,6 +27,7 @@ async def _scan_tenant(session: AsyncSession, tenant_id: UUID, item_ids: list[UU
     items = (await session.scalars(select(CanonicalItem).where(*filters))).all()
     for item in items:
         await opportunities_service.scan_item(session, item)
+        await recommendation_service.refresh(session, item.id)
         await session.flush()
 
 

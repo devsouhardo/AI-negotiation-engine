@@ -11,10 +11,12 @@ _HUNDRED = Decimal("100")
 _PRICE_CEILING = Decimal("1.3")
 _RESPONSE_START = Decimal("2")
 _RESPONSE_END = Decimal("14")
-_DEFAULT_PRICE_WEIGHT = Decimal("40")
-_DEFAULT_ACCURACY_WEIGHT = Decimal("25")
-_DEFAULT_RESPONSIVENESS_WEIGHT = Decimal("20")
-_DEFAULT_COMPLIANCE_WEIGHT = Decimal("15")
+_DEFAULT_PRICE_WEIGHT = Decimal("35")
+_DEFAULT_ACCURACY_WEIGHT = Decimal("20")
+_DEFAULT_RESPONSIVENESS_WEIGHT = Decimal("15")
+_DEFAULT_COMPLIANCE_WEIGHT = Decimal("10")
+_DEFAULT_RELIABILITY_WEIGHT = Decimal("15")
+_DEFAULT_QUOTE_DISCIPLINE_WEIGHT = Decimal("5")
 
 type ComponentScore = int | None
 
@@ -42,6 +44,9 @@ class ScoreInputs:
     fraction of invoice/PO line pairs outside the one-percent tolerance.
     ``response_days`` is the average elapsed time from RFQ sent to quote
     received, and ``open_contract_breaches`` is the count of open breaches.
+    Score v2 adds ``not_honoured_rate``, the fraction of agreed prices a later
+    invoice or PO did not honour, and ``expired_quote_rate``, the fraction of
+    quotes whose validity ran out before the RFQ was decided.
 
     The shorter aliases are accepted because they make fixed-input callers
     easier to read while the persisted/query-facing names remain explicit.
@@ -51,6 +56,8 @@ class ScoreInputs:
     mismatch_rate: Decimal | None
     response_days: Decimal | None
     open_contract_breaches: Decimal | None
+    not_honoured_rate: Decimal | None
+    expired_quote_rate: Decimal | None
 
     def __init__(  # noqa: PLR0912, PLR0913 -- aliases preserve the small public rule API
         self,
@@ -68,6 +75,8 @@ class ScoreInputs:
         responsiveness_days: Decimal | int | None = None,
         compliance: Decimal | int | None = None,
         compliance_breaches: Decimal | int | None = None,
+        not_honoured_rate: Decimal | int | None = None,
+        expired_quote_rate: Decimal | int | None = None,
     ) -> None:
         """Build metrics, with concise aliases for the public rule contract."""
 
@@ -120,29 +129,42 @@ class ScoreInputs:
             "open_contract_breaches",
             _as_decimal(open_contract_breaches, "open_contract_breaches"),
         )
+        object.__setattr__(
+            self, "not_honoured_rate", _as_decimal(not_honoured_rate, "not_honoured_rate")
+        )
+        object.__setattr__(
+            self, "expired_quote_rate", _as_decimal(expired_quote_rate, "expired_quote_rate")
+        )
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Weights:
-    """Tenant-visible component weights, defaulting to the v1 formula."""
+    """Tenant-visible component weights, defaulting to the v2 formula."""
 
     price: Decimal
     accuracy: Decimal
     responsiveness: Decimal
     compliance: Decimal
+    reliability: Decimal
+    quote_discipline: Decimal
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 -- one keyword per score component
         self,
         price: Decimal | int = _DEFAULT_PRICE_WEIGHT,
         accuracy: Decimal | int = _DEFAULT_ACCURACY_WEIGHT,
         responsiveness: Decimal | int = _DEFAULT_RESPONSIVENESS_WEIGHT,
         compliance: Decimal | int = _DEFAULT_COMPLIANCE_WEIGHT,
+        *,
+        reliability: Decimal | int = _DEFAULT_RELIABILITY_WEIGHT,
+        quote_discipline: Decimal | int = _DEFAULT_QUOTE_DISCIPLINE_WEIGHT,
     ) -> None:
         values = {
             "price": _as_decimal(price, "price weight"),
             "accuracy": _as_decimal(accuracy, "accuracy weight"),
             "responsiveness": _as_decimal(responsiveness, "responsiveness weight"),
             "compliance": _as_decimal(compliance, "compliance weight"),
+            "reliability": _as_decimal(reliability, "reliability weight"),
+            "quote_discipline": _as_decimal(quote_discipline, "quote_discipline weight"),
         }
         for name, value in values.items():
             if value is None or value < _ZERO:
@@ -191,11 +213,19 @@ def _compliance_score(open_contract_breaches: Decimal) -> Decimal:
     return _clamp(_HUNDRED - open_contract_breaches * Decimal("20"))
 
 
+def _rate_score(rate: Decimal) -> Decimal:
+    """A failure fraction as a 0-100 component: 0% failures is 100."""
+
+    return _clamp(_HUNDRED - rate * _HUNDRED)
+
+
 def _rounded(value: Decimal) -> int:
     return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
 
 
-def _weights(value: Weights | Mapping[str, object]) -> Weights:
+def weights_from(value: Weights | Mapping[str, object]) -> Weights:
+    """Weights from a stored mapping; a missing key takes its default weight."""
+
     if isinstance(value, Weights):
         return value
     return Weights(
@@ -205,6 +235,10 @@ def _weights(value: Weights | Mapping[str, object]) -> Weights:
             "Decimal | int", value.get("responsiveness", _DEFAULT_RESPONSIVENESS_WEIGHT)
         ),
         compliance=cast("Decimal | int", value.get("compliance", _DEFAULT_COMPLIANCE_WEIGHT)),
+        reliability=cast("Decimal | int", value.get("reliability", _DEFAULT_RELIABILITY_WEIGHT)),
+        quote_discipline=cast(
+            "Decimal | int", value.get("quote_discipline", _DEFAULT_QUOTE_DISCIPLINE_WEIGHT)
+        ),
     )
 
 
@@ -215,7 +249,7 @@ def score(
 
     if not isinstance(inputs, ScoreInputs):
         raise TypeError("inputs must be ScoreInputs")
-    resolved_weights = _weights(Weights() if weights is None else weights)
+    resolved_weights = weights_from(Weights() if weights is None else weights)
     values: dict[str, Decimal | None] = {
         "price": None if inputs.price_ratio is None else _price_score(inputs.price_ratio),
         "accuracy": None if inputs.mismatch_rate is None else _accuracy_score(inputs.mismatch_rate),
@@ -225,12 +259,20 @@ def score(
         "compliance": None
         if inputs.open_contract_breaches is None
         else _compliance_score(inputs.open_contract_breaches),
+        "reliability": None
+        if inputs.not_honoured_rate is None
+        else _rate_score(inputs.not_honoured_rate),
+        "quote_discipline": None
+        if inputs.expired_quote_rate is None
+        else _rate_score(inputs.expired_quote_rate),
     }
     component_weights = {
         "price": resolved_weights.price,
         "accuracy": resolved_weights.accuracy,
         "responsiveness": resolved_weights.responsiveness,
         "compliance": resolved_weights.compliance,
+        "reliability": resolved_weights.reliability,
+        "quote_discipline": resolved_weights.quote_discipline,
     }
     reasons = [f"{name}_missing" for name, value in values.items() if value is None]
     available: list[tuple[Decimal, Decimal]] = [
@@ -265,4 +307,4 @@ def score(
 DEFAULT_WEIGHTS = Weights()
 
 
-__all__ = ["DEFAULT_WEIGHTS", "ScoreInputs", "ScoreResult", "Weights", "score"]
+__all__ = ["DEFAULT_WEIGHTS", "ScoreInputs", "ScoreResult", "Weights", "score", "weights_from"]

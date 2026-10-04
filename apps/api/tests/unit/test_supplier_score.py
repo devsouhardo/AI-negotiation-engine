@@ -12,6 +12,8 @@ def test_all_components_perfect_gives_100() -> None:
             mismatch_rate=Decimal("0"),
             response_days=Decimal("1"),
             open_contract_breaches=0,
+            not_honoured_rate=Decimal("0"),
+            expired_quote_rate=Decimal("0"),
         ),
         Weights(),
     )
@@ -22,7 +24,27 @@ def test_all_components_perfect_gives_100() -> None:
         "accuracy": 100,
         "responsiveness": 100,
         "compliance": 100,
+        "reliability": 100,
+        "quote_discipline": 100,
     }
+
+
+def test_v2_reliability_and_quote_discipline_use_default_weights() -> None:
+    result = score(
+        ScoreInputs(
+            price_ratio=Decimal("1"),
+            mismatch_rate=Decimal("0"),
+            response_days=Decimal("1"),
+            open_contract_breaches=0,
+            not_honoured_rate=Decimal("0.5"),
+            expired_quote_rate=Decimal("1"),
+        )
+    )
+
+    assert result.components["reliability"] == 50
+    assert result.components["quote_discipline"] == 0
+    # (35 + 20 + 15 + 10) * 100 + 15 * 50 + 5 * 0 over 100 points.
+    assert result.score == 88
 
 
 def test_price_component_linear_between_median_and_130pct() -> None:
@@ -51,8 +73,8 @@ def test_missing_component_renormalises_weights() -> None:
         Weights(),
     )
 
-    # The 40 + 20 + 15 available points are renormalised to 100%.
-    assert result.score == 73
+    # The 35 + 15 + 10 available points are renormalised to 100%.
+    assert result.score == 75
     assert result.components["accuracy"] is None
     assert "accuracy_missing" in result.reasons
 
@@ -62,7 +84,7 @@ def test_all_missing_gives_none() -> None:
 
     assert result.score is None
     assert all(value is None for value in result.components.values())
-    assert len(result.reasons) == 4
+    assert len(result.reasons) == 6
 
 
 def test_rounding_half_even() -> None:

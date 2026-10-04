@@ -28,9 +28,11 @@ from app.schemas.item import (
     PackConfirm,
 )
 from app.schemas.price_history import PriceHistory
+from app.schemas.recommendation import ItemRecommendation
 from app.services.audit import audit, snapshot
 from app.services.items import confirm_pack
 from app.services.price_history import PriceHistoryFilters, history
+from app.services.recommendation import refresh as refresh_recommendation
 
 router = APIRouter(tags=["items"])
 
@@ -309,6 +311,22 @@ async def get_price_history(  # noqa: PLR0913, PLR0917 -- filters are the public
             tenant_id=principal.tenant_id,
         ),
     )
+
+
+@router.get("/items/{item_id}/recommendation", response_model=ItemRecommendation)
+async def get_recommendation(
+    item_id: UUID,
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ItemRecommendation:
+    """Return which supplier to buy the item from, with stable reason codes.
+
+    The stored row is reused while its inputs are unchanged, so the answer
+    matches what the opportunity scan last recorded unless a price, score,
+    constraint or policy moved since.
+    """
+
+    return await refresh_recommendation(session, item_id)
 
 
 @router.post("/items/{item_id}/packs", response_model=ItemPackOut, status_code=201)

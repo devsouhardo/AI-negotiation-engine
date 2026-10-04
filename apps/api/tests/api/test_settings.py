@@ -266,13 +266,22 @@ async def test_score_weights_round_trip_and_job_reads_them(
 
     default = await client.get("/settings", headers=headers)
     assert default.json()["score_weights"] == {
-        "price": 40,
-        "accuracy": 25,
-        "responsiveness": 20,
-        "compliance": 15,
+        "price": 35,
+        "accuracy": 20,
+        "responsiveness": 15,
+        "compliance": 10,
+        "reliability": 15,
+        "quote_discipline": 5,
     }
 
-    new_weights = {"price": 50, "accuracy": 30, "responsiveness": 10, "compliance": 10}
+    new_weights = {
+        "price": 50,
+        "accuracy": 30,
+        "responsiveness": 10,
+        "compliance": 10,
+        "reliability": 0,
+        "quote_discipline": 0,
+    }
     updated = await client.put("/settings", headers=headers, json={"score_weights": new_weights})
     assert updated.status_code == 200
     assert updated.json()["score_weights"] == new_weights
@@ -282,7 +291,14 @@ async def test_score_weights_round_trip_and_job_reads_them(
         assert await _tenant_weights(db, tenant.id) == Weights(**new_weights)
 
     for bad in (
-        {"price": 0, "accuracy": 0, "responsiveness": 0, "compliance": 0},
+        {
+            "price": 0,
+            "accuracy": 0,
+            "responsiveness": 0,
+            "compliance": 0,
+            "reliability": 0,
+            "quote_discipline": 0,
+        },
         {"price": -1, "accuracy": 25, "responsiveness": 20, "compliance": 15},
         {"price": 40, "accuracy": 25},
         {"price": 40, "accuracy": 25, "responsiveness": 20, "compliance": 15, "extra": 1},

@@ -48,6 +48,7 @@ from app.models.purchase import (
 from app.models.quote import Incoterm, QuoteLine, QuoteStatus, SupplierQuote
 from app.models.rate_limit import RateLimit
 from app.models.realization_link import RealizationLink
+from app.models.recommendation import Recommendation
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.rfq import Rfq, RfqLine, RfqStatus
 from app.models.savings import SavingsEvent, SavingsStage
@@ -121,6 +122,7 @@ __all__ = [
     "QuoteStatus",
     "RateLimit",
     "RealizationLink",
+    "Recommendation",
     "ReviewItem",
     "ReviewKind",
     "ReviewStatus",

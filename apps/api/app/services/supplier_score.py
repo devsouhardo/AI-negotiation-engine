@@ -12,7 +12,10 @@ from app.models.invoice import Invoice, InvoiceLine
 from app.models.price_observation import NormalizationStatus, PriceObservation
 from app.models.purchase import PurchaseOrder, PurchaseOrderLine
 from app.models.quote import SupplierQuote
-from app.models.rfq import Rfq
+from app.models.realization_link import RealizationLink
+from app.models.review import ReviewItem
+from app.models.rfq import Rfq, RfqStatus
+from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier
 from app.models.supplier_score import supplier_score_history
 from app.rules.supplier_score import ScoreInputs
@@ -144,6 +147,71 @@ async def _response_days(
     return _decimal(await session.scalar(statement))
 
 
+def _rate(failures: int, total: int) -> Decimal | None:
+    return None if total == 0 else Decimal(failures) / Decimal(total)
+
+
+async def _not_honoured_rate(
+    session: AsyncSession, tenant_id: UUID, supplier_id: UUID
+) -> Decimal | None:
+    """Fraction of agreed prices a later invoice or PO did not honour (#265).
+
+    The realization matcher leaves two traces per checked observation: a
+    ``realization_link`` when the agreed price was honoured, or an
+    ``agreed_price_not_honoured`` review item on the savings event when it
+    was not. No trace at all means no evidence, so the component is missing.
+    """
+
+    honoured = await session.scalar(
+        select(func.count(RealizationLink.id))
+        .join(SavingsEvent, SavingsEvent.id == RealizationLink.event_id)
+        .where(RealizationLink.tenant_id == tenant_id, SavingsEvent.supplier_id == supplier_id)
+    )
+    not_honoured = await session.scalar(
+        select(func.count(ReviewItem.id))
+        .join(SavingsEvent, SavingsEvent.id == ReviewItem.subject_id)
+        .where(
+            ReviewItem.tenant_id == tenant_id,
+            ReviewItem.subject_type == "savings_event",
+            ReviewItem.reason.startswith("agreed_price_not_honoured"),
+            SavingsEvent.supplier_id == supplier_id,
+        )
+    )
+    failures = int(not_honoured or 0)
+    return _rate(failures, failures + int(honoured or 0))
+
+
+async def _expired_quote_rate(
+    session: AsyncSession, tenant_id: UUID, supplier_id: UUID
+) -> Decimal | None:
+    """Fraction of quotes on decided RFQs whose validity ran out first.
+
+    An RFQ is decided once it is closed; its last update is the decision
+    date. Quotes without a stated validity, or on RFQs still open, carry no
+    evidence either way.
+    """
+
+    expired = SupplierQuote.valid_until < cast(Rfq.updated_at, Date)
+    row = (
+        await session.execute(
+            select(
+                func.count(SupplierQuote.id),
+                func.count(case((expired, SupplierQuote.id))),
+            )
+            .join(Rfq, Rfq.id == SupplierQuote.rfq_id)
+            .where(
+                SupplierQuote.tenant_id == tenant_id,
+                SupplierQuote.supplier_id == supplier_id,
+                SupplierQuote.valid_until.is_not(None),
+                Rfq.tenant_id == tenant_id,
+                Rfq.status == RfqStatus.CLOSED.value,
+            )
+        )
+    ).one()
+    total, failures = row
+    return _rate(int(failures or 0), int(total or 0))
+
+
 async def gather_inputs(session: AsyncSession, supplier_id: UUID) -> ScoreInputs:
     """Gather one supplier's score metrics inside the active tenant context."""
 
@@ -161,6 +229,10 @@ async def gather_inputs(session: AsyncSession, supplier_id: UUID) -> ScoreInputs
         await _accuracy_rate(session, tenant_id, supplier_id),
         await _response_days(session, tenant_id, supplier_id),
     )
+    not_honoured_rate, expired_quote_rate = (
+        await _not_honoured_rate(session, tenant_id, supplier_id),
+        await _expired_quote_rate(session, tenant_id, supplier_id),
+    )
     has_data = any(value is not None for value in (price_ratio, mismatch_rate, response_days))
     # Contract-breach anomalies are owned by #238. Until that data exists,
     # there is no penalty for a supplier with other score evidence. Keeping the
@@ -170,6 +242,8 @@ async def gather_inputs(session: AsyncSession, supplier_id: UUID) -> ScoreInputs
         mismatch_rate=mismatch_rate,
         response_days=response_days,
         open_contract_breaches=_ZERO if has_data else None,
+        not_honoured_rate=not_honoured_rate,
+        expired_quote_rate=expired_quote_rate,
     )
 
 

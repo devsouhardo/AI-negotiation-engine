@@ -20,10 +20,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, TenantMixin, TimestampMixin, uuid7
 
 DEFAULT_SCORE_WEIGHTS: dict[str, int] = {
-    "price": 40,
-    "accuracy": 25,
-    "responsiveness": 20,
-    "compliance": 15,
+    "price": 35,
+    "accuracy": 20,
+    "responsiveness": 15,
+    "compliance": 10,
+    "reliability": 15,
+    "quote_discipline": 5,
 }
 
 DEFAULT_AUTONOMY_LEVEL = 1
@@ -75,7 +77,10 @@ class TenantSettings(TenantMixin, TimestampMixin, Base):
         JSONB,
         nullable=False,
         default=DEFAULT_SCORE_WEIGHTS.copy,
-        server_default='{"price": 40, "accuracy": 25, "responsiveness": 20, "compliance": 15}',
+        server_default=(
+            '{"price": 35, "accuracy": 20, "responsiveness": 15, "compliance": 10, '
+            '"reliability": 15, "quote_discipline": 5}'
+        ),
     )
 
     __table_args__ = (
