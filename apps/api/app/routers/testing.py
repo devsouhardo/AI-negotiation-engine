@@ -6,6 +6,8 @@ anything else -- see ``e2e/helpers/guard.ts`` and ``global-setup.ts``.
 ``POST /testing/run-jobs`` drains the job queue to exhaustion, synchronously,
 in this request, so e2e never sleeps waiting for the worker container.
 ``POST /testing/reseed`` puts the seeded tenant back to exactly the dataset.
+``POST /testing/contract-alerts`` queues the daily ``contract_alerts`` cron for the
+seeded tenant, which nothing else runs in e2e; drain it with ``run-jobs``.
 ``PUT``/``DELETE /testing/fx-rate`` let e2e insert and remove one global ECB
 rate row directly (issue 514): the seeded Delta Gloves EUR quote line needs a
 real ECB-sourced rate to normalize, and there is no other way to put one in
@@ -18,6 +20,7 @@ import time
 from datetime import date
 from decimal import Decimal
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -29,7 +32,7 @@ from app.config import Settings, get_settings
 from app.db.engine import get_engine
 from app.db.session import SessionLocal, get_session
 from app.db.tenant import with_tenant
-from app.jobs.queue import dequeue
+from app.jobs.queue import dequeue, enqueue
 from app.jobs.registry import handlers
 from app.jobs.worker import Worker
 from app.models.fx import FxRate
@@ -60,6 +63,7 @@ def _import_job_modules() -> None:
     import app.jobs.classify_document  # noqa: PLC0415
     import app.jobs.classify_reply  # noqa: PLC0415 -- imported lazily so a prod boot never pays for it
     import app.jobs.cleanup  # noqa: PLC0415
+    import app.jobs.contract_alerts  # noqa: PLC0415
     import app.jobs.embed_document  # noqa: PLC0415
     import app.jobs.extract_contract  # noqa: PLC0415
     import app.jobs.extract_document  # noqa: PLC0415
@@ -117,6 +121,20 @@ async def reseed() -> None:
     from app.seed.harbor_fresh import reseed_tenant  # noqa: PLC0415
 
     await reseed_tenant(_SEEDED_TENANT_SLUG)
+
+
+@router.post("/contract-alerts", status_code=204, include_in_schema=False)
+async def enqueue_contract_alerts(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    """Queue the daily contract alerts cron for the seeded tenant only."""
+
+    tenant = await session.scalar(select(Tenant).where(Tenant.slug == _SEEDED_TENANT_SLUG))
+    if tenant is None:
+        return
+    # A fresh key per call: the job's own review-item dedupe keeps reruns idempotent.
+    await enqueue(session, "contract_alerts", {}, f"e2e-contract-alerts:{uuid4()}", tenant.id)
+    await session.commit()
 
 
 class FxRateWrite(BaseModel):

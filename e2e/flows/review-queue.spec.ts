@@ -140,8 +140,11 @@ test.describe("review-queue", () => {
   });
 
   test("admin-audience items are hidden from buyers", async ({ buyer, admin, buyerApi, adminApi }) => {
-    test.fixme(true, "review items have no audience column and no contract alert job raises the seeded missed notice yet (#245)");
-    // CON-11 Apex: the missed renewal notice is raised for admins only.
+    // CON-11 Apex: the missed renewal notice is raised for admins only. Nothing runs the daily
+    // contract_alerts cron in e2e, so queue it for the seeded tenant and drain it here.
+    const queued = await adminApi.raw("POST", "/testing/contract-alerts");
+    if (queued.status !== 204) throw new Error(`POST /testing/contract-alerts -> ${queued.status}: ${await queued.text()}`);
+    await adminApi.runJobs();
     const missed = /notice deadline .* missed/i;
     const adminItems = await adminApi.json<ReviewItem[]>("GET", "/review?status=open");
     expect(adminItems.some((candidate) => missed.test(candidate.reason))).toBe(true);

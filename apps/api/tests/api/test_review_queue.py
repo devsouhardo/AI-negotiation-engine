@@ -103,6 +103,36 @@ async def test_list_filters_and_subject_summary(
 
 
 @pytest.mark.asyncio
+async def test_admin_audience_items_are_hidden_from_buyers(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "audience")
+    async with with_tenant(db, tenant.id):
+        admin_only = await route_to_review(
+            db,
+            kind="contract_renewal",
+            subject_type="contract",
+            subject_id=uuid4(),
+            reason="notice deadline missed",
+            audience="admin",
+        )
+    await _review(db, tenant, reason="for everyone")
+
+    async def reasons(role: str) -> set[str]:
+        headers = auth_headers(tenant.id, role, org_id=tenant.auth_org_id)
+        response = await client.get("/review", headers=headers)
+        assert response.status_code == 200
+        return {row["reason"] for row in response.json()}
+
+    assert await reasons("admin") == {"notice deadline missed", "for everyone"}
+    assert await reasons("buyer") == {"for everyone"}
+    buyer = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    assert (await client.get(f"/review/{admin_only.id}", headers=buyer)).status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_resolve_confirm_pack_sets_confirmed_and_enqueues_normalize(
     client: httpx.AsyncClient,
     db: AsyncSession,

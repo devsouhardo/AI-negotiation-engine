@@ -292,10 +292,7 @@ test.describe("negotiation", () => {
 
   test("do-not-cite off makes the Apex baseline claim allowed", async ({ buyer, admin, buyerApi, adminApi }) => {
     // Only a model-drafted claim is linked to its evidence, so the Apex baseline claim exists only
-    // in a draft written while Apex may be cited. That draft's request (baseline, calc and quote
-    // evidence lines) has no recorded draft_ask cassette, so locally the draft call fails with
-    // CassetteMissing (500). Needs that cassette recorded, then this runs as written.
-    test.fixme(true, "no draft_ask cassette for an ask citing the Apex baseline with do-not-cite off (#477)");
+    // in a draft written while Apex may be cited; its draft_ask cassette is 01a0d2f4-42e3-....json.
     const negotiation = new NegotiationPage(buyer);
     const apexToggle = admin.getByLabel("Do not cite Apex Packaging Co");
     type Supplier = { id: string; name: string; do_not_cite: boolean };

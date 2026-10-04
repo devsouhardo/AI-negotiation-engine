@@ -18,6 +18,7 @@ from app.models.document import Document
 from app.models.item import CanonicalItem, ItemPack
 from app.models.quote import QuoteLine
 from app.models.review import ReviewAudience, ReviewItem, ReviewKind, ReviewStatus
+from app.models.tenant import Role
 from app.schemas.review import DiscardAction, ResolveAction, ReviewItemOut
 from app.services import review as review_service
 
@@ -101,15 +102,25 @@ def _response(item: ReviewItem, age_days: int, subject_summary: str | None) -> R
     )
 
 
+def _visible_to(principal: Principal) -> list[ColumnElement[bool]]:
+    """Admin-audience items (a missed contract notice) are not shown to buyers."""
+
+    if principal.role == Role.ADMIN:
+        return []
+    return [ReviewItem.audience == ReviewAudience.BUYER.value]
+
+
 async def _item_or_404(
     session: AsyncSession,
     item_id: UUID,
+    principal: Principal,
 ) -> tuple[ReviewItem, int, str | None]:
     row = (
         await session.execute(
             select(ReviewItem, _age_days(), _subject_summary()).where(
                 ReviewItem.id == item_id,
                 ReviewItem.tenant_id == current_tenant_id.get(),
+                *_visible_to(principal),
             )
         )
     ).one_or_none()
@@ -121,7 +132,7 @@ async def _item_or_404(
 
 @router.get("", response_model=list[ReviewItemOut])
 async def list_review(
-    _: Annotated[Principal, Depends(current_principal)],
+    principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: ReviewStatus | None = None,
     kind: ReviewKind | None = None,
@@ -129,8 +140,7 @@ async def list_review(
 ) -> list[ReviewItemOut]:
     """List review items, optionally filtered by lifecycle and subject."""
 
-    del _
-    filters = []
+    filters = _visible_to(principal)
     if status is not None:
         filters.append(ReviewItem.status == status.value)
     if kind is not None:
@@ -152,13 +162,12 @@ async def list_review(
 @router.get("/{item_id}", response_model=ReviewItemOut)
 async def get_review(
     item_id: UUID,
-    _: Annotated[Principal, Depends(current_principal)],
+    principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> ReviewItemOut:
     """Return one review item or a tenant-scoped 404."""
 
-    del _
-    item, age_days, subject_summary = await _item_or_404(session, item_id)
+    item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
     return _response(item, age_days, subject_summary)
 
 
@@ -171,9 +180,9 @@ async def resolve_review(
 ) -> ReviewItemOut:
     """Apply one typed action to an open review item."""
 
-    item, _, _ = await _item_or_404(session, item_id)
+    item, _, _ = await _item_or_404(session, item_id, principal)
     await review_service.resolve(session, item, payload, principal)
-    item, age_days, subject_summary = await _item_or_404(session, item_id)
+    item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
     return _response(item, age_days, subject_summary)
 
 
@@ -185,9 +194,9 @@ async def dismiss_review(
 ) -> ReviewItemOut:
     """Dismiss an open review item through the typed discard action."""
 
-    item, _, _ = await _item_or_404(session, item_id)
+    item, _, _ = await _item_or_404(session, item_id, principal)
     await review_service.resolve(session, item, DiscardAction(action="discard"), principal)
-    item, age_days, subject_summary = await _item_or_404(session, item_id)
+    item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
     return _response(item, age_days, subject_summary)
 
 
