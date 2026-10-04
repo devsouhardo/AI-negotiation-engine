@@ -36,15 +36,15 @@ export function RecentActivity({
                 <a
                   href={runHref(run)}
                   data-testid={`activity-run-${run.id}`}
-                  className="grid grid-cols-[9rem_8rem_minmax(0,1fr)] gap-3 py-2 text-xs hover:bg-sur"
+                  className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-0.5 py-2 text-xs hover:bg-sur sm:grid-cols-[9rem_8rem_minmax(0,1fr)]"
                 >
                   <span className="whitespace-nowrap text-mut">
                     {run.created_at.replace("T", " ").slice(0, 16)}
                   </span>
-                  <span className={blocked ? "text-bad" : "text-mut"}>
+                  <span className={`break-all ${blocked ? "text-bad" : "text-mut"}`}>
                     {run.kind}
                   </span>
-                  <span>
+                  <span className="break-words">
                     {run.reason ?? (run.status === "ok" ? "completed" : run.status)}
                   </span>
                 </a>

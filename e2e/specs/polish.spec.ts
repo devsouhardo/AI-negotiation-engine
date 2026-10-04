@@ -128,11 +128,10 @@ test.describe("polish", () => {
   });
 
   test("loading and error states exist for every data block on the overview", async ({ buyer, allow }) => {
-    test.fixme(true, "the signed-in overview dashboard is not built yet; / still renders the public homepage (#270)");
     allow(503, /\/savings\/summary$/);
     await buyer.route("**/savings/summary", (route) => route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ type: "unavailable", title: "Unavailable", status: 503 }) }));
     await buyer.goto("/");
-    await expect(buyer.getByTestId("kpis-error")).toBeVisible();
-    await expect(buyer.getByTestId("needs-you")).toBeVisible();
+    await expect(buyer.getByRole("region", { name: "Savings KPIs" }).getByRole("alert")).toBeVisible();
+    await expect(buyer.getByRole("region", { name: "Needs you" })).toBeVisible();
   });
 });

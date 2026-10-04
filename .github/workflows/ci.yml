@@ -420,13 +420,23 @@ jobs:
           name: cross-tenant-fuzz-report
           path: apps/api/tests/security/report.md
 
-  # Issue 291 and 479: the whole e2e/ suite (every flow spec, the route and polish
-  # sweeps, the journey) on the seeded stack, with real accounts for every role, real
-  # endpoints and cassette-replayed model calls. Each spec file reseeds the tenant
-  # first. Remaining test.fixme each name their owning issue (docs/e2e-flows.md).
+  # Issue 291 and 479: the e2e/ suite on the seeded stack, with real accounts for every
+  # role, real endpoints and cassette-replayed model calls. Each spec file reseeds the
+  # tenant first. Two required checks on the same stack: `journey` is the fast one every
+  # PR sees fail first; `full` runs every other flow and spec and fails on any test.fixme
+  # left in the tree (e2e/README.md: green means no fixme remains).
   e2e:
+    name: e2e (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: journey
+            args: flows/journey.spec.ts
+          - suite: full
+            args: --grep-invert journey.spec.ts
     env:
       DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
       DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron
@@ -566,21 +576,26 @@ jobs:
             echo "waiting for $url"
             timeout 60 bash -c "until curl --fail --silent $url >/dev/null; do sleep 1; done"
           done
-      - name: run the whole e2e suite
-        run: make e2e
-      - name: require the focused route sweep after the journey suite
-        run: pnpm --filter @apron/e2e test flows/routes.spec.ts
+      - name: run the ${{ matrix.suite }} e2e suite
+        run: make e2e ARGS="${{ matrix.args }}"
+      - name: fail on any remaining test.fixme
+        if: matrix.suite == 'full'
+        run: |
+          fixme=$(jq '[.. | objects | select(has("projectName") and has("annotations")) | select(any(.annotations[]; .type == "fixme"))] | length' e2e/test-results/results.json)
+          echo "test.fixme remaining: $fixme"
+          jq -r '.. | objects | select(has("projectName") and has("annotations")) | .annotations[] | select(.type == "fixme") | "  " + (.description // "no reason given")' e2e/test-results/results.json
+          test "$fixme" -eq 0
       - name: upload server logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-server-logs
+          name: e2e-${{ matrix.suite }}-server-logs
           path: /tmp/e2e-logs
       - name: upload playwright report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-playwright-report
+          name: e2e-${{ matrix.suite }}-playwright-report
           path: |
             e2e/playwright-report
             e2e/test-results

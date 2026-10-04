@@ -1,7 +1,7 @@
 {
   "comment": "Every signed-in web route (apps/web/src/routes). Static routes are visited as-is; dynamic routes take their id from the API list endpoint named in `from`, or from a fixture uploaded through the documents screen when the seed has no such record (`upload`). `issue` is the GitHub issue that owns the screen; `pending: true` while that issue is open and the screen does not exist yet (specs/routes.spec.ts marks those fixme, specs/polish.spec.ts skips them). Routes that need a signed-out visitor or an auth round trip (sign-in, sign-up, verify, forgot-password, reset-password, accept-invitation, create-organization, integrations/mailbox/callback) are proven by specs/auth.spec.ts and the onboarding and email flows. Frontend issues add a line when they add a route; specs/routes.spec.ts also fails when a primary nav link points at a path missing here.",
   "routes": [
-    { "path": "/", "issue": 270, "pending": true },
+    { "path": "/", "issue": 270 },
     { "path": "/setup", "issue": 172 },
     { "path": "/setup/email", "issue": 223 },
     { "path": "/setup/mailboxes", "issue": 172 },

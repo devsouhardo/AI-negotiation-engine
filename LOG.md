@@ -420,3 +420,7 @@ Refs: [restore runbook](docs/runbooks/restore.md) (new), [database runbook](docs
 ## 2026-09-30 · parallel-wave loop created + wave 1 · #ops #orchestration
 What: new `parallel-wave` loop: triaged the open issues into a conflict-free set and ran it as one Orca Run (`run_b97f4425a5fd`) with six claude opus/medium workers that only push branches. The coordinator reviewed each diff, re-ran its verification, and opened the PRs; nothing is merged, by instruction. PRs: #540 (#488), #541 (#539, found by #508 mid-wave), #544 (#503), #545 (#504, with 390 px screenshots), #546 (#267), #547 (#508, stacked on #541). Also fixed the machine along the way: Docker socket, Doppler login and scope, pnpm, an lsof stand-in, an Orca restart and a transient btrfs ENOSPC. Found that `doppler run` overrides per-worker test DB URLs unless `--preserve-env` is used, and that GitHub Actions has ended every run in `startup_failure` since 2026-09-27. Follow-ups filed: #542, #543.
 Refs: loops/parallel-wave/README.md (new), PRs #540, #541, #544, #545, #546, #547, issues #539, #542, #543.
+
+## 2026-10-04 · e2e-done loop created + first run (#479) · #ops #infra #e2e
+What: new `e2e-done` loop owning epic #148's gate. First run: CI `e2e` became two required checks, `e2e (journey)` and `e2e (full)`; full fails on any `test.fixme` via the Playwright JSON report. Cleared the stale #270 fixmes; the last two (#245, #477) moved to #551.
+Refs: loops/e2e-done/README.md (new), .github/workflows/ci.yml, issues #479, #551.

@@ -37,7 +37,7 @@ export function TopOpportunities({
                 href={`/opportunities?id=${encodeURIComponent(opportunity.id)}`}
                 className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-xs hover:bg-sur"
               >
-                <span>{opportunity.title}</span>
+                <span className="break-words">{opportunity.title}</span>
                 <ConfidenceBadge confidence={opportunity.confidence} />
                 <span className="whitespace-nowrap text-right font-mono tabular-nums">
                   {opportunity.identified_savings === null
