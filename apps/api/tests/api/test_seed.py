@@ -1,7 +1,7 @@
 """The Harbor Fresh Foods seed is complete, repeatable, and safe to reset."""
 
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -36,9 +36,10 @@ from app.models.supplier import Supplier, SupplierContact
 from app.models.supplier_score import supplier_score_history
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
-from app.seed.harbor_fresh import SeedRefused, _reset_seeded, _seed_id, seed_tenant
+from app.seed.harbor_fresh import DATASET, SeedRefused, _reset_seeded, _seed_id, seed_tenant
 from app.services import evidence as evidence_service
 from app.services import opportunities as opportunities_service
+from app.services import savings_analytics
 from sqlalchemy import delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -189,6 +190,28 @@ async def test_counts_match_dataset(seeded_session: tuple[AsyncSession, Tenant])
             )
         ).all()
         assert len(realized) == 1
+
+
+async def test_seed_savings_summary_matches_seeded_events(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    """The savings screen's default period (Q3 2026) reports exactly the seeded SE-77.
+
+    The mock's quarter (48,200 / 31,400 / 12,900 / 6,150) is not reachable from the
+    six seeded items, so the seed's summary is pinned to its own ledger rows (#553).
+    """
+
+    session, tenant = seeded_session
+    spec = DATASET.savings
+    async with with_tenant(session, tenant.id):
+        summary = await savings_analytics.summary(
+            session, period_from=date(2026, 7, 1), period_to=date(2026, 9, 30)
+        )
+    assert summary.identified == spec.identified_savings
+    assert summary.identified_probable == Decimal(0)
+    assert summary.asked == spec.identified_savings
+    assert summary.agreed == spec.agreed_savings
+    assert summary.realized == spec.realized_savings
 
 
 async def test_apex_do_not_cite_and_confidentiality_constraint(

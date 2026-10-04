@@ -281,7 +281,7 @@ async def test_events_csv_columns(
 
 
 @pytest.mark.asyncio
-async def test_seed_summary_matches_mock_figures(
+async def test_summary_sums_stage_events_into_mock_figures(
     client: httpx.AsyncClient,
     db: AsyncSession,
     auth_headers: Callable[..., dict[str, str]],
