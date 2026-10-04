@@ -27,7 +27,7 @@ The decision was made on 2026-09-10 with the trade-off stated. Three facts are w
 | `NYLAS_CLIENT_ID` | Doppler `stg` and `prd` | Name not yet created |
 | `NYLAS_API_KEY` | Doppler `stg` and `prd` | Name not yet created |
 | `NYLAS_API_URI` | `https://api.us.nylas.com`, the code default | Set in code |
-| `NYLAS_ENABLED` | `false` everywhere until a connector exists and a mailbox has been connected end to end | Default in code |
+| `NYLAS_ENABLED` | `false` everywhere until a connector exists; set `true` per environment in Handover step 4. The mailbox routes and the 5-minute sync are off while it is false | Default in code |
 
 ## Handover
 
@@ -38,7 +38,7 @@ The customer's Nylas account owner does this once, with the developer on hand:
 1. Create the Nylas application in the US region. Buy the annual Pro plan and add the Shared Google App add-on. Both are required; the add-on is not available on Free or on monthly Pro.
 2. Create the Google connector, turn on **Use Nylas Google OAuth Credentials**, and select only `gmail.readonly`. Register the hosted-auth redirect URI `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment (production today: `https://apron.tuiber.com/integrations/mailbox/callback`).
 3. Create the API key. `doppler secrets set NYLAS_CLIENT_ID NYLAS_API_KEY --project apron --config prd`. Never paste the key anywhere else.
-4. Connect one real mailbox end to end, confirm the folder list and one synced message, then set `NYLAS_ENABLED=true` for that environment. Add a row to the Status log.
+4. Set `NYLAS_ENABLED=true` for that environment, then connect one real mailbox end to end and confirm the folder list and one synced message (the sync runs every 5 minutes; `docs/runbooks/connect-mailbox.md`). If it fails, set the flag back to `false`. Add a row to the Status log.
 
 No code change is part of this. One known risk: the code has never called the live Nylas API, because its tests encode our reading of that API. The first live connection can surface a small bug, as the live Gemini API did with a schema that passed every test (#529). Plan a short fix window after the customer's account exists.
 
@@ -52,7 +52,7 @@ Only the Nylas `grant_id`, the buyer's mailbox address, the chosen folder, a pag
 
 ## Open questions
 
-- Gmail real-time push through Pub/Sub is documented as requiring a topic in the Google auth app you own. The Shared Google App docs do not mention Pub/Sub, and a topic cannot be created inside Nylas's project. Confirm with Nylas before relying on push; the sync job polls today, so nothing depends on it yet.
+- Gmail real-time push through Pub/Sub is documented as requiring a topic in the Google auth app you own. The Shared Google App docs do not mention Pub/Sub, and a topic cannot be created inside Nylas's project. Confirm with Nylas before relying on push; the sync polls each connected folder every 5 minutes, so nothing depends on it yet.
 - The Shared Google App is Google only, and Microsoft is not offered at all, so every Outlook or M365 pilot uses the forwarding tier. This is settled, not open.
 - The Nylas EU region is hosted in London, which does not satisfy a contract that names EU or EEA storage literally. Relevant only if a pilot asks for it.
 

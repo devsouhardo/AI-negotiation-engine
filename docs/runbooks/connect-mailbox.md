@@ -60,8 +60,9 @@ The customer's Nylas account owner performs these steps once per environment
 5. Store `NYLAS_CLIENT_ID` and `NYLAS_API_KEY` in Doppler `stg` or `prd` using
    the procedure in [rotate-secrets.md](rotate-secrets.md). Never paste the
    API key into a shell argument, issue, log or screenshot.
-6. Leave `NYLAS_ENABLED=false` until one real mailbox has completed the full
-   staging verification below. Enable it only for the verified environment.
+6. Set `NYLAS_ENABLED=true` only for the environment being verified, once
+   steps 1 to 5 are done: the mailbox routes and the 5-minute sync stay off
+   without it. If the verification below fails, set it back to `false`.
 
 The repository currently has no Nylas account or end-to-end mailbox status to
 claim. Do not skip this console boundary because the API code already exists.
@@ -130,10 +131,12 @@ curl --fail-with-body --silent --show-error \
 ```
 
 The observable mailbox result is `provider: "google"`, `status: "connected"`,
-non-null `folder_id` and `folder_name`, and `last_error: null`. The sync job
-polls the selected folder, discovers messages and queues one idempotent
-`email.ingest` job per message. It does not fetch bodies inline. Wait for the
-normal job schedule, then verify the mailbox and documents list:
+non-null `folder_id` and `folder_name`, and `last_error: null`. Every 5
+minutes the worker queues a `mailbox.sync` job for each connected mailbox with
+a folder. It pages the selected folder and queues one idempotent `email.ingest`
+job per new message, which fetches that message's raw MIME and files it as a
+`gmail` source document. Wait at least 5 minutes, then verify the mailbox and
+documents list:
 
 ```sh
 curl --fail-with-body --silent --show-error \
@@ -142,11 +145,11 @@ curl --fail-with-body --silent --show-error \
 
 curl --fail-with-body --silent --show-error \
   --header 'Authorization: Bearer <admin-jwt>' \
-  "https://<api-host>/documents?source=email&limit=50&offset=0" | jq .
+  "https://<api-host>/documents?source=gmail&limit=50&offset=0" | jq .
 ```
 
 A successful first-message check has a mailbox `last_synced_at` timestamp and
-an email-source document or a documented empty-folder result. Inspect
+a `gmail` source document or a documented empty-folder result. Inspect
 `last_error` if the mailbox status changes to `error`. There is no public
 manual-sync route in the current API, so do not invent one or enqueue a job by
 editing the database.
@@ -160,7 +163,7 @@ editing the database.
 | Consent screen names an unexpected app | Stop. Do not approve. Confirm the browser opened the Nylas hosted-auth URL and the Shared Google App is the selected connector. |
 | Callback reports a state mismatch | Keep the same browser session, restart from `/setup/mailboxes` and use a fresh connect response. Never paste a callback code into another session. |
 | Folder list is empty | Confirm the Google grant succeeded and the selected account has labels or folders. If Nylas returns an error, inspect the restricted provider request record. |
-| Mailbox status is `error` | The sync job recorded a provider failure. If the grant is expired or revoked, disconnect and reconnect through this runbook. |
+| Mailbox status is `error` | The sync job recorded a provider failure. `last_error` names the Nylas operation, HTTP status, Nylas error type and request id; quote the request id to Nylas support. If the grant is expired or revoked, disconnect and reconnect through this runbook. |
 | A Microsoft 365 or Outlook customer asks to connect | Explain that Microsoft is not offered. Set up forwarding instead. |
 
 ## Microsoft 365 and Outlook forwarding

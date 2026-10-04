@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.tenant import with_tenant
 from app.jobs.queue import enqueue
+from app.jobs.sync_mailbox import SYNC_ALL_JOB, SYNC_SCHEDULE
 from app.models.cron import Cron
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
@@ -35,6 +36,8 @@ CRON_SCHEDULES: list[CronSchedule] = [
     {"name": "supplier_score", "schedule": "0 4 * * *", "tenant_fanout": False},
     {"name": "contract_alerts", "schedule": "0 5 * * *", "tenant_fanout": False},
     {"name": "job_cleanup", "schedule": "0 6 * * *", "tenant_fanout": False},
+    # A no-op unless NYLAS_ENABLED; see app/jobs/handlers.py.
+    {"name": SYNC_ALL_JOB, "schedule": SYNC_SCHEDULE, "tenant_fanout": False},
 ]
 
 
@@ -46,7 +49,7 @@ def _normalise_datetime(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def _latest_slot(schedule: str, now: datetime, timezone: ZoneInfo | None = None) -> datetime:
+def latest_slot(schedule: str, now: datetime, timezone: ZoneInfo | None = None) -> datetime:
     """Compute the latest cron occurrence at or before ``now``.
 
     ``croniter.get_prev`` is exclusive when ``now`` is exactly on a schedule
@@ -92,7 +95,7 @@ async def _tick_global(session: AsyncSession, spec: CronSchedule, now: datetime)
         cron = await session.scalar(select(Cron).where(Cron.name == spec["name"]).with_for_update())
         if cron is None:
             return
-        slot = _latest_slot(spec["schedule"], now)
+        slot = latest_slot(spec["schedule"], now)
         if cron.last_slot is not None and _normalise_datetime(cron.last_slot) >= slot:
             return
         await enqueue(
@@ -139,7 +142,7 @@ async def _tick_for_tenant(
             return
 
         timezone = _tenant_timezone(settings.timezone)
-        slot = _latest_slot(spec["schedule"], now, timezone)
+        slot = latest_slot(spec["schedule"], now, timezone)
         await enqueue(
             session,
             spec["name"],
@@ -191,4 +194,4 @@ async def run_forever(stop_event: asyncio.Event) -> None:
             continue
 
 
-__all__ = ["CRON_SCHEDULES", "run_forever", "sync_schedules", "tick"]
+__all__ = ["CRON_SCHEDULES", "latest_slot", "run_forever", "sync_schedules", "tick"]

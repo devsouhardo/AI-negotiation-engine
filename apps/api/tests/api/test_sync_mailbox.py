@@ -1,16 +1,24 @@
 """Mailbox sync job tests against a recorded Nylas."""
 
+import base64
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 
+import app.jobs.handlers  # noqa: F401 -- registers the mailbox job handlers
 import httpx
 import pytest
+from app.config import Settings
 from app.db.tenant import with_tenant
 from app.integrations.nylas import NylasClient
-from app.jobs.sync_mailbox import INGEST_JOB, sync_mailbox
+from app.jobs.cron import CRON_SCHEDULES
+from app.jobs.registry import handlers
+from app.jobs.sync_mailbox import INGEST_JOB, SYNC_ALL_JOB, SYNC_JOB, sync_mailbox
+from app.models.document import Document, DocumentSource
 from app.models.job import Job
 from app.models.mailbox import MailboxConnection, MailboxStatus
 from app.models.tenant import Tenant
+from freezegun import freeze_time
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,7 +107,8 @@ async def test_enqueues_one_ingest_job_per_message(db: AsyncSession) -> None:
     jobs = await _jobs(db)
     assert {job.payload["message_id"] for job in jobs} == {"m1", "m2"}
     assert all(job.tenant_id == mailbox.tenant_id for job in jobs)
-    assert all(job.payload["grant_id"] == GRANT for job in jobs)
+    # The jobs API returns payloads, and grant_id is never returned by the API.
+    assert all("grant_id" not in job.payload for job in jobs)
 
 
 @pytest.mark.asyncio
@@ -156,7 +165,7 @@ async def test_pages_until_the_cursor_runs_out_then_stamps_last_synced_at(
     assert result.queued == 2
     calls = handler.calls  # type: ignore[attr-defined]
     assert calls[0]["in"] == "Label_9"
-    assert calls[1] == {"page_token": "page-2"}
+    assert calls[1] == {**calls[0], "page_token": "page-2"}
     assert mailbox.cursor is None
     assert mailbox.last_synced_at is not None
 
@@ -237,6 +246,104 @@ async def test_a_temporary_failure_leaves_the_connection_connected(
         stored = await scoped.get(MailboxConnection, mailbox_id)
     assert stored is not None
     assert stored.status == MailboxStatus.CONNECTED.value
+
+
+@freeze_time("2026-10-04 10:07:30+00:00")
+@pytest.mark.asyncio
+async def test_cron_enqueues_sync_per_connected_mailbox(
+    db: AsyncSession, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready = await _mailbox(db, "cron")
+    tenant_id = ready.tenant_id
+    no_folder = MailboxConnection.new(
+        tenant_id=tenant_id,
+        provider="google",
+        grant_id="grant-no-folder",
+        email_address="nofolder@harborfresh.test",
+    )
+    revoked = MailboxConnection.new(
+        tenant_id=tenant_id,
+        provider="google",
+        grant_id="grant-revoked",
+        email_address="revoked@harborfresh.test",
+        folder_id="Label_9",
+    )
+    revoked.status = MailboxStatus.REVOKED.value
+    async with with_tenant(db, tenant_id) as scoped:
+        scoped.add_all([no_folder, revoked])
+    ours = {str(ready.id), str(no_folder.id), str(revoked.id)}
+
+    async def sync_jobs() -> list[Job]:
+        rows = (await db.scalars(select(Job).where(Job.name == SYNC_JOB))).all()
+        return [row for row in rows if row.payload["mailbox_connection_id"] in ours]
+
+    assert SYNC_ALL_JOB in {spec["name"] for spec in CRON_SCHEDULES}
+    fan_out = handlers()[SYNC_ALL_JOB]
+
+    disabled = settings.model_copy(update={"NYLAS_ENABLED": False})
+    monkeypatch.setattr("app.jobs.handlers.get_settings", lambda: disabled)
+    await fan_out(db, {})
+    assert await sync_jobs() == []
+
+    enabled = settings.model_copy(update={"NYLAS_ENABLED": True})
+    monkeypatch.setattr("app.jobs.handlers.get_settings", lambda: enabled)
+    await fan_out(db, {})
+    # A retried fan-out in the same slot collapses onto the same keys.
+    await fan_out(db, {})
+
+    jobs = await sync_jobs()
+    assert [(job.payload, job.tenant_id) for job in jobs] == [
+        ({"mailbox_connection_id": str(ready.id)}, tenant_id)
+    ]
+    assert jobs[0].idempotency_key == f"{SYNC_JOB}:{ready.id}:2026-10-04T10:05:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_email_ingest_job_fetches_raw_mime_and_creates_document(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mailbox = await _mailbox(db, "ingest")
+    tenant_id = mailbox.tenant_id
+    raw = (Path(__file__).parents[1] / "fixtures" / "eml" / "direct.eml").read_bytes()
+    raw_mime_paths: list[str] = []
+
+    def nylas(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/messages"):
+            return httpx.Response(200, json={"data": [{"id": "m1"}]})
+        raw_mime_paths.append(f"{request.url.path}?{request.url.query.decode()}")
+        encoded = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return httpx.Response(200, json={"data": {"raw_mime": encoded}})
+
+    stored: dict[str, bytes] = {}
+
+    class FakeStorage:
+        def put_bytes(self, key: str, data: bytes, content_type: str) -> None:
+            del content_type
+            stored[key] = data
+
+    monkeypatch.setattr("app.integrations.email_inbound.get_storage", lambda _: FakeStorage())
+    monkeypatch.setattr(
+        NylasClient, "from_settings", classmethod(lambda cls, *_, **__: _client(nylas))
+    )
+
+    async with with_tenant(db, tenant_id) as scoped:
+        await sync_mailbox(scoped, _client(nylas), mailbox)
+        [job] = await _jobs(scoped)
+    # The worker runs a tenant job inside that tenant's context.
+    async with with_tenant(db, tenant_id) as scoped:
+        await handlers()[INGEST_JOB](scoped, job.payload)
+
+    assert raw_mime_paths == [f"/v3/grants/{GRANT}/messages/m1?fields=raw_mime"]
+    async with with_tenant(db, tenant_id) as scoped:
+        document = await scoped.scalar(
+            select(Document).where(
+                Document.message_id == "<quote-2026-0915-001@harborfresh.example.com>"
+            )
+        )
+    assert document is not None
+    assert document.source == DocumentSource.GMAIL.value
+    assert document.meta["recipient"] == mailbox.email_address
+    assert stored == {document.storage_key: raw}
 
 
 COVERS: list[str] = []

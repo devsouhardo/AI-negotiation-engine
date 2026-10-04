@@ -1,10 +1,13 @@
 """Pull new supplier mail out of a connected mailbox and queue it for ingest.
 
-This job discovers messages; it does not read them. For every message it has
-not seen it enqueues one ``email.ingest`` job keyed by the provider's own
-message id, so a retried sync, an overlapping run and a replayed page all
-collapse to the same row. Fetching the raw MIME and writing the document is
-the ingest job's work, which keeps a slow mailbox from blocking discovery.
+The cron runs ``mailbox.sync_all`` on ``SYNC_SCHEDULE``, which queues one
+``mailbox.sync`` per connected mailbox with a folder. That job discovers
+messages; it does not read them. For every message it has not seen it enqueues
+one ``email.ingest`` job keyed by the provider's own message id, so a retried
+sync, an overlapping run and a replayed page all collapse to the same row.
+Fetching the raw MIME and writing the document is the ingest job's work, which
+keeps a slow mailbox from blocking discovery. The handlers live in
+``app/jobs/handlers.py``.
 """
 
 from dataclasses import dataclass
@@ -16,10 +19,14 @@ from app.integrations.nylas import NylasClient, NylasError
 from app.jobs.queue import enqueue
 from app.models.mailbox import MailboxConnection, MailboxStatus
 
-__all__ = ["INGEST_JOB", "SYNC_JOB", "SyncResult", "sync_mailbox"]
+__all__ = ["INGEST_JOB", "SYNC_ALL_JOB", "SYNC_JOB", "SYNC_SCHEDULE", "SyncResult", "sync_mailbox"]
 
 INGEST_JOB = "email.ingest"
 SYNC_JOB = "mailbox.sync"
+SYNC_ALL_JOB = "mailbox.sync_all"
+# How often every connected mailbox is synced: the cron entry for SYNC_ALL_JOB
+# and the per-slot idempotency key of each sync job both read it.
+SYNC_SCHEDULE = "*/5 * * * *"
 
 # One run pages this far and then stops, so a first sync over a large folder
 # is spread across runs instead of holding a worker for minutes.
@@ -85,11 +92,9 @@ async def sync_mailbox(
                 job = await enqueue(
                     session,
                     INGEST_JOB,
-                    {
-                        "mailbox_connection_id": str(mailbox.id),
-                        "grant_id": mailbox.grant_id,
-                        "message_id": message.id,
-                    },
+                    # No grant_id: the jobs API returns payloads, and the
+                    # ingest job reads the grant from the connection row.
+                    {"mailbox_connection_id": str(mailbox.id), "message_id": message.id},
                     idempotency_key=_idempotency_key(mailbox, message.id),
                     tenant_id=mailbox.tenant_id,
                 )
