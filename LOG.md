@@ -448,3 +448,7 @@ Refs: [GATES](docs/GATES.md) (new), [testing](docs/testing.md) (updated), #294.
 ## 2026-10-04 · Load test re-run after rate limit and import fixes · #security #analysis
 What: compare (p95 357 ms) and opportunities (p95 305 ms) meet budget at 50 buyers x 1 req/s with 0 429s; 5,000-row import 79 s alone, 28 s under compare load, within 90 s.
 Refs: [load re-run](docs/reports/load-2026-10-04-rerun.md) (new), [infra/load](infra/load/README.md) (updated), #557, #558.
+
+## 2026-10-04 · Gates green run recorded · #docs #ops
+What: first fully green `gates.yml` run (all 22 rows PASS on `c08bc51`, clean tree) linked in every GATES.md row; load re-run numbers added.
+Refs: [GATES](docs/GATES.md) (updated), run https://github.com/ledgercross-team/APRON/actions/runs/37189979532, #294
