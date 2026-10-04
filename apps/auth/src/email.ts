@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import { Resend } from "resend"
 
 import { env } from "./env.js"
@@ -19,7 +21,30 @@ if (!resend && env.isProduction) {
   console.warn("RESEND_API_KEY is empty: verification, reset and invitation mails will fail until it is set")
 }
 
+// Better Auth awaits the mail callbacks but catches what they throw and only logs "Failed to run background
+// task" (runInBackgroundOrAwait), so a route whose mail failed would still answer 200. sendMail records the
+// failure in the scope of the request that sent it instead, and app.ts answers that request with a 502
+// (except reset, see app.ts).
+const failedMail = new AsyncLocalStorage<{ kind?: MailKind }>()
+
+// Runs one request and reports the kind of mail that failed to send during it, if any.
+export async function trackMail<T>(run: () => Promise<T>) {
+  const scope: { kind?: MailKind } = {}
+  const result = await failedMail.run(scope, run)
+  return { result, failed: scope.kind }
+}
+
 export async function sendMail(mail: Mail): Promise<void> {
+  try {
+    await deliver(mail)
+  } catch (e) {
+    const scope = failedMail.getStore()
+    if (scope) scope.kind = mail.kind
+    throw e
+  }
+}
+
+async function deliver(mail: Mail): Promise<void> {
   if (!env.isProduction) {
     outbox.unshift(mail)
     if (outbox.length > OUTBOX_LIMIT) outbox.length = OUTBOX_LIMIT

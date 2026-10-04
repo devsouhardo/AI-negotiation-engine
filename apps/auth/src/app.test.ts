@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { betterAuth } from "better-auth"
+import { memoryAdapter } from "better-auth/adapters/memory"
+import { organization } from "better-auth/plugins/organization"
+import { describe, expect, it, vi } from "vitest"
+
+// Resend is replaced so a test can make one send fail the way a rejected request does.
+const send = vi.hoisted(() => vi.fn(async (): Promise<{ error: { message: string } | null }> => ({ error: null })))
+vi.mock("resend", () => ({ Resend: class { emails = { send } } }))
 
 process.env.ENV ??= "local"
 process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret"
@@ -6,6 +13,7 @@ process.env.BETTER_AUTH_URL ??= "http://localhost:5173"
 process.env.WEB_BASE_URL ??= "http://localhost:5173"
 process.env.APP_BASE_URL ??= "http://localhost:8000"
 process.env.AUTH_DATABASE_URL ??= "postgresql://x@localhost/x"
+process.env.RESEND_API_KEY = "re_test"
 
 const { createApp } = await import("./app.js")
 const { sendMail } = await import("./email.js")
@@ -33,6 +41,48 @@ describe("app", () => {
     expect(await res.json()).toEqual({ url: "http://x/2" })
     expect((await app.request("/api/auth/testing/outbox?email=a@b.test&kind=reset")).status).toBe(404)
     expect((await app.request("/api/auth/testing/outbox?email=a@b.test")).status).toBe(400)
+  })
+
+  it("sign-up and invite-member answer 502 when the mail send fails; reset keeps its generic 200", async () => {
+    // A real Better Auth on the memory adapter, so the test pins how the library treats a throwing mail callback.
+    const auth = betterAuth({
+      database: memoryAdapter({ user: [], session: [], account: [], verification: [], organization: [], member: [], invitation: [] }),
+      emailAndPassword: {
+        enabled: true,
+        sendResetPassword: ({ user, url }) => sendMail({ to: user.email, kind: "reset", url, subject: "s", text: "t" }),
+      },
+      emailVerification: {
+        sendOnSignUp: true,
+        sendVerificationEmail: ({ user, url }) => sendMail({ to: user.email, kind: "verification", url, subject: "s", text: "t" }),
+      },
+      plugins: [
+        organization({ sendInvitationEmail: (d) => sendMail({ to: d.email, kind: "invitation", url: d.id, subject: "s", text: "t" }) }),
+      ],
+    })
+    const app = createApp({ ...deps, handler: auth.handler, isProduction: true })
+    const post = (path: string, body: object, cookie = "") =>
+      app.request(`/api/auth${path}`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) })
+    const rejected = { error: { message: "rejected" } }
+
+    send.mockResolvedValueOnce(rejected)
+    const signUp = await post("/sign-up/email", { email: "new@b.test", password: "password1234", name: "New" })
+    expect(signUp.status).toBe(502)
+    expect(await signUp.json()).toMatchObject({ code: "EMAIL_SEND_FAILED" })
+
+    const owner = await post("/sign-up/email", { email: "owner@b.test", password: "password1234", name: "Owner" })
+    const cookie = owner.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ")
+    const org = (await (await post("/organization/create", { name: "Org", slug: "org" }, cookie)).json()) as { id: string }
+
+    send.mockResolvedValueOnce(rejected)
+    const invite = await post("/organization/invite-member", { email: "buyer@b.test", role: "member", organizationId: org.id }, cookie)
+    expect(invite.status).toBe(502)
+    expect(await invite.json()).toMatchObject({ code: "EMAIL_SEND_FAILED" })
+
+    // Reset answers the same for known and unknown addresses, so a failed send must not tell them apart.
+    send.mockResolvedValueOnce(rejected)
+    const reset = await post("/request-password-reset", { email: "owner@b.test", redirectTo: "/reset-password" })
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: "owner@b.test" }))
+    expect(reset.status).toBe(200)
   })
 
   it("healthz pings the database", async () => {

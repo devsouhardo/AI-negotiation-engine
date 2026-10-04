@@ -1,6 +1,6 @@
 import { Hono } from "hono"
 
-import { lastMail, type MailKind } from "./email.js"
+import { lastMail, trackMail, type MailKind } from "./email.js"
 
 type Deps = {
   handler: (req: Request) => Promise<Response>
@@ -35,6 +35,14 @@ export function createApp({ handler, ping, deleteUser, isProduction }: Deps) {
     })
   }
 
-  app.all("/api/auth/*", (c) => handler(c.req.raw))
+  app.all("/api/auth/*", async (c) => {
+    const { result, failed } = await trackMail(() => handler(c.req.raw))
+    // Reset stays generic on purpose: it answers the same for known and unknown addresses, and a 502 only for
+    // known ones would reveal which addresses have accounts while mail is down.
+    if (!failed || failed === "reset") return result
+    // Whatever the route wrote stays written (the user, the pending invitation); the caller retries the send:
+    // /verify resends verification, invite-member takes `resend: true`.
+    return c.json({ code: "EMAIL_SEND_FAILED", message: `The ${failed} email could not be sent. Try again later.` }, 502)
+  })
   return app
 }
