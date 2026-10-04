@@ -456,3 +456,7 @@ Refs: [GATES](docs/GATES.md) (updated), run https://github.com/ledgercross-team/
 ## 2026-10-04 · Security test fixtures migrate as the superuser, not apron_app · #security #testing
 What: tests/security/conftest.py exported apron_app runtime URLs with no migrate URL, so its upgrade and the shared engine's downgrade ran as apron_app ("must be owner of relation recommendation"); both migrate URLs now default to the superuser. CI already runs every tests/security file.
 Refs: apps/api/tests/security/conftest.py (updated), #565
+
+## 2026-10-04 · Digest send-test maps Resend failures to problem details · #api #bug
+What: `POST /digest/send-test` returns 409 `resend_rejected` (401/403), 429 `resend_rate_limited` with Retry-After, or 502 `resend_failed` instead of a 500, with no `digest_send` row; the worker dead-letters non-retryable errors at once.
+Refs: #564

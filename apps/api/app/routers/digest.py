@@ -119,6 +119,28 @@ async def preview_digest_json(
     )
 
 
+def _resend_problem(exc: resend.ResendError) -> AppError:
+    """Map a Resend failure to problem details (#564); no ``digest_send`` row is written."""
+
+    if exc.status in {401, 403}:
+        # A revoked or invalid key is a deployment state, like an unset one: 409.
+        return AppError(
+            "Resend rejected RESEND_API_KEY",
+            status=409,
+            type="resend_rejected",
+            title="Email sending is misconfigured",
+        )
+    if exc.status == 429:  # noqa: PLR2004
+        return AppError(
+            "Resend is rate limiting this deployment",
+            status=429,
+            type="resend_rate_limited",
+            title="Email provider rate limit",
+            headers={"Retry-After": exc.retry_after} if exc.retry_after else None,
+        )
+    return AppError(str(exc), status=502, type="resend_failed", title="Email provider failed")
+
+
 @router.post("/digest/send-test", response_model=SendTestOut)
 async def send_test_digest(
     principal: Annotated[Principal, Depends(require_role("admin"))],
@@ -157,13 +179,16 @@ async def send_test_digest(
             title="Email sending is not configured",
         )
     digest = await digest_service.build(session, user)
-    message_id = await resend.send(
-        to=digest.to_email,
-        subject=f"[test] {digest.subject}",
-        html=digest_service.render_html(digest),
-        text=digest_service.render_text(digest),
-        idempotency_key=f"digest-test:{principal.tenant_id}:{user.id}:{bucket}",
-    )
+    try:
+        message_id = await resend.send(
+            to=digest.to_email,
+            subject=f"[test] {digest.subject}",
+            html=digest_service.render_html(digest),
+            text=digest_service.render_text(digest),
+            idempotency_key=f"digest-test:{principal.tenant_id}:{user.id}:{bucket}",
+        )
+    except resend.ResendError as exc:
+        raise _resend_problem(exc) from exc
     session.add(
         DigestSend.new(
             tenant_id=principal.tenant_id, user_id=user.id, week=bucket, message_id=message_id

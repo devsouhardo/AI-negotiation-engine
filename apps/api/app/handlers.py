@@ -80,7 +80,9 @@ def register_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:
-        headers = {"WWW-Authenticate": "Bearer"} if isinstance(exc, Unauthenticated) else None
+        headers = (
+            {"WWW-Authenticate": "Bearer"} if isinstance(exc, Unauthenticated) else exc.headers
+        )
         return problem_response(
             exc.problem(instance=request_id_var.get()),
             headers=headers,

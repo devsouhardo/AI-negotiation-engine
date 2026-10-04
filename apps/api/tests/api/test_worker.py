@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 import sentry_sdk
 from app.db.engine import get_engine
+from app.integrations.resend import ResendError
 from app.jobs.queue import dequeue, enqueue
 from app.jobs.registry import _handlers, job
 from app.jobs.worker import Worker
@@ -105,6 +106,25 @@ async def test_handler_exception_marks_failed_with_backoff(db: AsyncSession) -> 
     assert claimed.last_error is not None
     assert "boom" in claimed.last_error
     assert claimed.run_at > datetime.now(UTC)
+
+
+async def test_non_retryable_error_dead_letters_at_once(db: AsyncSession) -> None:
+    """#564: an error that says it is not retryable (a bad Resend key) skips the backoff."""
+
+    @job("test.badkey")
+    async def _handler(session: AsyncSession, payload: dict[str, object]) -> None:
+        del session, payload
+        raise ResendError("Resend returned 401", status=401)
+
+    enqueued = await enqueue(db, "test.badkey", {}, f"badkey:{uuid4()}")
+    assert enqueued is not None
+    claimed = await dequeue(db, "worker-badkey", ["test.badkey"])
+    assert claimed is not None
+
+    await Worker().process_job(db, claimed)
+
+    assert claimed.status == "dead"
+    assert claimed.attempts == 1
 
 
 async def test_tenant_handler_failure_after_db_touch_preserves_error_metadata(

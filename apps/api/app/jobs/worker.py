@@ -160,7 +160,9 @@ class Worker:
                 set_committed_value(job, "id", job_id)
                 set_committed_value(job, "tenant_id", job_tenant_id)
                 set_committed_value(job, "attempts", job_attempts)
-                await fail(session, job, error)
+                # An error that knows waiting will not fix it (a revoked API
+                # key) dead-letters now instead of burning the backoff.
+                await fail(session, job, error, permanent=getattr(exc, "retryable", True) is False)
                 await session.commit()
                 if job.status == "dead":
                     await self._record_dead_pipeline_stage(

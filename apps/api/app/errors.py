@@ -36,6 +36,7 @@ class AppError(Exception):
         title: str | None = None,
         errors: list[FieldError] | None = None,
         extensions: dict[str, object] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = self.__class__.status if status is None else status
@@ -44,6 +45,7 @@ class AppError(Exception):
         self.detail = detail
         self.errors = errors
         self.extensions = extensions
+        self.headers = headers
 
     def problem(self, *, instance: str | None = None) -> ProblemDetails:
         return ProblemDetails(

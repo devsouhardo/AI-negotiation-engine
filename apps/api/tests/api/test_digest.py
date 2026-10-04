@@ -3,11 +3,13 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from app.config import get_settings
 from app.db.guard import current_tenant_id
 from app.db.tenant import with_tenant
 from app.integrations import resend
@@ -25,6 +27,7 @@ from app.models.tenant import AppUser, Membership, Tenant
 from app.models.tenant_settings import TenantSettings
 from app.services import digest as digest_service
 from app.services import evidence as evidence_service
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from syrupy.assertion import SnapshotAssertion
@@ -266,13 +269,13 @@ def fake_resend(monkeypatch: pytest.MonkeyPatch) -> _FakeResend:
     return fake
 
 
-async def _run_job(db: AsyncSession, tenant: Tenant) -> None:
-    async with with_tenant(db, tenant.id):
+async def _run_job(db: AsyncSession, tenant_id: UUID) -> None:
+    async with with_tenant(db, tenant_id):
         await weekly_digest(db, {})
 
 
-async def _sends(db: AsyncSession, tenant: Tenant) -> list[DigestSend]:
-    async with with_tenant(db, tenant.id):
+async def _sends(db: AsyncSession, tenant_id: UUID) -> list[DigestSend]:
+    async with with_tenant(db, tenant_id):
         return list((await db.scalars(select(DigestSend))).all())
 
 
@@ -334,10 +337,10 @@ async def test_render_text_snapshot_matches_mock_structure(
 
 async def test_idempotent_per_week_no_resend(db: AsyncSession, fake_resend: _FakeResend) -> None:
     fixture = await _fixture(db, "idempotent")
-    await _run_job(db, fixture.tenant)
-    await _run_job(db, fixture.tenant)
+    await _run_job(db, fixture.tenant.id)
+    await _run_job(db, fixture.tenant.id)
     assert len(fake_resend.calls) == 1
-    sends = await _sends(db, fixture.tenant)
+    sends = await _sends(db, fixture.tenant.id)
     assert len(sends) == 1
     assert sends[0].message_id == "msg_1"
     assert sends[0].user_id == fixture.user.id
@@ -345,26 +348,26 @@ async def test_idempotent_per_week_no_resend(db: AsyncSession, fake_resend: _Fak
 
 async def test_opt_out_and_tenant_disabled_skip(db: AsyncSession, fake_resend: _FakeResend) -> None:
     opted_out = await _fixture(db, "optout", opt_out=True)
-    await _run_job(db, opted_out.tenant)
+    await _run_job(db, opted_out.tenant.id)
     disabled = await _fixture(db, "disabled", digest_enabled=False)
-    await _run_job(db, disabled.tenant)
+    await _run_job(db, disabled.tenant.id)
     assert fake_resend.calls == []
-    assert await _sends(db, opted_out.tenant) == []
-    assert await _sends(db, disabled.tenant) == []
+    assert await _sends(db, opted_out.tenant.id) == []
+    assert await _sends(db, disabled.tenant.id) == []
 
 
 async def test_nothing_to_report_skips(db: AsyncSession, fake_resend: _FakeResend) -> None:
     fixture = await _fixture(db, "empty", with_content=False, with_waiting=False)
-    await _run_job(db, fixture.tenant)
+    await _run_job(db, fixture.tenant.id)
     assert fake_resend.calls == []
-    assert await _sends(db, fixture.tenant) == []
+    assert await _sends(db, fixture.tenant.id) == []
 
 
 async def test_resend_called_with_idempotency_key(
     db: AsyncSession, fake_resend: _FakeResend
 ) -> None:
     fixture = await _fixture(db, "resend")
-    await _run_job(db, fixture.tenant)
+    await _run_job(db, fixture.tenant.id)
     assert len(fake_resend.calls) == 1
     call = fake_resend.calls[0]
     week = datetime.now(UTC).date().isocalendar()
@@ -438,6 +441,97 @@ async def test_preview_json_and_send_test(
     assert again.status_code == 429, again.text
     assert again.json()["type"] == "rate_limited"
     assert len(fake_resend.calls) == 1
+
+
+def _resend_replies(monkeypatch: pytest.MonkeyPatch, response: httpx.Response) -> None:
+    """Configure Resend and answer every call with ``response`` instead of the network."""
+
+    settings = get_settings().model_copy(
+        update={"RESEND_API_KEY": SecretStr("invalid"), "DIGEST_FROM": "buyer@example.com"}
+    )
+    monkeypatch.setattr(resend, "get_settings", lambda: settings)
+    transport = httpx.MockTransport(lambda _request: response)
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=transport))
+
+
+async def test_send_test_resend_401_is_problem_details_not_500(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#564: a revoked or invalid key is a deployment state, like an unset one."""
+
+    fixture = await _fixture(db, "resend401", role="admin")
+    tenant_id = fixture.tenant.id  # a failed send rolls back and expires the instance
+    _resend_replies(monkeypatch, httpx.Response(401, json={"message": "API key is invalid"}))
+
+    response = await client.post(
+        "/digest/send-test", headers=_headers(fixture, auth_headers, "admin")
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["type"] == "resend_rejected"
+    assert await _sends(db, tenant_id) == []
+
+
+async def test_send_test_resend_5xx_is_502_and_no_send_row(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixture = await _fixture(db, "resend5xx", role="admin")
+    tenant_id = fixture.tenant.id
+    _resend_replies(monkeypatch, httpx.Response(503))
+
+    response = await client.post(
+        "/digest/send-test", headers=_headers(fixture, auth_headers, "admin")
+    )
+
+    assert response.status_code == 502, response.text
+    assert response.json()["type"] == "resend_failed"
+    assert await _sends(db, tenant_id) == []
+
+
+async def test_send_test_resend_429_passes_retry_after(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixture = await _fixture(db, "resend429", role="admin")
+    tenant_id = fixture.tenant.id
+    _resend_replies(monkeypatch, httpx.Response(429, headers={"Retry-After": "7"}))
+
+    response = await client.post(
+        "/digest/send-test", headers=_headers(fixture, auth_headers, "admin")
+    )
+
+    assert response.status_code == 429, response.text
+    assert response.headers["retry-after"] == "7"
+    assert response.json()["type"] == "resend_rate_limited"
+    assert await _sends(db, tenant_id) == []
+
+
+async def test_job_resend_401_is_permanent_5xx_retryable(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#564: the worker dead-letters a bad key at once and retries an outage."""
+
+    fixture = await _fixture(db, "jobresend")
+    tenant_id = fixture.tenant.id
+    _resend_replies(monkeypatch, httpx.Response(401))
+    with pytest.raises(resend.ResendError) as rejected:
+        await _run_job(db, tenant_id)
+    assert rejected.value.retryable is False
+
+    _resend_replies(monkeypatch, httpx.Response(500))
+    with pytest.raises(resend.ResendError) as outage:
+        await _run_job(db, tenant_id)
+    assert outage.value.retryable is True
+    assert await _sends(db, tenant_id) == []
 
 
 COVERS = [
