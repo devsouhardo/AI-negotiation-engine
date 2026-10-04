@@ -10,6 +10,7 @@ the CORS allowlist wired into ``app.main``.
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import cast
 from uuid import uuid4
@@ -20,6 +21,7 @@ from app.config import Settings
 from app.middleware.limits import BodySizeLimitMiddleware
 from app.models.rate_limit import RateLimit
 from fastapi import FastAPI
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 from starlette.types import Message, Receive, Scope, Send
@@ -132,6 +134,42 @@ async def test_429_per_tenant_with_retry_after(
     assert response.status_code == 429
     assert response.json()["type"] == "rate_limited"
     assert "Retry-After" in response.headers
+
+
+async def test_tenant_bucket_holds_3000_per_minute(
+    client: httpx.AsyncClient, app: FastAPI, auth_headers: AuthHeaders
+) -> None:
+    """A tenant's bucket refills to 3,000 tokens, not 600 (issue 557).
+
+    Instead of firing thousands of real requests, seed the bucket as last
+    touched an hour ago: the refill clamps at capacity, so after one request
+    the row holds exactly capacity minus one. 2,999 left means 50 buyers at
+    one request per second (well over 600 a minute) never see a 429; a
+    drained bucket still 429s (``test_429_per_tenant_with_retry_after``).
+    """
+
+    tenant_id = uuid4()
+    org_id = f"org_{tenant_id.hex[:12]}"
+    bucket_key = f"tenant:{org_id}"
+    engine = app.state.rate_limit_engine
+    async with AsyncSession(bind=engine, expire_on_commit=False) as session:
+        session.add(
+            RateLimit(
+                bucket_key=bucket_key,
+                tokens=Decimal(0),
+                updated_at=datetime.now(UTC) - timedelta(hours=1),
+            )
+        )
+        await session.commit()
+
+    response = await client.get("/me", headers=auth_headers(tenant_id, "admin", org_id=org_id))
+
+    assert response.status_code != 429
+    async with AsyncSession(bind=engine) as session:
+        tokens = await session.scalar(
+            select(RateLimit.tokens).where(RateLimit.bucket_key == bucket_key)
+        )
+    assert tokens == Decimal(2999)
 
 
 async def test_429_per_ip_unauthenticated(app: FastAPI) -> None:

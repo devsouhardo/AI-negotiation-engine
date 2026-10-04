@@ -432,3 +432,7 @@ Refs: loops/security-adversarial/README.md (new), docs/reports/load-2026-10-04.m
 ## 2026-10-04 · Supplier mail no longer bounces on a 429 from /ingest/email · #infra #integrations
 What: email worker retries 408/429 honouring Retry-After instead of bouncing; API exempts the HMAC-signed /ingest/email from the per-IP rate bucket.
 Refs: issue #556, infra/email-worker/src/index.ts, apps/api/app/middleware/limits.py.
+
+## 2026-10-04 · per-tenant rate limit raised to 3,000/min (#557) · #security #infra
+What: the tenant token bucket in `app/middleware/limits.py` goes from 600 to 3,000 requests/minute, a code constant (no new Doppler name), so 50 concurrent buyers at 1 req/s fit. k6 re-run not done: the load scripts from #278 are not on main.
+Refs: apps/api/app/middleware/limits.py, apps/api/tests/api/test_limits.py, issue #557.

@@ -43,9 +43,12 @@ _IMPORTS_FINALIZE_PATH = "/imports"
 # Cloudflare egress IPs, so a per-IP bucket would delay or bounce real mail (#556).
 _RATE_LIMIT_EXEMPT_PATHS = frozenset({"/healthz", "/readyz", _INGEST_EMAIL_PATH})
 
-# Token-bucket defaults (issue 279): 600 requests/minute per authenticated
-# tenant, 60/minute per unauthenticated client IP.
-_TENANT_CAPACITY = Decimal(600)
+# Token-bucket defaults (issue 279): 3,000 requests/minute per authenticated
+# tenant, 60/minute per unauthenticated client IP. The tenant bucket was 600
+# until issue 557: 50 concurrent buyers at one request per second each got
+# 98% 429s, so it now covers that pilot load. A code constant on purpose: a
+# setting would need a new Doppler prd name for every compose ${VAR}.
+_TENANT_CAPACITY = Decimal(3000)
 _TENANT_WINDOW_SECONDS = Decimal(60)
 _IP_CAPACITY = Decimal(60)
 _IP_WINDOW_SECONDS = Decimal(60)
