@@ -464,3 +464,7 @@ Refs: #564
 ## 2026-10-04 · Job queue claims by priority · #perf #api
 What: job.priority (smallint, default 0) with partial claim index ix_job_claim; dequeue orders priority DESC, run_at, id; import_tabular enqueues at priority 10 so a buyer import no longer waits behind the document pipeline backlog.
 Refs: apps/api/app/jobs/queue.py, migration 0567_job_priority, #567.
+
+## 2026-10-04 · pr-merge loop created + first run · #ops
+What: new loop that takes open PRs to merged (green on the exact head SHA, rebased, squash, one at a time); first real run merged #569, #571 and #570 (issues #565, #564, #567) green on their exact heads; `main` has no branch protection.
+Refs: loops/pr-merge/README.md (new).
