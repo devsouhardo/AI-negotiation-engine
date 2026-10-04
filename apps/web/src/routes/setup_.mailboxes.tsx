@@ -99,53 +99,60 @@ function Mailboxes() {
       )}
 
       {mailboxes.data !== undefined && mailboxes.data.length > 0 && (
-        <table className="mt-4 w-full max-w-4xl border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-mut/40 text-left">
-              <th className="py-2 pr-4 font-normal text-mut">Mailbox</th>
-              <th className="py-2 pr-4 font-normal text-mut">Folder</th>
-              <th className="py-2 pr-4 font-normal text-mut">Status</th>
-              <th className="py-2 pr-4 font-normal text-mut">Last sync</th>
-              <th className="py-2 font-normal text-mut" />
-            </tr>
-          </thead>
-          <tbody>
-            {mailboxes.data.map((mailbox) => (
-              <tr key={mailbox.id} className="border-b border-mut/20">
-                <td className="py-2 pr-4">{mailbox.email_address}</td>
-                <td className="py-2 pr-4">
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => {
-                      setSelected(selected === mailbox.id ? null : mailbox.id);
-                    }}
-                  >
-                    {mailbox.folder_name ?? "Choose a folder"}
-                  </button>
-                </td>
-                <td className="py-2 pr-4">
-                  {mailbox.status}
-                  {mailbox.last_error !== null && ` (${mailbox.last_error})`}
-                </td>
-                <td className="py-2 pr-4">
-                  {mailbox.last_synced_at ?? "never"}
-                </td>
-                <td className="py-2">
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => {
-                      disconnect.mutate(mailbox.id);
-                    }}
-                  >
-                    Disconnect
-                  </button>
-                </td>
+        <div
+          className="mt-4 overflow-x-auto"
+          tabIndex={0}
+          aria-label="Mailboxes"
+        >
+          {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+          <table className="w-full max-w-4xl border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-mut/40 text-left">
+                <th className="py-2 pr-4 font-normal text-mut">Mailbox</th>
+                <th className="py-2 pr-4 font-normal text-mut">Folder</th>
+                <th className="py-2 pr-4 font-normal text-mut">Status</th>
+                <th className="py-2 pr-4 font-normal text-mut">Last sync</th>
+                <th className="py-2 font-normal text-mut" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {mailboxes.data.map((mailbox) => (
+                <tr key={mailbox.id} className="border-b border-mut/20">
+                  <td className="py-2 pr-4">{mailbox.email_address}</td>
+                  <td className="py-2 pr-4">
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        setSelected(selected === mailbox.id ? null : mailbox.id);
+                      }}
+                    >
+                      {mailbox.folder_name ?? "Choose a folder"}
+                    </button>
+                  </td>
+                  <td className="py-2 pr-4">
+                    {mailbox.status}
+                    {mailbox.last_error !== null && ` (${mailbox.last_error})`}
+                  </td>
+                  <td className="py-2 pr-4">
+                    {mailbox.last_synced_at ?? "never"}
+                  </td>
+                  <td className="py-2">
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        disconnect.mutate(mailbox.id);
+                      }}
+                    >
+                      Disconnect
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {selected !== null && <FolderPicker mailboxId={selected} />}

@@ -331,7 +331,14 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
       ) : null}
 
       {visibleApprovals.length > 0 ? (
-        <div className="mt-6 overflow-x-auto">
+        <div
+          className="relative mt-6 overflow-x-auto"
+          tabIndex={0}
+          aria-label="Approvals"
+        >
+          {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable).
+              Relative so the rows' sr-only labels (absolute) stay inside the scroll box instead of
+              widening the page at 390 px. */}
           <table
             data-testid="approvals-table"
             className="w-full min-w-[980px] border-collapse text-xs"

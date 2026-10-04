@@ -17,7 +17,12 @@ export function SamplePreview({
   sample,
 }: SamplePreviewProps): ReactElement {
   return (
-    <div className="overflow-x-auto border border-line">
+    <div
+      className="overflow-x-auto border border-line"
+      tabIndex={0}
+      aria-label="Sample rows"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <table className="w-full min-w-max border-collapse text-left text-xs">
         <caption className="sr-only">Detected columns and sample values</caption>
         <thead>

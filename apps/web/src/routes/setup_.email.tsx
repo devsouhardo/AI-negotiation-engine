@@ -203,56 +203,63 @@ export function SetupEmail(): ReactElement {
         />
       </div>
 
-      <table className="mt-6 w-full border-collapse text-xs">
-        <thead>
-          <tr className="border-b border-mut/40 text-left">
-            <th className="py-2 pr-4 font-normal text-mut">Tier</th>
-            <th className="py-2 pr-4 font-normal text-mut">Source</th>
-            <th className="py-2 pr-4 font-normal text-mut">Status</th>
-            <th className="py-2 pr-4 font-normal text-mut">Detail</th>
-            <th className="py-2 font-normal text-mut" />
-          </tr>
-        </thead>
-        <tbody>
-          <TierRow
-            label="Primary"
-            title="Google mailbox connector"
-            status={primaryStatus}
-            detail={primaryDetail}
-            lastSyncedAt={primaryLastSynced}
-            error={primaryError}
-            action={primaryAction}
-          />
-          <TierRow
-            label="Fallback 1"
-            title="IT allow-list"
-            status="not_configured"
-            detail="not configured"
-            action={
-              <a
-                href="https://github.com/ledgercross-team/APRON/blob/main/docs/integrations/it-guide.md"
-                target="_blank"
-                rel="noreferrer"
-                className="underline text-xs text-mut hover:text-fg"
-              >
-                IT allow-list instructions
-              </a>
-            }
-          />
-          <TierRow
-            label="Fallback 2"
-            title="Manual forward"
-            status={fallback2Status}
-            detail={fallback2Detail}
-          />
-          <TierRow
-            label="Fallback 3"
-            title="Shared mailbox"
-            status="not_configured"
-            detail="not configured"
-          />
-        </tbody>
-      </table>
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <div
+        className="mt-6 overflow-x-auto"
+        tabIndex={0}
+        aria-label="Ingestion tiers"
+      >
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-mut/40 text-left">
+              <th className="py-2 pr-4 font-normal text-mut">Tier</th>
+              <th className="py-2 pr-4 font-normal text-mut">Source</th>
+              <th className="py-2 pr-4 font-normal text-mut">Status</th>
+              <th className="py-2 pr-4 font-normal text-mut">Detail</th>
+              <th className="py-2 font-normal text-mut" />
+            </tr>
+          </thead>
+          <tbody>
+            <TierRow
+              label="Primary"
+              title="Google mailbox connector"
+              status={primaryStatus}
+              detail={primaryDetail}
+              lastSyncedAt={primaryLastSynced}
+              error={primaryError}
+              action={primaryAction}
+            />
+            <TierRow
+              label="Fallback 1"
+              title="IT allow-list"
+              status="not_configured"
+              detail="not configured"
+              action={
+                <a
+                  href="https://github.com/ledgercross-team/APRON/blob/main/docs/integrations/it-guide.md"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-xs text-mut hover:text-fg"
+                >
+                  IT allow-list instructions
+                </a>
+              }
+            />
+            <TierRow
+              label="Fallback 2"
+              title="Manual forward"
+              status={fallback2Status}
+              detail={fallback2Detail}
+            />
+            <TierRow
+              label="Fallback 3"
+              title="Shared mailbox"
+              status="not_configured"
+              detail="not configured"
+            />
+          </tbody>
+        </table>
+      </div>
 
       <p className="mt-8 text-xs text-mut">
         Need help setting up automated mail flow? See the{" "}

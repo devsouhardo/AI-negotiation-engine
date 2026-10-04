@@ -85,7 +85,12 @@ export function AuditTable({
       {rows.length === 0 ? (
         <p className="text-xs text-mut">No audit rows match.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto"
+          tabIndex={0}
+          aria-label="Audit log"
+        >
+          {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-mut">

@@ -133,10 +133,10 @@ export function SettingsForm({
         )}
       </label>
 
-      <fieldset className="space-y-2">
+      <fieldset className="min-w-0 space-y-2">
         <legend className="text-xs font-semibold">Processing region</legend>
         <p className="text-xs text-mut">pinned before import</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             aria-pressed={draft.region === "us"}
@@ -218,10 +218,10 @@ export function SettingsForm({
         )}
       </label>
 
-      <fieldset className="space-y-2">
+      <fieldset className="min-w-0 space-y-2">
         <legend className="text-xs font-semibold">Tax convention</legend>
         <p className="text-xs text-mut">confirmed during CSV mapping</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             aria-pressed={draft.tax_default === "exclusive"}
@@ -272,9 +272,9 @@ export function SettingsForm({
         <span className="text-xs font-semibold">Weekly digest</span>
       </label>
 
-      <fieldset className="space-y-2">
+      <fieldset className="min-w-0 space-y-2">
         <legend className="text-xs font-semibold">Autonomy level</legend>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             aria-pressed={draft.autonomy_level === 0}

@@ -215,7 +215,12 @@ export function SupplierDetailPage(): ReactElement {
             {profile.contracts.length === 0 ? (
               <p className="mt-2 text-xs text-mut">No contracts recorded.</p>
             ) : (
-              <div className="mt-2 overflow-x-auto">
+              <div
+                className="mt-2 overflow-x-auto"
+                tabIndex={0}
+                aria-label="Supplier contracts"
+              >
+                {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-line text-left text-mut">

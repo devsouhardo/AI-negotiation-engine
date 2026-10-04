@@ -17,7 +17,12 @@ export function OpportunityTable({
   onSelect: (id: string) => void;
 }): ReactElement {
   return (
-    <div className="overflow-x-auto border border-line">
+    <div
+      className="overflow-x-auto border border-line"
+      tabIndex={0}
+      aria-label="Opportunities"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="border-b border-line text-left text-mut">

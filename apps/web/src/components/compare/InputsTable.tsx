@@ -11,7 +11,12 @@ export function InputsTable({
 }): ReactElement {
   const suppliers = Object.keys(inputs[0]?.cells ?? {});
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto"
+      tabIndex={0}
+      aria-label="Comparison inputs"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <table
         data-testid="inputs-table"
         className="w-full min-w-[680px] border-collapse text-xs"

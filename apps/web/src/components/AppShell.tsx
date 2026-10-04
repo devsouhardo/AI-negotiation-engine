@@ -44,6 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const activeOrganization = authClient.useActiveOrganization();
   const organizations = authClient.useListOrganizations();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [organizationMenuOpen, setOrganizationMenuOpen] = useState(false);
   const [organizationError, setOrganizationError] = useState<string | null>(
     null,
@@ -75,9 +76,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div data-testid="app-shell" className="flex min-h-screen bg-bg text-fg">
-      <aside className="w-56 shrink-0 border-r border-line p-4">
-        <div className="mb-8">
+    <div
+      data-testid="app-shell"
+      className="flex min-h-screen flex-col bg-bg text-fg md:flex-row"
+    >
+      {/* Below md the sidebar collapses behind the header's Menu button and
+          opens as a full-width panel over the page (#504). */}
+      <aside
+        id="app-sidebar"
+        data-testid="app-sidebar"
+        className={`${
+          navOpen
+            ? "fixed inset-x-0 bottom-0 top-12 z-20 overflow-y-auto bg-bg"
+            : "hidden"
+        } p-4 md:static md:block md:w-56 md:shrink-0 md:overflow-visible md:border-r md:border-line`}
+      >
+        <div className="mb-8 hidden md:block">
           <p className="font-mono text-xs">APRON</p>
           <p className="mt-1 truncate text-xs text-mut">{activeName}</p>
         </div>
@@ -93,6 +107,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={href}
                     href={href}
                     className="px-2 py-1 text-xs text-mut hover:text-fg focus:text-fg"
+                    onClick={() => {
+                      setNavOpen(false);
+                    }}
                   >
                     {label}
                   </a>
@@ -103,13 +120,25 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="flex min-h-12 items-start justify-end gap-4 border-b border-line px-4 py-3">
-          <div className="relative">
+        <header className="flex h-12 items-center gap-4 border-b border-line px-4 md:h-auto md:min-h-12 md:items-start md:py-3">
+          <button
+            type="button"
+            aria-expanded={navOpen}
+            aria-controls="app-sidebar"
+            className="border border-line px-2 py-1 text-xs md:hidden"
+            onClick={() => {
+              setNavOpen((open) => !open);
+            }}
+          >
+            {navOpen ? "Close" : "Menu"}
+          </button>
+          <p className="font-mono text-xs md:hidden">APRON</p>
+          <div className="relative ml-auto min-w-0">
             <button
               type="button"
               data-testid="org-name"
               aria-expanded={organizationMenuOpen}
-              className="text-xs text-mut hover:text-fg"
+              className="max-w-full truncate text-xs text-mut hover:text-fg"
               onClick={() => {
                 setOrganizationMenuOpen((open) => !open);
               }}
@@ -141,12 +170,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             ) : null}
           </div>
-          <div className="relative">
+          <div className="relative min-w-0 shrink-0">
             <button
               type="button"
               data-testid="user-menu"
               aria-expanded={menuOpen}
-              className="text-xs text-mut hover:text-fg"
+              className="max-w-full truncate text-xs text-mut hover:text-fg"
               onClick={() => {
                 setMenuOpen((open) => !open);
               }}
@@ -170,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </header>
-        <main className="p-4">{children}</main>
+        <main className="min-w-0 p-4">{children}</main>
       </div>
     </div>
   );

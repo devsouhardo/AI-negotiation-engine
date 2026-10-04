@@ -210,7 +210,12 @@ export function ItemDetailPage(): ReactElement {
           </p>
         ) : null}
         {history !== undefined && history.observations.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
+          <div
+            className="mt-4 overflow-x-auto"
+            tabIndex={0}
+            aria-label="Price history"
+          >
+            {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="border-b border-line text-left text-mut">

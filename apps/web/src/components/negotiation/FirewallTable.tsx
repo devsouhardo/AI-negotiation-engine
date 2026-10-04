@@ -28,35 +28,42 @@ export function FirewallTable({
   claims: ReadonlyArray<FirewallClaim>;
 }): ReactElement {
   return (
-    <table data-testid="firewall-table" className="w-full text-xs">
-      <thead>
-        <tr className="border-b border-line text-left text-mut">
-          <th className="py-2 pr-4 font-normal">Claim</th>
-          <th className="py-2 pr-4 font-normal">Source and recalculation</th>
-          <th className="py-2 font-normal">Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {claims.map((claim, index) => (
-          <tr key={index} className="border-b border-line/60 align-top">
-            <td className="max-w-xs py-2 pr-4">{claim.text}</td>
-            <td className="max-w-xs py-2 pr-4 text-mut">
-              <div>{sourceLabel(claim.source_summary)}</div>
-              {claim.recalculated ? <div>{claim.recalculated}</div> : null}
-            </td>
-            <td className="whitespace-nowrap py-2">
-              <span
-                className={`inline-block border px-1.5 py-0.5 text-[11px] uppercase ${STATUS_CLASS[claim.status]}`}
-              >
-                {STATUS_LABEL[claim.status]}
-              </span>
-              {claim.reason ? (
-                <div className="mt-1 text-dim">{claim.reason}</div>
-              ) : null}
-            </td>
+    <div
+      className="overflow-x-auto"
+      tabIndex={0}
+      aria-label="Firewall claims"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <table data-testid="firewall-table" className="w-full text-xs">
+        <thead>
+          <tr className="border-b border-line text-left text-mut">
+            <th className="py-2 pr-4 font-normal">Claim</th>
+            <th className="py-2 pr-4 font-normal">Source and recalculation</th>
+            <th className="py-2 font-normal">Status</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {claims.map((claim, index) => (
+            <tr key={index} className="border-b border-line/60 align-top">
+              <td className="max-w-xs py-2 pr-4">{claim.text}</td>
+              <td className="max-w-xs py-2 pr-4 text-mut">
+                <div>{sourceLabel(claim.source_summary)}</div>
+                {claim.recalculated ? <div>{claim.recalculated}</div> : null}
+              </td>
+              <td className="whitespace-nowrap py-2">
+                <span
+                  className={`inline-block border px-1.5 py-0.5 text-[11px] uppercase ${STATUS_CLASS[claim.status]}`}
+                >
+                  {STATUS_LABEL[claim.status]}
+                </span>
+                {claim.reason ? (
+                  <div className="mt-1 text-dim">{claim.reason}</div>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

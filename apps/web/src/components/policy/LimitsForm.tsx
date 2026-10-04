@@ -56,58 +56,65 @@ const RANGES: RangeRow[] = [
 
 export function LimitsForm({ draft, readOnly, onChange }: LimitsFormProps): ReactElement {
   return (
-    <table className="w-full text-xs">
-      <tbody>
-        {RANGES.map((row) => (
-          <tr key={row.field} className="border-b border-line/60 last:border-b-0">
-            <td className="py-2 pr-3 align-top">
-              <label htmlFor={`policy-${row.field}`}>{row.label}</label>
+    <div
+      className="overflow-x-auto"
+      tabIndex={0}
+      aria-label="Limits"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <table className="w-full text-xs">
+        <tbody>
+          {RANGES.map((row) => (
+            <tr key={row.field} className="border-b border-line/60 last:border-b-0">
+              <td className="py-2 pr-3 align-top">
+                <label htmlFor={`policy-${row.field}`}>{row.label}</label>
+              </td>
+              <td className="py-2">
+                <input
+                  id={`policy-${row.field}`}
+                  type="range"
+                  min={row.min}
+                  max={row.max}
+                  step={row.step}
+                  value={draft[row.field]}
+                  disabled={readOnly}
+                  onChange={(event) => {
+                    onChange(row.field, Number(event.target.value));
+                  }}
+                  className="align-middle w-24 max-w-full"
+                />{" "}
+                <b>{row.shown(draft[row.field])}</b>
+              </td>
+            </tr>
+          ))}
+          <tr className="border-b border-line/60">
+            <td className="py-2 pr-3">
+              <label htmlFor="policy-allow_volume_commitments">AI may propose volume commitments</label>
             </td>
             <td className="py-2">
               <input
-                id={`policy-${row.field}`}
-                type="range"
-                min={row.min}
-                max={row.max}
-                step={row.step}
-                value={draft[row.field]}
+                id="policy-allow_volume_commitments"
+                type="checkbox"
+                checked={draft.allow_volume_commitments}
                 disabled={readOnly}
                 onChange={(event) => {
-                  onChange(row.field, Number(event.target.value));
+                  onChange("allow_volume_commitments", event.target.checked);
                 }}
-                className="align-middle w-24 max-w-full"
               />{" "}
-              <b>{row.shown(draft[row.field])}</b>
+              {draft.allow_volume_commitments ? "yes (always High risk)" : "no"}
             </td>
           </tr>
-        ))}
-        <tr className="border-b border-line/60">
-          <td className="py-2 pr-3">
-            <label htmlFor="policy-allow_volume_commitments">AI may propose volume commitments</label>
-          </td>
-          <td className="py-2">
-            <input
-              id="policy-allow_volume_commitments"
-              type="checkbox"
-              checked={draft.allow_volume_commitments}
-              disabled={readOnly}
-              onChange={(event) => {
-                onChange("allow_volume_commitments", event.target.checked);
-              }}
-            />{" "}
-            {draft.allow_volume_commitments ? "yes (always High risk)" : "no"}
-          </td>
-        </tr>
-        <tr>
-          <td className="py-2 pr-3">
-            <label htmlFor="policy-allow_contract_changes">AI may propose contract changes</label>
-          </td>
-          <td className="py-2 text-mut">
-            <input id="policy-allow_contract_changes" type="checkbox" checked={false} disabled readOnly />{" "}
-            never (Critical, admin only)
-          </td>
-        </tr>
-      </tbody>
-    </table>
+          <tr>
+            <td className="py-2 pr-3">
+              <label htmlFor="policy-allow_contract_changes">AI may propose contract changes</label>
+            </td>
+            <td className="py-2 text-mut">
+              <input id="policy-allow_contract_changes" type="checkbox" checked={false} disabled readOnly />{" "}
+              never (Critical, admin only)
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }

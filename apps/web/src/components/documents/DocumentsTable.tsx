@@ -331,7 +331,12 @@ export function DocumentsTable({
       ) : null}
 
       {documents.length > 0 ? (
-        <div className="mt-6 overflow-x-auto">
+        <div
+          className="mt-6 overflow-x-auto"
+          tabIndex={0}
+          aria-label="Documents"
+        >
+          {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
           <table
             data-testid="documents-table"
             className="w-full min-w-[72rem] border-collapse text-xs"

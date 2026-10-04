@@ -233,7 +233,12 @@ export function ReviewTable(): ReactElement {
             >
               {REVIEW_KIND_LABELS[kind]} ({items.length})
             </h2>
-            <div className="overflow-x-auto">
+            {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+            <div
+              className="overflow-x-auto"
+              tabIndex={0}
+              aria-label={REVIEW_KIND_LABELS[kind]}
+            >
               <table className="w-full border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-line text-left text-mut">

@@ -118,4 +118,23 @@ describe("SettingsForm", () => {
 
     unmount();
   });
+
+  // A fieldset's default min-inline-size is min-content, so without min-w-0 the
+  // setup form refused to shrink below 505 px on a phone (#504).
+  it("fieldsets and their button rows shrink to a 390 px screen", (): void => {
+    const { container, unmount } = render(
+      <SettingsForm settings={createSettings()} readOnly={false} onSave={vi.fn()} />,
+    );
+
+    const fieldsets = container.querySelectorAll("fieldset");
+    expect(fieldsets.length).toBeGreaterThan(0);
+    for (const fieldset of fieldsets) {
+      expect(fieldset).toHaveClass("min-w-0");
+      for (const row of fieldset.querySelectorAll("div.flex")) {
+        expect(row).toHaveClass("flex-wrap");
+      }
+    }
+
+    unmount();
+  });
 });

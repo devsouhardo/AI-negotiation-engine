@@ -141,7 +141,12 @@ export function CompareTable({
 }: CompareTableProps): ReactElement {
   const bestId = comparison.best?.supplier.id;
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto"
+      tabIndex={0}
+      aria-label="Quote comparison"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <table
         data-testid="compare-table"
         className="w-full min-w-[980px] border-collapse text-xs"

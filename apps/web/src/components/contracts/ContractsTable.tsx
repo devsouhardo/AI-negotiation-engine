@@ -87,7 +87,12 @@ export function ContractsTable({
   supplierNames,
 }: ContractsTableProps): ReactElement {
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto"
+      tabIndex={0}
+      aria-label="Contracts"
+    >
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <table className="w-full min-w-[1100px] border-collapse text-[11px]">
         <thead>
           <tr className="border-b border-line text-left text-mut">

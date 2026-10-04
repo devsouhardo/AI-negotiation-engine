@@ -85,23 +85,15 @@ function allowMailboxSyncOff(allow: (status: number, path: RegExp) => void): voi
   allow(404, /^\/mailboxes$/);
 }
 
-// The shell keeps a fixed sidebar and tables do not scroll inside their container, so every screen overflows a
-// phone; that layout starts from mocks (#504).
-function fixmePhone(vp: { name: string }): void {
-  test.fixme(vp.name === "phone", "app shell and tables do not fit a 390 px screen yet (#504)");
-}
-
 test.describe("polish", () => {
   for (const vp of VIEWPORTS) {
     test(`buyer at ${vp.name}: accessibility, overflow, labels, focus, theme, copy`, async ({ buyer, allow }) => {
-      fixmePhone(vp);
       allowMailboxSyncOff(allow);
       // Settings are admin-read (issue 023): the setup screens' GET /settings is a 403 for a buyer by design.
       allow(403, /^\/settings$/);
       await sweep(buyer, vp);
     });
     test(`admin at ${vp.name}: accessibility, overflow, labels, focus, theme, copy`, async ({ admin, allow }) => {
-      fixmePhone(vp);
       allowMailboxSyncOff(allow);
       await sweep(admin, vp);
     });

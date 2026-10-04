@@ -44,7 +44,12 @@ export function ColumnMapper({
           </span>
         ) : null}
       </div>
-      <div className="overflow-x-auto">
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <div
+        className="overflow-x-auto"
+        tabIndex={0}
+        aria-label="Column mapping"
+      >
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-line text-[10px] uppercase tracking-wide text-mut">
