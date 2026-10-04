@@ -13,8 +13,7 @@ Every user flow the product has, who performs it, the preconditions, the steps, 
 | Review queue resolutions | buyer, admin | `flows/review-queue.spec.ts` | Confirm pack unblocks comparison; dismiss with reason; admin-audience items hidden from buyers | 060, 061 |
 | Supplier CRUD, do-not-cite | admin, buyer | `flows/suppliers-items.spec.ts` | Create, 409 duplicate, toggle (admin only), buyer disabled | 030, 068, 095 |
 | Items, packs, price history | buyer | `flows/suppliers-items.spec.ts` | Sparkline, blocked observations show reasons not numbers, confirm pack | 031, 065, 068 |
-| Contracts and constraints | buyer, admin | `flows/contracts.spec.ts` | Cap 3%, confidentiality, missed notice | 096, 097, 099 |
-| Contract upload creates constraints with evidence | buyer | `flows/contracts.spec.ts` (not yet written) | Upload a contract PDF, run extraction, structured constraints with clause evidence appear on the screen | 508 |
+| Contracts and constraints | buyer | `flows/contracts.spec.ts` | Cap 3%, confidentiality, missed notice; upload a contract PDF, run extraction, and verify structured constraints with clause evidence on its detail screen | 096, 097, 099, 508 |
 | Email ingestion tiers | buyer, admin | `flows/email-ingestion.spec.ts` | Forwarded Outlook mail keeps original sender; duplicate no-op; lookalike quarantined; bad HMAC 401; setup screen shows address and mailbox status | 069 to 075 |
 | Quote comparison | buyer | `flows/compare.spec.ts` | Raw view trap (87x, 47,450); normalized 0.480 and 0.488; blocked reasons; API and screen agree on best | 085, 086 |
 | Opportunities | buyer | `flows/opportunities.spec.ts` | Unverified shows no number; evidence chain calc string; dismiss with reason audited; no pallet opportunity | 093, 098 |

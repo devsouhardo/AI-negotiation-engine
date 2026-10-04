@@ -1,0 +1,56 @@
+%PDF-1.4
+% APRON e2e contract fixture
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 722 >>
+stream
+BT
+/F1 10 Tf
+48 760 Td
+14 TL
+(APEX MASTER SUPPLY AGREEMENT) Tj
+T*
+(Effective Date: 2025-10-01. This Agreement expires 2026-09-30.) Tj
+T*
+(Supplier will provide products from its fixed list.) Tj
+T*
+(Buyer commits to a minimum annual purchase volume of USD 300,000.) Tj
+T*
+(Invoices are payable Net 45.) Tj
+T*
+(This Agreement automatically renews for 12 months unless either party gives 60 days written notice.) Tj
+T*
+(Either party may terminate this Agreement for convenience with 90 days written notice.) Tj
+T*
+(This Agreement is non-exclusive.) Tj
+T*
+(Annual price adjustments are capped at 3 percent and tied to CPI.) Tj
+T*
+(Supplier pricing information is confidential and may not be disclosed to third parties.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000038 00000 n 
+0000000087 00000 n 
+0000000144 00000 n 
+0000000270 00000 n 
+0000001042 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1112
+%%EOF
