@@ -1,6 +1,8 @@
 name = "apron-email-worker"
 main = "src/index.ts"
 compatibility_date = "2024-09-23"
+# Email-only worker: no fetch handler, so no public workers.dev URL.
+workers_dev = false
 
 # Secrets (never commit or define in vars):
 # - INBOUND_EMAIL_HMAC_SECRET: shared HMAC secret with the API
@@ -15,4 +17,4 @@ compatibility_date = "2024-09-23"
 vars = { INGEST_DOMAIN = "ingest-staging.apron.dev" }
 
 [env.production]
-vars = { INGEST_DOMAIN = "ingest.apron.dev" }
+vars = { INGEST_DOMAIN = "ingest.apron.tuiber.com" }

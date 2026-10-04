@@ -22,6 +22,13 @@ Supplier -> Inbound Email (in+<tenantkey>@ingest.<domain>)
                                   (reject immediately on 4xx)
 ```
 
+## Status
+
+| Date | Environment | State |
+| --- | --- | --- |
+| 2026-10-04 | production | Email Routing on `ingest.apron.tuiber.com` (MX and SPF on that subdomain only; the `tuiber.com` apex has no MX), catch-all to `apron-email-worker-production`, `workers.dev` disabled. An SMTP probe to an unknown key reached the API through the worker and was rejected `555 Unknown ingest key`, so routing, the worker and the HMAC secret match. |
+| | staging | Not deployed: no staging environment exists. |
+
 ## DNS Setup
 
 Only the ingest subdomain carries Email Routing MX and SPF records. The apex / parent domain MX records are completely untouched, preserving existing organizational and marketing email delivery.
@@ -57,7 +64,7 @@ Cloudflare Email Routing provides domain-level catch-all routing to Workers:
 The worker is implemented in `infra/email-worker/` with two deployment environments:
 
 - `staging`: uses `vars.INGEST_DOMAIN = "ingest-staging.apron.dev"`
-- `production`: uses `vars.INGEST_DOMAIN = "ingest.apron.dev"`
+- `production`: uses `vars.INGEST_DOMAIN = "ingest.apron.tuiber.com"`
 
 Secrets (`INBOUND_EMAIL_HMAC_SECRET` and `API_BASE_URL`) are never committed to git or declared in `wrangler.toml` vars (CLAUDE.md Rule 12).
 
@@ -77,7 +84,7 @@ printf '%s\n' "https://api-staging.apron.dev" | \
 doppler secrets get -p apron -c prd INBOUND_EMAIL_HMAC_SECRET --plain | \
   pnpm --dir=infra/email-worker wrangler secret put INBOUND_EMAIL_HMAC_SECRET --env production
 
-printf '%s\n' "https://api.apron.dev" | \
+printf '%s\n' "https://api.apron.tuiber.com" | \
   pnpm --dir=infra/email-worker wrangler secret put API_BASE_URL --env production
 ```
 
