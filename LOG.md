@@ -468,3 +468,7 @@ Refs: apps/api/app/jobs/queue.py, migration 0567_job_priority, #567.
 ## 2026-10-04 · pr-merge loop created + first run · #ops
 What: new loop that takes open PRs to merged (green on the exact head SHA, rebased, squash, one at a time); first real run merged #569, #571 and #570 (issues #565, #564, #567) green on their exact heads; `main` has no branch protection.
 Refs: loops/pr-merge/README.md (new).
+
+## 2026-10-04 · Email worker drops the workers pool and the miniflare overrides · #infra
+What: infra/email-worker tests run in plain Vitest (they only use mocks), so the pool and its pinned vulnerable Miniflare are gone; the three pnpm overrides are removed, workers-types bumped to 5.
+Refs: #543

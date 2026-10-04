@@ -3,7 +3,3 @@ packages:
   - apps/auth
   - e2e
   - infra/email-worker
-overrides:
-  miniflare>undici: ^7.29.1
-  miniflare>ws: ^8.21.0
-  miniflare>sharp: ^0.35.4

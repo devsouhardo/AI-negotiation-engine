@@ -1,11 +1,5 @@
-import { defineWorkersConfig } from "@cloudflare/vitest-pool-workers/config";
+import { defineConfig } from "vitest/config";
 
-export default defineWorkersConfig({
-  test: {
-    poolOptions: {
-      workers: {
-        wrangler: { configPath: "./wrangler.toml" },
-      },
-    },
-  },
-});
+// Tests drive the handler with mocked email messages and fetch, so plain Node is
+// enough; the workers pool pulled in a Miniflare with vulnerable undici and sharp.
+export default defineConfig({});
