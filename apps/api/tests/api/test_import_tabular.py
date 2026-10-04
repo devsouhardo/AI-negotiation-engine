@@ -16,6 +16,7 @@ from app.db.session import get_session
 from app.db.tenant import with_tenant
 from app.integrations.storage import Storage, get_storage
 from app.jobs.normalize import normalize_observations
+from app.jobs.queue import IMPORT_TABULAR_PRIORITY
 from app.jobs.realize_savings import realize_savings as realize_savings_job
 from app.models.document import Document
 from app.models.import_mapping import ImportMapping
@@ -688,6 +689,7 @@ async def test_start_import_202_and_enqueues(
     job = await db.scalar(select(Job).where(Job.idempotency_key == key))
     assert job is not None
     assert job.name == "import_tabular"
+    assert job.priority == IMPORT_TABULAR_PRIORITY
 
 
 @pytest.mark.asyncio

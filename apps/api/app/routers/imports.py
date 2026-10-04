@@ -23,7 +23,7 @@ from app.errors import AppError, Conflict, NotFound
 from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import TabularParseError
 from app.integrations.tabular import parse as parse_tabular
-from app.jobs.queue import enqueue
+from app.jobs.queue import IMPORT_TABULAR_PRIORITY, enqueue
 from app.models.document import Document
 from app.models.import_mapping import ImportMapping, TaxConvention, Template
 from app.models.import_run import ImportRun, ImportStatus
@@ -149,6 +149,7 @@ async def start_import(
         {"import_run_id": str(run.id)},
         idempotency_key,
         tenant_id=principal.tenant_id,
+        priority=IMPORT_TABULAR_PRIORITY,
     )
     if queued_job is not None:
         run.job_id = queued_job.id

@@ -460,3 +460,7 @@ Refs: apps/api/tests/security/conftest.py (updated), #565
 ## 2026-10-04 · Digest send-test maps Resend failures to problem details · #api #bug
 What: `POST /digest/send-test` returns 409 `resend_rejected` (401/403), 429 `resend_rate_limited` with Retry-After, or 502 `resend_failed` instead of a 500, with no `digest_send` row; the worker dead-letters non-retryable errors at once.
 Refs: #564
+
+## 2026-10-04 · Job queue claims by priority · #perf #api
+What: job.priority (smallint, default 0) with partial claim index ix_job_claim; dequeue orders priority DESC, run_at, id; import_tabular enqueues at priority 10 so a buyer import no longer waits behind the document pipeline backlog.
+Refs: apps/api/app/jobs/queue.py, migration 0567_job_priority, #567.

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Self
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, Index, Text, func
+from sqlalchemy import CheckConstraint, DateTime, Index, SmallInteger, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +27,10 @@ class Job(TimestampMixin, Base):
         server_default="queued",
     )
     attempts: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
+    # Claimed highest first, then by run_at (issue #567).
+    priority: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default="0"
+    )
     run_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -41,6 +45,13 @@ class Job(TimestampMixin, Base):
         ),
         Index("ix_job_status_run_at", "status", "run_at"),
         Index("ix_job_name_status", "name", "status"),
+        Index(
+            "ix_job_claim",
+            text("priority DESC"),
+            "run_at",
+            "id",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
     )
 
     @classmethod

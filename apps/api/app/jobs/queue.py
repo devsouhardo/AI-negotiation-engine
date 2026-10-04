@@ -16,6 +16,8 @@ from app.services.audit import audit
 _MAX_ERROR_LENGTH = 4_096
 _MAX_ATTEMPTS = 5
 _TENANT_SETTING = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
+# A buyer waits on an import; the document pipeline backlog can wait for it (issue #567).
+IMPORT_TABULAR_PRIORITY = 10
 
 
 async def enqueue(  # noqa: PLR0913, PLR0917 -- public queue contract
@@ -25,6 +27,7 @@ async def enqueue(  # noqa: PLR0913, PLR0917 -- public queue contract
     idempotency_key: str,
     tenant_id: UUID | None = None,
     run_at: datetime | None = None,
+    priority: int = 0,
 ) -> Job | None:
     """Insert one queued job, returning ``None`` when its key already exists."""
 
@@ -40,6 +43,7 @@ async def enqueue(  # noqa: PLR0913, PLR0917 -- public queue contract
         "payload": payload,
         "idempotency_key": idempotency_key,
         "tenant_id": tenant_id,
+        "priority": priority,
     }
     if run_at is not None:
         values["run_at"] = run_at
@@ -75,7 +79,7 @@ async def dequeue(
     worker_id: str,
     names: Sequence[str],
 ) -> Job | None:
-    """Claim the earliest due matching job without waiting on another worker."""
+    """Claim the highest-priority, earliest due matching job without waiting on another worker."""
 
     names_parameter = bindparam("job_names", type_=ARRAY(Text))
     candidate = (
@@ -89,7 +93,7 @@ async def dequeue(
             Job.run_at <= func.now(),
             Job.name == any_(names_parameter),
         )
-        .order_by(Job.run_at, Job.id)
+        .order_by(Job.priority.desc(), Job.run_at, Job.id)
         .with_for_update(skip_locked=True)
         .limit(1)
         .scalar_subquery()
@@ -215,4 +219,4 @@ async def fail(session: AsyncSession, job: Job, error: str, *, permanent: bool =
     await _audit_failure(session, job, action, attempts)
 
 
-__all__ = ["complete", "dequeue", "enqueue", "fail"]
+__all__ = ["IMPORT_TABULAR_PRIORITY", "complete", "dequeue", "enqueue", "fail"]

@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from app.jobs.queue import dequeue, enqueue, fail
+from app.jobs.queue import IMPORT_TABULAR_PRIORITY, dequeue, enqueue, fail
 from app.logging import clear_context
 from app.models.audit import AuditLog
 from app.models.job import Job
@@ -64,6 +64,32 @@ async def test_dequeue_respects_run_at_and_name_filter(db: AsyncSession) -> None
 
     assert await dequeue(db, "worker-filter", ["test.ready"]) is ready
     assert await dequeue(db, "worker-filter", ["test.ready"]) is None
+
+
+async def test_import_tabular_claimed_before_earlier_pipeline_backlog(db: AsyncSession) -> None:
+    """A buyer's import enqueued after a pipeline backlog is claimed first (issue #567)."""
+
+    earlier = datetime.now(UTC) - timedelta(minutes=10)
+    for _ in range(5):
+        await enqueue(
+            db,
+            "parse_document",
+            {"document_id": str(uuid4())},
+            f"backlog:{uuid4()}",
+            run_at=earlier,
+        )
+    imported = await enqueue(
+        db,
+        "import_tabular",
+        {"import_run_id": str(uuid4())},
+        f"import:{uuid4()}",
+        priority=IMPORT_TABULAR_PRIORITY,
+    )
+    assert imported is not None
+
+    claimed = await dequeue(db, "worker-priority", ["parse_document", "import_tabular"])
+
+    assert claimed is imported
 
 
 async def test_two_workers_never_get_same_job(engine: AsyncEngine) -> None:
