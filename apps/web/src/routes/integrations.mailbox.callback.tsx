@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { isApiError } from "@/api/client";
 import { apiClient } from "@/lib/apiClient";
@@ -42,20 +42,27 @@ function MailboxCallback() {
     },
   });
 
+  // The state stored at connect, read once so clearing it below does not turn
+  // a later render into a mismatch.
+  const [expected] = useState(() =>
+    globalThis.sessionStorage.getItem(STATE_KEY),
+  );
+  // Login CSRF guard: without a match this could be an attacker's code, and
+  // exchanging it would connect their mailbox to this user's tenant.
+  const stateMatches = state !== undefined && state === expected;
+
   useEffect(() => {
     // React 19 strict mode mounts effects twice and the code is single use, so
     // a second exchange would fail against Nylas with a confusing error.
     if (started.current || code === undefined || error !== undefined) return;
+    if (!stateMatches) return;
     started.current = true;
-    exchange.mutate({ code, state: state ?? null });
-  }, [code, error, exchange, state]);
+    globalThis.sessionStorage.removeItem(STATE_KEY);
+    exchange.mutate({ code, state });
+  }, [code, error, exchange, state, stateMatches]);
 
-  const expected =
-    typeof globalThis.sessionStorage !== "undefined"
-      ? globalThis.sessionStorage.getItem(STATE_KEY)
-      : null;
   const stateMismatch =
-    expected !== null && state !== undefined && expected !== state;
+    code !== undefined && error === undefined && !stateMatches;
 
   return (
     <div className="mx-auto max-w-2xl p-4 text-sm">
@@ -71,8 +78,9 @@ function MailboxCallback() {
         </p>
       )}
       {stateMismatch && (
-        <p className="mt-2 text-mut">
+        <p role="alert" className="mt-2 text-bad">
           This callback did not come from a connect started in this browser.
+          Nothing was connected.
         </p>
       )}
       {exchange.isPending && <p className="mt-2 text-mut">Working</p>}
