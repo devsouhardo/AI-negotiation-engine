@@ -436,3 +436,7 @@ Refs: issue #556, infra/email-worker/src/index.ts, apps/api/app/middleware/limit
 ## 2026-10-04 · per-tenant rate limit raised to 3,000/min (#557) · #security #infra
 What: the tenant token bucket in `app/middleware/limits.py` goes from 600 to 3,000 requests/minute, a code constant (no new Doppler name), so 50 concurrent buyers at 1 req/s fit. k6 re-run not done: the load scripts from #278 are not on main.
 Refs: apps/api/app/middleware/limits.py, apps/api/tests/api/test_limits.py, issue #557.
+
+## 2026-10-04 · Tabular import caches per-run lookups (#558) · #perf #api
+What: import_tabular caches supplier, catalog item, PO/invoice header, site and next line_no per run (undone on row rollback), one flush per row, new (tenant_id, supplier_id, lower(description)) catalog_item index; 60-row import 803 -> 410 statements.
+Refs: apps/api/app/services/import_tabular.py, apps/api/app/migrations/versions/20261004_0558_catalog_item_lower_desc.py, #558.

@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 from uuid import UUID, uuid4
 
 import httpx
@@ -28,9 +29,10 @@ from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
-from app.services.import_tabular import run_import
+from app.services import import_tabular
+from app.services.import_tabular import RowRejectedError, run_import
 from fastapi import FastAPI
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, event, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -818,6 +820,99 @@ async def test_unparseable_file_marks_failed(db: AsyncSession, storage: Storage)
 
     assert run.status == ImportStatus.FAILED.value
     assert run.error is not None
+
+
+def _po_csv(rows: list[tuple[str, str, str, str]]) -> bytes:
+    header = "PO Number,Order Date,Vendor,Vendor SKU,Description,Qty,Rate,Currency\n"
+    body = "".join(
+        f"{po},2026-08-01,{vendor},,{description},2,{rate},USD\n"
+        for po, vendor, description, rate in rows
+    )
+    return (header + body).encode()
+
+
+@pytest.mark.asyncio
+async def test_po_import_caches_lookups_per_run(db: AsyncSession, storage: Storage) -> None:
+    """Repeating suppliers, items and POs cost no extra round trips per row (#558)."""
+
+    tenant = await _tenant(db, "round-trips")
+    rows = [
+        (f"PO-{index // 10}", f"Vendor {index % 2}", f"Item {index % 5}", "4.50")
+        for index in range(60)
+    ]
+    document = await _document_data(db, storage, tenant, "round_trips.csv", _po_csv(rows))
+    mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    run = await _run(db, tenant, document, mapping)
+
+    statements: list[str] = []
+
+    def _count_statement(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    sync_engine = cast("AsyncEngine", db.bind).sync_engine
+    event.listen(sync_engine, "before_cursor_execute", _count_statement)
+    try:
+        async with with_tenant(db, tenant.id):
+            summary = await run_import(db, run.id)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", _count_statement)
+
+    assert summary.inserted + summary.updated == 60
+    # Per row: savepoint, row-hash check, three inserts, release. The old path
+    # also looked up the site, supplier, catalog item, PO and max(line_no).
+    assert len(statements) < 60 * 7, len(statements)
+
+    async with with_tenant(db, tenant.id):
+        line_numbers = list(
+            (
+                await db.scalars(
+                    select(PurchaseOrderLine.line_no)
+                    .join(PurchaseOrder)
+                    .where(PurchaseOrder.tenant_id == tenant.id, PurchaseOrder.po_number == "PO-0")
+                    .order_by(PurchaseOrderLine.line_no)
+                )
+            ).all()
+        )
+    assert line_numbers == list(range(1, 11))
+
+
+@pytest.mark.asyncio
+async def test_rejected_row_does_not_poison_run_cache(
+    db: AsyncSession, storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row rolled back after creating a supplier, item and PO leaves no stale cache."""
+
+    tenant = await _tenant(db, "cache-rollback")
+    rows = [("PO-9", "Fresh Co", "Gloves", "13"), ("PO-9", "Fresh Co", "Gloves", "4.50")]
+    document = await _document_data(db, storage, tenant, "cache_rollback.csv", _po_csv(rows))
+    mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    run = await _run(db, tenant, document, mapping)
+
+    real_new = PriceObservation.new
+
+    class _RejectingObservation:
+        @staticmethod
+        def new(**kwargs: object) -> PriceObservation:
+            if kwargs["quoted_price"] == Decimal(13):
+                raise RowRejectedError("unit_price not numeric")
+            return real_new(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(import_tabular, "PriceObservation", _RejectingObservation)
+
+    async with with_tenant(db, tenant.id):
+        summary = await run_import(db, run.id)
+
+        assert summary.rejected == 1
+        assert summary.inserted == 1
+        lines = list(
+            (
+                await db.scalars(
+                    select(PurchaseOrderLine).where(PurchaseOrderLine.tenant_id == tenant.id)
+                )
+            ).all()
+        )
+        assert [line.line_no for line in lines] == [1]
+        assert await _target_counts(db, tenant.id) == (1, 1, 1, 1, 1)
 
 
 COVERS = [

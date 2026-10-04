@@ -14,6 +14,7 @@ from sqlalchemy import (
     Numeric,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -149,6 +150,13 @@ class CatalogItem(TenantMixin, TimestampMixin, Base):
 
     __table_args__ = (
         Index("ix_catalog_item_tenant_canonical_item", "tenant_id", "canonical_item_id"),
+        # The import's no-SKU match: lower(description) = :description per supplier.
+        Index(
+            "ix_catalog_item_tenant_supplier_lower_description",
+            "tenant_id",
+            "supplier_id",
+            func.lower(description),
+        ),
         Index(
             "uq_catalog_item_tenant_supplier_sku",
             "tenant_id",

@@ -89,6 +89,40 @@ class ImportSummary:
     rejected: int
 
 
+class RunCache:
+    """Per-run lookups that repeat across rows, undone when a row rolls back.
+
+    Keys are tuples such as ``("supplier", normalized_name)``; values are ids or
+    the next line number. Every write is journaled so ``undo`` can forget what a
+    rolled-back savepoint created, and ``commit`` keeps it once the row lands.
+    """
+
+    def __init__(self) -> None:
+        self._values: dict[tuple[object, ...], object] = {}
+        self._journal: list[tuple[tuple[object, ...], object]] = []
+
+    def get(self, key: tuple[object, ...]) -> object:
+        return self._values.get(key, _MISSING)
+
+    def set(self, key: tuple[object, ...], value: object) -> None:
+        self._journal.append((key, self._values.get(key, _MISSING)))
+        self._values[key] = value
+
+    def commit(self) -> None:
+        self._journal.clear()
+
+    def undo(self) -> None:
+        while self._journal:
+            key, previous = self._journal.pop()
+            if previous is _MISSING:
+                self._values.pop(key, None)
+            else:
+                self._values[key] = previous
+
+
+_MISSING = object()
+
+
 @dataclass(frozen=True)
 class NormalizedRow:
     """A PO or invoice goods line, validated and ready to apply."""
@@ -188,19 +222,32 @@ def _resolve_tax(
 
 
 async def _resolve_site_id(
-    session: AsyncSession, tenant_id: UUID, mapping: ImportMapping, mapped: Mapping[str, Cell]
+    session: AsyncSession,
+    tenant_id: UUID,
+    mapping: ImportMapping,
+    mapped: Mapping[str, Cell],
+    cache: RunCache,
 ) -> UUID:
     site_name = _cell_to_str(mapped.get("site"))
     if site_name is not None:
         lowered_name = site_name.lower()
-        site = await session.scalar(
-            select(Site).where(Site.tenant_id == tenant_id, func.lower(Site.name) == lowered_name)
-        )
-        if site is not None:
-            return site.id
+        site_id = cache.get(("site", lowered_name))
+        if site_id is _MISSING:
+            site_id = await session.scalar(
+                select(Site.id).where(
+                    Site.tenant_id == tenant_id, func.lower(Site.name) == lowered_name
+                )
+            )
+            cache.set(("site", lowered_name), site_id)
+        if site_id is not None:
+            return cast("UUID", site_id)
     if mapping.site_default is not None:
         return mapping.site_default
-    return (await default_site(session, tenant_id)).id
+    default_id = cache.get(("default_site",))
+    if default_id is _MISSING:
+        default_id = (await default_site(session, tenant_id)).id
+        cache.set(("default_site",), default_id)
+    return cast("UUID", default_id)
 
 
 async def _normalize_goods_row(  # noqa: PLR0913, PLR0917 -- one keyword per validation input
@@ -210,6 +257,7 @@ async def _normalize_goods_row(  # noqa: PLR0913, PLR0917 -- one keyword per val
     tax_convention: TaxConvention,
     mapping: ImportMapping,
     mapped: Mapping[str, Cell],
+    cache: RunCache,
 ) -> NormalizedRow:
     """Validate and coerce one PO or invoice row, or raise ``RowRejectedError``."""
 
@@ -239,7 +287,7 @@ async def _normalize_goods_row(  # noqa: PLR0913, PLR0917 -- one keyword per val
         raise RowRejectedError(REASON_CURRENCY_NOT_ISO4217)
 
     tax_included, tax_rate = _resolve_tax(tax_convention, mapped)
-    site_id = await _resolve_site_id(session, tenant_id, mapping, mapped)
+    site_id = await _resolve_site_id(session, tenant_id, mapping, mapped, cache)
 
     paid_at_cell = mapped.get("paid_at") if template == Template.INVOICE else None
     paid_at = paid_at_cell if isinstance(paid_at_cell, date) else None
@@ -260,19 +308,24 @@ async def _normalize_goods_row(  # noqa: PLR0913, PLR0917 -- one keyword per val
     )
 
 
-async def _get_or_create_supplier(session: AsyncSession, tenant_id: UUID, name: str) -> Supplier:
+async def _get_or_create_supplier(
+    session: AsyncSession, tenant_id: UUID, name: str, cache: RunCache
+) -> UUID:
     normalized = normalize_name(name)
-    existing = await session.scalar(
-        select(Supplier).where(
+    cached = cache.get(("supplier", normalized))
+    if cached is not _MISSING:
+        return cast("UUID", cached)
+    supplier_id = await session.scalar(
+        select(Supplier.id).where(
             Supplier.tenant_id == tenant_id, Supplier.normalized_name == normalized
         )
     )
-    if existing is not None:
-        return existing
-    supplier = Supplier.new(tenant_id=tenant_id, name=name.strip(), normalized_name=normalized)
-    session.add(supplier)
-    await session.flush()
-    return supplier
+    if supplier_id is None:
+        supplier = Supplier.new(tenant_id=tenant_id, name=name.strip(), normalized_name=normalized)
+        session.add(supplier)
+        supplier_id = supplier.id
+    cache.set(("supplier", normalized), supplier_id)
+    return supplier_id
 
 
 async def _find_catalog_item(
@@ -302,16 +355,29 @@ async def _find_catalog_item(
     return cast("CatalogItem | None", await session.scalar(statement.limit(1)))
 
 
-async def _get_or_create_catalog_item(
+async def _get_or_create_catalog_item(  # noqa: PLR0913, PLR0917 -- lookup key plus cache
     session: AsyncSession,
     tenant_id: UUID,
     supplier_id: UUID,
     supplier_sku: str | None,
     description: str,
-) -> tuple[CatalogItem, bool]:
+    cache: RunCache,
+) -> tuple[UUID, UUID | None, bool]:
+    """Return ``(catalog_item_id, canonical_item_id, created)``."""
+
+    key = (
+        ("item_sku", supplier_id, supplier_sku)
+        if supplier_sku is not None
+        else ("item_description", supplier_id, description.strip().lower())
+    )
+    cached = cache.get(key)
+    if cached is not _MISSING:
+        item_id, canonical_item_id = cast("tuple[UUID, UUID | None]", cached)
+        return item_id, canonical_item_id, False
     existing = await _find_catalog_item(session, tenant_id, supplier_id, supplier_sku, description)
     if existing is not None:
-        return existing, False
+        cache.set(key, (existing.id, existing.canonical_item_id))
+        return existing.id, existing.canonical_item_id, False
     item = CatalogItem.new(
         tenant_id=tenant_id,
         supplier_id=supplier_id,
@@ -319,58 +385,62 @@ async def _get_or_create_catalog_item(
         description=description,
     )
     session.add(item)
-    await session.flush()
-    return item, True
+    cache.set(key, (item.id, None))
+    return item.id, None, True
 
 
-async def _next_po_line_no(session: AsyncSession, purchase_order_id: UUID) -> int:
-    current = await session.scalar(
-        select(func.max(PurchaseOrderLine.line_no)).where(
-            PurchaseOrderLine.purchase_order_id == purchase_order_id
-        )
-    )
-    return (current or 0) + 1
+async def _next_line_no(
+    session: AsyncSession,
+    cache: RunCache,
+    header_id: UUID,
+    max_line_no: Select[tuple[int]],
+) -> int:
+    """Hand out line numbers from memory; read ``max(line_no)`` once per header."""
 
-
-async def _next_invoice_line_no(session: AsyncSession, invoice_id: UUID) -> int:
-    current = await session.scalar(
-        select(func.max(InvoiceLine.line_no)).where(InvoiceLine.invoice_id == invoice_id)
-    )
-    return (current or 0) + 1
+    key = ("line_no", header_id)
+    current = cache.get(key)
+    if current is _MISSING:
+        current = await session.scalar(max_line_no) or 0
+    line_no = cast("int", current) + 1
+    cache.set(key, line_no)
+    return line_no
 
 
 async def apply_po_row(
     session: AsyncSession,
     tenant_id: UUID,
     row: NormalizedRow,
-    row_id: UUID,
     source_type: SourceType,
+    cache: RunCache,
 ) -> tuple[str, UUID, ImportRowOutcome]:
     """Upsert a PO header, append one line, and record its price observation."""
 
-    supplier = await _get_or_create_supplier(session, tenant_id, row.supplier_name)
-    catalog_item, _ = await _get_or_create_catalog_item(
-        session, tenant_id, supplier.id, row.supplier_sku, row.description
+    supplier_id = await _get_or_create_supplier(session, tenant_id, row.supplier_name, cache)
+    catalog_item_id, canonical_item_id, _ = await _get_or_create_catalog_item(
+        session, tenant_id, supplier_id, row.supplier_sku, row.description, cache
     )
 
-    order = await session.scalar(
-        select(PurchaseOrder).where(
-            PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.po_number == row.header_number
+    order_key = ("po", row.header_number)
+    order_id = cache.get(order_key)
+    if order_id is _MISSING:
+        order_id = await session.scalar(
+            select(PurchaseOrder.id).where(
+                PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.po_number == row.header_number
+            )
         )
-    )
-    created = order is None
-    if order is None:
+    created = order_id is None
+    if order_id is None:
         source_hash = po_hash(
             {
                 "po_number": row.header_number,
-                "supplier_id": str(supplier.id),
+                "supplier_id": str(supplier_id),
                 "ordered_at": row.header_date.isoformat(),
                 "currency": row.currency,
             }
         )
         order = PurchaseOrder.new(
             tenant_id=tenant_id,
-            supplier_id=supplier.id,
+            supplier_id=supplier_id,
             po_number=row.header_number,
             ordered_at=row.header_date,
             currency=row.currency,
@@ -378,14 +448,24 @@ async def apply_po_row(
             site_id=row.site_id,
         )
         session.add(order)
-        await session.flush()
+        order_id = order.id
+        cache.set(("line_no", order_id), 0)
+    cache.set(order_key, order_id)
+    order_id = cast("UUID", order_id)
 
-    line_no = await _next_po_line_no(session, order.id)
+    line_no = await _next_line_no(
+        session,
+        cache,
+        order_id,
+        select(func.max(PurchaseOrderLine.line_no)).where(
+            PurchaseOrderLine.purchase_order_id == order_id
+        ),
+    )
     line = PurchaseOrderLine.new(
         tenant_id=tenant_id,
-        purchase_order_id=order.id,
+        purchase_order_id=order_id,
         line_no=line_no,
-        catalog_item_id=catalog_item.id,
+        catalog_item_id=catalog_item_id,
         description=row.description,
         quantity=row.quantity,
         unit=_DEFAULT_UNIT,
@@ -395,12 +475,11 @@ async def apply_po_row(
         site_id=row.site_id,
     )
     session.add(line)
-    await session.flush()
 
     observation = PriceObservation.new(
         tenant_id=tenant_id,
-        canonical_item_id=catalog_item.canonical_item_id,
-        supplier_id=supplier.id,
+        canonical_item_id=canonical_item_id,
+        supplier_id=supplier_id,
         source_type=source_type,
         source_id=line.id,
         observed_at=datetime.combine(row.header_date, time.min, tzinfo=UTC),
@@ -413,7 +492,6 @@ async def apply_po_row(
         site_id=row.site_id,
     )
     session.add(observation)
-    await session.flush()
 
     outcome = ImportRowOutcome.INSERTED if created else ImportRowOutcome.UPDATED
     return "purchase_order_line", line.id, outcome
@@ -423,28 +501,31 @@ async def apply_invoice_row(
     session: AsyncSession,
     tenant_id: UUID,
     row: NormalizedRow,
-    row_id: UUID,
     source_type: SourceType,
+    cache: RunCache,
 ) -> tuple[str, UUID, ImportRowOutcome]:
     """Upsert an invoice header, append one line, and record its price observation."""
 
-    supplier = await _get_or_create_supplier(session, tenant_id, row.supplier_name)
-    catalog_item, _ = await _get_or_create_catalog_item(
-        session, tenant_id, supplier.id, row.supplier_sku, row.description
+    supplier_id = await _get_or_create_supplier(session, tenant_id, row.supplier_name, cache)
+    catalog_item_id, canonical_item_id, _ = await _get_or_create_catalog_item(
+        session, tenant_id, supplier_id, row.supplier_sku, row.description, cache
     )
 
-    invoice = await session.scalar(
-        select(Invoice).where(
-            Invoice.tenant_id == tenant_id,
-            Invoice.supplier_id == supplier.id,
-            Invoice.invoice_number == row.header_number,
+    invoice_key = ("invoice", supplier_id, row.header_number)
+    invoice_id = cache.get(invoice_key)
+    if invoice_id is _MISSING:
+        invoice_id = await session.scalar(
+            select(Invoice.id).where(
+                Invoice.tenant_id == tenant_id,
+                Invoice.supplier_id == supplier_id,
+                Invoice.invoice_number == row.header_number,
+            )
         )
-    )
-    created = invoice is None
-    if invoice is None:
+    created = invoice_id is None
+    if invoice_id is None:
         invoice = Invoice.new(
             tenant_id=tenant_id,
-            supplier_id=supplier.id,
+            supplier_id=supplier_id,
             invoice_number=row.header_number,
             issued_at=row.header_date,
             currency=row.currency,
@@ -452,14 +533,22 @@ async def apply_invoice_row(
         if row.paid_at is not None:
             invoice.paid_at = row.paid_at
         session.add(invoice)
-        await session.flush()
+        invoice_id = invoice.id
+        cache.set(("line_no", invoice_id), 0)
+    cache.set(invoice_key, invoice_id)
+    invoice_id = cast("UUID", invoice_id)
 
-    line_no = await _next_invoice_line_no(session, invoice.id)
+    line_no = await _next_line_no(
+        session,
+        cache,
+        invoice_id,
+        select(func.max(InvoiceLine.line_no)).where(InvoiceLine.invoice_id == invoice_id),
+    )
     line = InvoiceLine.new(
         tenant_id=tenant_id,
-        invoice_id=invoice.id,
+        invoice_id=invoice_id,
         line_no=line_no,
-        catalog_item_id=catalog_item.id,
+        catalog_item_id=catalog_item_id,
         description=row.description,
         quantity=row.quantity,
         unit=_DEFAULT_UNIT,
@@ -469,12 +558,11 @@ async def apply_invoice_row(
         site_id=row.site_id,
     )
     session.add(line)
-    await session.flush()
 
     observation = PriceObservation.new(
         tenant_id=tenant_id,
-        canonical_item_id=catalog_item.canonical_item_id,
-        supplier_id=supplier.id,
+        canonical_item_id=canonical_item_id,
+        supplier_id=supplier_id,
         source_type=source_type,
         source_id=line.id,
         observed_at=datetime.combine(row.header_date, time.min, tzinfo=UTC),
@@ -487,7 +575,6 @@ async def apply_invoice_row(
         site_id=row.site_id,
     )
     session.add(observation)
-    await session.flush()
 
     outcome = ImportRowOutcome.INSERTED if created else ImportRowOutcome.UPDATED
     return "invoice_line", line.id, outcome
@@ -497,6 +584,7 @@ async def apply_item_master_row(
     session: AsyncSession,
     tenant_id: UUID,
     mapped: Mapping[str, Cell],
+    cache: RunCache,
 ) -> tuple[str, UUID, ImportRowOutcome]:
     """Upsert a supplier and its catalog item; never a canonical item or pack."""
 
@@ -506,12 +594,12 @@ async def apply_item_master_row(
     description = _cell_to_str(mapped.get("description")) or ""
     supplier_sku = _cell_to_str(mapped.get("supplier_sku"))
 
-    supplier = await _get_or_create_supplier(session, tenant_id, supplier_name)
-    catalog_item, created = await _get_or_create_catalog_item(
-        session, tenant_id, supplier.id, supplier_sku, description
+    supplier_id = await _get_or_create_supplier(session, tenant_id, supplier_name, cache)
+    catalog_item_id, _, created = await _get_or_create_catalog_item(
+        session, tenant_id, supplier_id, supplier_sku, description, cache
     )
     outcome = ImportRowOutcome.INSERTED if created else ImportRowOutcome.UPDATED
-    return "catalog_item", catalog_item.id, outcome
+    return "catalog_item", catalog_item_id, outcome
 
 
 def _storage_client() -> Storage:
@@ -548,6 +636,7 @@ async def _process_row(  # noqa: PLR0913, PLR0917 -- one keyword per row-process
     row_index: int,
     raw_row: Row,
     counters: dict[ImportRowOutcome, int],
+    cache: RunCache,
 ) -> None:
     row_id = uuid7()
     mapped = _extract_mapped(mapping.column_map, raw_row)
@@ -570,19 +659,19 @@ async def _process_row(  # noqa: PLR0913, PLR0917 -- one keyword per row-process
             if existing is None:
                 if template == Template.ITEM_MASTER:
                     entity_type, entity_id, outcome = await apply_item_master_row(
-                        session, run.tenant_id, mapped
+                        session, run.tenant_id, mapped, cache
                     )
                 else:
                     normalized = await _normalize_goods_row(
-                        session, run.tenant_id, template, tax_convention, mapping, mapped
+                        session, run.tenant_id, template, tax_convention, mapping, mapped, cache
                     )
                     applier = apply_po_row if template == Template.PO else apply_invoice_row
                     entity_type, entity_id, outcome = await applier(
                         session,
                         run.tenant_id,
                         normalized,
-                        row_id,
                         SourceType.PO if template == Template.PO else SourceType.INVOICE,
+                        cache,
                     )
                 session.add(
                     ImportRow.new(
@@ -598,8 +687,11 @@ async def _process_row(  # noqa: PLR0913, PLR0917 -- one keyword per row-process
                     )
                 )
             await session.flush()
+        cache.commit()
         counters[outcome] += 1
     except RowRejectedError as exc:
+        # The savepoint rolled back whatever this row created; forget it too.
+        cache.undo()
         async with session.begin_nested():
             session.add(
                 ImportRow.new(
@@ -673,11 +765,12 @@ async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummar
         ImportRowOutcome.SKIPPED: 0,
         ImportRowOutcome.REJECTED: 0,
     }
+    cache = RunCache()
     row_index = 0
     for raw_row in parsed.rows():
         row_index += 1
         await _process_row(
-            session, run, mapping, template, tax_convention, row_index, raw_row, counters
+            session, run, mapping, template, tax_convention, row_index, raw_row, counters, cache
         )
         if row_index % _COUNTER_FLUSH_INTERVAL == 0:
             _sync_counters(run, counters, row_index)
@@ -712,6 +805,7 @@ __all__ = [
     "ImportSummary",
     "NormalizedRow",
     "RowRejectedError",
+    "RunCache",
     "apply_invoice_row",
     "apply_item_master_row",
     "apply_po_row",
