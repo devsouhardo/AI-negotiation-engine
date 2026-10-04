@@ -17,6 +17,7 @@ from app.models.audit import AuditLog
 from app.models.document import Document
 from app.models.job import Job
 from app.models.tenant import Tenant
+from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -229,6 +230,31 @@ async def test_duplicate_message_id_returns_200_same_document(
             select(func.count()).select_from(Document).where(Document.tenant_id == tenant.id)
         )
         assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_signed_ingest_burst_from_one_ip_is_not_rate_limited(
+    app: FastAPI,
+    db: AsyncSession,
+    settings: Settings,
+) -> None:
+    # Issue 556: Cloudflare forwards supplier mail from one egress IP; the
+    # HMAC-signed ingest route must not share the 60/min unauthenticated bucket.
+    tenant = await _tenant(db, "burst")
+    recipient = _recipient(tenant, settings)
+    signature = _sign(DIRECT_EML, settings)
+    transport = httpx.ASGITransport(app=app, client=("198.51.100.56", 12345))
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as one_ip:
+        statuses = [
+            (
+                await _post_email(one_ip, recipient=recipient, raw=DIRECT_EML, signature=signature)
+            ).status_code
+            for _ in range(100)
+        ]
+
+    assert statuses[0] == 201
+    assert set(statuses[1:]) == {200}
 
 
 @pytest.mark.asyncio

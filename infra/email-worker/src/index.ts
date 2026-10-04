@@ -25,6 +25,8 @@ export interface ExecutionContext {
 const MAX_EMAIL_BYTES = 25 * 1024 * 1024; // 25 MB guard
 const RECIPIENT_LOCAL_PART = /^in\+[A-Za-z0-9_-]{8,64}$/;
 const DEFAULT_RETRY_DELAYS = [1000, 4000, 16000];
+// Rate limited or timed out: transient, so retry instead of bouncing (#556).
+const RETRYABLE_4XX = new Set([408, 429]);
 
 export function parseLocalPart(recipient: string): string {
   const trimmed = recipient.trim();
@@ -74,6 +76,7 @@ export async function handleEmail(
   let lastStatus = 500;
 
   for (let attempt = 1; attempt <= delays.length + 1; attempt++) {
+    let retryAfterMs: number | undefined;
     try {
       const form = new FormData();
       form.append("recipient", message.to);
@@ -103,9 +106,14 @@ export async function handleEmail(
         return;
       }
 
-      if (res.status >= 500) {
+      if (res.status >= 500 || RETRYABLE_4XX.has(res.status)) {
         lastStatus = res.status;
         lastError = new Error(`HTTP ${res.status}: ${res.statusText}`);
+        // Seconds form only; an HTTP-date falls back to the backoff delay.
+        const retryAfter = Number(res.headers.get("Retry-After") ?? "");
+        if (res.headers.has("Retry-After") && Number.isFinite(retryAfter) && retryAfter >= 0) {
+          retryAfterMs = retryAfter * 1000;
+        }
       } else {
         // 4xx permanent failure: do not retry
         const body = (await res
@@ -128,7 +136,9 @@ export async function handleEmail(
     }
 
     if (attempt <= delays.length) {
-      await new Promise((resolve) => setTimeout(resolve, delays[attempt - 1]));
+      await new Promise((resolve) =>
+        setTimeout(resolve, retryAfterMs ?? delays[attempt - 1])
+      );
     }
   }
 

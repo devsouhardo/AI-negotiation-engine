@@ -38,8 +38,10 @@ _IMPORTS_FINALIZE_BODY_LIMIT = 64 * 1024
 _INGEST_EMAIL_PATH = "/ingest/email"
 _IMPORTS_FINALIZE_PATH = "/imports"
 
-# No rate limit on the Dokploy uptime probes.
-_RATE_LIMIT_EXEMPT_PATHS = frozenset({"/healthz", "/readyz"})
+# No rate limit on the Dokploy uptime probes, nor on /ingest/email: it is HMAC
+# authenticated, and the email worker forwards every supplier from a few
+# Cloudflare egress IPs, so a per-IP bucket would delay or bounce real mail (#556).
+_RATE_LIMIT_EXEMPT_PATHS = frozenset({"/healthz", "/readyz", _INGEST_EMAIL_PATH})
 
 # Token-bucket defaults (issue 279): 600 requests/minute per authenticated
 # tenant, 60/minute per unauthenticated client IP.

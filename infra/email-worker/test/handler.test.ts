@@ -193,6 +193,70 @@ describe("email handler", () => {
     expect(msg.rejectedReason).toBe("Unknown ingest key");
   });
 
+  it("429 then 201 retries, delivers once and never rejects", async () => {
+    let callCount = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      callCount++;
+      if (callCount === 1) {
+        return new Response(
+          JSON.stringify({ title: "Too many requests", status: 429 }),
+          { status: 429, headers: { "Retry-After": "0" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ document_id: "doc-123", duplicate: false }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    });
+
+    const msg = createMockMessage({});
+    await expect(worker.email(msg, defaultEnv, mockCtx)).resolves.toBeUndefined();
+
+    expect(callCount).toBe(2);
+    expect(msg.rejectedReason).toBeNull();
+  });
+
+  it("408 is retried, not rejected", async () => {
+    let callCount = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      callCount++;
+      return callCount === 1
+        ? new Response("timeout", { status: 408 })
+        : new Response("{}", { status: 201 });
+    });
+
+    const msg = createMockMessage({});
+    await worker.email(msg, defaultEnv, mockCtx);
+
+    expect(callCount).toBe(2);
+    expect(msg.rejectedReason).toBeNull();
+  });
+
+  it("honours Retry-After seconds over the backoff delay", async () => {
+    vi.useFakeTimers();
+    try {
+      let callCount = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+        callCount++;
+        return callCount === 1
+          ? new Response("slow down", { status: 429, headers: { "Retry-After": "7" } })
+          : new Response("{}", { status: 201 });
+      });
+
+      const msg = createMockMessage({});
+      const done = worker.email(msg, defaultEnv, mockCtx);
+      await vi.advanceTimersByTimeAsync(6999);
+      expect(callCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+
+      expect(callCount).toBe(2);
+      expect(msg.rejectedReason).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("duplicate 200 treated as success", async () => {
     let callCount = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => {

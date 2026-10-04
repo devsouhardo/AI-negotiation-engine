@@ -428,3 +428,7 @@ Refs: loops/e2e-done/README.md (new), .github/workflows/ci.yml, issues #479, #55
 ## 2026-10-04 · security-adversarial loop created + first run (#278 load test) · #ops #security
 What: new `security-adversarial` loop for Epic #146. Its first run shipped #278's k6 suite (`infra/load/`, `.github/workflows/load.yml`) and a local-stack report, since staging does not exist. Compare p95 293 ms, opportunities p95 307 ms, ingest p95 67 ms, all with 0 failures at limiter-safe pacing. The 5,000-row import took 66.3 s on a clear queue and misses behind a pipeline backlog. The run found that the per-tenant rate limit, not the endpoints, caps 50 buyers, and that a 429 on `/ingest/email` bounces supplier mail.
 Refs: loops/security-adversarial/README.md (new), docs/reports/load-2026-10-04.md (new), issues #556, #557, #558.
+
+## 2026-10-04 · Supplier mail no longer bounces on a 429 from /ingest/email · #infra #integrations
+What: email worker retries 408/429 honouring Retry-After instead of bouncing; API exempts the HMAC-signed /ingest/email from the per-IP rate bucket.
+Refs: issue #556, infra/email-worker/src/index.ts, apps/api/app/middleware/limits.py.
