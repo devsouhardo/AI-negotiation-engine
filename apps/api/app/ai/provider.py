@@ -375,8 +375,9 @@ class Provider:
 
         call_attempts = attempts_box if attempts_box is not None else [0]
         call_attempts[0] = 0
+        # The model id stays out of the request and its hash, as in
+        # complete_structured: rule 11 keeps model ids out of cassettes.
         request = {
-            "model": model,
             "texts": texts,
             "task": task,
             "output_dimensionality": output_dimensionality,
