@@ -1,7 +1,7 @@
 # Onboard a tenant
 
 This runbook takes a new organization from signed paperwork to a verified first
-tabular import. Start with the canonical [customer intake checklist](../onboarding/intake-checklist.md)
+tabular import, mail tier and digest. Start with the canonical [customer intake checklist](../onboarding/intake-checklist.md)
 and [sample data request](../onboarding/sample-request.md). Do not put a
 customer name, email address, password, token or file contents in this
 repository or in the commands below.
@@ -16,7 +16,14 @@ create as a provisioned tenant until `GET /settings` returns 200.
 - A signed NDA and DPA are recorded, the subprocessor list is sent, and the
   intake checklist has an owner for every blocking item.
 - The target `dev`, `stg` or `prd` environment has the matching Doppler config,
-  deployed API, auth service and database. Never use production for a trial.
+  deployed API, auth service and database. No staging environment exists yet,
+  so a rehearsal runs on production with a clearly named test tenant that is
+  offboarded straight after (the dry run in the intake checklist did this).
+- `RESEND_API_KEY`, `AUTH_FROM` and `DIGEST_FROM` are set in the target config.
+  Without them the owner's verification mail is never sent, sign-in returns
+  403 `EMAIL_NOT_VERIFIED`, and invitations and the digest never arrive (#574).
+- For the forwarding tier, the environment's `INBOUND_EMAIL_DOMAIN` has Email
+  Routing MX records and the email worker is deployed for it (#575).
 - An initial admin has an authenticated Better Auth session. API calls below
   use a short-lived bearer token in the `<admin-jwt>` placeholder.
 - The operator has `curl`, `jq`, `psql`, `openssl`, `uv` and access to the
@@ -57,6 +64,18 @@ curl --fail-with-body --silent --show-error \
   "https://<web-host>/api/auth/organization/create" | jq .
 ```
 
+Then make it the session's active organization, as the screen does. Without
+this the session keeps its old (empty) active organization, the token carries
+no `org_id`, and step 3 fails:
+
+```sh
+curl --fail-with-body --silent --show-error \
+  --cookie "better-auth.session_token=<owner-session-cookie>" \
+  --header 'content-type: application/json' \
+  --data '{"organizationId":"<auth-organization-id>"}' \
+  "https://<web-host>/api/auth/organization/set-active" | jq .
+```
+
 Record the returned organization id as `<auth-organization-id>`. It is an
 identifier, not a secret. The owner or an admin can later invite members from
 the setup screen; roles map to API roles as follows: Better Auth `owner` and
@@ -94,7 +113,9 @@ curl --fail-with-body --silent --show-error \
 ```
 
 The observable result is 201 with `tenant_id`, `slug`, `created: true` and the
-chosen settings. Review the row without printing the ingest key:
+chosen settings. The tenant `slug` comes from the name, so it can differ from
+the Better Auth organization slug; record it, because offboarding confirms
+with this one. Review the row without printing the ingest key:
 
 ```sh
 doppler run --project apron --config <dev|stg|prd> -- sh -c \
@@ -108,8 +129,11 @@ the route above.
 
 ## 4. Provision settings and policy controls
 
-Provisioning created the settings row and the default site. Use an admin
-bearer token from the new organization to read them:
+Provisioning created the settings row and the default site with the pilot
+defaults from the intake checklist: autonomy level 1, digest on, single site,
+`tax_default` `unknown` and the default won definition. The response also
+carries `ingest_address`, the tenant's forwarding address for step 7. Use an
+admin bearer token from the new organization to read them:
 
 ```sh
 curl --fail-with-body --silent --show-error \
@@ -145,11 +169,38 @@ curl --fail-with-body --silent --show-error --request PUT \
   "https://<api-host>/settings" | jq .
 ```
 
-There is no dedicated policy API or `/policy` route in the current API tree.
-The merged policy controls available during onboarding are the settings above,
-the `policy_limits_set` checklist item, and the per-supplier `do_not_cite`
-field. Admins should confirm `do_not_cite` remains true for each supplier and
-may update it through the real supplier endpoint after suppliers exist:
+Set the approved negotiation limits with `PUT /policy` (`GET /policy` returns
+the current values). `POST /policy/dry-run` takes the same body and lists the
+open drafts a change would affect. `GET /policy` also lists
+`autonomy_options`; level 3 stays disabled with `gates_not_passed` until
+`GATES_PASSED` is set (#294). After the limits are saved, mark
+`policy_limits_set`:
+
+```sh
+curl --fail-with-body --silent --show-error --request PUT \
+  --header 'Authorization: Bearer <admin-jwt>' \
+  --header 'content-type: application/json' \
+  --data '{
+    "max_concession_pct":"<percent>",
+    "min_supplier_score":<0-100>,
+    "spend_high_threshold":"<amount>",
+    "payment_terms_max_days":<days>,
+    "allow_volume_commitments":<true-or-false>,
+    "allow_contract_changes":<true-or-false>,
+    "auto_send_low_risk":<true-or-false>,
+    "medium_requires_approval":<true-or-false>
+  }' \
+  "https://<api-host>/policy" | jq .
+
+curl --fail-with-body --silent --show-error --request PUT \
+  --header 'Authorization: Bearer <admin-jwt>' \
+  --header 'content-type: application/json' \
+  --data '{"checklist":{"policy_limits_set":"done"}}' \
+  "https://<api-host>/settings" | jq .checklist
+```
+
+Admins should confirm `do_not_cite` remains true for each supplier and may
+update it through the supplier endpoint after suppliers exist:
 
 ```sh
 curl --fail-with-body --silent --show-error --request PATCH \
@@ -158,10 +209,6 @@ curl --fail-with-body --silent --show-error --request PATCH \
   --data '{"do_not_cite":true}' \
   "https://<api-host>/suppliers/<supplier-id>" | jq .
 ```
-
-Do not mark `policy_limits_set` complete as proof that an unavailable policy
-screen exists. Record the approved limits in the restricted intake system and
-use the checklist only to track the decision until the policy API is shipped.
 
 ## 5. Invite the initial team
 
@@ -172,6 +219,9 @@ approve high-risk actions or change supplier citation controls. Assign
 sharing the web URL. Invitation email delivery requires the auth service's
 `RESEND_API_KEY`; if mail is not configured, follow the auth-service outbox
 procedure only in local or staging and never expose its links in a ticket.
+The invite call returns 200 with a `pending` invitation even when the mail
+fails (#577), so confirm with each invitee that the mail arrived; if it did
+not, look for `Failed to run background task` in the auth service log.
 
 ## 6. Complete the first import
 
@@ -280,7 +330,7 @@ curl --fail-with-body --silent --show-error \
   "https://<api-host>/imports/$IMPORT_ID" | jq .
 ```
 
-Poll the last command until `status` is `completed` or `failed`. The report's
+Poll the last command until `status` is `done` or `failed`. The report's
 observable fields are `counts.rows`, `counts.inserted`, `counts.updated`,
 `counts.skipped`, `counts.rejected`, `by_reason`, `started_at`, `finished_at`
 and `duration_ms`. If `counts.rejected` is nonzero, download the generated
@@ -302,14 +352,24 @@ curl --fail-with-body --silent --show-error \
   "https://<api-host>/settings" | jq .
 ```
 
-## 7. Digest boundary
+Check the report against the customer's own row count, and one known line
+price by hand with `GET /purchase-orders`.
 
-The settings API persists `digest_enabled`, but the current API tree has no
-digest route or digest job to execute a first digest. Do not claim that a first
-digest was sent. Leave the setting at the approved value, record this
-code-defined boundary in the onboarding record, and hand off to the issue that
-implements the digest sender. A verified first import is the final executable
-step in this runbook today.
+## 7. Verify the mail tier
+
+For forwarding, give the customer the `ingest_address` from `GET /settings`
+through the approved secure channel and ask them to forward one supplier email.
+It must appear in `GET /documents?source=email` with the supplier, not the
+forwarding buyer, in `meta.original_from`. For Google mailbox sync, follow
+[connect-mailbox.md](connect-mailbox.md) instead. Then mark `mailbox_connected`.
+
+## 8. Digest
+
+`GET /digest/preview` (HTML) or `GET /digest/preview/json` shows what each
+admin and buyer will receive. `POST /digest/send-test` sends it to the caller
+now; it returns 409 `resend_not_configured` until `RESEND_API_KEY` and
+`DIGEST_FROM` are set. Record the date a buyer first receives the weekly
+digest.
 
 ## Verification
 
@@ -317,10 +377,11 @@ On completion, retain the HTTP outputs or restricted links showing:
 
 - `/settings` returned 200 with the approved settings and checklist states.
 - `/documents/<document-id>/columns` returned the detected columns and sample.
-- `/imports/<import-id>` reached `completed` with counts and no unexplained
+- `/imports/<import-id>` reached `done` with counts and no unexplained
   rejections.
 - A second `GET /settings` still returns 200 and shows the region lock after
   ingestion.
 
-This runbook was not executed or timed against a live staging environment in
-this code-only slice.
+Dry run on production, 2026-10-04: steps 2 to 8 through the API in 9.5
+minutes with two environment workarounds. The record is in the
+[intake checklist](../onboarding/intake-checklist.md#timed-run).

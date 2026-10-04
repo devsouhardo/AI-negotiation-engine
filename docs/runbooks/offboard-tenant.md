@@ -66,9 +66,11 @@ curl --fail-with-body --silent --show-error --request POST \
   "https://<api-host>/tenant/export" | tee <export-enqueue-response.json> | jq .
 ```
 
-Poll the tenant export list until one row has `status: "completed"`. A
-completed row has `storage_key`, `manifest_sha256`, `row_counts` and a
-temporary `download_url` valid for seven days.
+Poll the tenant export list (a JSON array, newest first) until one row has
+`status: "completed"`. A completed row has `storage_key`, `manifest_sha256`,
+`row_counts` and a temporary `download_url` valid for seven days. The archive
+lives under `tenants/<tenant-id>/`, so the delete in step 3 removes it and the
+URL stops working: download it first.
 
 ```sh
 curl --fail-with-body --silent --show-error \
@@ -126,9 +128,16 @@ curl --fail-with-body --silent --show-error \
   "https://<api-host>/jobs/<delete-job-id>" | jq .
 ```
 
-Poll until the job reports `status: "completed"`. If it reports `failed`, do
-not rerun the delete blindly. Preserve the job error, inspect storage and
-database state, and escalate to the incident commander and data owner.
+Poll until the job reports `status: "done"`. A failed attempt goes back to
+`queued` with `last_error` set and retries with backoff; after five attempts
+it is `dead`. If `last_error` is set, do not rerun the delete blindly. Preserve
+the job error, inspect storage and database state, and escalate to the
+incident commander and data owner.
+
+Until #576 is fixed, the delete fails for any tenant that ever ran an import:
+`price_observation` rows still reference the tenant's suppliers. The failed
+attempt has already removed the `tenants/<tenant-id>/` objects. #576 records
+the operator step the 2026-10-04 dry run used to finish.
 
 ## 5. Verify both storage prefixes
 
@@ -194,6 +203,9 @@ The expected result is an HTTP 200 success response from the auth service. If
 the owner session has expired, sign in through the approved auth flow and
 repeat with a fresh session. Do not run direct SQL against `auth` tables.
 
+No step here removes the people: their Better Auth users and the API
+`app_user` rows remain after the organization is gone (#581).
+
 ## 7. Notify subprocessors and close access
 
 Record each notification and response in the restricted termination record.
@@ -217,7 +229,7 @@ Offboarding is complete only when all of these have an observable record:
 
 - The export ZIP passes `unzip -t`, its manifest is readable, and its tenant id
   and hashes match the pre-delete record.
-- `/tenant/delete` returned 202, the delete job reached `completed`, and the
+- `/tenant/delete` returned 202, the delete job reached `done`, and the
   deletion log reference is recorded.
 - Both R2 prefixes returned `key_count: 0` after the final check.
 - Better Auth organization deletion returned HTTP 200 after the API tenant was
@@ -225,5 +237,9 @@ Offboarding is complete only when all of these have an observable record:
 - Subprocessor notifications, retained append-only rows and archive disposal
   are recorded without customer names or secret values.
 
-This runbook was not executed or timed against a live staging environment in
-this code-only slice.
+Dry run on production, 2026-10-04, offboarding the onboarding dry run's test
+tenant: export verified (47 tables, hashes and counts matched, raw files
+included), the wrong-slug guard returned 422, the delete job failed on
+`price_observation` (#576), and both prefixes and the auth organization were
+cleared after the operator step. The record is in the
+[intake checklist](../onboarding/intake-checklist.md#timed-run).

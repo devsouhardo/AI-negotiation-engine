@@ -472,3 +472,7 @@ Refs: loops/pr-merge/README.md (new).
 ## 2026-10-04 · Email worker drops the workers pool and the miniflare overrides · #infra
 What: infra/email-worker tests run in plain Vitest (they only use mocks), so the pool and its pinned vulnerable Miniflare are gone; the three pnpm overrides are removed, workers-types bumped to 5.
 Refs: #543
+
+## 2026-10-04 · Onboarding and offboarding dry run on production · #ops #docs
+What: v0.1.7 deployed and gates green on it (#294); a test tenant went through onboard-tenant.md in 9.5 min and offboard-tenant.md in 12.5 min, then was removed. It found four blockers for pilots (#574 Resend unset, #575 no ingest MX, #576 tenant delete fails on price_observation, #577 silent auth mail failures) and stale runbook steps, now fixed.
+Refs: docs/runbooks/onboard-tenant.md, docs/runbooks/offboard-tenant.md, docs/onboarding/intake-checklist.md (updated); #289, #132.

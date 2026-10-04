@@ -69,3 +69,14 @@ Use the [sample request](sample-request.md) to ask for the initial export. Impor
 - Mail tier: _________________________________
 - Admin name: ________________________________
 - Date: ______________________________________
+
+## Timed run
+
+Target: under one hour of our time per tenant, excluding customer waits.
+
+| Date | Environment | Run | Our time | Result |
+| --- | --- | --- | --- | --- |
+| 2026-10-04 | production v0.1.7, test tenant offboarded after | [onboard-tenant.md](../runbooks/onboard-tenant.md) steps 2 to 8 through the API, 100-line PO sample | 9.5 min (import itself 2.9 s) | Not clean. Owner email verified by SQL because `RESEND_API_KEY` is blank (#574); forwarding checked by a signed POST to `/ingest/email` because the ingest domain has no MX (#575); invitation and test digest not delivered (#574). Import matched the sample: 100 rows, 0 rejected, one known price checked. |
+| 2026-10-04 | same tenant | [offboard-tenant.md](../runbooks/offboard-tenant.md) | 12.5 min | Delete job failed on `price_observation` foreign keys until an operator removed those rows (#576). |
+
+Rerun onboarding once #574 and #575 are closed; a run with no workaround is the one that counts.
