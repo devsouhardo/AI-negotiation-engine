@@ -113,14 +113,18 @@ The expected response is HTTP 202 with a `job_id` and `status: "queued"`.
 
 ## 4. Wait for the API delete job
 
-Poll the returned job through the admin jobs endpoint. The job deletes every
-object under `tenants/<tenant-id>/`, then tenant-scoped rows in reverse
-foreign-key order, then `membership` and the `tenant` row, and writes the
-global `tenant_deletion_log` row last. It intentionally leaves `job`,
-`audit_log` and `price_observation` rows because the runtime role cannot delete
-the job queue or append-only audit and price history. Those leftovers are not a
-failed delete; they are the immutable audit boundary and must be handled by an
-authorized out-of-band data-retention process when a legal erasure requires it.
+Poll the returned job through the admin jobs endpoint. The job deletes the
+tenant-scoped rows in reverse foreign-key order (evidence first), erases the
+tenant's `price_observation` rows through `erase_tenant_price_observations()`,
+which refuses without a completed export from the last 24 hours, then removes
+`membership` and the `tenant` row. Only then does it delete every object under
+`tenants/<tenant-id>/` and `t/<tenant-id>/`, and it writes the global
+`tenant_deletion_log` row last, in the same transaction. A failed database
+step therefore leaves every object in place for the retry. It intentionally
+leaves `job` and `audit_log` rows: the runtime role cannot delete the job queue
+or the append-only audit trail. Those leftovers are not a failed delete; they
+are the immutable audit boundary and must be handled by an authorized
+out-of-band data-retention process when a legal erasure requires it.
 
 ```sh
 curl --fail-with-body --silent --show-error \
@@ -134,19 +138,12 @@ it is `dead`. If `last_error` is set, do not rerun the delete blindly. Preserve
 the job error, inspect storage and database state, and escalate to the
 incident commander and data owner.
 
-Until #576 is fixed, the delete fails for any tenant that ever ran an import:
-`price_observation` rows still reference the tenant's suppliers. The failed
-attempt has already removed the `tenants/<tenant-id>/` objects. #576 records
-the operator step the 2026-10-04 dry run used to finish.
-
 ## 5. Verify both storage prefixes
 
-The deletion job's code uses the `tenants/<tenant-id>/` prefix. The current
-upload helper in `apps/api/app/integrations/storage.py` generates document keys
-under `t/<tenant-id>/doc/<uuid>/...`. This is an implementation mismatch with
-the older storage documentation, so a successful API delete does not prove
-that the `t/` prefix is empty. Check both prefixes with the matching R2 or
-MinIO endpoint. The AWS CLI paginates `list-objects-v2` results.
+Exports live under `tenants/<tenant-id>/` and uploads under
+`t/<tenant-id>/doc/<uuid>/...` (`apps/api/app/integrations/storage.py`). The
+delete job clears both; confirm it with the matching R2 or MinIO endpoint. The
+AWS CLI paginates `list-objects-v2` results.
 
 ```sh
 aws s3api list-objects-v2 \
@@ -162,11 +159,11 @@ aws s3api list-objects-v2 \
   --output json | jq '{key_count: .KeyCount, keys: [(.Contents // [])[] | .Key]}'
 ```
 
-Both `key_count` values must be `0`. If the `tenants/` prefix is non-empty,
-the delete job did not finish its storage pass. If the `t/` prefix is
-non-empty, stop, confirm there is no legal hold or concurrent intake, and use
-the approved storage deletion process. Only after that approval, delete the
-validated tenant prefix and verify it again:
+Both `key_count` values must be `0`. A non-empty prefix means the delete job
+did not finish its storage pass or something wrote after it. Stop, confirm
+there is no legal hold or concurrent intake, and use the approved storage
+deletion process. Only after that approval, delete the validated tenant prefix
+and verify it again:
 
 ```sh
 aws s3 rm 's3://<storage-bucket>/t/<tenant-id>/' \
@@ -240,6 +237,6 @@ Offboarding is complete only when all of these have an observable record:
 Dry run on production, 2026-10-04, offboarding the onboarding dry run's test
 tenant: export verified (47 tables, hashes and counts matched, raw files
 included), the wrong-slug guard returned 422, the delete job failed on
-`price_observation` (#576), and both prefixes and the auth organization were
-cleared after the operator step. The record is in the
+`price_observation` (#576, fixed since v0.1.8), and both prefixes and the auth
+organization were cleared after the operator step. The record is in the
 [intake checklist](../onboarding/intake-checklist.md#timed-run).
