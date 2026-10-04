@@ -12,7 +12,7 @@ const TOKEN_REFRESH_MS = Number(__ENV.TOKEN_REFRESH_S || 30) * 1000;
 export const VUS = Number(__ENV.VUS || 50);
 export const DURATION = __ENV.DURATION || "5m";
 // Seconds between one buyer's requests. The API's token bucket (app/middleware/limits.py) allows
-// 600 requests/minute per tenant, so 50 buyers on one tenant fit only at 6 s or slower.
+// 3,000 requests/minute per tenant (#557), so 50 buyers on one tenant fit at 1 s or slower.
 export const THINK_S = Number(__ENV.THINK_S || 6);
 
 // setup(): a static TOKEN wins; otherwise sign in once (sign-in is rate limited per IP) and hand

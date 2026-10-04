@@ -13,7 +13,7 @@ k6 scripts that hold the pilot-load budgets. Each script encodes its budget as a
 
 ## The rate limiter caps the load
 
-`app/middleware/limits.py` (#279) is a token bucket: 600 requests/minute per tenant for authenticated calls and 60/minute per client IP for unauthenticated ones (`/ingest/email`, `/metrics-lite`). All 50 buyers share one tenant, so they can make 10 requests/s between them, and ingest from one IP stays under 1/s. Faster pacing measures 429s, not the endpoint. The 2026-10-04 report records this as an exception.
+`app/middleware/limits.py` (#279) is a token bucket: 3,000 requests/minute per tenant for authenticated calls (600 until #557) and 60/minute per client IP for unauthenticated ones (`/ingest/email`, `/metrics-lite`). All 50 buyers share one tenant, so they can make 50 requests/s between them, and ingest from one IP stays under 1/s. `THINK_S=1` fits; faster pacing measures 429s, not the endpoint. `docs/reports/load-2026-10-04-rerun.md` has the `THINK_S=1` run.
 
 "Failed" is any non-2xx response, so 0 failed also means 0 5xx. The scripts send no requests that should get a 4xx.
 
@@ -38,7 +38,7 @@ For the budget run, start `import.js` about a minute into `compare.js` so the im
 | `AUTH_URL` | `http://localhost:3001` | auth service |
 | `WEB_URL` | `http://localhost:5173` | sent as `origin` on sign-in |
 | `VUS`, `DURATION` | `50`, `5m` | read scripts; `DURATION` also sets the ingest run length |
-| `THINK_S` | `6` | seconds between one buyer's requests; 50 buyers on one tenant need 6 or more (rate limiter, below) |
+| `THINK_S` | `6` | seconds between one buyer's requests; 50 buyers on one tenant need 1 or more (rate limiter, above) |
 | `RATE` | `45` | ingest emails per minute; each one runs the document pipeline, model classification included |
 | `ROWS` | `5000` | import size |
 | `METRICS_TOKEN` | none | needed for `/metrics-lite` from a non-private IP |

@@ -444,3 +444,7 @@ Refs: apps/api/app/services/import_tabular.py, apps/api/app/migrations/versions/
 ## 2026-10-04 · Production gates mapped to proving tests · #security #infra
 What: docs/GATES.md maps the 9 plan section 16 gates and 12 section 21 items plus the 4xx/5xx bar to marked tests; scripts/gates.py runs them, set_gates_passed.py sets GATES_PASSED from a green report; retry proofs now run in CI.
 Refs: [GATES](docs/GATES.md) (new), [testing](docs/testing.md) (updated), #294.
+
+## 2026-10-04 · Load test re-run after rate limit and import fixes · #security #analysis
+What: compare (p95 357 ms) and opportunities (p95 305 ms) meet budget at 50 buyers x 1 req/s with 0 429s; 5,000-row import 79 s alone, 28 s under compare load, within 90 s.
+Refs: [load re-run](docs/reports/load-2026-10-04-rerun.md) (new), [infra/load](infra/load/README.md) (updated), #557, #558.
