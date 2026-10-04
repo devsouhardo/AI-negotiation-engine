@@ -424,3 +424,7 @@ Refs: loops/parallel-wave/README.md (new), PRs #540, #541, #544, #545, #546, #54
 ## 2026-10-04 · e2e-done loop created + first run (#479) · #ops #infra #e2e
 What: new `e2e-done` loop owning epic #148's gate. First run: CI `e2e` became two required checks, `e2e (journey)` and `e2e (full)`; full fails on any `test.fixme` via the Playwright JSON report. Cleared the stale #270 fixmes; the last two (#245, #477) moved to #551.
 Refs: loops/e2e-done/README.md (new), .github/workflows/ci.yml, issues #479, #551.
+
+## 2026-10-04 · security-adversarial loop created + first run (#278 load test) · #ops #security
+What: new `security-adversarial` loop for Epic #146. Its first run shipped #278's k6 suite (`infra/load/`, `.github/workflows/load.yml`) and a local-stack report, since staging does not exist. Compare p95 293 ms, opportunities p95 307 ms, ingest p95 67 ms, all with 0 failures at limiter-safe pacing. The 5,000-row import took 66.3 s on a clear queue and misses behind a pipeline backlog. The run found that the per-tenant rate limit, not the endpoints, caps 50 buyers, and that a 429 on `/ingest/email` bounces supplier mail.
+Refs: loops/security-adversarial/README.md (new), docs/reports/load-2026-10-04.md (new), issues #556, #557, #558.
