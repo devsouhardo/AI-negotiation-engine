@@ -448,12 +448,15 @@ ITEMS = (
     ),
 )
 
+# CON-11 always expires 30 days out, so the "expires in Nd" and missed-notice states never go stale.
+_CON11_EXPIRES = datetime.now(UTC).date() + timedelta(days=30)
+
 CONTRACTS = (
     ContractSeed(
         "CON-11",
         "Apex Packaging Co",
-        date(2025, 10, 1),
-        date(2026, 9, 30),
+        _CON11_EXPIRES - timedelta(days=364),
+        _CON11_EXPIRES,
         "Fixed list; annual adjustment capped at 3%",
         "USD 300k/yr",
         "Net 45",
