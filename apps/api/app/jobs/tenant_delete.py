@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
@@ -26,6 +26,42 @@ def _delete_storage_objects(storage: Storage, prefix: str) -> int:
     for key in keys:
         storage.delete(key)
     return len(keys)
+
+
+async def _delete_rows(session: AsyncSession, tenant_id: UUID) -> dict[str, int]:
+    """Delete the open tenant's rows, children before parents, and count them."""
+
+    row_counts: dict[str, int] = {}
+    tenant_table_names = set(tenant_tables() - exempt_tenant_tables())
+    # membership and tenant go last, below. The job queue and audit_log stay:
+    # apron_app cannot delete from audit_log (0191), and its rows are the
+    # deletion's own record.
+    tenant_table_names -= {"membership", "job", "audit_log"}
+
+    # sorted_tables orders parents before children; reverse it so foreign-key
+    # children are removed before their referenced rows. evidence points at its
+    # sources without a foreign key, so it has no place in that order, and the
+    # delete guard on every source table (0235) needs it gone first.
+    tables = [t for t in reversed(Base.metadata.sorted_tables) if t.name in tenant_table_names]
+    tables.sort(key=lambda table: table.name not in {"evidence_link", "evidence"})
+    for table in tables:
+        if table.name == "price_observation":
+            # Append-only to apron_app (0191); this function erases only the
+            # open tenant's rows, and only after a fresh export (0576).
+            erased = await session.scalar(text("SELECT erase_tenant_price_observations()"))
+            row_counts[table.name] = int(erased or 0)
+            continue
+        result = await session.execute(delete(table).where(table.c.tenant_id == tenant_id))
+        row_counts[table.name] = int(getattr(result, "rowcount", 0) or 0)
+
+    membership_result = await session.execute(
+        delete(Membership).where(Membership.tenant_id == tenant_id)
+    )
+    row_counts["membership"] = int(getattr(membership_result, "rowcount", 0) or 0)
+
+    tenant_result = await session.execute(delete(Tenant).where(Tenant.id == tenant_id))
+    row_counts["tenant"] = int(getattr(tenant_result, "rowcount", 0) or 0)
+    return row_counts
 
 
 async def _run_delete(
@@ -56,42 +92,16 @@ async def _run_delete(
     if confirmation is not None and confirmation != tenant_slug:
         raise ValueError("tenant deletion confirmation does not match tenant slug")
 
+    row_counts = await _delete_rows(session, tenant_id)
+
+    # Objects go after the rows: a failed database step raises above and leaves
+    # them in place for the retry. Exports live under tenants/, uploads under t/
+    # (app/integrations/storage.py).
     storage = _storage_from_settings()
-    object_count = await asyncio.to_thread(
-        _delete_storage_objects,
-        storage,
-        f"tenants/{tenant_id}/",
-    )
+    object_count = 0
+    for prefix in (f"tenants/{tenant_id}/", f"t/{tenant_id}/"):
+        object_count += await asyncio.to_thread(_delete_storage_objects, storage, prefix)
 
-    row_counts: dict[str, int] = {}
-    tenant_table_names = set(tenant_tables() - exempt_tenant_tables())
-    tenant_table_names.discard("membership")
-    tenant_table_names.discard("job")
-    # audit_log and price_observation are append-only: migration 0191 revoked
-    # DELETE (and UPDATE, for audit_log) on both from apron_app, the runtime
-    # role this job runs as, so the audit trail and price history stay
-    # immutable even to a compromised or buggy app process. Tenant deletion
-    # leaves their rows in place, orphaned under the deleted tenant_id, rather
-    # than widening that grant for one admin operation. Full erasure of these
-    # two tables is a manual, out-of-band operator step.
-    tenant_table_names.discard("audit_log")
-    tenant_table_names.discard("price_observation")
-
-    # sorted_tables orders parents before children; reverse it so foreign-key
-    # children are removed before their referenced rows.
-    for table in reversed(Base.metadata.sorted_tables):
-        if table.name not in tenant_table_names:
-            continue
-        result = await session.execute(delete(table).where(table.c.tenant_id == tenant_id))
-        row_counts[table.name] = int(getattr(result, "rowcount", 0) or 0)
-
-    membership_result = await session.execute(
-        delete(Membership).where(Membership.tenant_id == tenant_id)
-    )
-    row_counts["membership"] = int(getattr(membership_result, "rowcount", 0) or 0)
-
-    tenant_result = await session.execute(delete(Tenant).where(Tenant.id == tenant_id))
-    row_counts["tenant"] = int(getattr(tenant_result, "rowcount", 0) or 0)
     deletion_log = TenantDeletionLog.new(
         tenant_slug=tenant_slug,
         row_counts=row_counts,
