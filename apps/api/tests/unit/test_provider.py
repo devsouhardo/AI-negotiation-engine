@@ -347,7 +347,7 @@ async def test_embed_content_cassette_record_then_replay(
         cassette_mode="record",
     )
     recorded = await recorder.embed_content(
-        model="text-embedding-005",
+        model="placeholder-embed-model",
         texts=["Annual price adjustments are capped at 3 percent."],
         task="RETRIEVAL_DOCUMENT",
         output_dimensionality=3,
@@ -367,7 +367,7 @@ async def test_embed_content_cassette_record_then_replay(
         cassette_mode="replay",
     )
     replayed = await replay.embed_content(
-        model="text-embedding-005",
+        model="placeholder-embed-model",
         texts=["Annual price adjustments are capped at 3 percent."],
         task="RETRIEVAL_DOCUMENT",
         output_dimensionality=3,
@@ -377,7 +377,7 @@ async def test_embed_content_cassette_record_then_replay(
     # A different input text has never been recorded and must fail closed.
     with pytest.raises(CassetteMissing):
         await replay.embed_content(
-            model="text-embedding-005",
+            model="placeholder-embed-model",
             texts=["Some other clause entirely."],
             task="RETRIEVAL_DOCUMENT",
             output_dimensionality=3,

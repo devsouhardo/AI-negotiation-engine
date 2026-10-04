@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "apps" / "api" / "app"
+API = ROOT / "apps" / "api"
+APP = API / "app"
 WEB_SRC = ROOT / "apps" / "web" / "src"
 
 # (path prefix under app/, forbidden import prefix, remediation)
@@ -47,6 +49,12 @@ BANNED_SDKS = (
     "ollama",
     "boto3.bedrock",
     "transformers",
+)
+
+# Rule 11: model ids come from AI_MODEL, AI_MODEL_FAST and AI_EMBED_MODEL in Doppler.
+# A real Gemini or Vertex embedding id in code, tests or cassettes is a finding.
+MODEL_ID_PATTERN = re.compile(
+    r"\b(?:gemini-(?:\d|embedding|flash|pro)|text(?:-multilingual)?-embedding-\d|textembedding-gecko)[\w.-]*"
 )
 
 FLOAT_PATTERN = re.compile(r"\bfloat\(|:\s*float\b|->\s*float\b")
@@ -96,6 +104,27 @@ def lint_api() -> list[str]:
     return findings
 
 
+def lint_model_ids() -> list[str]:
+    """Every tracked or new file under apps/api that names a real model id."""
+    files = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "."],
+        cwd=API, capture_output=True, text=True, check=True,
+    ).stdout.split("\0")
+    findings: list[str] = []
+    for name in filter(None, files):
+        path = API / name
+        try:
+            text = path.read_text()
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if m := MODEL_ID_PATTERN.search(line):
+                findings.append(
+                    f"{path.relative_to(ROOT)}:{n}: names model id {m.group(0)!r}. Rule 11: read it from settings, use a placeholder id in tests."
+                )
+    return findings
+
+
 def lint_web() -> list[str]:
     findings: list[str] = []
     if not WEB_SRC.exists():
@@ -109,7 +138,7 @@ def lint_web() -> list[str]:
 
 
 def main() -> int:
-    findings = lint_api() + lint_web()
+    findings = lint_api() + lint_model_ids() + lint_web()
     for f in findings:
         print(f"boundaries: {f}")
     if findings:
