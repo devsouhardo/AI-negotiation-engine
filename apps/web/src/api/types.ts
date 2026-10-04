@@ -2228,6 +2228,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/tenant/provision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Provision
+     * @description Create the tenant for the token's organization; only its owner may call this.
+     */
+    post: operations["provision_tenant_provision_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/testing/ping": {
     parameters: {
       query?: never;
@@ -7129,6 +7149,44 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /**
+     * TenantProvisionRead
+     * @description The provisioned tenant; ``created`` is false when an earlier call already made it.
+     */
+    TenantProvisionRead: {
+      /** Base Currency */
+      base_currency: string;
+      /** Created */
+      created: boolean;
+      /** Name */
+      name: string;
+      region: components["schemas"]["Region"];
+      /** Retention Days */
+      retention_days: number;
+      /** Slug */
+      slug: string;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+    };
+    /**
+     * TenantProvisionRequest
+     * @description The organization's display name and its week-one decisions.
+     *
+     *     Deliberately carries no tenant id, organization id or slug: the tenant is
+     *     the verified JWT's organization and nothing in the body can name another.
+     */
+    TenantProvisionRequest: {
+      /** Base Currency */
+      base_currency: string;
+      /** Name */
+      name: string;
+      region: components["schemas"]["Region"];
+      /** Retention Days */
+      retention_days: number;
     };
     /**
      * TenantSettingsRead
@@ -13827,6 +13885,66 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TenantExportRead"][];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  provision_tenant_provision_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TenantProvisionRequest"];
+      };
+    };
+    responses: {
+      /** @description Already provisioned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantProvisionRead"];
+        };
+      };
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TenantProvisionRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Client error */

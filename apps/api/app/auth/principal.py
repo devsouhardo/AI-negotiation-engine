@@ -143,12 +143,15 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
     )
 
 
-async def current_principal(
+async def verified_claims(
     request: Request,
-    session: Annotated[AsyncSession, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
-) -> Principal:
-    """Authenticate the request and resolve its local tenant membership."""
+) -> Claims:
+    """Verify the request's bearer token and return its claims, with no tenant lookup.
+
+    ``current_principal`` builds on this; tenant provisioning (#503) uses it
+    alone because the tenant it resolves against does not exist yet.
+    """
 
     authorization = request.headers.get("authorization")
     if authorization is None:
@@ -170,14 +173,24 @@ async def current_principal(
         if isinstance(verified, RequestTokenVerification) and verified.token == token:
             if verified.claims is None:
                 raise _unauthenticated()
-            claims = verified.claims
-        else:
-            claims = await verify_token(
-                token,
-                settings=settings,
-                cache=cache,
-                transport=transport,
-            )
+            return verified.claims
+        return await verify_token(
+            token,
+            settings=settings,
+            cache=cache,
+            transport=transport,
+        )
+    except TokenVerificationError as exc:
+        raise _unauthenticated() from exc
+
+
+async def current_principal(
+    claims: Annotated[Claims, Depends(verified_claims)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> Principal:
+    """Authenticate the request and resolve its local tenant membership."""
+
+    try:
         return await _resolve_principal(session, claims)
     except TokenVerificationError as exc:
         raise _unauthenticated() from exc
@@ -210,4 +223,5 @@ __all__ = [
     "me",
     "me_permissions",
     "router",
+    "verified_claims",
 ]

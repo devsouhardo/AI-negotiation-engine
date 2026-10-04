@@ -63,6 +63,8 @@ const CHROMELESS_PATHS = new Set([
   "/accept-invitation",
 ]);
 
+const ORGANIZATION_SETUP_PATHS = new Set(["/create-organization", "/provision"]);
+
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const location = useLocation();
@@ -107,7 +109,8 @@ function OrganizationGate({
   ) {
     return <NotProvisioned />;
   }
-  if (location.pathname === "/create-organization") return <>{children}</>;
+  // Organization setup runs before the API tenant exists, so no app chrome (its reads would 403).
+  if (ORGANIZATION_SETUP_PATHS.has(location.pathname)) return <>{children}</>;
   return <AppShell>{children}</AppShell>;
 }
 

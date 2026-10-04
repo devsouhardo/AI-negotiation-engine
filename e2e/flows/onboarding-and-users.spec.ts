@@ -8,7 +8,7 @@ import { watchPage } from "../helpers/guard";
 // The user lifecycle with real accounts: an admin invites a buyer, the invitee signs up through the real
 // sign-up (verification and invitation links read from the auth service's local outbox), lands in the tenant,
 // is promoted to admin, then removed. Also a brand-new tenant provisioned end to end. Each test deletes its
-// throwaway user through the auth service's testing route. Contract for issues 014, 021, 023, 024.
+// throwaway user through the auth service's testing route. Contract for issues 014, 021, 023, 024, 503.
 type Me = { tenant_id: string; role: "admin" | "buyer" };
 
 // The setup screen has no invite form, so the admin invites through the organization plugin's HTTP API with
@@ -99,7 +99,6 @@ test.describe("onboarding and users", () => {
   });
 
   test("a brand-new tenant is provisioned end to end", async ({ browser }) => {
-    test.fixme(true, "no API route provisions the tenant row for a new organization; docs/runbooks/onboard-tenant.md uses an operator SQL step (#503)");
     const email = testEmail(unique("owner"));
     const context = await browser.newContext({ baseURL: env.webUrl });
     try {
@@ -132,7 +131,7 @@ test.describe("onboarding and users", () => {
 
       await test.step("the new tenant is empty and isolated", async () => {
         await page.goto("/opportunities");
-        await expect(page.getByText(/no opportunities yet/i)).toBeVisible();
+        await expect(page.getByText(/no opportunities match these filters/i)).toBeVisible();
         await page.goto("/suppliers");
         await expect(page.getByRole("row", { name: /Apex/ })).toHaveCount(0);
         const s = await apiFor(page).json<{ base_currency: string; region: string; retention_days: number }>("GET", "/settings");

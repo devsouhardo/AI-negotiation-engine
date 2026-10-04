@@ -37,9 +37,20 @@ export function CreateOrganization() {
         );
         return;
       }
+      // Make the new organization the active one explicitly: the session cookie cache can still carry
+      // the old (empty) active organization, and /provision provisions whatever is active.
+      const active = await authClient.organization.setActive({
+        organizationId: response.data.id,
+      });
+      if (active.error) {
+        setError(
+          authErrorMessage(active.error, "Unable to open the new organization"),
+        );
+        return;
+      }
       const session = await authClient.getSession();
       if (session.data) authClient.hydrateSession(session.data);
-      await navigate({ to: "/" });
+      await navigate({ to: "/provision" });
     } catch (submitError) {
       setError(authErrorMessage(submitError, "Unable to create organization"));
     } finally {

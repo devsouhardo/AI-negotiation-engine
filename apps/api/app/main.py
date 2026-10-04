@@ -48,6 +48,7 @@ from app.routers.settings import router as settings_router
 from app.routers.sites import router as sites_router
 from app.routers.suppliers import router as suppliers_router
 from app.routers.tenant_admin import router as tenant_admin_router
+from app.routers.tenant_provision import router as tenant_provision_router
 from app.routers.testing import router as testing_router
 from app.routers.uploads import router as uploads_router
 from app.routers.version import router as version_router
@@ -121,6 +122,7 @@ def register_routers(app: FastAPI, settings: Settings) -> None:
     app.include_router(approvals_router)
     app.include_router(uploads_router)
     app.include_router(tenant_admin_router)
+    app.include_router(tenant_provision_router)
     # Test-only router (issue 291): never mounted in production, so a 404 on
     # /testing/ping there is what e2e's guard treats as proof it is safe.
     if settings.ENV != "production":

@@ -19,6 +19,7 @@ import { Route as DigestRouteImport } from './routes/digest'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as PolicyRouteImport } from './routes/policy'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProvisionRouteImport } from './routes/provision'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SavingsRouteImport } from './routes/savings'
@@ -90,6 +91,11 @@ const PolicyRoute = PolicyRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProvisionRoute = ProvisionRouteImport.update({
+  id: '/provision',
+  path: '/provision',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -215,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
+  '/provision': typeof ProvisionRoute
   '/reset-password': typeof ResetPasswordRoute
   '/review': typeof ReviewRoute
   '/savings': typeof SavingsRoute
@@ -249,6 +256,7 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
+  '/provision': typeof ProvisionRoute
   '/reset-password': typeof ResetPasswordRoute
   '/review': typeof ReviewRoute
   '/savings': typeof SavingsRoute
@@ -284,6 +292,7 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/policy': typeof PolicyRoute
   '/privacy': typeof PrivacyRoute
+  '/provision': typeof ProvisionRoute
   '/reset-password': typeof ResetPasswordRoute
   '/review': typeof ReviewRoute
   '/savings': typeof SavingsRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/policy'
     | '/privacy'
+    | '/provision'
     | '/reset-password'
     | '/review'
     | '/savings'
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/policy'
     | '/privacy'
+    | '/provision'
     | '/reset-password'
     | '/review'
     | '/savings'
@@ -388,6 +399,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/policy'
     | '/privacy'
+    | '/provision'
     | '/reset-password'
     | '/review'
     | '/savings'
@@ -423,6 +435,7 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   PolicyRoute: typeof PolicyRoute
   PrivacyRoute: typeof PrivacyRoute
+  ProvisionRoute: typeof ProvisionRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ReviewRoute: typeof ReviewRoute
   SavingsRoute: typeof SavingsRoute
@@ -517,6 +530,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/provision': {
+      id: '/provision'
+      path: '/provision'
+      fullPath: '/provision'
+      preLoaderRoute: typeof ProvisionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -687,6 +707,7 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   PolicyRoute: PolicyRoute,
   PrivacyRoute: PrivacyRoute,
+  ProvisionRoute: ProvisionRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ReviewRoute: ReviewRoute,
   SavingsRoute: SavingsRoute,

@@ -6,10 +6,10 @@ and [sample data request](../onboarding/sample-request.md). Do not put a
 customer name, email address, password, token or file contents in this
 repository or in the commands below.
 
-The current code has no public API route that provisions the API `tenant` row
-after Better Auth creates an organization. The operator database step below is
-therefore required. Do not treat a successful Better Auth organization create
-as a provisioned tenant until `GET /settings` returns 200.
+The organization's owner provisions the API `tenant` row themselves right
+after creating the Better Auth organization (`POST /tenant/provision`, step 3).
+No operator SQL is needed. Do not treat a successful Better Auth organization
+create as a provisioned tenant until `GET /settings` returns 200.
 
 ## Preconditions
 
@@ -44,7 +44,8 @@ as a provisioned tenant until `GET /settings` returns 200.
 Better Auth owns identity, organizations and memberships. Create the
 organization through the web application's `/create-organization` screen as
 the new owner. The screen calls the organization plugin's
-`organization.create` operation, deriving a lowercase slug from the name.
+`organization.create` operation, deriving a lowercase slug from the name, and
+then continues to `/provision` (step 3).
 The equivalent auth-service endpoint is shown for an operator using a valid
 session cookie:
 
@@ -63,37 +64,52 @@ the setup screen; roles map to API roles as follows: Better Auth `owner` and
 
 ## 3. Provision the API tenant row
 
-The API resolves a verified JWT's `org_id` against `tenant.auth_org_id`. Until
-there is a public provisioning route, insert this one row through the direct
-migration connection. Generate a URL-safe ingest key locally and never print
-it. The tenant id must be an RFC 9562 UUID v7 generated using the helper in
-`apps/api/app/db/base.py`.
+The API resolves a verified JWT's `org_id` against `tenant.auth_org_id`. The
+web application's `/provision` screen, shown right after `/create-organization`,
+collects the week-one decisions (base currency, region `us` or `eu`, retention
+in days, at least 30) and calls `POST /tenant/provision`. Only the
+organization's `owner` may call it; an `admin` or `member` gets 403.
+
+The route takes the tenant identity only from the verified JWT's `org_id`. The
+body carries the display name and the three settings and nothing else; a body
+naming a tenant id, organization id or slug is refused with 422. In one
+transaction it creates the `tenant` row with a UUID v7 id, a slug derived from
+the name (suffixed if another tenant holds it) and a generated ingest key that
+is never returned or audited, the owner's `app_user` and `admin` membership,
+and the settings row with the chosen values. It writes `tenant.provision` and
+`tenant_settings.update` rows to `audit_log`.
+
+The call is idempotent per organization: a repeat returns 200 with
+`"created": false` and the existing tenant and settings, changes nothing, and
+writes a `tenant.provision.replay` audit row. Change settings afterwards with
+`PUT /settings` (step 4). The equivalent call for an operator holding the
+owner's short-lived token:
 
 ```sh
-INGEST_KEY="$(openssl rand -base64 18 | tr '/+' '_-' | tr -d '=\n')"
-printf "INSERT INTO tenant (id, name, slug, auth_org_id, ingest_key) VALUES ('<tenant-uuid-v7>', '<organization-name>', '<tenant-slug>', '<auth-organization-id>', '%s') ON CONFLICT DO NOTHING;\n" "$INGEST_KEY" | \
-  doppler run --project apron --config <dev|stg|prd> -- sh -c \
-  'psql "$DATABASE_URL" -v ON_ERROR_STOP=1'
-unset INGEST_KEY
+curl --fail-with-body --silent --show-error \
+  --header 'Authorization: Bearer <owner-jwt>' \
+  --header 'content-type: application/json' \
+  --data '{"name":"<organization-name>","base_currency":"<ISO-4217-code>","region":"<us|eu>","retention_days":<30-or-more>}' \
+  "https://<api-host>/tenant/provision" | jq .
 ```
 
-For a deployed environment, `DATABASE_URL` is the direct migration-capable
-URL described in [database.md](database.md). Review the result without
-printing the ingest key:
+The observable result is 201 with `tenant_id`, `slug`, `created: true` and the
+chosen settings. Review the row without printing the ingest key:
 
 ```sh
 doppler run --project apron --config <dev|stg|prd> -- sh -c \
-  "psql \"\$DATABASE_URL\" -v ON_ERROR_STOP=1 -c \"SELECT id, name, slug, auth_org_id FROM tenant WHERE slug = '<tenant-slug>';\""
+  "psql \"\$DATABASE_URL\" -v ON_ERROR_STOP=1 -c \"SELECT id, name, slug, auth_org_id FROM tenant WHERE auth_org_id = '<auth-organization-id>';\""
 ```
 
-If the row already exists, compare its `auth_org_id` and slug with the Better
-Auth organization before continuing. Never attach an existing tenant to a new
-organization without an approved migration decision.
+Never attach an existing tenant to a new organization without an approved
+migration decision. The e2e stack's second tenant still comes from
+`scripts/seed.py --tenant nordic-test --empty`; a real customer goes through
+the route above.
 
 ## 4. Provision settings and policy controls
 
-The first authenticated API read creates default settings and the default
-site. Use an admin bearer token from the new organization:
+Provisioning created the settings row and the default site. Use an admin
+bearer token from the new organization to read them:
 
 ```sh
 curl --fail-with-body --silent --show-error \
@@ -101,7 +117,7 @@ curl --fail-with-body --silent --show-error \
   "https://<api-host>/settings" | jq .
 ```
 
-Set the approved values with the typed settings API. `region` is `us` or `eu`,
+Set the remaining approved values with the typed settings API. `region` is `us` or `eu`,
 `retention_days` is at least 30, `autonomy_level` is 0, 1 or 2, and
 `tax_default` is `exclusive`, `inclusive` or `unknown`. The region becomes
 locked after the first successful ingestion.
