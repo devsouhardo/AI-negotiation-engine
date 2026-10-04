@@ -601,11 +601,9 @@ jobs:
 
   # Issue 279: dependency vulnerability audits. Both commands exit non-zero on
   # any finding, so this job is a real merge gate like the others. pnpm audit
-  # is --prod only: as of this writing infra/email-worker's devDependency
-  # chain (@cloudflare/vitest-pool-workers -> miniflare) carries several high
-  # advisories in test-only transitives that never ship to any runtime; --prod
-  # keeps this gate meaningful instead of red for everyone until that chain is
-  # updated (tracked in #488 under epic 146).
+  # covers the full workspace, dev dependencies included (#488): test tooling
+  # runs in CI too. Miniflare's pinned undici, ws and sharp are lifted by the
+  # scoped overrides in pnpm-workspace.yaml.
   # GitHub secret scanning and push protection are a repo-admin-only toggle in
   # Settings > Code security and analysis, not reachable from a workflow or
   # from this token's `push` scope: see docs/security/README.md.
@@ -622,9 +620,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-      - name: pnpm audit (workspace, production dependencies)
-        run: pnpm audit --audit-level=high --prod
+      - name: pnpm audit (workspace)
+        run: pnpm audit --audit-level=high
 
   # Proves infra/web.Dockerfile still builds with the Dokploy build args. No image is pushed anywhere.
   web-image:
