@@ -505,3 +505,7 @@ Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_op
 ## 2026-10-07 · One sender check and one classification per email · #api #bug
 What: The pipeline chain alone enqueues the sender check and classification (the direct enqueues in `store_parsed` and `verify_document_sender` are gone), and classify locks the document row so a duplicate run waits and then finds it past parsed.
 Refs: apps/api/app/integrations/email_parse.py, apps/api/app/services/sender_verification.py, apps/api/app/jobs/classify_document.py, #595.
+
+## 2026-10-07 · Approval tier from the stored reference price · #api #bug
+What: Submit computes the concession and risk tier from `negotiation.reference_price` (the landed price `set_target` used), never from the first number the model wrote; the high-risk e2e now reaches high by tightening the policy after the target is set.
+Refs: apps/api/app/services/approvals.py, apps/api/tests/api/test_approvals.py, e2e/flows/negotiation.spec.ts, #627.

@@ -352,30 +352,37 @@ test.describe("negotiation", () => {
     const opportunity = await quoteOpportunity(buyerApi, "Crestline Distribution", GLOVES, GLOVES_LINE);
     const id = await startNegotiation(buyer, opportunity.id);
     await targetAndDraft(buyer);
-    // The ask quotes the supplier's 0.55; the 0.455 target is 17.27% under it, above the 12% limit,
-    // which the risk engine tiers high.
-    await negotiation.submitForApproval();
-    await expect(negotiation.state()).toHaveText("WAITING_APPROVAL");
+    // The tier comes from the stored landed reference, 0.488333 (0.55 ex 20% tax plus 0.03
+    // freight), never from the 0.55 the draft cites (#627). The 0.455 target is 6.8% under it,
+    // inside the 12% limit when set; the admin then tightens the limit to 5%, so the submitted
+    // ask is above it and tiers high.
+    await adminApi.json("PATCH", "/policy", { max_concession_pct: "5" });
+    try {
+      await negotiation.submitForApproval();
+      await expect(negotiation.state()).toHaveText("WAITING_APPROVAL");
 
-    const asBuyer = (await buyerApi.json<Negotiation>("GET", `/negotiations/${id}`)).approvals.at(-1);
-    if (asBuyer === undefined) throw new Error("Submit created no approval");
-    expect(asBuyer.status).toBe("pending");
-    expect(asBuyer.risk_tier).toBe("high");
-    expect(asBuyer.why_this_tier).toEqual(["concession_above_limit"]);
-    expect(asBuyer.allowed_actions).toEqual([]);
-    await expect(negotiation.approveButton()).toBeDisabled();
+      const asBuyer = (await buyerApi.json<Negotiation>("GET", `/negotiations/${id}`)).approvals.at(-1);
+      if (asBuyer === undefined) throw new Error("Submit created no approval");
+      expect(asBuyer.status).toBe("pending");
+      expect(asBuyer.risk_tier).toBe("high");
+      expect(asBuyer.why_this_tier).toEqual(["concession_above_limit"]);
+      expect(asBuyer.allowed_actions).toEqual([]);
+      await expect(negotiation.approveButton()).toBeDisabled();
 
-    const problem = await buyerApi.expectProblem("POST", `/approvals/${asBuyer.id}/approve`, 403);
-    expect(problem.detail).toBe("requires approval.decide.high");
+      const problem = await buyerApi.expectProblem("POST", `/approvals/${asBuyer.id}/approve`, 403);
+      expect(problem.detail).toBe("requires approval.decide.high");
 
-    const asAdmin = (await adminApi.json<Negotiation>("GET", `/negotiations/${id}`)).approvals.at(-1);
-    expect(asAdmin?.allowed_actions).toEqual(["approve", "reject"]);
-    await admin.goto(`/negotiations/${id}`);
-    await expect(new NegotiationPage(admin).approveButton()).toBeEnabled();
+      const asAdmin = (await adminApi.json<Negotiation>("GET", `/negotiations/${id}`)).approvals.at(-1);
+      expect(asAdmin?.allowed_actions).toEqual(["approve", "reject"]);
+      await admin.goto(`/negotiations/${id}`);
+      await expect(new NegotiationPage(admin).approveButton()).toBeEnabled();
 
-    const after = await buyerApi.json<Negotiation>("GET", `/negotiations/${id}`);
-    expect(after.state).toBe("WAITING_APPROVAL");
-    expect(after.approvals.at(-1)?.status).toBe("pending");
+      const after = await buyerApi.json<Negotiation>("GET", `/negotiations/${id}`);
+      expect(after.state).toBe("WAITING_APPROVAL");
+      expect(after.approvals.at(-1)?.status).toBe("pending");
+    } finally {
+      await adminApi.json("PATCH", "/policy", { max_concession_pct: "12" });
+    }
   });
 
   test("close lost cancels the savings event", async ({ buyer, buyerApi }) => {
