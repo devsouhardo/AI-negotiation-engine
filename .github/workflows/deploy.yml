@@ -258,6 +258,22 @@ jobs:
             exit 1
           }
           uv run python scripts/smoke.py --base-url "$APP_BASE_URL" --expected-sha "$EXPECTED_SHA"
+      # #671: a CSP without the storage origin blocks every upload, and no other test runs nginx.
+      - name: web CSP allows direct-to-storage uploads
+        run: |
+          set -euo pipefail
+          test -n "${WEB_DOMAIN:-}" && test -n "${STORAGE_ENDPOINT:-}" || {
+            echo "WEB_DOMAIN and STORAGE_ENDPOINT are required from the environment's Doppler config" >&2
+            exit 1
+          }
+          origin="$(printf '%s' "$STORAGE_ENDPOINT" | sed -E 's#^(https?://[^/]+).*#\1#')"
+          connect_src="$(curl --fail --silent --show-error --head "https://$WEB_DOMAIN/" \
+            | tr -d '\r' | grep -i '^content-security-policy:' | sed -n 's/.*connect-src \([^;]*\);.*/\1/p')"
+          echo "connect-src: $connect_src"
+          tr ' ' '\n' <<<"$connect_src" | grep -qxF "$origin" || {
+            echo "connect-src does not allow the storage origin, so uploads are blocked" >&2
+            exit 1
+          }
       - name: roll back staging API after smoke failure
         if: ${{ failure() && needs.image.outputs.target_environment == 'staging' && env.PREVIOUS_IMAGE_TAG != '' }}
         shell: bash

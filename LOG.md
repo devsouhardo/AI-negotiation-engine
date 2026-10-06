@@ -488,3 +488,7 @@ Refs: loops/dogfood/README.md (new), docs/integrations/doppler.md (updated), CLA
 ## 2026-10-07 · Decimal request fields bounded by their columns · #api #bug
 What: Every request Decimal that lands in a Numeric column now uses a shared `Numeric18_6`/`Numeric18_8`/`Numeric7_4`/`Numeric5_2` type (`app/schemas/base.py`), so too many digits or more places than the column's scale is a 422, not an overflow or a rounded-to-zero check violation 500 (pack confirm, FX overrides, quotes, invoices, observations, RFQs, negotiations, policy).
 Refs: apps/api/app/schemas/base.py (updated), #630.
+
+## 2026-10-07 · Web CSP allows the storage origin for uploads · #infra #bug
+What: The web image adds `STORAGE_ENDPOINT`'s origin to CSP `connect-src` (an existing prd value, now a web build arg) and fails to build without it; CI's web-image job asserts the rendered header, and the deploy smoke job compares the live header with `STORAGE_ENDPOINT`. Production keeps blocking uploads until the next deploy.
+Refs: infra/web.Dockerfile, infra/dokploy/web.compose.yml, .github/workflows/ci.yml, .github/workflows/deploy.yml, docs/runbooks/web-deploy.md (updated), #671.

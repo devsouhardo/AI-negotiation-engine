@@ -16,6 +16,9 @@ RUN echo "{\"sha\":\"${GIT_SHA}\"}" > apps/web/dist/version.json
 
 FROM nginx:1.27-alpine
 ARG VITE_API_BASE_URL
+# Uploads PUT straight to presigned storage URLs (#191), so the storage origin
+# must be in connect-src or the browser blocks every upload (#671).
+ARG STORAGE_ENDPOINT
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html
 # Security headers (issue 279), in their own file: nginx does not inherit
 # add_header from a parent block once a location sets its own, so every
@@ -24,13 +27,16 @@ COPY --from=build /src/apps/web/dist /usr/share/nginx/html
 # emits no inline script, and a nonce would need server-side templating this
 # static nginx stage does not have, so it stays out of scope here.
 COPY <<'HEADERS' /etc/nginx/security-headers.conf
-add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' __API_ORIGIN__; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri __API_ORIGIN__/csp-report" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' __API_ORIGIN__ __STORAGE_ORIGIN__; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri __API_ORIGIN__/csp-report" always;
 add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=()" always;
 HEADERS
-RUN sed -i "s#__API_ORIGIN__#${VITE_API_BASE_URL}#g" /etc/nginx/security-headers.conf
+RUN test -n "${STORAGE_ENDPOINT}" || { echo "STORAGE_ENDPOINT build arg is required (#671)" >&2; exit 1; }; \
+    storage_origin="$(printf '%s' "${STORAGE_ENDPOINT}" | sed -E 's#^(https?://[^/]+).*#\1#')"; \
+    sed -i -e "s#__API_ORIGIN__#${VITE_API_BASE_URL}#g" -e "s#__STORAGE_ORIGIN__#${storage_origin}#g" \
+      /etc/nginx/security-headers.conf
 # SPA: every path falls back to index.html so the router owns routing
 COPY <<'CONF' /etc/nginx/conf.d/default.conf
 server {

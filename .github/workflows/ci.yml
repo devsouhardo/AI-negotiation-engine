@@ -649,10 +649,14 @@ jobs:
           docker build -f infra/web.Dockerfile \
             --build-arg GIT_SHA=test \
             --build-arg VITE_API_BASE_URL=http://localhost:8000 \
+            --build-arg STORAGE_ENDPOINT=http://localhost:9000 \
             -t apron-web \
             .
       - name: version.json carries the sha
         run: test "$(docker run --rm apron-web cat /usr/share/nginx/html/version.json)" = '{"sha":"test"}'
+      # #671: the browser PUTs uploads straight to storage, so its origin must be allowed.
+      - name: CSP connect-src allows the API and storage origins
+        run: docker run --rm apron-web cat /etc/nginx/security-headers.conf | grep -F "connect-src 'self' http://localhost:8000 http://localhost:9000;"
 
   # Proves infra/Dockerfile builds with the commit version metadata. No image is pushed anywhere.
   image:
