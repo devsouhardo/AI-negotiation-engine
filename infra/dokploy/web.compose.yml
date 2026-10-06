@@ -5,7 +5,7 @@
 # Dokploy: project apron, service type Compose, compose path infra/dokploy/web.compose.yml.
 # Every ${VAR} comes from Dokploy's environment, which Doppler's Dokploy integration fills per environment.
 # This same file runs in two Dokploy environments (staging, production); each environment sets WEB_DOMAIN,
-# VITE_API_BASE_URL and GIT_SHA to its own values. See docs/runbooks/web-deploy.md.
+# VITE_API_BASE_URL, STORAGE_ENDPOINT and GIT_SHA to its own values. See docs/runbooks/web-deploy.md.
 # The api and worker stack is a separate file (issue 133/281) and reaches postgres/pgbouncer through
 # this compose's network; the one-off `migrate` service (docs/runbooks/database.md "Migration path")
 # lands with that file, not here.
@@ -18,6 +18,7 @@ services:
       dockerfile: infra/web.Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
         GIT_SHA: ${GIT_SHA}
     restart: unless-stopped
     networks:

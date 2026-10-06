@@ -492,3 +492,6 @@ Refs: apps/api/app/schemas/base.py (updated), #630.
 ## 2026-10-07 · CI: docs-only lane and sharded e2e · #infra #ci
 What: A `changes` job routes docs-only PRs (docs/, loops/, signals/, plan/, .claude/, root markdown) to `lint` alone, which now also runs the two unit tests that read docs; every other job is skipped. `e2e (full)`, about 11 of CI's 13 minutes, runs as three Playwright shards. Batching CI across PRs is left for an owner decision.
 Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
+## 2026-10-07 · Web CSP allows the storage origin for uploads · #infra #bug
+What: The web image adds `STORAGE_ENDPOINT`'s origin to CSP `connect-src` (an existing prd value, now a web build arg) and fails to build without it; CI's web-image job asserts the rendered header, and the deploy smoke job compares the live header with `STORAGE_ENDPOINT`. Production keeps blocking uploads until the next deploy.
+Refs: infra/web.Dockerfile, infra/dokploy/web.compose.yml, .github/workflows/ci.yml, .github/workflows/deploy.yml, docs/runbooks/web-deploy.md (updated), #671.
