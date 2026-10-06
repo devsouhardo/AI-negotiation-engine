@@ -496,3 +496,7 @@ Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
 ## 2026-10-07 · Digest opportunity links open the opportunity · #api #bug
 What: Digest opportunity URLs use the web route `/opportunities?id=<id>` instead of a path no route serves, checked against `routeTree.gen.ts`.
 Refs: apps/api/app/services/digest.py, apps/api/tests/api/test_digest.py, #609.
+
+## 2026-10-07 · Compare never names a dearer quote best · #api #web #bug
+What: The best quote must land below the baseline, otherwise the comparison has no best, no saving and `best_reason: no_cheaper_comparable_quote`; the trap note words the delta by its sign and says when nothing is cheaper.
+Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapNote.tsx, #625.

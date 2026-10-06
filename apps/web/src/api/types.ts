@@ -3100,6 +3100,8 @@ export interface components {
       /** Baseline Reason */
       baseline_reason: string | null;
       best: components["schemas"]["CompareRow"] | null;
+      /** Best Reason */
+      best_reason: string | null;
       /** Currency */
       currency: string;
       /** Inputs */
