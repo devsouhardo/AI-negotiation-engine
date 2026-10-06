@@ -3,3 +3,8 @@ packages:
   - apps/auth
   - e2e
   - infra/email-worker
+
+overrides:
+  # miniflare (under wrangler) pins sharp 0.35.4 exactly, even in its latest release, and
+  # 0.35.4 carries the librsvg advisory GHSA-wq5f-xc86-pv6w. Inert once miniflare ships >=0.35.5.
+  "sharp@<0.35.5": ^0.35.5

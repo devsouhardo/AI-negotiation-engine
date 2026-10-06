@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { sign } from "../src/hmac.js";

@@ -236,8 +236,11 @@ describe("email handler", () => {
     vi.useFakeTimers();
     try {
       let callCount = 0;
+      let firstPost!: () => void;
+      const posted = new Promise<void>((resolve) => (firstPost = resolve));
       vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
         callCount++;
+        firstPost();
         return callCount === 1
           ? new Response("slow down", { status: 429, headers: { "Retry-After": "7" } })
           : new Response("{}", { status: 201 });
@@ -245,6 +248,9 @@ describe("email handler", () => {
 
       const msg = createMockMessage({});
       const done = worker.email(msg, defaultEnv, mockCtx);
+      // Reading and signing the body takes real event-loop turns, so the clock
+      // starts only once the first POST is out and the retry timer can exist.
+      await posted;
       await vi.advanceTimersByTimeAsync(6999);
       expect(callCount).toBe(1);
       await vi.advanceTimersByTimeAsync(1);

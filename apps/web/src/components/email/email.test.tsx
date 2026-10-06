@@ -1,15 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { ApiError } from "@/api/client";
 import type { components } from "@/api/types";
 
 type MockState = {
-  GET: ReturnType<typeof vi.fn>;
-  POST: ReturnType<typeof vi.fn>;
-  DELETE: ReturnType<typeof vi.fn>;
+  GET: Mock;
+  POST: Mock;
+  DELETE: Mock;
   role: "admin" | "buyer" | undefined;
 };
 

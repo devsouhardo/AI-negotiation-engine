@@ -476,3 +476,7 @@ Refs: #543
 ## 2026-10-04 · Onboarding and offboarding dry run on production · #ops #docs
 What: v0.1.7 deployed and gates green on it (#294); a test tenant went through onboard-tenant.md in 9.5 min and offboard-tenant.md in 12.5 min, then was removed. It found four blockers for pilots (#574 Resend unset, #575 no ingest MX, #576 tenant delete fails on price_observation, #577 silent auth mail failures) and stale runbook steps, now fixed.
 Refs: docs/runbooks/onboard-tenant.md, docs/runbooks/offboard-tenant.md, docs/onboarding/intake-checklist.md (updated); #289, #132.
+
+## 2026-10-07 · Dependency audit clean again · #infra #security
+What: vitest 3.2 to 4.1.11 in auth, web and the email worker (drops tinypool, fixes @vitest/mocker), source-map-js re-resolved to 1.2.2, wrangler 4.148.0, and one `sharp@<0.35.5` override because miniflare still pins sharp 0.35.4; three test files and the web Vite config adjusted for vitest 4.
+Refs: pnpm-workspace.yaml (updated), #677.
