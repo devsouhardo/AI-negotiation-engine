@@ -2937,6 +2937,16 @@ export interface components {
       outcome: "won" | "lost";
     };
     /**
+     * ColumnConflict
+     * @description One source column mapped to more than one value target.
+     */
+    ColumnConflict: {
+      /** Column */
+      column: string;
+      /** Targets */
+      targets: string[];
+    };
+    /**
      * CompareAssumption
      * @description A non-blocking assumption carried into a comparable result.
      */
@@ -4667,6 +4677,8 @@ export interface components {
      * @description The result of checking a mapping against its template and tax rules.
      */
     MappingValidation: {
+      /** Conflicts */
+      conflicts: components["schemas"]["ColumnConflict"][];
       /** Missing Required */
       missing_required: string[];
       /** Ok */

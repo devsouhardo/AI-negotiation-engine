@@ -500,3 +500,7 @@ Refs: apps/api/app/routers/suppliers.py, #596.
 ## 2026-10-07 · Savings period bounds and CORS on every 500 · #api #bug
 What: `/savings/summary` and `/savings/by` reject periods outside 2000-01-01..2100-12-31 with 422 instead of overflowing, and unhandled errors become the 500 problem inside CORSMiddleware, so the browser sees the error instead of "Network error".
 Refs: apps/api/app/handlers.py, apps/api/app/main.py, apps/api/app/routers/savings.py, #608.
+
+## 2026-10-07 · One column can no longer feed two import values · #api #bug
+What: An import mapping that sends one column to two value targets (quantity, unit_price, tax, currency, dates, units per pack) is not ok and lists the conflict; the map screen shows it on both selects.
+Refs: apps/api/app/services/import_mapping.py, apps/web/src/routes/documents.$id.map.tsx, #645.
