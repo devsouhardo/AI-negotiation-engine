@@ -242,3 +242,20 @@ def test_property_all_outputs_decimal(price: Decimal) -> None:
             result.fx_rate,
         )
     )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"quoted_price": Decimal("-1.00")},
+        {"quoted_price": Decimal("0")},
+        # A discount larger than the price lands below zero.
+        {"quoted_price": Decimal("1.00"), "discount_amount": Decimal("2000")},
+    ],
+    ids=["negative", "zero", "discount_exceeds_price"],
+)
+def test_non_positive_price_is_unresolved(overrides: dict[str, object]) -> None:
+    result = normalize(_line(**overrides), None, _fx_identity, "USD")
+
+    assert isinstance(result, Unresolved)
+    assert "non_positive_price" in result.reasons

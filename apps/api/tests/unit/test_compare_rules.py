@@ -12,6 +12,8 @@ from app.rules.compare import (
     can_compare,
 )
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
+from hypothesis import given
+from hypothesis import strategies as st
 
 
 def _normalized(
@@ -211,3 +213,18 @@ def test_all_reasons_collected() -> None:
         "incoterm_material_difference",
         "site_mismatch",
     )
+
+
+@given(
+    landed=st.decimals(max_value=0, places=6, allow_nan=False, allow_infinity=False),
+    other=st.decimals(min_value=-10, max_value=10, places=6, allow_nan=False, allow_infinity=False),
+    first=st.booleans(),
+)
+def test_non_positive_landed_price_is_blocked(landed: Decimal, other: Decimal, first: bool) -> None:
+    """No comparable pair ever has a landed price at or below zero (#622)."""
+
+    bad, good = _candidate(str(landed)), _candidate(str(other))
+    result = can_compare(*((bad, good) if first else (good, bad)), _policy())
+
+    assert isinstance(result, Blocked)
+    assert "non_positive_price" in result.reasons

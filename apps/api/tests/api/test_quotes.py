@@ -1,5 +1,6 @@
 """Supplier-quote and quote-line API tests."""
 
+import importlib
 from collections.abc import AsyncIterator, Callable
 from typing import cast
 from uuid import UUID, uuid4
@@ -12,7 +13,7 @@ from app.db.tenant import with_tenant
 from app.models.site import Site
 from app.models.tenant import Tenant
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -305,6 +306,118 @@ async def test_duplicate_reference_same_supplier_409(
     assert first.status_code == 201
     assert second.status_code == 409
     assert second.json()["type"] == "quote_exists"
+
+
+def _priced_line(line_type: str, quoted_price: str) -> dict[str, object]:
+    return {
+        "line_no": 1,
+        "line_type": line_type,
+        "supplier_description": "Hand sanitizer 5L",
+        "quoted_price": quoted_price,
+        "quoted_unit": "L",
+        "currency": "USD",
+        "tax_included": False,
+        "incoterm": "DAP",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quoted_price", ["-1.00", "0"])
+async def test_negative_quoted_price_is_422(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    quoted_price: str,
+) -> None:
+    tenant = await _tenant(db, "non-positive")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers, "Bluepeak Logistics")
+
+    response = await client.post(
+        "/quotes",
+        headers=headers,
+        json={
+            "supplier_id": supplier["id"],
+            "quoted_at": "2026-10-06",
+            "currency": "USD",
+            "lines": [_priced_line("goods", quoted_price)],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
+
+
+@pytest.mark.asyncio
+async def test_discount_line_keeps_negative_price(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "discount-line")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers, "Bluepeak Logistics")
+
+    response = await client.post(
+        "/quotes",
+        headers=headers,
+        json={
+            "supplier_id": supplier["id"],
+            "quoted_at": "2026-10-06",
+            "currency": "USD",
+            "lines": [_priced_line("discount", "-1.00")],
+        },
+    )
+
+    assert response.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_migration_unresolves_existing_non_positive_prices(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unresolve = importlib.import_module(
+        "app.migrations.versions.20261007_0622_unresolve_non_positive_prices"
+    )
+    tenant = await _tenant(db, "backfill")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers, "Bluepeak Logistics")
+    created = await client.post(
+        "/quotes",
+        headers=headers,
+        json={
+            "supplier_id": supplier["id"],
+            "quoted_at": "2026-10-06",
+            "currency": "USD",
+            "lines": [_priced_line("goods", "1.00")],
+        },
+    )
+    line_id = UUID(created.json()["lines"][0]["id"])
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+    # The state a pre-#622 normalize run left behind.
+    await db.execute(
+        text(
+            "UPDATE quote_line SET normalization_status = 'normalized', "
+            "normalized_unit_price = -1, confidence = 'verified' WHERE id = :id"
+        ),
+        {"id": line_id},
+    )
+
+    await db.execute(text(unresolve._UNRESOLVE.format(table="quote_line")))
+
+    row = (
+        await db.execute(
+            text(
+                "SELECT normalization_status, normalized_unit_price, unresolved_reasons "
+                "FROM quote_line WHERE id = :id"
+            ),
+            {"id": line_id},
+        )
+    ).one()
+    assert tuple(row) == ("unresolved", None, ["non_positive_price"])
 
 
 @pytest.mark.asyncio

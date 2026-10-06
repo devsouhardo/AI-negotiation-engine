@@ -495,3 +495,6 @@ Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
 ## 2026-10-07 · Web CSP allows the storage origin for uploads · #infra #bug
 What: The web image adds `STORAGE_ENDPOINT`'s origin to CSP `connect-src` (an existing prd value, now a web build arg) and fails to build without it; CI's web-image job asserts the rendered header, and the deploy smoke job compares the live header with `STORAGE_ENDPOINT`. Production keeps blocking uploads until the next deploy.
 Refs: infra/web.Dockerfile, infra/dokploy/web.compose.yml, .github/workflows/ci.yml, .github/workflows/deploy.yml, docs/runbooks/web-deploy.md (updated), #671.
+## 2026-10-07 · Non-positive prices are never comparable · #api #bug
+What: A goods quote line priced at or below zero is a 422 (discount lines keep negative prices), price observations need a positive price, normalize returns `non_positive_price` for a non-positive price or landed price, compare blocks one, and a migration marks existing non-positive normalized rows unresolved.
+Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/app/schemas/quote.py, apps/api/app/migrations/versions/20261007_0622_unresolve_non_positive_prices.py (new), #622.
