@@ -15,7 +15,7 @@ from app.db.tenant import tenant_session
 from app.errors import AppError, Conflict, NotFound
 from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import parse as parse_tabular
-from app.models.document import Document
+from app.models.document import TABULAR_MIMES, Document
 from app.models.import_mapping import ImportMapping, Template
 from app.schemas.import_mapping import (
     ImportMappingCreate,
@@ -28,14 +28,6 @@ from app.services.import_mapping import validate_mapping
 from app.services.settings import get_or_create_settings
 
 router = APIRouter(prefix="/import-mappings", tags=["import-mappings"])
-
-_TABULAR_MIMES = frozenset(
-    {
-        "text/csv",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.ms-excel",
-    }
-)
 
 
 def _mapping_invalid(validation: MappingValidation) -> AppError:
@@ -229,7 +221,7 @@ async def validate_import_mapping(
     document = await session.scalar(select(Document).where(Document.id == document_id))
     if document is None:
         raise NotFound(f"Document {document_id} was not found")
-    if document.mime not in _TABULAR_MIMES:
+    if document.mime not in TABULAR_MIMES:
         raise AppError(
             f"Unsupported document media type: {document.mime}",
             status=415,

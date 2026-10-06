@@ -17,13 +17,13 @@ from app.errors import AppError, Conflict, NotFound
 from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import parse as parse_tabular
 from app.models.document import (
+    TABULAR_MIMES,
     Document,
     DocumentChunk,
     DocumentKind,
     DocumentSource,
     DocumentStatus,
 )
-from app.routers.import_mappings import _TABULAR_MIMES
 from app.schemas.document_columns import DocumentColumnsRead
 from app.services.audit import audit, snapshot
 
@@ -185,7 +185,7 @@ async def get_document_columns(
     )
     if document is None:
         raise NotFound("Document not found")
-    if document.mime not in _TABULAR_MIMES:
+    if document.mime not in TABULAR_MIMES:
         raise AppError(
             f"Unsupported document media type: {document.mime}",
             status=415,

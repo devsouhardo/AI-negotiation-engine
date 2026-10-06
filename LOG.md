@@ -544,3 +544,7 @@ Refs: apps/api/app/services/digest.py, apps/api/tests/api/test_digest.py, #609.
 ## 2026-10-07 · Compare never names a dearer quote best · #api #web #bug
 What: The best quote must land below the baseline, otherwise the comparison has no best, no saving and `best_reason: no_cheaper_comparable_quote`; the trap note words the delta by its sign and says when nothing is cheaper.
 Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapNote.tsx, #625.
+
+## 2026-10-07 · Nothing to extract is not a review item · #api #bug
+What: A classified CSV or XLSX stops after classify (ready to map), a kind without an extractor finishes the extract stage without a review item, and migration `0597_dismiss_nothing_to_extract` dismisses the open `extractor_not_implemented` items and returns their documents to classified; the tabular MIME set lives once in `app/models/document.py`.
+Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps/api/app/migrations/versions/20261007_0597_dismiss_nothing_to_extract.py (new), #597.

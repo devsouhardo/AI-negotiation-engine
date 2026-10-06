@@ -32,6 +32,17 @@ if TYPE_CHECKING:
     from app.services.audit import Actor
 
 
+# Spreadsheets import through the mapping screen and import_tabular, not the
+# embed/extract stages.
+TABULAR_MIMES = frozenset(
+    {
+        "text/csv",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+    }
+)
+
+
 class DocumentSource(StrEnum):
     """System that first received a document."""
 
