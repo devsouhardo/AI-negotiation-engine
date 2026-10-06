@@ -3,18 +3,44 @@
 from decimal import Decimal
 from uuid import uuid4
 
-from app.schemas.compare import CompareNormalized, CompareRow, CompareSupplier
+from app.schemas.compare import CompareNormalized, CompareRawQuote, CompareRow, CompareSupplier
 from app.services.comparison import _best
 
 _BASELINE_SUPPLIER = uuid4()
 
 
 def _row(landed: str) -> CompareRow:
-    # Only the fields _best reads; the rest of a row is irrelevant here.
-    return CompareRow.model_construct(
-        supplier=CompareSupplier.model_construct(id=uuid4(), name="Meridian Supplies"),
-        normalized=CompareNormalized.model_construct(landed_unit_price=Decimal(landed)),
+    price = Decimal(landed)
+    return CompareRow(
+        supplier=CompareSupplier(id=uuid4(), name="Meridian Supplies"),
+        quote_reference=None,
+        raw=CompareRawQuote(
+            quoted_price=price,
+            quoted_unit="each",
+            currency="USD",
+            pack_name=None,
+            pack_qty_claimed=None,
+            tax_included=False,
+            tax_rate=None,
+            incoterm="DAP",
+            freight_amount=None,
+            min_quantity=None,
+            payment_terms=None,
+        ),
+        naive_number=price,
+        naive_saving=Decimal(0),
+        normalized=CompareNormalized(
+            unit_price_ex_tax=None,
+            freight_per_unit=None,
+            landed_unit_price=price,
+            currency="USD",
+            fx_rate=None,
+            fx_rate_date=None,
+        ),
+        blocked_reasons=[],
         confidence="verified",
+        assumptions=[],
+        delta_pct=None,
         status="comparable",
     )
 
