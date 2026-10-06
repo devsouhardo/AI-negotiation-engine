@@ -11,7 +11,7 @@ from app.auth.deps import require
 from app.auth.permissions import Permission
 from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
-from app.errors import NotFound
+from app.errors import Conflict, NotFound
 from app.models.evidence import EvidenceSubjectType
 from app.models.item import CanonicalItem
 from app.models.negotiation_policy import NegotiationPolicy
@@ -72,6 +72,9 @@ def _to_out(
 ) -> OpportunityOut:
     item_name = item.name if item is not None else "unknown item"
     can_negotiate, negotiate_block_reason = _negotiation_eligibility(supplier, policy)
+    if opportunity.status != OpportunityStatus.OPEN.value:
+        can_negotiate = False
+        negotiate_block_reason = f"Opportunity is {opportunity.status}; only an open one can."
     return OpportunityOut(
         id=opportunity.id,
         kind=OpportunityKind(opportunity.kind),
@@ -191,6 +194,11 @@ async def dismiss_opportunity(
     """Dismiss an opportunity with a reason. Status changes only, never deletes."""
 
     opportunity, supplier, item = await _row_or_404(session, opportunity_id)
+    if opportunity.status != OpportunityStatus.OPEN.value:
+        raise Conflict(
+            f"only an open opportunity can be dismissed; this one is {opportunity.status}",
+            type="opportunity_not_open",
+        )
     before = snapshot(opportunity)
     opportunity.status = OpportunityStatus.DISMISSED.value
     opportunity.dismiss_reason = payload.reason

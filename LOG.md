@@ -516,3 +516,7 @@ Refs: apps/api/app/schemas/supplier.py, #606.
 ## 2026-10-07 · Item and supplier search are literal and trimmed · #api #bug
 What: A shared `contains_pattern` trims the search text and escapes `%`, `_` and `\`, and both routers use it with `ilike(..., escape=...)`, so `q=%` matches a percent sign and blank text lists everything.
 Refs: apps/api/app/db/like.py (new), apps/api/app/routers/items.py, apps/api/app/routers/suppliers.py, #617.
+
+## 2026-10-07 · Only an open opportunity can be dismissed · #api #bug
+What: Dismissing a non-open opportunity is a 409 `opportunity_not_open`, the dismiss reason is stripped before its length check, and `can_negotiate` is false for every status but open.
+Refs: apps/api/app/routers/opportunities.py, apps/api/app/schemas/opportunity.py, #631.
