@@ -504,3 +504,7 @@ Refs: apps/api/app/handlers.py, apps/api/app/main.py, apps/api/app/routers/savin
 ## 2026-10-07 · One column can no longer feed two import values · #api #bug
 What: An import mapping that sends one column to two value targets (quantity, unit_price, tax, currency, dates, units per pack) is not ok and lists the conflict; the map screen shows it on both selects.
 Refs: apps/api/app/services/import_mapping.py, apps/web/src/routes/documents.$id.map.tsx, #645.
+
+## 2026-10-07 · A password reset signs out every session · #security #bug
+What: Better Auth now runs with `revokeSessionsOnPasswordReset`, so completing a reset deletes every earlier session; a memory-adapter test reads the app config and proves the old session is gone.
+Refs: apps/auth/src/auth.ts, apps/auth/src/app.test.ts, #662.
