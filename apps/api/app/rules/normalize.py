@@ -98,6 +98,10 @@ def normalize(
     reasons: list[str] = []
     assumptions: list[Assumption] = []
 
+    # A zero or negative goods price (a typo, a credit note read as a quote) would
+    # become the best price with a fabricated saving (#622, golden rule 6).
+    if line.quoted_price <= _ZERO:
+        _add_reason(reasons, "non_positive_price")
     units_per_base_unit = _units_per_base_unit(line, pack, reasons)
     tax_exclusive_quoted_price = _tax_exclusive_price(line, reasons)
     freight_per_unit_quoted = _freight_per_unit(line, reasons)
@@ -146,6 +150,8 @@ def normalize(
     converted_freight = freight_per_unit_quoted * converted.rate
     converted_discount = discount_per_unit_quoted * converted.rate
     landed = converted_unit_price + converted_freight - converted_discount
+    if landed <= _ZERO:
+        return Unresolved(reasons=("non_positive_price",))
 
     return NormalizedPrice(
         unit_price_ex_tax=_quantize(converted_unit_price),

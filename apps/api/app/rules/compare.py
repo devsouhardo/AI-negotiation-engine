@@ -17,6 +17,7 @@ class BlockReason(StrEnum):
     INCOTERM_MATERIAL_DIFFERENCE = "incoterm_material_difference"
     SITE_MISMATCH = "site_mismatch"
     RATIO_UNEXPLAINED = "ratio_unexplained"
+    NON_POSITIVE_PRICE = "non_positive_price"
 
 
 NormalizedResult = NormalizedPrice | Unresolved
@@ -158,9 +159,11 @@ def can_compare(
         second_price = b.normalized.landed_unit_price
         larger = max(first_price, second_price)
         smaller = min(first_price, second_price)
-        if (smaller == 0 and larger > 0) or (
-            smaller > 0 and larger / smaller >= policy.ratio_threshold
-        ):
+        # normalize() already refuses these; a landed price at or below zero is never
+        # comparable however it was built (#622).
+        if smaller <= 0:
+            _add_reason(reasons, BlockReason.NON_POSITIVE_PRICE)
+        elif larger / smaller >= policy.ratio_threshold:
             _add_reason(reasons, BlockReason.RATIO_UNEXPLAINED)
 
     if reasons:

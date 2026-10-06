@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.enums import LineType
 from app.models.quote import Incoterm, QuoteStatus
@@ -78,6 +78,14 @@ class QuoteLineCreate(BaseModel):
     @classmethod
     def normalize_currency(cls, value: object) -> object:
         return _normalize_currency(value)
+
+    @model_validator(mode="after")
+    def goods_price_is_positive(self) -> "QuoteLineCreate":
+        """A goods line is priced above zero, as extraction requires; discounts may be negative."""
+
+        if self.line_type == LineType.GOODS and self.quoted_price <= 0:
+            raise ValueError("a goods line must have a quoted_price greater than zero")
+        return self
 
 
 class QuoteCreate(BaseModel):

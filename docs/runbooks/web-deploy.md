@@ -22,6 +22,10 @@ Each environment sets these variables in its Dokploy service configuration:
 - `VITE_API_BASE_URL`: the API origin the built web bundle calls. Public by design, not a
   secret: Vite bakes `VITE_`-prefixed vars into the static bundle at build time, so this value
   is visible to anyone who loads the page regardless of how it is stored.
+- `STORAGE_ENDPOINT`: the same object-storage endpoint the API presigns against. Its origin
+  goes into the CSP `connect-src`, since the browser PUTs uploads straight to the presigned
+  URL; the image build fails without it (#671). It is the R2 account endpoint, already public in
+  every presigned URL.
 - `GIT_SHA`: the commit sha being deployed. Dokploy (or the pipeline in issue 285) sets this
   per deploy from the checked-out commit. It is written into `dist/version.json` at build time
   so the running image can be identified after the fact.
