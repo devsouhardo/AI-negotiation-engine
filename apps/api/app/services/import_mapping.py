@@ -12,12 +12,29 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.models.import_mapping import TaxConvention, Template
-from app.schemas.import_mapping import MappingValidation
+from app.schemas.import_mapping import ColumnConflict, MappingValidation
 
 _INCLUSIVE_WARNING = (
     "inclusive prices need tax_rate to compute ex-tax; rows will normalize as unresolved"
 )
 _SITE_WARNING = "site is unmapped; rows will use the tenant's default site"
+
+# Targets parsed as a number, date, currency or flag. One source column feeding two of
+# them (say quantity and unit_price) imports a wrong price into the ledger (#645);
+# text targets such as description and supplier_sku may share a column.
+VALUE_TARGETS = frozenset(
+    {
+        "quantity",
+        "unit_price",
+        "tax_rate",
+        "tax_included",
+        "currency",
+        "ordered_at",
+        "issued_at",
+        "paid_at",
+        "units_per_pack",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -113,13 +130,24 @@ def validate_mapping(  # noqa: PLR0913 -- each parameter is a distinct rule inpu
     if "site" in spec.all and "site" not in column_map and site_default is None and not single_site:
         warnings.append(_SITE_WARNING)
 
-    ok = not missing_required and not unknown_columns
+    targets_by_column: dict[str, list[str]] = {}
+    for target, column in column_map.items():
+        if target in VALUE_TARGETS:
+            targets_by_column.setdefault(column, []).append(target)
+    conflicts = [
+        ColumnConflict(column=column, targets=sorted(targets))
+        for column, targets in targets_by_column.items()
+        if len(targets) > 1
+    ]
+
+    ok = not missing_required and not unknown_columns and not conflicts
     return MappingValidation(
         ok=ok,
         missing_required=missing_required,
         unknown_columns=unknown_columns,
+        conflicts=conflicts,
         warnings=warnings,
     )
 
 
-__all__ = ["TARGETS", "TargetSpec", "validate_mapping"]
+__all__ = ["TARGETS", "VALUE_TARGETS", "TargetSpec", "validate_mapping"]

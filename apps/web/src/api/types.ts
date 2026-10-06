@@ -2937,6 +2937,16 @@ export interface components {
       outcome: "won" | "lost";
     };
     /**
+     * ColumnConflict
+     * @description One source column mapped to more than one value target.
+     */
+    ColumnConflict: {
+      /** Column */
+      column: string;
+      /** Targets */
+      targets: string[];
+    };
+    /**
      * CompareAssumption
      * @description A non-blocking assumption carried into a comparable result.
      */
@@ -3100,6 +3110,8 @@ export interface components {
       /** Baseline Reason */
       baseline_reason: string | null;
       best: components["schemas"]["CompareRow"] | null;
+      /** Best Reason */
+      best_reason: string | null;
       /** Currency */
       currency: string;
       /** Inputs */
@@ -4667,6 +4679,8 @@ export interface components {
      * @description The result of checking a mapping against its template and tax rules.
      */
     MappingValidation: {
+      /** Conflicts */
+      conflicts: components["schemas"]["ColumnConflict"][];
       /** Missing Required */
       missing_required: string[];
       /** Ok */
@@ -13086,7 +13100,9 @@ export interface operations {
     parameters: {
       query: {
         dimension: components["schemas"]["SavingsDimension"];
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         to?: string | null;
       };
       header?: never;
@@ -13236,7 +13252,9 @@ export interface operations {
   get_savings_summary_savings_summary_get: {
     parameters: {
       query?: {
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         to?: string | null;
       };
       header?: never;

@@ -241,6 +241,72 @@ async def test_dismiss_with_reason_and_audit(
     assert audit_row is not None
 
 
+async def _open_opportunity(db: AsyncSession, label: str) -> tuple[Tenant, Opportunity]:
+    tenant, _, alt_supplier, item, baseline_observation, quote_line = await _fixture(db, label)
+    detected = _detected(item, alt_supplier, baseline_observation, quote_line)
+    async with with_tenant(db, tenant.id):
+        opportunity = await opportunities_service.upsert(db, detected)
+    return tenant, opportunity
+
+
+@pytest.mark.asyncio
+async def test_dismiss_requires_open_status(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, opportunity = await _open_opportunity(db, "dismiss-lost")
+    async with with_tenant(db, tenant.id):
+        opportunity.status = "lost"
+        await db.flush()
+
+    response = await client.post(
+        f"/opportunities/{opportunity.id}/dismiss",
+        json={"reason": "supplier already switched"},
+        headers=_headers(tenant, auth_headers),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["type"] == "opportunity_not_open"
+
+
+@pytest.mark.asyncio
+async def test_dismiss_rejects_blank_reason(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, opportunity = await _open_opportunity(db, "dismiss-blank")
+
+    response = await client.post(
+        f"/opportunities/{opportunity.id}/dismiss",
+        json={"reason": "   "},
+        headers=_headers(tenant, auth_headers),
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_dismissed_cannot_negotiate(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, opportunity = await _open_opportunity(db, "dismiss-negotiate")
+
+    response = await client.post(
+        f"/opportunities/{opportunity.id}/dismiss",
+        json={"reason": "  supplier already switched "},
+        headers=_headers(tenant, auth_headers),
+    )
+
+    body = response.json()
+    assert body["dismiss_reason"] == "supplier already switched"
+    assert body["can_negotiate"] is False
+    assert body["negotiate_block_reason"]
+
+
 @pytest.mark.asyncio
 async def test_opportunity_negotiation_eligibility_uses_supplier_score_policy(
     client: httpx.AsyncClient,

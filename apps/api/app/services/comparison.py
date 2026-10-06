@@ -364,8 +364,8 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
     return compare_row, reasons
 
 
-def _best(rows: list[CompareRow], baseline_supplier_id: UUID) -> CompareRow | None:
-    """The cheapest comparable, non-unverified row from a *different* supplier.
+def _candidates(rows: list[CompareRow], baseline_supplier_id: UUID) -> list[CompareRow]:
+    """The comparable, non-unverified rows from a *different* supplier.
 
     The baseline's own supplier is excluded: re-quoting yourself is not a
     switching opportunity, and the screen's own worked example (Meridian,
@@ -381,9 +381,26 @@ def _best(rows: list[CompareRow], baseline_supplier_id: UUID) -> CompareRow | No
         and row.normalized is not None
         and row.supplier.id != baseline_supplier_id
     ]
-    if not candidates:
+    return candidates
+
+
+def _best(
+    rows: list[CompareRow], baseline_supplier_id: UUID, baseline_price: Decimal
+) -> CompareRow | None:
+    """The cheapest candidate that lands below the baseline.
+
+    A dearer quote is not a "best" one: naming it produced a negative saving
+    worded as "below baseline" (#625).
+    """
+
+    cheaper = [
+        row
+        for row in _candidates(rows, baseline_supplier_id)
+        if row.normalized is not None and row.normalized.landed_unit_price < baseline_price
+    ]
+    if not cheaper:
         return None
-    return min(candidates, key=lambda row: row.normalized.landed_unit_price)  # type: ignore[union-attr]
+    return min(cheaper, key=lambda row: row.normalized.landed_unit_price)  # type: ignore[union-attr]
 
 
 def _input_value(  # noqa: PLR0911 -- one branch per input row
@@ -472,6 +489,7 @@ async def compare(
             baseline_reason=baseline_result.reason,
             rows=no_baseline_rows,
             best=None,
+            best_reason=None,
             inputs=_build_inputs(entries, {}, base_ccy),
             annual_volume=annual_volume,
             currency=base_ccy,
@@ -523,7 +541,12 @@ async def compare(
         rows.append(row)
         reasons_by_line[entry.line.id] = reasons
 
-    best = _best(rows, observation.supplier_id)
+    best = _best(rows, observation.supplier_id, baseline_price)
+    best_reason = (
+        "no_cheaper_comparable_quote"
+        if best is None and _candidates(rows, observation.supplier_id)
+        else None
+    )
     savings_per_year: Decimal | None = None
     if best is not None and best.normalized is not None:
         # TODO(#240): replace with calc_savings once that service exists.
@@ -546,6 +569,7 @@ async def compare(
         baseline_reason=None,
         rows=rows,
         best=best,
+        best_reason=best_reason,
         inputs=_build_inputs(entries, reasons_by_line, base_ccy),
         annual_volume=annual_volume,
         currency=base_ccy,

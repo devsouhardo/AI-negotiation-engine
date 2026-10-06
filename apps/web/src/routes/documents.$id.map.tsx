@@ -188,6 +188,14 @@ export function MappingScreen({
   );
   const missingRequired = validation?.missing_required ?? [];
   const unknownColumns = validation?.unknown_columns ?? [];
+  const conflicts = useMemo(
+    () => validation?.conflicts ?? [],
+    [validation?.conflicts],
+  );
+  const conflictingTargets = useMemo(
+    () => new Set(conflicts.flatMap((conflict) => conflict.targets)),
+    [conflicts],
+  );
   const canStart =
     taxConvention !== null &&
     validation?.ok === true &&
@@ -395,6 +403,7 @@ export function MappingScreen({
               requiredTargets={requiredTargets}
               columnMap={columnMap}
               suggested={suggested}
+              invalidTargets={conflictingTargets}
               onChange={(next) => {
                 setColumnMap(next);
                 setStartError(null);
@@ -442,6 +451,16 @@ export function MappingScreen({
               Unknown columns: {unknownColumns.join(", ")}
             </div>
           ) : null}
+          {conflicts.map((conflict) => (
+            <p
+              key={conflict.column}
+              className="mt-3 text-xs text-bad"
+              role="alert"
+            >
+              {conflict.column} is mapped to {conflict.targets.join(" and ")};
+              each value needs its own column.
+            </p>
+          ))}
           {validation?.warnings.map((warning) => (
             <p key={warning} className="mt-3 text-xs text-warn">
               {warning}

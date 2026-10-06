@@ -73,6 +73,15 @@ class MappingValidateRequest(BaseModel):
     site_default: UUID | None = None
 
 
+class ColumnConflict(BaseModel):
+    """One source column mapped to more than one value target."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: str
+    targets: list[str]
+
+
 class MappingValidation(BaseModel):
     """The result of checking a mapping against its template and tax rules."""
 
@@ -81,10 +90,12 @@ class MappingValidation(BaseModel):
     ok: bool
     missing_required: list[str]
     unknown_columns: list[str]
+    conflicts: list[ColumnConflict]
     warnings: list[str]
 
 
 __all__ = [
+    "ColumnConflict",
     "ImportMappingCreate",
     "ImportMappingRead",
     "MappingValidateRequest",

@@ -44,6 +44,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    // A reset answers a stolen password, so it must sign the thief out too (#662).
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       await sendMail({ to: user.email, kind: "reset", url, subject: "Reset your APRON password", text: `Reset your password: ${url}` })
     },

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.auth.principal import Principal, current_principal
+from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
@@ -193,9 +194,9 @@ async def create_item(
 
 def _item_filter(q: str, category: str | None) -> ColumnElement[bool]:
     filters: list[ColumnElement[bool]] = []
-    if q:
-        pattern = f"%{q}%"
-        filters.append(CanonicalItem.name.ilike(pattern))
+    pattern = contains_pattern(q)
+    if pattern is not None:
+        filters.append(CanonicalItem.name.ilike(pattern, escape=LIKE_ESCAPE))
     if category is not None:
         filters.append(CanonicalItem.category == category)
     if not filters:

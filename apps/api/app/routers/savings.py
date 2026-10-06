@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.tenant import tenant_session
@@ -28,6 +29,12 @@ class SavingsDimension(StrEnum):
     MONTH = "month"
 
 
+# The period picker can send any month; outside these bounds the exclusive upper
+# bound overflowed into a 500 (#608).
+PeriodDate = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 12, 31))]
+_PERIOD_BOUNDS = "A date from 2000-01-01 to 2100-12-31, inclusive."
+
+
 def _period(
     period_from: date | None,
     period_to: date | None,
@@ -42,8 +49,10 @@ def _period(
 @router.get("/summary", response_model=SavingsSummary)
 async def get_savings_summary(
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    period_from: Annotated[date | None, Query(alias="from")] = None,
-    period_to: Annotated[date | None, Query(alias="to")] = None,
+    period_from: Annotated[
+        PeriodDate | None, Query(alias="from", description=_PERIOD_BOUNDS)
+    ] = None,
+    period_to: Annotated[PeriodDate | None, Query(alias="to", description=_PERIOD_BOUNDS)] = None,
 ) -> SavingsSummary:
     """Return identified, asked, agreed, and realized funnel amounts."""
 
@@ -59,8 +68,10 @@ async def get_savings_summary(
 async def get_savings_breakdown(
     dimension: SavingsDimension,
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    period_from: Annotated[date | None, Query(alias="from")] = None,
-    period_to: Annotated[date | None, Query(alias="to")] = None,
+    period_from: Annotated[
+        PeriodDate | None, Query(alias="from", description=_PERIOD_BOUNDS)
+    ] = None,
+    period_to: Annotated[PeriodDate | None, Query(alias="to", description=_PERIOD_BOUNDS)] = None,
 ) -> SavingsByResponse:
     """Group each stage by supplier, item, or its own stage month."""
 

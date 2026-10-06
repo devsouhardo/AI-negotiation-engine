@@ -77,7 +77,8 @@ class OpportunityPage(BaseModel):
 
 
 class OpportunityDismiss(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Stripped before min_length, so a blank reason cannot overwrite a real one (#631).
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     reason: str = Field(min_length=1)
 

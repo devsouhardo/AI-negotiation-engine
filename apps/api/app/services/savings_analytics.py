@@ -63,9 +63,10 @@ def _period_bounds(
     """Turn inclusive dates into UTC datetime bounds for timestamp columns."""
 
     lower = None if period_from is None else datetime.combine(period_from, time.min, tzinfo=UTC)
+    # date.max has no next day; it bounds nothing.
     upper = (
         None
-        if period_to is None
+        if period_to is None or period_to == date.max
         else datetime.combine(period_to + timedelta(days=1), time.min, tzinfo=UTC)
     )
     return lower, upper

@@ -18,8 +18,9 @@ function MappingHarness({
   suggested = false,
 }: HarnessProps): ReactElement {
   const [columnMap, setColumnMap] = useState(initialMap);
-  const [taxConvention, setTaxConvention] =
-    useState<TaxConvention | null>(initialTax);
+  const [taxConvention, setTaxConvention] = useState<TaxConvention | null>(
+    initialTax,
+  );
   const requiredTargets = new Set(["supplier_name", "unit_price"]);
   const ready =
     taxConvention !== null &&
@@ -58,6 +59,28 @@ describe("mapping controls", () => {
       target: { value: "Rate" },
     });
     expect(start).toBeEnabled();
+  });
+
+  it("marks both targets of a shared value column invalid", () => {
+    render(
+      <ColumnMapper
+        columns={["Qty", "Rate"]}
+        targets={["quantity", "unit_price"]}
+        requiredTargets={["quantity", "unit_price"]}
+        columnMap={{ quantity: "Qty", unit_price: "Qty" }}
+        invalidTargets={new Set(["quantity", "unit_price"])}
+        onChange={() => undefined}
+      />,
+    );
+
+    expect(screen.getByLabelText("Map quantity")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByLabelText("Map unit_price")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
   });
 
   it("tax convention must be chosen explicitly", () => {

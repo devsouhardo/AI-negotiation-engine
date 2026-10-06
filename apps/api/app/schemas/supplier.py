@@ -2,9 +2,10 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from app.models.supplier import ContactSource
 from app.schemas.base import NulFreeModel
@@ -13,12 +14,24 @@ from app.schemas.base import NulFreeModel
 SUPPLIER_NAME_MAX = 200
 
 
+def _collapse_whitespace(value: object) -> object:
+    """Trim a name and collapse inner whitespace, so lists and drafts show it cleanly (#606)."""
+
+    return " ".join(value.split()) if isinstance(value, str) else value
+
+
+# Collapsed before the length check, so an all-blank name is the usual 422.
+SupplierName = Annotated[
+    str, BeforeValidator(_collapse_whitespace), Field(min_length=1, max_length=SUPPLIER_NAME_MAX)
+]
+
+
 class SupplierCreate(NulFreeModel):
     """Fields accepted when creating a supplier."""
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=SUPPLIER_NAME_MAX)
+    name: SupplierName
     do_not_cite: bool = True
     notes: str | None = None
 
@@ -28,7 +41,7 @@ class SupplierPatch(NulFreeModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str | None = Field(default=None, min_length=1, max_length=SUPPLIER_NAME_MAX)
+    name: SupplierName | None = None
     notes: str | None = None
     do_not_cite: bool | None = None
 
