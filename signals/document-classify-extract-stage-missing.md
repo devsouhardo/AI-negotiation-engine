@@ -4,7 +4,7 @@ category: observation
 frequency: 1
 sources: [issue-291]
 domain: [documents-and-mapping, quote-comparison, savings-analytics]
-status: resolved
+status: closed
 ---
 
 `DocumentStatus.CLASSIFIED` and `DocumentStatus.EXTRACTED` are defined in

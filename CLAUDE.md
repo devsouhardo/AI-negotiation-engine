@@ -84,4 +84,4 @@ Reuse before creating: start with `signal` and `doc`; add a kind only when it ha
 
 `LOG.md`: global feed; append one entry right before the commit or PR that ships a run (`## YYYY-MM-DD · title · #tags`, then `What:` and `Refs:`). Detail goes in each artifact's `## Timeline`.
 
-Kinds (now): signal, doc. Loops (now): none yet; run `/new-loop` to create the first.
+Kinds (now): signal, doc. Loops (now): one folder per loop under `loops/`; check their `status:` before starting work, and run `/new-loop` only for a new workstream.

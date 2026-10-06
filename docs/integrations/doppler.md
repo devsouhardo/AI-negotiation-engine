@@ -1,6 +1,6 @@
 # Doppler
 
-Workplace `ledgercross-team`, project `apron`, two configs in use: `dev` and `prd` (plus the personal branch `dev_personal` for local overrides; `stg` exists but nothing reads it, there is no staging stack). Doppler is the only place secret values live. The repo holds names; Dokploy receives `prd` through Doppler's vault provider; GitHub Actions receives `dev` through a Doppler config sync into repository secrets and `prd` through a service token at deploy time. Every key in `prd` also exists in `dev` with a local value; `dev` additionally carries the e2e dummy accounts for every role and the test database URLs. The web image is static and takes only public `VITE_` build args.
+Workplace `ledgercross-team`, project `apron`, two configs in use: `dev` and `prd` (plus the personal branch `dev_personal` for local overrides; `stg` exists but nothing reads it, there is no staging stack). Doppler is the only place secret values live. The repo holds names; Dokploy receives `prd` through Doppler's vault provider; GitHub Actions receives `dev` through a Doppler config sync into repository secrets and `prd` through a service token at deploy time. Every key in `prd` should also exist in `dev` with a local value (current exceptions are listed under Sandbox until delivery); `dev` additionally carries the e2e dummy accounts for every role and the test database URLs. The web image is static and takes only public `VITE_` build args.
 
 ## Layout
 
@@ -10,7 +10,19 @@ Workplace `ledgercross-team`, project `apron`, two configs in use: `dev` and `pr
 | `prd` | production | Dokploy production stack and web build args, the deploy workflow | Dokploy vault provider (service token `apron-dokploy`) and service token `github-prd` (repository secret `DOPPLER_TOKEN_PRODUCTION`) |
 | `stg` | unused | nothing; kept only so the config history stays | none needed; `DOPPLER_TOKEN_STAGING` and the `github-stg` and `gha-deploy-staging` tokens are dead weight |
 
-Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in `dev` and `prd`. Values that are ours to generate (`INBOUND_EMAIL_HMAC_SECRET`, `TOKEN_ENCRYPTION_KEY`, `METRICS_TOKEN`, and the matching `E2E_INGEST_HMAC_SECRET`) were generated per config and never shared across environments. Third-party keys are blank until the owning issue fills them; the settings module fails startup on a blank required value, which is the intended signal.
+Every variable named in `docs/ENGINEERING.md` and `e2e/README.md` exists in `dev` and `prd`. Values that are ours to generate (`INBOUND_EMAIL_HMAC_SECRET`, `METRICS_TOKEN`, and the matching `E2E_INGEST_HMAC_SECRET`) were generated per config and never shared across environments. Third-party keys are blank until the owning issue fills them; the settings module fails startup on a blank required value, which is the intended signal.
+
+## Sandbox until delivery
+
+Until the project is handed over, every third-party key in `dev` and `prd` points at our own development or sandbox accounts: Vertex AI project `apron-508204`, our Resend account, the Nylas Sandbox application, our Cloudflare R2 and Email Routing, our Dokploy. At delivery the client replaces those values with their paid accounts in `prd` only; no code changes. Each key carries a Doppler note saying which kind it is:
+
+| Note | Meaning |
+|---|---|
+| `[SWAP AT DELIVERY]` | a third-party account or a domain-bound value: the client sets their own |
+| `[REGENERATE AT DELIVERY]` | a secret we generated: regenerate it so nothing we held stays valid |
+| `[UNUSED, PENDING REMOVAL]` | no code reads it; delete once confirmed |
+
+Known gaps as of 2026-10-06 (issue #659 tracks them, with the one-command integration check to run before and after the swap): `NYLAS_*` exist only in `prd`; `DIGEST_FROM` is blank in `dev`, so the digest cannot send locally; `SENTRY_DSN` is blank everywhere (#658); `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` are unused. Four non-Doppler values are also bound to our accounts: `infra/email-worker/wrangler.toml` (`INGEST_DOMAIN`), `infra/r2-cors.json`, the GHCR owner in `infra/dokploy/compose.yml` and `deploy.yml`, and the IT guide links on `/setup/email`.
 
 ## Filling values
 

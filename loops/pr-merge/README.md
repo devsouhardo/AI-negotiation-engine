@@ -25,8 +25,8 @@ Idle: no open PRs after the 2026-10-04 run.
 
 ## Backlog
 - [ ] PR titles: `check_pr_title.py` wants a lowercase subject, so an issue title like `fix(api): POST /...` cannot be copied verbatim; the issue templates or the lint should agree.
-- [ ] Flaky `tests/api/test_retention.py::test_audit_row_per_purge`: zips unordered audit rows with documents (failed once on #571, passed on rerun).
-- [ ] Consider branch protection on `main` with the `ci` job required, so the gate is not only this loop's discipline.
+- [ ] Flaky `tests/api/test_retention.py::test_audit_row_per_purge`: zips unordered audit rows with documents (failed once on #571, passed on rerun). Filed #591.
+- [ ] Consider branch protection on `main` with the `ci` job required, so the gate is not only this loop's discipline. Needs GitHub Pro on this private repo: #593 (needs-decision).
 
 ## Evidence & analysis
 None yet.
@@ -34,3 +34,4 @@ None yet.
 ## Timeline
 2026-10-04 | test run: no open PRs yet (the three agents are still working), so a dry run. `main` CI green on 99596ef, in progress on 017c37d; no branch protection on `main` (API 404); squash, merge and rebase allowed, auto delete-branch off. Gate and merge order written into Rules.
 2026-10-04 | run: merged #569 (#565), #571 (#564), #570 (#567), squash, each green on its exact head. #571 title failed the lowercase-subject lint (renamed) and hit the retention flake once; #571 and #570 each rebased after the previous merge (LOG.md conflicts only, single alembic head kept).
+2026-10-06 | sync (dogfood loop): backlog checked against GitHub; flaky retention test filed as #591, branch protection as #593.

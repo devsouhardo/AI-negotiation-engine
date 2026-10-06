@@ -1,8 +1,8 @@
 ---
 kind: signal
 category: friction
-frequency: 3
-sources: ["#270", "PR #507 (ReviewTable.tsx)", "PR #429 (ApprovalsTable.tsx)"]
+frequency: 4
+sources: ["#270", "PR #507 (ReviewTable.tsx)", "PR #429 (ApprovalsTable.tsx)", "#589"]
 domain: [issue-runner]
 status: triaged
 ---
@@ -45,3 +45,4 @@ three components as more screens copy the pattern forward.
 
 ## Timeline
 2026-09-27 | Found and verified while independently reviewing #270's overview dashboard PR (coordinator review, issue-runner loop run dispatching #270/#508 via codex workers). Not fixed in #270's PR: out of its stated ownership (`apps/web/src/components/overview/**` only), and fixing only the new copy would make it inconsistent with the two already-merged, unchanged copies. Filed here instead per this loop's own "adjacent work becomes a new issue, not a bigger PR" rule.
+2026-10-06 | dogfood loop, real browser as the buyer: every Overview "Needs you" review row and every Recent AI activity row opens "Page not found" (`/documents/<id>`), the approval row opens "Not found" (`/negotiations/<message id>`). Four copies of the switch now (NeedsYou has two). Filed #589.

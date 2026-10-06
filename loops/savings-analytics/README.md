@@ -1,7 +1,7 @@
 ---
 kind: domain
 domain: savings-analytics
-status: active
+status: archived
 goal: Ship every issue under Epic #142 (Savings, recommendation and adoption) from docs/roadmaps/sou-hardo.md and plan/issues.yaml, one PR per issue.
 cadence: manual
 ---
@@ -22,7 +22,7 @@ Confirmed the cross-machine lesson this run reinforced: dispatching two parallel
 
 ## Backlog
 - [x] #266 feat(api): savings analytics API (four stages, by supplier, by item, by month) — merged PR #451 (run_9e2709a386a8 / task_ab6d3495ba75 / ctx_55b49b040d9c, codex)
-- [ ] #269 (jabir02's, layer 12) unblocks now that #266 is closed — not this loop's issue, tracked here only as the downstream dependency
+- [x] #269 (jabir02's, layer 12, merged as PR #454) unblocks now that #266 is closed — not this loop's issue, tracked here only as the downstream dependency
 
 ## Evidence & analysis
 
@@ -31,3 +31,4 @@ Confirmed the cross-machine lesson this run reinforced: dispatching two parallel
 ## Timeline
 2026-09-21 | test run: scaffolded loop for Epic #142; dispatched #266 to a codex worker via orchestration, in parallel with negotiation-copilot's #254 (see Current focus for the redispatch note).
 2026-09-21 | #266 merged as PR #451 after two coordinator-side fixes (stale web API types, worker's own LOG.md entry stripped) and independent re-verification that the worker's self-reported test failures were shared-stack pollution, not a real defect. Issue closed.
+2026-10-06 | sync (dogfood loop): backlog checked against GitHub; #269 closed and Epic #142 closed; archived.

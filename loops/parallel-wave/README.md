@@ -19,13 +19,15 @@ Differs from `issue-runner` (one issue per run): this loop's unit is the wave, a
 - The coordinator reviews every diff and reruns Verify before opening the PR. The coordinator does not merge: an opened PR is the deliverable (user instruction, 2026-09-30).
 
 ## Current focus
+No wave in flight. Every wave 1 PR has merged and wave 2's #479 shipped; #294 is the only open item. History follows.
+
 Wave 1 (2026-09-30) is complete: six PRs open, none merged (by instruction): #540 (#488), #541 (#539), #544 (#503), #545 (#504), #546 (#267), #547 (#508, stacked on #541). Nothing can go green until GitHub Actions starts runs again (every run is `startup_failure` since 2026-09-27). Next: wave 2 (#479) after #503 and #504 merge.
 
 ## Backlog
-- [ ] Retarget #547 to `main` once #541 merges.
-- [ ] Wave 2: #479 (fixme-count check, required e2e job) once #503 and #504 merge; clear the stale fixmes tagged #477, #245, #270 in the same PR.
+- [x] Retarget #547 to `main` once #541 merges (both merged).
+- [x] Wave 2: #479 (fixme-count check, required e2e job) once #503 and #504 merge; clear the stale fixmes tagged #477, #245, #270 in the same PR.
 - [ ] Then #294 (gates), which needs staging.
-- [ ] #542 (embed model id literal plus lint), #543 (miniflare overrides) from wave 1.
+- [x] #542 (embed model id literal plus lint), #543 (miniflare overrides) from wave 1 (both closed).
 - [ ] Worker brief: tell workers pnpm lives in mise node (`pnpm@10.15.0`) and to send heartbeats; both were missed in wave 1.
 - [ ] Worker brief: per-worker test DB needs DATABASE_URL_TEST and _MIGRATE with `doppler run --preserve-env`; workers waiting on a grant must ack each delivery as they process it, and the coordinator sends grants by message and terminal prompt.
 
@@ -51,3 +53,4 @@ Conflict triage for wave 1: #503 and #504 both touch `apps/web`; #504 owns `AppS
 2026-09-30 | #267 done; coordinator reviewed the rule, weights, migration and route, re-ran 27 targeted tests, 1274 full, make check; PR opened with 5 review decisions (incumbent price, customised weights, evidence by reference, exclusivity scope, GET writes). #504 PR got its screenshots via the pr-evidence release.
 2026-09-30 | #508 done: spec picks the supplier and records classify, embed and extract cassettes (model redacted, 0 Doppler model ids in the diff). Coordinator re-ran the spec in replay on a fresh seed (2 passed, 0 CassetteMissing), PR #547 stacked on #541. Wave 1 closed: 6 PRs, 3 follow-up issues (#539 fixed in-wave, #542, #543), 0 merges.
 2026-09-30 | combined check: all six PR branches merge onto main with no conflicts; the merged api types.ts equals a fresh regeneration; check-web plus check-api pass; web 157 passed. Only #547 needs ordering (after #541).
+2026-10-06 | sync (dogfood loop): backlog checked against GitHub; #541, #547 merged; #479, #542, #543 closed.

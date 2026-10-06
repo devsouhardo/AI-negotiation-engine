@@ -480,3 +480,8 @@ Refs: docs/runbooks/onboard-tenant.md, docs/runbooks/offboard-tenant.md, docs/on
 ## 2026-10-07 · Dependency audit clean again · #infra #security
 What: vitest 3.2 to 4.1.11 in auth, web and the email worker (drops tinypool, fixes @vitest/mocker), source-map-js re-resolved to 1.2.2, wrangler 4.148.0, and one `sharp@<0.35.5` override because miniflare still pins sharp 0.35.4; three test files and the web Vite config adjusted for vitest 4.
 Refs: pnpm-workspace.yaml (updated), #677.
+
+## 2026-10-07 · dogfood loop created + first full pass · #ops #testing
+What: new loop that drives every e2e flow by hand in the T3 Code browser (local stack and, on request, production through the product's own onboarding), then files verified issues; first pass covered all 27 flows plus a production service and 4xx/5xx sweep and filed #588 to #675 (P0: #622, #671, #672). Also synced 15 stale loop READMEs and 7 signals with GitHub, labelled every Doppler key for delivery, and restored issue-runner's Timeline heading.
+Refs: loops/dogfood/README.md (new), docs/integrations/doppler.md (updated), CLAUDE.md (loops line), loops/*/README.md, signals/*.md.
+

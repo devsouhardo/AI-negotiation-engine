@@ -4,7 +4,7 @@ category: observation
 frequency: 3
 sources: ["https://github.com/ledgercross-team/APRON/pull/352", "https://github.com/ledgercross-team/APRON/issues/189", "https://github.com/ledgercross-team/APRON/pull/375", "https://github.com/ledgercross-team/APRON/commit/56b29ef", "https://github.com/ledgercross-team/APRON/issues/248"]
 domain: [issue-runner]
-status: resolved
+status: closed
 ---
 
 The Postgres role the API actually connects as, in both local dev and CI (`POSTGRES_USER: apron`, `.env.example`'s `DATABASE_URL`), is the database's own bootstrap superuser — `apron | Superuser, Create role, Create DB, Replication, Bypass RLS`. Postgres superusers unconditionally bypass row-level security, `FORCE ROW LEVEL SECURITY` included. That means every ordinary endpoint test in `apps/api/tests/api/` (not just the seed suite) has only ever "passed" because each test's own tenant is the sole tenant with rows present at query time — RLS itself has never actually been exercised for ordinary application traffic, only for the dedicated `tests/rls/probe.py` NOSUPERUSER role built for RLS-specific proof tests.

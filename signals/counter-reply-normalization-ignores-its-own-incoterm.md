@@ -2,9 +2,9 @@
 kind: signal
 category: observation
 frequency: 1
-sources: [issue-291]
+sources: [issue-291, "#588"]
 domain: [negotiation-copilot]
-status: open
+status: triaged
 ---
 
 `apps/api/app/jobs/classify_reply.py`'s `normalize_reply_price` lands a
@@ -41,3 +41,4 @@ illustrative arithmetic.
 2026-09-22 | #291's journey e2e spec hit this while proving the supplier-counter-to-agreed-savings step; verified the exact arithmetic against quote_line's stored tax_rate/freight_amount, left the real number in the spec, filed this for the rule's owner to confirm intent.
 2026-09-22 | Same bug blocked the final realized-savings step too: `app/services/realization.py`'s `apply()` requires an invoice's normalized price within 0.5% of the event's `agreed_price` (0.420, the landed figure classify_reply computed), so invoicing at the supplier's nominal 0.468 routed to review instead of realizing. Confirmed by reading `apply()`'s tolerance check and `app/rules/normalize.py`'s exclusive-tax/no-freight path for the invoice fixture (0.468 in, 0.468 out, no adjustment) -- not a second bug, the same one surfacing twice. Changed the invoice fixture to invoice at 0.420 to exercise the real match/apply path; did not touch realization.py or classify_reply.py (out of #291's ownership).
 2026-09-22 | Re-ran the journey on a clean database and corrected the documented savings result from 12,000 to 200. The agreed price remains 0.420; the clean seeded event uses 2,000 genuinely linked units, while #467 tracks restoring the intended 120,000 source-backed volume.
+2026-10-06 | dogfood loop: still live on main (2850040). The reply incoterm now wins over the reference, but `freight_amount`, `tax_included` and `tax_rate` are still the reference's and `_freight_per_unit` adds freight for any incoterm, so the DAP counter still lands at 0.420. Filed #588 (P1, false saving).
