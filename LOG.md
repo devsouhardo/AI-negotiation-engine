@@ -492,3 +492,7 @@ Refs: apps/api/app/schemas/base.py (updated), #630.
 ## 2026-10-07 · CI: docs-only lane and sharded e2e · #infra #ci
 What: A `changes` job routes docs-only PRs (docs/, loops/, signals/, plan/, .claude/, root markdown) to `lint` alone, which now also runs the two unit tests that read docs; every other job is skipped. `e2e (full)`, about 11 of CI's 13 minutes, runs as three Playwright shards. Batching CI across PRs is left for an owner decision.
 Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
+
+## 2026-10-07 · Only admins create a citable supplier · #api #bug
+What: `POST /suppliers` with `do_not_cite: false` is a 403 without `supplier.do_not_cite.write`, as PATCH already was.
+Refs: apps/api/app/routers/suppliers.py, #596.

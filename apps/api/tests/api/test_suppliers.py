@@ -211,6 +211,42 @@ async def test_patch_do_not_cite_requires_admin(
 
 
 @pytest.mark.asyncio
+async def test_buyer_cannot_create_supplier_with_do_not_cite_false(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "create-cite-buyer", TenantIds.first)
+
+    response = await client.post(
+        "/suppliers",
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+        json={"name": "Apex Packaging", "do_not_cite": False},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["type"] == "forbidden"
+
+
+@pytest.mark.asyncio
+async def test_admin_can_create_supplier_with_do_not_cite_false(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "create-cite-admin", TenantIds.first)
+
+    response = await client.post(
+        "/suppliers",
+        headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id),
+        json={"name": "Apex Packaging", "do_not_cite": False},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["do_not_cite"] is False
+
+
+@pytest.mark.asyncio
 async def test_patch_score_rejected_422(
     client: httpx.AsyncClient,
     db: AsyncSession,
