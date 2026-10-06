@@ -492,3 +492,7 @@ Refs: apps/api/app/schemas/base.py (updated), #630.
 ## 2026-10-07 · CI: docs-only lane and sharded e2e · #infra #ci
 What: A `changes` job routes docs-only PRs (docs/, loops/, signals/, plan/, .claude/, root markdown) to `lint` alone, which now also runs the two unit tests that read docs; every other job is skipped. `e2e (full)`, about 11 of CI's 13 minutes, runs as three Playwright shards. Batching CI across PRs is left for an owner decision.
 Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
+
+## 2026-10-07 · Digest opportunity links open the opportunity · #api #bug
+What: Digest opportunity URLs use the web route `/opportunities?id=<id>` instead of a path no route serves, checked against `routeTree.gen.ts`.
+Refs: apps/api/app/services/digest.py, apps/api/tests/api/test_digest.py, #609.

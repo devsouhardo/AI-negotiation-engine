@@ -129,7 +129,8 @@ async def _top_opportunities(
                 identified_savings=opportunity.identified_savings or Decimal(0),
                 currency=opportunity.currency,
                 evidence=chain[-1].quoted_text if chain else "",
-                url=f"{base_url}/opportunities/{opportunity.id}",
+                # The web opens one opportunity through the list route (#609).
+                url=f"{base_url}/opportunities?id={opportunity.id}",
             )
         )
     return result
