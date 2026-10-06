@@ -520,3 +520,12 @@ Refs: apps/api/app/db/like.py (new), apps/api/app/routers/items.py, apps/api/app
 ## 2026-10-07 · Only an open opportunity can be dismissed · #api #bug
 What: Dismissing a non-open opportunity is a 409 `opportunity_not_open`, the dismiss reason is stripped before its length check, and `can_negotiate` is false for every status but open.
 Refs: apps/api/app/routers/opportunities.py, apps/api/app/schemas/opportunity.py, #631.
+## 2026-10-07 · Web CSP allows the storage origin for uploads · #infra #bug
+What: The web image adds `STORAGE_ENDPOINT`'s origin to CSP `connect-src` (an existing prd value, now a web build arg) and fails to build without it; CI's web-image job asserts the rendered header, and the deploy smoke job compares the live header with `STORAGE_ENDPOINT`. Production keeps blocking uploads until the next deploy.
+Refs: infra/web.Dockerfile, infra/dokploy/web.compose.yml, .github/workflows/ci.yml, .github/workflows/deploy.yml, docs/runbooks/web-deploy.md (updated), #671.
+## 2026-10-07 · Non-positive prices are never comparable · #api #bug
+What: A goods quote line priced at or below zero is a 422 (discount lines keep negative prices), price observations need a positive price, normalize returns `non_positive_price` for a non-positive price or landed price, compare blocks one, and a migration marks existing non-positive normalized rows unresolved.
+Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/app/schemas/quote.py, apps/api/app/migrations/versions/20261007_0622_unresolve_non_positive_prices.py (new), #622.
+## 2026-10-07 · Unmapped price observations list without a 500 · #api #bug
+What: `PriceObservationOut.canonical_item_id` is nullable like its column, the contract fuzz tenant carries an unmapped observation so lists are fuzzed with one, and the 0199 downgrade deletes unmapped rows before restoring NOT NULL instead of failing.
+Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_openapi_fuzz.py, apps/api/app/migrations/versions/20260914_0199_import_run.py, apps/web/src/api/types.ts (updated), #673.

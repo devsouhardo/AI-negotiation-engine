@@ -5594,11 +5594,8 @@ export interface components {
      * @description A persisted price observation.
      */
     PriceObservationOut: {
-      /**
-       * Canonical Item Id
-       * Format: uuid
-       */
-      canonical_item_id: string;
+      /** Canonical Item Id */
+      canonical_item_id: string | null;
       /**
        * Created At
        * Format: date-time

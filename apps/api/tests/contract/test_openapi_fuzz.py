@@ -4,22 +4,27 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import schemathesis
 from app.db.engine import _async_database_url
 from app.db.session import get_session
+from app.db.tenant import with_tenant
 from app.main import app as contract_app
 from app.middleware import limits
+from app.models.price_observation import PriceObservation
+from app.models.supplier import Supplier
 from app.openapi_extras import declare_problem_details_responses
 from app.seed.harbor_fresh import seed_tenant
 from hypothesis import HealthCheck, settings
 from hypothesis.database import DirectoryBasedExampleDatabase
 from schemathesis.python.asgi import ASGIApp, ASGIClient, get_client
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -116,6 +121,33 @@ def before_call(
     case.headers["X-Ingest-Signature"] = f"sha256={signature}"
 
 
+async def _add_unmapped_observation(session: AsyncSession, tenant_id: UUID) -> None:
+    """Imports land before item matching, so lists must render a row with no canonical item.
+
+    The seed links every observation; without this row the fuzzer never saw the
+    500 in #673.
+    """
+
+    async with with_tenant(session, tenant_id):
+        supplier_id = await session.scalar(
+            select(Supplier.id).where(Supplier.tenant_id == tenant_id).limit(1)
+        )
+        assert supplier_id is not None
+        session.add(
+            PriceObservation.new(
+                tenant_id=tenant_id,
+                canonical_item_id=None,
+                supplier_id=supplier_id,
+                source_type="csv",
+                source_id=uuid4(),
+                observed_at=datetime(2026, 9, 10, tzinfo=UTC),
+                quoted_price=Decimal("48.00"),
+                quoted_unit="box",
+                currency="USD",
+            )
+        )
+
+
 @pytest.fixture(scope="session")
 async def seeded_contract_tenant(engine: AsyncEngine, settings: Settings) -> AsyncIterator[Tenant]:
     """Create one committed Harbor Fresh Foods tenant per test process for the fuzz run."""
@@ -130,6 +162,7 @@ async def seeded_contract_tenant(engine: AsyncEngine, settings: Settings) -> Asy
             async with migrate_engine.connect() as lock:
                 await lock.execute(text("SELECT pg_advisory_lock(292)"))
                 result = await seed_tenant(slug, session=session)
+            await _add_unmapped_observation(session, result.tenant.id)
             yield result.tenant
     finally:
         await migrate_engine.dispose()
