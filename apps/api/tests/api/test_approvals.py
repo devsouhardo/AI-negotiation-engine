@@ -524,8 +524,12 @@ async def test_reject_returns_to_draft_with_reason(
     assert await _negotiation_state(db, tenant, negotiation.id) == NegotiationState.ASK_DRAFTED
 
 
+@pytest.mark.parametrize("reason", ["", "   "], ids=["empty", "blank"])
 async def test_reject_requires_reason(
-    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    reason: str,
 ) -> None:
     tenant = await _tenant(db, "reject-reason-required")
     owner_id = await _owner_user_id(client, tenant, auth_headers)
@@ -542,7 +546,7 @@ async def test_reject_requires_reason(
     reject = await client.post(
         f"/approvals/{body['id']}/reject",
         headers=auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id),
-        json={"reason": ""},
+        json={"reason": reason},
     )
 
     assert reject.status_code == 422

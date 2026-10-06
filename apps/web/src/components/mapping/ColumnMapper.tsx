@@ -8,6 +8,8 @@ export type ColumnMapperProps = {
   requiredTargets: ReadonlySet<string> | readonly string[];
   columnMap: ColumnMap;
   suggested?: boolean;
+  /** Targets the API rejected, e.g. two value targets sharing one column. */
+  invalidTargets?: ReadonlySet<string>;
   onChange: (columnMap: Record<string, string>) => void;
 };
 
@@ -17,15 +19,21 @@ export function ColumnMapper({
   requiredTargets,
   columnMap,
   suggested = false,
+  invalidTargets,
   onChange,
 }: ColumnMapperProps): ReactElement {
-  const handleChange = (target: string, event: ChangeEvent<HTMLSelectElement>): void => {
+  const handleChange = (
+    target: string,
+    event: ChangeEvent<HTMLSelectElement>,
+  ): void => {
     const source = event.currentTarget.value;
     const next = { ...columnMap };
     if (source === "") {
       onChange(
         Object.fromEntries(
-          Object.entries(next).filter(([mappedTarget]) => mappedTarget !== target),
+          Object.entries(next).filter(
+            ([mappedTarget]) => mappedTarget !== target,
+          ),
         ),
       );
     } else {
@@ -45,11 +53,7 @@ export function ColumnMapper({
         ) : null}
       </div>
       {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
-      <div
-        className="overflow-x-auto"
-        tabIndex={0}
-        aria-label="Column mapping"
-      >
+      <div className="overflow-x-auto" tabIndex={0} aria-label="Column mapping">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-line text-[10px] uppercase tracking-wide text-mut">
@@ -68,10 +72,15 @@ export function ColumnMapper({
                   ? requiredTargets.has(target)
                   : requiredTargets.includes(target);
               return (
-                <tr key={target} className="border-b border-line last:border-b-0">
+                <tr
+                  key={target}
+                  className="border-b border-line last:border-b-0"
+                >
                   <th scope="row" className="px-2 py-2 font-medium">
                     <span>{target}</span>
-                    {required ? <span className="ml-1 text-warn">required</span> : null}
+                    {required ? (
+                      <span className="ml-1 text-warn">required</span>
+                    ) : null}
                   </th>
                   <td className="px-2 py-2">
                     <label className="sr-only" htmlFor={`map-${target}`}>
@@ -81,10 +90,17 @@ export function ColumnMapper({
                       id={`map-${target}`}
                       aria-label={`Map ${target}`}
                       value={columnMap[target] ?? ""}
+                      aria-invalid={
+                        invalidTargets?.has(target) === true || undefined
+                      }
                       onChange={(event) => {
                         handleChange(target, event);
                       }}
-                      className="w-full min-w-48 border border-line bg-bg px-2 py-1 text-xs text-fg"
+                      className={`w-full min-w-48 border bg-bg px-2 py-1 text-xs text-fg ${
+                        invalidTargets?.has(target) === true
+                          ? "border-bad"
+                          : "border-line"
+                      }`}
                     >
                       <option value="">Not mapped</option>
                       {columns.map((column) => (

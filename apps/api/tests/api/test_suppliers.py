@@ -211,6 +211,62 @@ async def test_patch_do_not_cite_requires_admin(
 
 
 @pytest.mark.asyncio
+async def test_buyer_cannot_create_supplier_with_do_not_cite_false(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "create-cite-buyer", TenantIds.first)
+
+    response = await client.post(
+        "/suppliers",
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+        json={"name": "Apex Packaging", "do_not_cite": False},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["type"] == "forbidden"
+
+
+@pytest.mark.asyncio
+async def test_admin_can_create_supplier_with_do_not_cite_false(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "create-cite-admin", TenantIds.first)
+
+    response = await client.post(
+        "/suppliers",
+        headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id),
+        json={"name": "Apex Packaging", "do_not_cite": False},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["do_not_cite"] is False
+
+
+@pytest.mark.asyncio
+async def test_supplier_name_is_trimmed_on_create_and_update(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "trim-name", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    created = await client.post("/suppliers", headers=headers, json={"name": "  QA   Pad b1  "})
+    updated = await client.patch(
+        f"/suppliers/{created.json()['id']}", headers=headers, json={"name": " Renamed\tCo  "}
+    )
+    blank = await client.post("/suppliers", headers=headers, json={"name": "   "})
+
+    assert created.json()["name"] == "QA Pad b1"
+    assert updated.json()["name"] == "Renamed Co"
+    assert blank.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_patch_score_rejected_422(
     client: httpx.AsyncClient,
     db: AsyncSession,
@@ -331,3 +387,39 @@ COVERS = [
     "POST /suppliers",
     "POST /suppliers/{supplier_id}/contacts",
 ]
+
+
+async def _supplier_names(client: httpx.AsyncClient, headers: dict[str, str], q: str) -> list[str]:
+    response = await client.get("/suppliers", headers=headers, params={"q": q})
+    assert response.status_code == 200
+    return sorted(supplier["name"] for supplier in response.json()["items"])
+
+
+@pytest.mark.asyncio
+async def test_search_percent_is_literal(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "search-literal", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    await client.post("/suppliers", headers=headers, json={"name": "Apex Packaging"})
+    await client.post("/suppliers", headers=headers, json={"name": "100% Foods"})
+
+    assert await _supplier_names(client, headers, "%") == ["100% Foods"]
+    assert await _supplier_names(client, headers, "_") == []
+
+
+@pytest.mark.asyncio
+async def test_search_trims_whitespace(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "search-trim", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    await client.post("/suppliers", headers=headers, json={"name": "Apex Packaging"})
+    await client.post("/suppliers", headers=headers, json={"name": "Meridian Foods"})
+
+    assert await _supplier_names(client, headers, " apex ") == ["Apex Packaging"]
+    assert await _supplier_names(client, headers, "   ") == ["Apex Packaging", "Meridian Foods"]

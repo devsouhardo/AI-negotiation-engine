@@ -5,6 +5,7 @@ import type { components } from "@/api/types";
 
 import { CompareTable } from "./CompareTable";
 import { InputsTable } from "./InputsTable";
+import { TrapNote, deltaWords } from "./TrapNote";
 
 type Comparison = components["schemas"]["Comparison"];
 type CompareRow = components["schemas"]["CompareRow"];
@@ -139,6 +140,7 @@ const comparison: Comparison = {
   baseline_reason: null,
   rows: [apex, meridian, crestline, delta],
   best: meridian,
+  best_reason: null,
   inputs: [
     {
       label: "unit / pack",
@@ -185,12 +187,33 @@ describe("quote comparison", () => {
     expect(screen.getByTestId("best-row")).toHaveTextContent(
       "Meridian Supplies",
     );
-    expect(screen.getByTestId("best-landed-price")).toHaveTextContent(
-      "0.488",
-    );
+    expect(screen.getByTestId("best-landed-price")).toHaveTextContent("0.488");
     expect(screen.getByTestId("best-landed-price")).toHaveClass("text-ok");
     expect(screen.getByTestId("delta-Meridian Supplies")).toHaveTextContent(
       "-6.2%",
+    );
+  });
+
+  it("words the best delta by its sign", () => {
+    expect(deltaWords("-6.2")).toBe("6.2% below baseline");
+    expect(deltaWords("1.7")).toBe("1.7% above baseline");
+  });
+
+  it("says so when no comparable quote beats the baseline", () => {
+    render(
+      <TrapNote
+        comparison={{
+          ...comparison,
+          best: null,
+          best_reason: "no_cheaper_comparable_quote",
+          savings_per_year: null,
+        }}
+        normalized
+      />,
+    );
+
+    expect(screen.getByTestId("trap-note")).toHaveTextContent(
+      "No comparable quote lands below the baseline",
     );
   });
 

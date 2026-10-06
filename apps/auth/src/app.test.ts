@@ -17,6 +17,7 @@ process.env.RESEND_API_KEY = "re_test"
 
 const { createApp } = await import("./app.js")
 const { sendMail } = await import("./email.js")
+const { auth: appAuth } = await import("./auth.js")
 
 const deps = {
   handler: async () => new Response("auth", { status: 200 }),
@@ -90,5 +91,34 @@ describe("app", () => {
     const app = createApp({ ...deps, ping: async () => { pinged = true }, isProduction: true })
     expect((await app.request("/healthz")).status).toBe(200)
     expect(pinged).toBe(true)
+  })
+})
+
+describe("password reset", () => {
+  it("signs out every earlier session (#662)", async () => {
+    let resetToken = ""
+    // The library on the memory adapter, with the app's own reset policy.
+    const auth = betterAuth({
+      database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+      emailAndPassword: {
+        enabled: true,
+        revokeSessionsOnPasswordReset: appAuth.options.emailAndPassword?.revokeSessionsOnPasswordReset,
+        sendResetPassword: async ({ token }) => {
+          resetToken = token
+        },
+      },
+    })
+    const signUp = await auth.api.signUpEmail({
+      body: { email: "reset@b.test", password: "old-password-1", name: "Reset" },
+      asResponse: true,
+    })
+    const cookie = signUp.headers.get("set-cookie") ?? ""
+    const before = await auth.api.getSession({ headers: new Headers({ cookie }) })
+    expect(before?.user.email).toBe("reset@b.test")
+
+    await auth.api.requestPasswordReset({ body: { email: "reset@b.test", redirectTo: "/reset" } })
+    await auth.api.resetPassword({ body: { newPassword: "new-password-1", token: resetToken } })
+
+    expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull()
   })
 })

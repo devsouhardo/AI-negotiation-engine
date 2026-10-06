@@ -1,10 +1,13 @@
 """Weekly buyer digest (#268): build, render, job idempotency, skips, Resend."""
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import partial
+from pathlib import Path
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 import httpx
@@ -295,8 +298,26 @@ async def test_build_top_five_excludes_unverified(db: AsyncSession) -> None:
     ]
     assert digest.opportunities[0].evidence == "(0.52 - 0.45) x 120,000 = 18500 USD/yr"
     assert digest.opportunities[0].title == "Switch Nitrile gloves, medium to Meridian Supplies"
-    assert digest.opportunities[0].url.endswith(f"/opportunities/{digest.opportunities[0].id}")
+    assert digest.opportunities[0].url.endswith(f"/opportunities?id={digest.opportunities[0].id}")
     assert digest.subject == "5 opportunities worth 45,200.00 USD/yr · 1 approval waiting"
+
+
+_ROUTE_TREE = Path(__file__).parents[4] / "apps" / "web" / "src" / "routeTree.gen.ts"
+
+
+async def test_opportunity_url_matches_web_route(db: AsyncSession) -> None:
+    """Every digest opportunity link opens a real web route, not a not-found page (#609)."""
+
+    fixture = await _fixture(db, "routes")
+    async with with_tenant(db, fixture.tenant.id):
+        digest = await digest_service.build(db, fixture.user)
+
+    routes = set(re.findall(r"^  '(/[^']*)'", _ROUTE_TREE.read_text(), re.MULTILINE))
+    assert digest.opportunities
+    for row in digest.opportunities:
+        url = urlsplit(row.url)
+        assert url.path in routes
+        assert parse_qs(url.query) == {"id": [str(row.id)]}
 
 
 async def test_waiting_block_lists_pending_approval_and_counter(db: AsyncSession) -> None:

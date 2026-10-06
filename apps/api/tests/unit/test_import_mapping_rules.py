@@ -95,3 +95,33 @@ def test_column_not_in_document() -> None:
 
     assert validation.ok is False
     assert "Rate" in validation.unknown_columns
+
+
+def test_same_column_for_quantity_and_unit_price_is_invalid() -> None:
+    """Every imported line would carry its quantity as its unit price (#645)."""
+
+    validation = validate_mapping(
+        Template.PO,
+        {**_PO_MAPPED, "unit_price": "Qty"},
+        None,
+        TaxConvention.EXCLUSIVE,
+        currency_default="USD",
+    )
+
+    assert validation.ok is False
+    assert [(c.column, c.targets) for c in validation.conflicts] == [
+        ("Qty", ["quantity", "unit_price"])
+    ]
+
+
+def test_text_targets_may_share_a_column() -> None:
+    validation = validate_mapping(
+        Template.PO,
+        {**_PO_MAPPED, "supplier_sku": "Desc"},
+        None,
+        TaxConvention.EXCLUSIVE,
+        currency_default="USD",
+    )
+
+    assert validation.ok is True
+    assert validation.conflicts == []

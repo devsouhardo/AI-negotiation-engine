@@ -492,6 +492,34 @@ Refs: apps/api/app/schemas/base.py (updated), #630.
 ## 2026-10-07 · CI: docs-only lane and sharded e2e · #infra #ci
 What: A `changes` job routes docs-only PRs (docs/, loops/, signals/, plan/, .claude/, root markdown) to `lint` alone, which now also runs the two unit tests that read docs; every other job is skipped. `e2e (full)`, about 11 of CI's 13 minutes, runs as three Playwright shards. Batching CI across PRs is left for an owner decision.
 Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
+
+## 2026-10-07 · Only admins create a citable supplier · #api #bug
+What: `POST /suppliers` with `do_not_cite: false` is a 403 without `supplier.do_not_cite.write`, as PATCH already was.
+Refs: apps/api/app/routers/suppliers.py, #596.
+
+## 2026-10-07 · Savings period bounds and CORS on every 500 · #api #bug
+What: `/savings/summary` and `/savings/by` reject periods outside 2000-01-01..2100-12-31 with 422 instead of overflowing, and unhandled errors become the 500 problem inside CORSMiddleware, so the browser sees the error instead of "Network error".
+Refs: apps/api/app/handlers.py, apps/api/app/main.py, apps/api/app/routers/savings.py, #608.
+
+## 2026-10-07 · One column can no longer feed two import values · #api #bug
+What: An import mapping that sends one column to two value targets (quantity, unit_price, tax, currency, dates, units per pack) is not ok and lists the conflict; the map screen shows it on both selects.
+Refs: apps/api/app/services/import_mapping.py, apps/web/src/routes/documents.$id.map.tsx, #645.
+
+## 2026-10-07 · A password reset signs out every session · #security #bug
+What: Better Auth now runs with `revokeSessionsOnPasswordReset`, so completing a reset deletes every earlier session; a memory-adapter test reads the app config and proves the old session is gone.
+Refs: apps/auth/src/auth.ts, apps/auth/src/app.test.ts, #662.
+
+## 2026-10-07 · Supplier names are trimmed · #api #bug
+What: Supplier create and update trim the name and collapse inner whitespace before the length check, so a padded name is stored clean and an all-blank one is a 422.
+Refs: apps/api/app/schemas/supplier.py, #606.
+
+## 2026-10-07 · Item and supplier search are literal and trimmed · #api #bug
+What: A shared `contains_pattern` trims the search text and escapes `%`, `_` and `\`, and both routers use it with `ilike(..., escape=...)`, so `q=%` matches a percent sign and blank text lists everything.
+Refs: apps/api/app/db/like.py (new), apps/api/app/routers/items.py, apps/api/app/routers/suppliers.py, #617.
+
+## 2026-10-07 · Only an open opportunity can be dismissed · #api #bug
+What: Dismissing a non-open opportunity is a 409 `opportunity_not_open`, the dismiss reason is stripped before its length check, and `can_negotiate` is false for every status but open.
+Refs: apps/api/app/routers/opportunities.py, apps/api/app/schemas/opportunity.py, #631.
 ## 2026-10-07 · Web CSP allows the storage origin for uploads · #infra #bug
 What: The web image adds `STORAGE_ENDPOINT`'s origin to CSP `connect-src` (an existing prd value, now a web build arg) and fails to build without it; CI's web-image job asserts the rendered header, and the deploy smoke job compares the live header with `STORAGE_ENDPOINT`. Production keeps blocking uploads until the next deploy.
 Refs: infra/web.Dockerfile, infra/dokploy/web.compose.yml, .github/workflows/ci.yml, .github/workflows/deploy.yml, docs/runbooks/web-deploy.md (updated), #671.
@@ -501,3 +529,10 @@ Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/a
 ## 2026-10-07 · Unmapped price observations list without a 500 · #api #bug
 What: `PriceObservationOut.canonical_item_id` is nullable like its column, the contract fuzz tenant carries an unmapped observation so lists are fuzzed with one, and the 0199 downgrade deletes unmapped rows before restoring NOT NULL instead of failing.
 Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_openapi_fuzz.py, apps/api/app/migrations/versions/20260914_0199_import_run.py, apps/web/src/api/types.ts (updated), #673.
+## 2026-10-07 · Digest opportunity links open the opportunity · #api #bug
+What: Digest opportunity URLs use the web route `/opportunities?id=<id>` instead of a path no route serves, checked against `routeTree.gen.ts`.
+Refs: apps/api/app/services/digest.py, apps/api/tests/api/test_digest.py, #609.
+
+## 2026-10-07 · Compare never names a dearer quote best · #api #web #bug
+What: The best quote must land below the baseline, otherwise the comparison has no best, no saving and `best_reason: no_cheaper_comparable_quote`; the trap note words the delta by its sign and says when nothing is cheaper.
+Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapNote.tsx, #625.

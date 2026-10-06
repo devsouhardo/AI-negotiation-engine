@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.errors import AppError, ProblemDetails, Unauthenticated, problem_response
 from app.logging import get_logger, request_id_var
@@ -23,6 +24,52 @@ def _validation_errors(exc: RequestValidationError) -> list[FieldError]:
         error_type = raw_error.get("type", "value_error")
         errors.append(FieldError(loc=loc, msg=str(message), type=str(error_type)))
     return errors
+
+
+def _internal_error(exc: BaseException) -> JSONResponse:
+    """Log and report an unhandled exception and answer with an opaque 500 problem."""
+
+    get_logger().error("unhandled exception", exc_info=exc)
+    sentry_sdk.capture_exception(exc)
+    problem = ProblemDetails(
+        type="internal_error",
+        title="Internal server error",
+        status=500,
+        detail="Unexpected error",
+        instance=request_id_var.get(),
+    )
+    return problem_response(problem)
+
+
+class UnhandledErrorMiddleware:
+    """Answer an unhandled exception with the 500 problem inside the other middleware.
+
+    Starlette runs an ``Exception`` handler in ServerErrorMiddleware, outside every
+    user middleware, so that 500 reached the browser without CORS headers and the
+    web app could only say "Network error" (#608). Registered innermost, so the
+    response still passes CORS and gets its request id.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def track_start(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, track_start)
+        except Exception as exc:
+            if started:
+                raise
+            await _internal_error(exc)(scope, receive, send)
 
 
 def _problem_openapi(app: FastAPI) -> None:
@@ -115,17 +162,9 @@ def register_handlers(app: FastAPI) -> None:
         )
         return problem_response(problem, headers=exc.headers)
 
+    # Only errors raised by the middleware outside UnhandledErrorMiddleware land here.
     @app.exception_handler(Exception)
     async def handle_unhandled_exception(_: Request, exc: Exception) -> JSONResponse:
-        get_logger().error("unhandled exception", exc_info=True)
-        sentry_sdk.capture_exception(exc)
-        problem = ProblemDetails(
-            type="internal_error",
-            title="Internal server error",
-            status=500,
-            detail="Unexpected error",
-            instance=request_id_var.get(),
-        )
-        return problem_response(problem)
+        return _internal_error(exc)
 
     _problem_openapi(app)

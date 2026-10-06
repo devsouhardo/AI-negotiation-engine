@@ -448,3 +448,39 @@ COVERS = [
     "POST /packs/{pack_id}/confirm",
     "POST /suppliers",
 ]
+
+
+async def _item_names(client: httpx.AsyncClient, headers: dict[str, str], q: str) -> list[str]:
+    response = await client.get("/items", headers=headers, params={"q": q})
+    assert response.status_code == 200
+    return sorted(item["name"] for item in response.json()["items"])
+
+
+@pytest.mark.asyncio
+async def test_search_percent_is_literal(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "search-literal", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    await _item(client, headers, name="Nitrile gloves")
+    await _item(client, headers, name="Tape 50% recycled")
+
+    assert await _item_names(client, headers, "%") == ["Tape 50% recycled"]
+    assert await _item_names(client, headers, "_") == []
+
+
+@pytest.mark.asyncio
+async def test_search_trims_whitespace(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "search-trim", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    await _item(client, headers, name="Nitrile gloves")
+    await _item(client, headers, name="Paper towels")
+
+    assert await _item_names(client, headers, " gloves ") == ["Nitrile gloves"]
+    assert await _item_names(client, headers, "   ") == ["Nitrile gloves", "Paper towels"]

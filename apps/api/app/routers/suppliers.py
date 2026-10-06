@@ -10,11 +10,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.auth.permissions import Permission, has
 from app.auth.principal import Principal, current_principal
+from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.models.supplier import Supplier, SupplierContact
-from app.models.tenant import Role
 from app.rules.names import normalize_supplier_name
 from app.schemas.supplier import (
     ContactCreate,
@@ -31,14 +32,14 @@ router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
 
 def _supplier_search_filter(q: str) -> ColumnElement[bool]:
-    if not q:
+    pattern = contains_pattern(q)
+    if pattern is None:
         return true()
-    pattern = f"%{q}%"
     contact_match = select(SupplierContact.id).where(
         SupplierContact.supplier_id == Supplier.id,
-        SupplierContact.email.ilike(pattern),
+        SupplierContact.email.ilike(pattern, escape=LIKE_ESCAPE),
     )
-    return or_(Supplier.name.ilike(pattern), contact_match.exists())
+    return or_(Supplier.name.ilike(pattern, escape=LIKE_ESCAPE), contact_match.exists())
 
 
 async def _supplier_or_404(session: AsyncSession, supplier_id: UUID) -> Supplier:
@@ -158,6 +159,9 @@ async def create_supplier(
 ) -> Supplier:
     """Create a supplier and record the mutation in the audit log."""
 
+    # Citing a supplier is an admin decision on create too, not only on PATCH (#596).
+    if not payload.do_not_cite and not has(principal, Permission.SUPPLIER_DO_NOT_CITE_WRITE):
+        raise Forbidden("requires supplier.do_not_cite.write")
     normalized_name = normalize_supplier_name(payload.name)
     if not normalized_name:
         raise ValidationFailed("name must contain at least one letter or number")
@@ -215,7 +219,9 @@ async def patch_supplier(
     """Update editable supplier fields and record before/after snapshots."""
 
     supplier = await _supplier_or_404(session, supplier_id)
-    if "do_not_cite" in payload.model_fields_set and principal.role != Role.ADMIN:
+    if "do_not_cite" in payload.model_fields_set and not has(
+        principal, Permission.SUPPLIER_DO_NOT_CITE_WRITE
+    ):
         raise Forbidden("requires supplier.do_not_cite.write")
     before = snapshot(supplier)
     if "name" in payload.model_fields_set and payload.name is not None:
