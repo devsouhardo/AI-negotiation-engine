@@ -247,6 +247,26 @@ async def test_admin_can_create_supplier_with_do_not_cite_false(
 
 
 @pytest.mark.asyncio
+async def test_supplier_name_is_trimmed_on_create_and_update(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "trim-name", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    created = await client.post("/suppliers", headers=headers, json={"name": "  QA   Pad b1  "})
+    updated = await client.patch(
+        f"/suppliers/{created.json()['id']}", headers=headers, json={"name": " Renamed\tCo  "}
+    )
+    blank = await client.post("/suppliers", headers=headers, json={"name": "   "})
+
+    assert created.json()["name"] == "QA Pad b1"
+    assert updated.json()["name"] == "Renamed Co"
+    assert blank.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_patch_score_rejected_422(
     client: httpx.AsyncClient,
     db: AsyncSession,

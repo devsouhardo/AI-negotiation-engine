@@ -508,3 +508,7 @@ Refs: apps/api/app/services/import_mapping.py, apps/web/src/routes/documents.$id
 ## 2026-10-07 · A password reset signs out every session · #security #bug
 What: Better Auth now runs with `revokeSessionsOnPasswordReset`, so completing a reset deletes every earlier session; a memory-adapter test reads the app config and proves the old session is gone.
 Refs: apps/auth/src/auth.ts, apps/auth/src/app.test.ts, #662.
+
+## 2026-10-07 · Supplier names are trimmed · #api #bug
+What: Supplier create and update trim the name and collapse inner whitespace before the length check, so a padded name is stored clean and an all-blank one is a 422.
+Refs: apps/api/app/schemas/supplier.py, #606.
