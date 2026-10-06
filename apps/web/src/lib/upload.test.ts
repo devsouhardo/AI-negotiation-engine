@@ -18,6 +18,7 @@ const document: Document = {
   tenant_id: "22222222-2222-2222-2222-222222222222",
   storage_key: "t/22222222-2222-2222-2222-222222222222/doc/quote.pdf",
   filename: "quote.pdf",
+  display_name: "quote.pdf",
   mime: "application/pdf",
   size: file.size,
   sha256: "a".repeat(64),

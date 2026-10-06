@@ -551,3 +551,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · Retention audit test compares by key · #api #testing
 What: `test_audit_row_per_purge` matches each `document.raw_purged` row to its document by id instead of zipping two unordered lists.
 Refs: apps/api/tests/api/test_retention.py, #591.
+
+## 2026-10-07 · Emailed documents read as their subject · #api #web #bug
+What: Documents carry a `display_name` (an email's subject without Re/Fwd, else the filename) that the documents table shows, with the filename beneath, and the review queue's subject summary uses; `filename` itself stays, since the classifier's model input and cassettes use it.
+Refs: apps/api/app/rules/names.py, apps/api/app/routers/documents.py, apps/api/app/routers/review.py, #605.

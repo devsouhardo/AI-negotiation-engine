@@ -382,7 +382,8 @@ test.describe("edge cases", () => {
     test("offline mid-action holds the action and completes it when the network returns", async ({ buyer, buyerApi }) => {
       // The seed's quarantined lookalike invoice is an open review item; removing it is the action under test.
       const open = await buyerApi.json<Array<{ id: string; subject_summary: string | null }>>("GET", "/review?status=open");
-      const item = open.find((i) => i.subject_summary === "apex_pack_billing_invoice.eml");
+      // An emailed document reads as its subject in the queue (#605).
+      const item = open.find((i) => i.subject_summary === "Invoice from Apex Packaging");
       if (item === undefined) throw new Error("Seed review item for apex_pack_billing_invoice.eml was not found");
       const resolves: string[] = [];
       buyer.on("request", (request) => {
