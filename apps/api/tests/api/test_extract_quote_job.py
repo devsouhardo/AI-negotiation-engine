@@ -1,5 +1,6 @@
 """The extract job end to end (#225): verified lines land with spans, the rest goes to review."""
 
+import importlib
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -11,11 +12,11 @@ from app.ai.errors import ModelRefused
 from app.db.tenant import with_tenant
 from app.integrations.pdf import Page
 from app.jobs.extract_document import extract_document
-from app.models.document import Document, DocumentKind, DocumentStatus
+from app.models.document import Document, DocumentKind, DocumentStatus, set_status_and_audit
 from app.models.evidence import Evidence
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.quote import QuoteLine, SupplierQuote
-from app.models.review import ReviewItem
+from app.models.review import ReviewItem, ReviewKind
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.rules.names import normalize_supplier_name
@@ -25,7 +26,8 @@ from app.schemas.quote_extraction import (
     QuoteExtraction,
     SpanRef,
 )
-from sqlalchemy import select
+from app.services.review import route_to_review
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 GOLDEN = Path(__file__).parents[1] / "golden" / "extract_quote" / "cases"
@@ -322,15 +324,50 @@ async def test_invoice_persists_lines(db: AsyncSession, monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
-async def test_other_kinds_still_route_to_review(
+async def test_po_pdf_does_not_open_review_item(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Nothing to extract from a PO is not a human decision (#597)."""
+
     tenant, document = await _setup(db, "po", kind=DocumentKind.PO.value)
     _patch(monkeypatch, _FakeProvider(None))
     await _run(db, tenant, document)
-    assert document.status == DocumentStatus.REVIEW.value
-    [review] = await _rows(db, tenant, ReviewItem)
-    assert review.reason == "extractor_not_implemented"
+    assert document.status == DocumentStatus.CLASSIFIED.value
+    assert await _rows(db, tenant, ReviewItem) == []
+
+
+@pytest.mark.asyncio
+async def test_migration_dismisses_existing_nothing_to_extract_items(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dismiss = importlib.import_module(
+        "app.migrations.versions.20261007_0597_dismiss_nothing_to_extract"
+    )
+    tenant, document = await _setup(db, "backfill-597", kind=DocumentKind.PO.value)
+    async with with_tenant(db, tenant.id):
+        # What the extract stage left behind before #597.
+        await set_status_and_audit(
+            db, document, DocumentStatus.REVIEW, reason="extractor_not_implemented"
+        )
+        await route_to_review(
+            db,
+            kind=ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,
+            subject_type="document",
+            subject_id=document.id,
+            reason="extractor_not_implemented",
+        )
+        await db.flush()
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+
+    await db.execute(text(dismiss._DISMISS))
+
+    review_status = await db.scalar(
+        text("SELECT status FROM review_item WHERE subject_id = :id"), {"id": document.id}
+    )
+    document_status = await db.scalar(
+        text("SELECT status FROM document WHERE id = :id"), {"id": document.id}
+    )
+    assert (review_status, document_status) == ("dismissed", DocumentStatus.CLASSIFIED.value)
 
 
 COVERS: list[str] = []

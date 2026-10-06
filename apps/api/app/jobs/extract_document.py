@@ -191,7 +191,7 @@ async def extract_invoice_job(session: AsyncSession, payload: dict[str, object])
 
 @job("extract_document")
 async def extract_document(session: AsyncSession, payload: dict[str, object]) -> None:
-    """Pipeline entry: dispatch by kind; kinds without an extractor go to review."""
+    """Pipeline entry: dispatch by kind; a kind without an extractor just finishes."""
 
     document = await _document_to_extract(session, payload, "extract_document")
     if document is None:
@@ -228,7 +228,9 @@ async def extract_document(session: AsyncSession, payload: dict[str, object]) ->
             persist=quote_ingest.persist_invoice,
         )
         return
-    await _review(session, document, payload, "extractor_not_implemented")
+    # Nothing to extract from this kind (a PO, an "other" document): the stage is
+    # done, the document stays classified, and nobody is asked to review it (#597).
+    await finish_pipeline_stage(session, document, "extract", payload)
     await session.flush()
 
 

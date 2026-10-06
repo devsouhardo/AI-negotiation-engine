@@ -116,6 +116,7 @@ async def _real_pipeline_negotiation(
             state=NegotiationState.TARGET_SET,
             target_price=target_price,
         )
+        negotiation.reference_price = quoted_price
         db.add(negotiation)
         await db.flush()
     return negotiation, evidence.id
@@ -192,6 +193,7 @@ async def _negotiation(  # noqa: PLR0913 -- test setup helper mirrors negotiatio
     target_price: Decimal | None = Decimal("50"),
     walk_away_price: Decimal | None = None,
     supplier_score: Decimal | None = Decimal("80"),
+    reference_price: Decimal | None = Decimal("52"),
 ) -> Negotiation:
     async with with_tenant(db, tenant.id):
         supplier = Supplier.new(
@@ -211,6 +213,8 @@ async def _negotiation(  # noqa: PLR0913 -- test setup helper mirrors negotiatio
             target_price=target_price,
             walk_away_price=walk_away_price,
         )
+        # set_target stores the deterministic reference the tier is computed from (#627).
+        negotiation.reference_price = reference_price
         db.add(negotiation)
         await db.flush()
     return negotiation
@@ -413,13 +417,35 @@ async def test_submit_medium_auto_when_policy_does_not_require(
     assert body["status"] == "auto"
 
 
+@pytest.mark.asyncio
+async def test_tier_uses_negotiation_reference_price_not_claims(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """A draft citing the tax-inclusive 0.55 first must not make a 6.8% concession high (#627)."""
+
+    tenant = await _tenant(db, "tier-reference")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(
+        db,
+        tenant,
+        owner_id,
+        target_price=Decimal("0.455"),
+        reference_price=Decimal("0.488333"),
+    )
+    await _draft_message(db, negotiation, claims=_price_claims("0.55", target_price="0.455"))
+
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+
+    assert submitted.json()["risk_tier"] == "medium"
+
+
 @pytest.mark.gate
 async def test_high_requires_admin_buyer_403(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
     tenant = await _tenant(db, "high-buyer-403")
     owner_id = await _owner_user_id(client, tenant, auth_headers)
-    negotiation = await _negotiation(db, tenant, owner_id)
+    negotiation = await _negotiation(db, tenant, owner_id, reference_price=Decimal("100"))
     await _draft_message(
         db,
         negotiation,
@@ -446,7 +472,7 @@ async def test_requester_cannot_approve_own_high(
 ) -> None:
     tenant = await _tenant(db, "high-self")
     owner_id = await _owner_user_id(client, tenant, auth_headers)
-    negotiation = await _negotiation(db, tenant, owner_id)
+    negotiation = await _negotiation(db, tenant, owner_id, reference_price=Decimal("100"))
     await _draft_message(
         db,
         negotiation,
@@ -476,7 +502,7 @@ async def test_high_never_auto_even_when_policy_allows(
 ) -> None:
     tenant = await _tenant(db, "critical-never-auto")
     owner_id = await _owner_user_id(client, tenant, auth_headers)
-    negotiation = await _negotiation(db, tenant, owner_id)
+    negotiation = await _negotiation(db, tenant, owner_id, reference_price=Decimal("100"))
     await _draft_message(db, negotiation, claims=_price_claims("100"))
     admin_headers = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
     await client.put(

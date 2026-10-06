@@ -17,19 +17,12 @@ from app.integrations.tabular import parse as parse_tabular
 from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
 from app.jobs.registry import job
 from app.logging import get_logger
-from app.models.document import Document, DocumentStatus, set_status_and_audit
+from app.models.document import TABULAR_MIMES, Document, DocumentStatus, set_status_and_audit
 from app.models.review import ReviewKind
 from app.services.review import route_to_review
 
 _PDF_MIME = "application/pdf"
 _EMAIL_MIME = "message/rfc822"
-_TABULAR_MIMES = frozenset(
-    {
-        "text/csv",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.ms-excel",
-    }
-)
 
 
 class _HasOpenStream(Protocol):
@@ -159,7 +152,7 @@ async def parse_document(session: AsyncSession, payload: dict[str, object]) -> N
     storage = _storage()
     if document.mime == _PDF_MIME:
         await _parse_pdf(session, document, storage)
-    elif document.mime in _TABULAR_MIMES:
+    elif document.mime in TABULAR_MIMES:
         await _parse_tabular(session, document, storage)
     elif document.mime == _EMAIL_MIME:
         await _parse_email(session, document, storage)

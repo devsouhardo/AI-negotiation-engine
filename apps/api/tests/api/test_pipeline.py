@@ -381,3 +381,22 @@ async def test_pipeline_endpoint_reports_stage_status(
 COVERS = [
     "GET /documents/{document_id}/pipeline",
 ]
+
+
+@pytest.mark.parametrize(
+    ("mime", "expected"),
+    [("text/csv", None), ("application/pdf", "embed_document")],
+    ids=["csv", "pdf"],
+)
+def test_tabular_document_stops_after_classify(mime: str, expected: str | None) -> None:
+    """A CSV goes on through the mapping screen and import_tabular, not embed and extract (#597)."""
+
+    document = Document(
+        mime=mime,
+        source=DocumentSource.UPLOAD.value,
+        kind=DocumentKind.PO.value,
+        status=DocumentStatus.CLASSIFIED.value,
+        meta={},
+    )
+
+    assert next_stage(document) == expected

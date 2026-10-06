@@ -24,17 +24,10 @@ from app.integrations.storage import Storage, get_storage
 from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
 from app.jobs.registry import job
 from app.logging import get_logger
-from app.models.document import Document, DocumentChunk, DocumentStatus
+from app.models.document import TABULAR_MIMES, Document, DocumentChunk, DocumentStatus
 
 _PDF_MIME = "application/pdf"
 _EMAIL_MIME = "message/rfc822"
-_TABULAR_MIMES = frozenset(
-    {
-        "text/csv",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.ms-excel",
-    }
-)
 _EMBED_DIMS = 1024
 
 
@@ -55,7 +48,7 @@ def _read_bytes(storage: _HasOpenStream, key: str) -> bytes:
 async def pages_for_document(document: Document) -> list[Page]:
     """Return source text only for supported unstructured document types."""
 
-    if document.mime in _TABULAR_MIMES:
+    if document.mime in TABULAR_MIMES:
         return []
     if document.mime == _EMAIL_MIME:
         raw_text = document.meta.get("text")

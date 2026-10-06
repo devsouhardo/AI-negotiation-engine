@@ -2,7 +2,7 @@
 
 import hashlib
 from collections.abc import AsyncIterator
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from app.auth.principal import Principal
@@ -10,7 +10,15 @@ from app.config import Settings
 from app.db.base import uuid7
 from app.db.engine import _async_database_url
 from app.db.tenant import with_tenant
-from app.jobs.pipeline import QuarantinedDocument, ensure_not_quarantined
+from app.integrations.email_parse import ParsedEmail, Sender, store_parsed
+from app.jobs.pipeline import (
+    QuarantinedDocument,
+    begin_pipeline_stage,
+    ensure_not_quarantined,
+    finish_pipeline_stage,
+    start_pipeline,
+    verify_sender_job,
+)
 from app.models.agent import AgentRun
 from app.models.document import Document, DocumentKind, DocumentSource, DocumentStatus
 from app.models.job import Job
@@ -172,15 +180,14 @@ async def test_verified_sender_sets_supplier_and_continues(
         assert doc.sender_status == "verified"
         assert doc.supplier_id == meridian.id
 
-        # One classify_document job enqueued
+        # Classification is the pipeline's next stage, not enqueued here too (#595).
         job = await session.scalar(
             select(Job).where(
                 Job.tenant_id == tenant.id,
                 Job.idempotency_key == f"classify_document:{doc.id}",
             )
         )
-        assert job is not None
-        assert job.name == "classify_document"
+        assert job is None
 
 
 async def test_extract_stage_refuses_quarantined() -> None:
@@ -266,6 +273,68 @@ async def test_mark_trusted_resolution_reprocesses(
         )
         assert job is not None
         assert job.name == "parse_document"
+
+
+async def _jobs(session: AsyncSession, name: str, document_id: UUID) -> list[Job]:
+    return list(
+        (
+            await session.scalars(
+                select(Job).where(
+                    Job.name == name, Job.payload["document_id"].astext == str(document_id)
+                )
+            )
+        ).all()
+    )
+
+
+async def test_email_enqueues_one_sender_check_and_one_classify(
+    seeded_tenant: tuple[AsyncSession, Tenant],
+) -> None:
+    """One email, one sender check and one classification, not two of each (#595)."""
+
+    session, tenant = seeded_tenant
+    async with with_tenant(session, tenant.id):
+        doc_id = uuid7()
+        doc = Document(
+            id=doc_id,
+            tenant_id=tenant.id,
+            storage_key=f"tenants/{tenant.id}/email/{doc_id}.eml",
+            filename="meridian_quote.eml",
+            mime="message/rfc822",
+            sha256=hashlib.sha256(f"meridian_pipeline_{doc_id}".encode()).hexdigest(),
+            source=DocumentSource.EMAIL.value,
+            kind=DocumentKind.EMAIL.value,
+            status=DocumentStatus.RECEIVED.value,
+            meta={},
+        )
+        session.add(doc)
+        await session.flush()
+        await start_pipeline(session, doc)
+        (parse_job,) = await _jobs(session, "parse_document", doc.id)
+
+        assert begin_pipeline_stage(doc, "parse", parse_job.payload)
+        await store_parsed(
+            session,
+            doc,
+            ParsedEmail(
+                original_from=Sender("Meridian Supplies", "quotes@meridiansupplies.example"),
+                original_date=None,
+                original_message_id="<pipeline-1@meridiansupplies.example>",
+                headers_authenticated=True,
+                forwarded_by=None,
+                subject="Quote",
+                text="Please find our quote.",
+                attachments=(),
+                forward_kind="none",
+            ),
+        )
+        await finish_pipeline_stage(session, doc, "parse", parse_job.payload)
+        sender_checks = await _jobs(session, "verify_sender", doc.id)
+        assert len(sender_checks) == 1
+
+        await verify_sender_job(session, sender_checks[0].payload)
+
+        assert len(await _jobs(session, "classify_document", doc.id)) == 1
 
 
 async def test_verify_sender_is_idempotent_on_replay(

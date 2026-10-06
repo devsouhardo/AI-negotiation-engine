@@ -170,3 +170,23 @@ async def test_refusal_routes_to_review(db: AsyncSession, monkeypatch: pytest.Mo
 __all__: list[str] = []
 
 COVERS: list[str] = []
+
+
+@pytest.mark.asyncio
+async def test_second_classify_run_is_a_no_op(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A duplicate classify run neither calls the model nor opens a second review item (#595)."""
+
+    tenant, document = await _document(db, "second-run")
+    provider = _FakeProvider(_classification(confidence=0.7))
+    _patch_provider(monkeypatch, provider)
+    async with with_tenant(db, tenant.id):
+        await classify_document(db, {"document_id": str(document.id)})
+        await classify_document(db, {"document_id": str(document.id)})
+        reviews = (
+            await db.scalars(select(ReviewItem).where(ReviewItem.subject_id == document.id))
+        ).all()
+
+    assert provider.calls == 1
+    assert len(reviews) == 1

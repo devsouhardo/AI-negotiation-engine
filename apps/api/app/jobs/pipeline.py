@@ -10,7 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.jobs.queue import enqueue
 from app.jobs.registry import job
-from app.models.document import Document, DocumentKind, DocumentSource, DocumentStatus
+from app.models.document import (
+    TABULAR_MIMES,
+    Document,
+    DocumentKind,
+    DocumentSource,
+    DocumentStatus,
+)
 from app.models.job import Job
 from app.models.review import ReviewKind
 from app.services.review import route_to_review
@@ -122,10 +128,13 @@ def next_stage(document: Document) -> str | None:  # noqa: PLR0911 -- one branch
             return _STAGE_TO_JOB["sender_check"]
         return _STAGE_TO_JOB["classify"]
     if document.status == DocumentStatus.CLASSIFIED.value:
-        if document.kind == DocumentKind.EMAIL.value:
+        # A spreadsheet waits here, classified and ready to map (#597).
+        if document.kind == DocumentKind.EMAIL.value or document.mime in TABULAR_MIMES:
             return None
         embed_stage = _stage_entry(document, "embed")
         if embed_stage.get("status") == "completed":
+            if _stage_entry(document, "extract").get("status") == "completed":
+                return None
             return _STAGE_TO_JOB["extract"]
         return _STAGE_TO_JOB["embed"]
     return None

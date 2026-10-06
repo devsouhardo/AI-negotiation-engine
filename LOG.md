@@ -529,6 +529,14 @@ Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/a
 ## 2026-10-07 · Unmapped price observations list without a 500 · #api #bug
 What: `PriceObservationOut.canonical_item_id` is nullable like its column, the contract fuzz tenant carries an unmapped observation so lists are fuzzed with one, and the 0199 downgrade deletes unmapped rows before restoring NOT NULL instead of failing.
 Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_openapi_fuzz.py, apps/api/app/migrations/versions/20260914_0199_import_run.py, apps/web/src/api/types.ts (updated), #673.
+
+## 2026-10-07 · One sender check and one classification per email · #api #bug
+What: The pipeline chain alone enqueues the sender check and classification (the direct enqueues in `store_parsed` and `verify_document_sender` are gone), and classify locks the document row so a duplicate run waits and then finds it past parsed.
+Refs: apps/api/app/integrations/email_parse.py, apps/api/app/services/sender_verification.py, apps/api/app/jobs/classify_document.py, #595.
+
+## 2026-10-07 · Approval tier from the stored reference price · #api #bug
+What: Submit computes the concession and risk tier from `negotiation.reference_price` (the landed price `set_target` used), never from the first number the model wrote; the high-risk e2e now reaches high by tightening the policy after the target is set.
+Refs: apps/api/app/services/approvals.py, apps/api/tests/api/test_approvals.py, e2e/flows/negotiation.spec.ts, #627.
 ## 2026-10-07 · Digest opportunity links open the opportunity · #api #bug
 What: Digest opportunity URLs use the web route `/opportunities?id=<id>` instead of a path no route serves, checked against `routeTree.gen.ts`.
 Refs: apps/api/app/services/digest.py, apps/api/tests/api/test_digest.py, #609.
@@ -536,3 +544,7 @@ Refs: apps/api/app/services/digest.py, apps/api/tests/api/test_digest.py, #609.
 ## 2026-10-07 · Compare never names a dearer quote best · #api #web #bug
 What: The best quote must land below the baseline, otherwise the comparison has no best, no saving and `best_reason: no_cheaper_comparable_quote`; the trap note words the delta by its sign and says when nothing is cheaper.
 Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapNote.tsx, #625.
+
+## 2026-10-07 · Nothing to extract is not a review item · #api #bug
+What: A classified CSV or XLSX stops after classify (ready to map), a kind without an extractor finishes the extract stage without a review item, and migration `0597_dismiss_nothing_to_extract` dismisses the open `extractor_not_implemented` items and returns their documents to classified; the tabular MIME set lives once in `app/models/document.py`.
+Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps/api/app/migrations/versions/20261007_0597_dismiss_nothing_to_extract.py (new), #597.

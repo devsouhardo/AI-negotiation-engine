@@ -45,7 +45,6 @@ _TIER_PERMISSION: dict[RiskTier, Permission] = {
 class _ClaimFacts:
     """The typed facts read off ``NegotiationMessage.claims`` for one submit."""
 
-    reference_price: Decimal | None = None
     payment_terms_days: int = 0
     volume_commitment_units: Decimal | None = None
     contract_change: bool = False
@@ -57,7 +56,6 @@ class _ClaimFacts:
 
 
 def _read_claims(claims: list[object]) -> _ClaimFacts:
-    reference_price: Decimal | None = None
     payment_terms_days = 0
     has_ask = False
     # Every persisted rules-layer claim has a validated number, so a non-empty
@@ -80,16 +78,8 @@ def _read_claims(claims: list[object]) -> _ClaimFacts:
         kind = raw.get("kind")
         if kind == ClaimKind.TARGET.value:
             has_ask = True
-        elif kind == ClaimKind.PRESENT.value and reference_price is None:
-            # The current claim JSON has no evidence-role field. A present
-            # claim is the only persisted signal for the supplier quote's
-            # baseline, and draft_ask() validates its number before storing it.
-            number = raw.get("number")
-            if number is not None:
-                reference_price = Decimal(str(number))
 
     return _ClaimFacts(
-        reference_price=reference_price,
         payment_terms_days=payment_terms_days,
         volume_commitment_units=volume_commitment_units,
         contract_change=contract_change,
@@ -136,7 +126,9 @@ def _build_action(
         )
     action = policy_rules.ProposedAsk(
         target_price=negotiation.target_price,
-        reference_price=facts.reference_price,
+        # The deterministic landed price set_target stored, never a number from the
+        # model's draft: the first cited figure used to set the tier (#627).
+        reference_price=negotiation.reference_price,
         payment_terms_days=facts.payment_terms_days,
         volume_commitment_units=facts.volume_commitment_units,
         contract_change=facts.contract_change,

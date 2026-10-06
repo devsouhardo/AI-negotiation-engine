@@ -122,13 +122,8 @@ async def verify_document_sender(session: AsyncSession, document_id: UUID) -> Se
                 EmailSender(display_name=sender.display_name, address=sender.address),
                 datetime.now(UTC),
             )
-        await enqueue(
-            session,
-            "classify_document",
-            {"document_id": str(document.id)},
-            idempotency_key=f"classify_document:{document.id}",
-            tenant_id=tenant_id,
-        )
+        # Classification is the pipeline's next stage after sender_check
+        # (finish_pipeline_stage); enqueueing it here too classified every email twice (#595).
         await enqueue(
             session,
             "classify_reply",
