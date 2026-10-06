@@ -387,3 +387,39 @@ COVERS = [
     "POST /suppliers",
     "POST /suppliers/{supplier_id}/contacts",
 ]
+
+
+async def _supplier_names(client: httpx.AsyncClient, headers: dict[str, str], q: str) -> list[str]:
+    response = await client.get("/suppliers", headers=headers, params={"q": q})
+    assert response.status_code == 200
+    return sorted(supplier["name"] for supplier in response.json()["items"])
+
+
+@pytest.mark.asyncio
+async def test_search_percent_is_literal(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "search-literal", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    await client.post("/suppliers", headers=headers, json={"name": "Apex Packaging"})
+    await client.post("/suppliers", headers=headers, json={"name": "100% Foods"})
+
+    assert await _supplier_names(client, headers, "%") == ["100% Foods"]
+    assert await _supplier_names(client, headers, "_") == []
+
+
+@pytest.mark.asyncio
+async def test_search_trims_whitespace(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "search-trim", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    await client.post("/suppliers", headers=headers, json={"name": "Apex Packaging"})
+    await client.post("/suppliers", headers=headers, json={"name": "Meridian Foods"})
+
+    assert await _supplier_names(client, headers, " apex ") == ["Apex Packaging"]
+    assert await _supplier_names(client, headers, "   ") == ["Apex Packaging", "Meridian Foods"]

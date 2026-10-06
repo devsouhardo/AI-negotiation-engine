@@ -512,3 +512,7 @@ Refs: apps/auth/src/auth.ts, apps/auth/src/app.test.ts, #662.
 ## 2026-10-07 · Supplier names are trimmed · #api #bug
 What: Supplier create and update trim the name and collapse inner whitespace before the length check, so a padded name is stored clean and an all-blank one is a 422.
 Refs: apps/api/app/schemas/supplier.py, #606.
+
+## 2026-10-07 · Item and supplier search are literal and trimmed · #api #bug
+What: A shared `contains_pattern` trims the search text and escapes `%`, `_` and `\`, and both routers use it with `ilike(..., escape=...)`, so `q=%` matches a percent sign and blank text lists everything.
+Refs: apps/api/app/db/like.py (new), apps/api/app/routers/items.py, apps/api/app/routers/suppliers.py, #617.

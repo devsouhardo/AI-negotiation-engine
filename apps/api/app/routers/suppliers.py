@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.auth.permissions import Permission, has
 from app.auth.principal import Principal, current_principal
+from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.models.supplier import Supplier, SupplierContact
@@ -31,14 +32,14 @@ router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
 
 def _supplier_search_filter(q: str) -> ColumnElement[bool]:
-    if not q:
+    pattern = contains_pattern(q)
+    if pattern is None:
         return true()
-    pattern = f"%{q}%"
     contact_match = select(SupplierContact.id).where(
         SupplierContact.supplier_id == Supplier.id,
-        SupplierContact.email.ilike(pattern),
+        SupplierContact.email.ilike(pattern, escape=LIKE_ESCAPE),
     )
-    return or_(Supplier.name.ilike(pattern), contact_match.exists())
+    return or_(Supplier.name.ilike(pattern, escape=LIKE_ESCAPE), contact_match.exists())
 
 
 async def _supplier_or_404(session: AsyncSession, supplier_id: UUID) -> Supplier:
