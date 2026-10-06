@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.base import Numeric5_2, Numeric18_6
+
 
 class AutonomyOptionRead(BaseModel):
     """One autonomy level as the policy screen offers it (#260)."""
@@ -43,11 +45,9 @@ class NegotiationPolicyUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    max_concession_pct: Decimal | None = Field(default=None, ge=0, le=30)
+    max_concession_pct: Numeric5_2 | None = Field(default=None, ge=0, le=30)
     min_supplier_score: int | None = Field(default=None, ge=0, le=100)
-    spend_high_threshold: Decimal | None = Field(
-        default=None, gt=0, le=Decimal("999999999999.999999")
-    )
+    spend_high_threshold: Numeric18_6 | None = Field(default=None, gt=0)
     payment_terms_max_days: int | None = Field(default=None, ge=0, le=180)
     allow_volume_commitments: bool | None = None
     allow_contract_changes: bool | None = None

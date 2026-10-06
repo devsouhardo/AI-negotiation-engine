@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.enums import LineType
+from app.schemas.base import Numeric7_4, Numeric18_6
 
 
 class InvoiceLineCreate(BaseModel):
@@ -17,12 +18,12 @@ class InvoiceLineCreate(BaseModel):
     line_no: int
     catalog_item_id: UUID | None = None
     description: str = Field(min_length=1)
-    quantity: Decimal = Field(gt=0)
+    quantity: Numeric18_6 = Field(gt=0)
     unit: str = Field(min_length=1)
-    unit_price: Decimal
+    unit_price: Numeric18_6
     line_type: LineType = LineType.GOODS
     tax_included: bool | None = None
-    tax_rate: Decimal | None = Field(default=None, ge=0, le=1)
+    tax_rate: Numeric7_4 | None = Field(default=None, ge=0, le=1)
     site_id: UUID | None = None
 
     @model_validator(mode="after")

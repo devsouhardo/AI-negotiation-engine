@@ -485,3 +485,6 @@ Refs: pnpm-workspace.yaml (updated), #677.
 What: new loop that drives every e2e flow by hand in the T3 Code browser (local stack and, on request, production through the product's own onboarding), then files verified issues; first pass covered all 27 flows plus a production service and 4xx/5xx sweep and filed #588 to #675 (P0: #622, #671, #672). Also synced 15 stale loop READMEs and 7 signals with GitHub, labelled every Doppler key for delivery, and restored issue-runner's Timeline heading.
 Refs: loops/dogfood/README.md (new), docs/integrations/doppler.md (updated), CLAUDE.md (loops line), loops/*/README.md, signals/*.md.
 
+## 2026-10-07 · Decimal request fields bounded by their columns · #api #bug
+What: Every request Decimal that lands in a Numeric column now uses a shared `Numeric18_6`/`Numeric18_8`/`Numeric7_4`/`Numeric5_2` type (`app/schemas/base.py`), so too many digits or more places than the column's scale is a 422, not an overflow or a rounded-to-zero check violation 500 (pack confirm, FX overrides, quotes, invoices, observations, RFQs, negotiations, policy).
+Refs: apps/api/app/schemas/base.py (updated), #630.

@@ -16,6 +16,7 @@ from app.db.session import get_session
 from app.db.tenant import tenant_session
 from app.errors import ValidationFailed
 from app.models.fx import FxOverride, FxRate
+from app.schemas.base import Numeric18_8
 from app.services.audit import audit, snapshot
 
 router = APIRouter(prefix="/fx", tags=["fx"])
@@ -52,7 +53,7 @@ class FxOverrideWrite(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    rate_to_base: Decimal = Field(gt=0)
+    rate_to_base: Numeric18_8 = Field(gt=0)
     valid_from: date
     note: str | None = None
 

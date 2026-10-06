@@ -257,6 +257,49 @@ async def test_confirm_changing_units_after_confirm_409(
     assert second.json()["type"] == "pack_already_confirmed"
 
 
+async def _confirm_units(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    units: str,
+) -> httpx.Response:
+    tenant = await _tenant(db, "confirm-bounds", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    item = await _item(client, headers)
+    pack = await client.post(
+        f"/items/{item.json()['id']}/packs", headers=headers, json={"pack_name": "box"}
+    )
+    return await client.post(
+        f"/packs/{pack.json()['id']}/confirm", headers=headers, json={"units_per_pack": units}
+    )
+
+
+@pytest.mark.asyncio
+async def test_confirm_with_too_many_digits_is_422(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    # units_per_pack is Numeric(18, 6): 13 whole digits overflow the column.
+    response = await _confirm_units(client, db, auth_headers, "10000000000000")
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
+
+
+@pytest.mark.asyncio
+async def test_confirm_below_scale_is_422(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    # Seven places would round to 0 on insert and break the positive-units rule.
+    response = await _confirm_units(client, db, auth_headers, "0.0000001")
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
+
+
 @pytest.mark.asyncio
 async def test_db_check_rejects_confirmed_without_units(
     db: AsyncSession,

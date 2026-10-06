@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.rfq import RfqStatus
-from app.schemas.base import NulFreeModel
+from app.schemas.base import NulFreeModel, Numeric18_6
 
 
 class RfqLineCreate(NulFreeModel):
@@ -17,7 +17,7 @@ class RfqLineCreate(NulFreeModel):
 
     line_no: int = Field(gt=0)
     canonical_item_id: UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: Numeric18_6 = Field(gt=0)
     unit: str = Field(min_length=1)
     site_id: UUID | None = None
 

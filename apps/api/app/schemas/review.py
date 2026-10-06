@@ -1,13 +1,13 @@
 """Typed review-queue request and response schemas."""
 
 from datetime import datetime
-from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.review import ReviewAudience, ReviewKind, ReviewStatus
+from app.schemas.base import Numeric7_4, Numeric18_6
 
 
 class ConfirmPackAction(BaseModel):
@@ -16,7 +16,7 @@ class ConfirmPackAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["confirm_pack"]
-    units_per_pack: Decimal | None = Field(default=None, gt=0)
+    units_per_pack: Numeric18_6 | None = Field(default=None, gt=0)
 
 
 class ConfirmTaxAction(BaseModel):
@@ -26,7 +26,7 @@ class ConfirmTaxAction(BaseModel):
 
     action: Literal["confirm_tax"]
     tax_included: bool | None = None
-    tax_rate: Decimal | None = Field(default=None, ge=0, le=1)
+    tax_rate: Numeric7_4 | None = Field(default=None, ge=0, le=1)
 
 
 class AttributeSupplierAction(BaseModel):
@@ -62,7 +62,7 @@ class ClassifyReplyManualAction(BaseModel):
 
     action: Literal["classify_reply_manual"]
     kind: Literal["accept", "counter", "reject", "other"]
-    counter_price: Decimal | None = Field(default=None, gt=0)
+    counter_price: Numeric18_6 | None = Field(default=None, gt=0)
     currency: str | None = None
     terms_days: int | None = Field(default=None, ge=0)
     incoterm: str | None = None

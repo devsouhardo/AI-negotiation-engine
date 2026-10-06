@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.purchase import PurchaseRequestStatus
+from app.schemas.base import Numeric7_4, Numeric18_6
 
 
 class PurchaseRequestLineCreate(BaseModel):
@@ -18,7 +19,7 @@ class PurchaseRequestLineCreate(BaseModel):
 
     canonical_item_id: UUID | None = None
     description: str = Field(min_length=1)
-    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
+    quantity: Numeric18_6 = Field(gt=0)
     unit: str = Field(min_length=1)
     site_id: UUID | None = None
 
@@ -87,11 +88,11 @@ class PurchaseOrderLineCreate(BaseModel):
 
     catalog_item_id: UUID | None = None
     description: str = Field(min_length=1)
-    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
+    quantity: Numeric18_6 = Field(gt=0)
     unit: str = Field(min_length=1)
-    unit_price: Decimal = Field(ge=0, max_digits=18, decimal_places=6)
+    unit_price: Numeric18_6 = Field(ge=0)
     tax_included: bool | None = None
-    tax_rate: Decimal | None = Field(default=None, ge=0, le=1, max_digits=7, decimal_places=4)
+    tax_rate: Numeric7_4 | None = Field(default=None, ge=0, le=1)
     site_id: UUID | None = None
 
 

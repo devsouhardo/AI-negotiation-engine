@@ -90,6 +90,34 @@ async def test_override_put_requires_admin_and_validates_currency(
     assert admin.json()["rate_to_base"] == "0.09650000"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rate",
+    # The contract fuzzer's two 500s against the Numeric(18, 8) column: a value
+    # that rounds to 0 under the positive check, and one with 11 whole digits.
+    [5e-324, 10000000000.0],
+    ids=["below_scale", "too_many_digits"],
+)
+async def test_override_rate_outside_column_is_422(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    rate: float,
+) -> None:
+    tenant = Tenant.new(name=f"FX Tenant {uuid4()}", auth_org_id=f"org-fx-{uuid4()}")
+    db.add(tenant)
+    await db.flush()
+
+    response = await client.put(
+        "/fx/overrides/UGX",
+        headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id),
+        json={"rate_to_base": rate, "valid_from": "2000-01-01"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
+
+
 COVERS = [
     "PUT /fx/overrides/{currency}",
 ]

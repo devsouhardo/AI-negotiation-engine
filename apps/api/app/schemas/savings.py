@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.opportunity import OpportunityConfidence
 from app.models.savings import SavingsStage
+from app.schemas.base import Numeric18_6
 
 
 class SavingsPeriod(BaseModel):
@@ -126,7 +127,7 @@ class SavingsEventPatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    target_price: Decimal | None = None
+    target_price: Numeric18_6 | None = None
 
 
 __all__ = [

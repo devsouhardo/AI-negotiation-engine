@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 
 class NulFreeModel(BaseModel):
@@ -41,5 +42,21 @@ def _storable(value: datetime) -> datetime:
 # A datetime query parameter that PostgreSQL can compare against a timestamptz.
 QueryDatetime = Annotated[datetime, AfterValidator(_storable)]
 
+# Request decimals sized to the Numeric(precision, scale) column they are stored in.
+# Unbounded, a value with too many whole digits overflowed the column and one with
+# more places than its scale was rounded on insert (5e-324 became 0 under a `> 0`
+# check): both were 500s, not 422s. Sign and range limits stay on each field.
+Numeric18_6 = Annotated[Decimal, Field(max_digits=18, decimal_places=6)]
+Numeric18_8 = Annotated[Decimal, Field(max_digits=18, decimal_places=8)]
+Numeric7_4 = Annotated[Decimal, Field(max_digits=7, decimal_places=4)]
+Numeric5_2 = Annotated[Decimal, Field(max_digits=5, decimal_places=2)]
 
-__all__ = ["NulFreeModel", "QueryDatetime"]
+
+__all__ = [
+    "NulFreeModel",
+    "Numeric5_2",
+    "Numeric7_4",
+    "Numeric18_6",
+    "Numeric18_8",
+    "QueryDatetime",
+]

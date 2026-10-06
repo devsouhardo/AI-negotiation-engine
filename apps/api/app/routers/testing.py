@@ -18,12 +18,11 @@ per test (see ``app/seed/harbor_fresh.py``'s own comment on that tuple).
 import asyncio
 import time
 from datetime import date
-from decimal import Decimal
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,6 +37,7 @@ from app.jobs.worker import Worker
 from app.models.fx import FxRate
 from app.models.job import Job
 from app.models.tenant import Tenant
+from app.schemas.base import Numeric18_8
 
 router = APIRouter(prefix="/testing", tags=["testing"])
 
@@ -142,7 +142,7 @@ class FxRateWrite(BaseModel):
 
     rate_date: date
     quote: str
-    rate: Decimal
+    rate: Numeric18_8 = Field(gt=0)
 
 
 async def _reenqueue_currency(session: AsyncSession, currency: str) -> None:

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.base import NulFreeModel
+from app.schemas.base import NulFreeModel, Numeric18_6
 
 
 class CanonicalItemCreate(NulFreeModel):
@@ -24,7 +24,7 @@ class CanonicalItemUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    declared_annual_volume: Decimal | None = Field(default=None, ge=0)
+    declared_annual_volume: Numeric18_6 | None = Field(default=None, ge=0)
     name: str | None = Field(default=None, min_length=1)
 
 
@@ -34,7 +34,7 @@ class ItemPackCreate(NulFreeModel):
     model_config = ConfigDict(extra="forbid")
 
     pack_name: str = Field(min_length=1)
-    units_per_pack: Decimal | None = Field(default=None, gt=0)
+    units_per_pack: Numeric18_6 | None = Field(default=None, gt=0)
 
 
 class PackConfirm(BaseModel):
@@ -42,7 +42,7 @@ class PackConfirm(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    units_per_pack: Decimal | None = Field(default=None, gt=0)
+    units_per_pack: Numeric18_6 | None = Field(default=None, gt=0)
 
 
 class ItemPackOut(BaseModel):

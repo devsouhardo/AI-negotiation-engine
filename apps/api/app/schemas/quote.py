@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import LineType
 from app.models.quote import Incoterm, QuoteStatus
+from app.schemas.base import Numeric7_4, Numeric18_6
 
 _CURRENCY_PATTERN = re.compile(r"[A-Z]{3}")
 
@@ -45,22 +46,22 @@ class QuoteLineCreate(BaseModel):
     catalog_item_id: UUID | None = None
     canonical_item_id: UUID | None = None
 
-    quoted_price: Decimal
+    quoted_price: Numeric18_6
     quoted_unit: str = Field(min_length=1)
     pack_name: str | None = None
-    pack_qty_claimed: Decimal | None = None
+    pack_qty_claimed: Numeric18_6 | None = None
     item_pack_id: UUID | None = None
 
-    quantity: Decimal | None = None
-    min_quantity: Decimal | None = None
+    quantity: Numeric18_6 | None = None
+    min_quantity: Numeric18_6 | None = None
 
     currency: str = Field(min_length=3, max_length=3)
     tax_included: bool | None = None
-    tax_rate: Decimal | None = Field(default=None, ge=0, le=1)
+    tax_rate: Numeric7_4 | None = Field(default=None, ge=0, le=1)
 
-    freight_amount: Decimal | None = None
-    discount_amount: Decimal | None = None
-    discount_pct: Decimal | None = Field(default=None, ge=0, le=1)
+    freight_amount: Numeric18_6 | None = None
+    discount_amount: Numeric18_6 | None = None
+    discount_pct: Numeric7_4 | None = Field(default=None, ge=0, le=1)
 
     incoterm: Incoterm | None = None
     payment_terms: str | None = None

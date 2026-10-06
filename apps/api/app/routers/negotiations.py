@@ -26,6 +26,7 @@ from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
 from app.routers.approvals import serialize_approval
 from app.schemas.approval import ApprovalOut
+from app.schemas.base import Numeric18_6
 from app.services import approvals as approvals_service
 from app.services import autonomy as autonomy_service
 from app.services import drafts as drafts_service
@@ -50,8 +51,8 @@ class TargetRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    target_price: Decimal
-    walk_away_price: Decimal
+    target_price: Numeric18_6
+    walk_away_price: Numeric18_6
 
 
 class NegotiationMessageOut(BaseModel):
@@ -138,7 +139,7 @@ class CloseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     outcome: Literal["won", "lost"]
-    agreed_price: Decimal | None = None
+    agreed_price: Numeric18_6 | None = None
     confirmation_message_id: UUID | None = None
     manual_evidence_document_id: UUID | None = None
     note: str | None = None

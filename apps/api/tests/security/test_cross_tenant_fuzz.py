@@ -241,6 +241,13 @@ def _valid_write_body(op: APIOperation[Any, Any, Any, Any], generated: Any) -> A
         generated = {"declared_annual_volume": "1"}
     elif route == ("POST", "/items/{item_id}/packs"):
         generated = {"pack_name": f"fuzz-pack-{uuid.uuid4().hex}", "units_per_pack": "1"}
+    # Generated decimals can break the Numeric column bounds, a 422 before the lookup.
+    elif route == ("POST", "/packs/{pack_id}/confirm"):
+        generated = {"units_per_pack": "1"}
+    elif route == ("POST", "/negotiations/{negotiation_id}/target"):
+        generated = {"target_price": "1", "walk_away_price": "2"}
+    elif route == ("POST", "/negotiations/{negotiation_id}/close"):
+        generated = {"outcome": "lost"}
     elif route == ("PATCH", "/sites/{site_id}"):
         generated = {"name": "Fuzz Site", "country": "US"}
     elif route == ("POST", "/review/{item_id}/resolve"):
