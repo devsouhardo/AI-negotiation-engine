@@ -38,7 +38,6 @@ from app.jobs.queue import enqueue
 from app.models.document import (
     Document,
     DocumentKind,
-    DocumentSource,
     DocumentStatus,
     set_status_and_audit,
 )
@@ -399,15 +398,8 @@ async def store_parsed(
     if document.status == DocumentStatus.RECEIVED.value:
         await set_status_and_audit(session, document, DocumentStatus.PARSED)
 
-    if document.kind == DocumentKind.EMAIL.value or document.source == DocumentSource.EMAIL.value:
-        await enqueue(
-            session,
-            "verify_sender",
-            {"document_id": str(document.id)},
-            idempotency_key=f"verify_sender:{document.id}",
-            tenant_id=tenant_id,
-        )
-
+    # The parse stage's finish_pipeline_stage enqueues the sender check; a second
+    # enqueue here ran it twice under two keys (#595).
     await audit(
         session,
         action="email.parsed",

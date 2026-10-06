@@ -501,3 +501,7 @@ Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/a
 ## 2026-10-07 · Unmapped price observations list without a 500 · #api #bug
 What: `PriceObservationOut.canonical_item_id` is nullable like its column, the contract fuzz tenant carries an unmapped observation so lists are fuzzed with one, and the 0199 downgrade deletes unmapped rows before restoring NOT NULL instead of failing.
 Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_openapi_fuzz.py, apps/api/app/migrations/versions/20260914_0199_import_run.py, apps/web/src/api/types.ts (updated), #673.
+
+## 2026-10-07 · One sender check and one classification per email · #api #bug
+What: The pipeline chain alone enqueues the sender check and classification (the direct enqueues in `store_parsed` and `verify_document_sender` are gone), and classify locks the document row so a duplicate run waits and then finds it past parsed.
+Refs: apps/api/app/integrations/email_parse.py, apps/api/app/services/sender_verification.py, apps/api/app/jobs/classify_document.py, #595.

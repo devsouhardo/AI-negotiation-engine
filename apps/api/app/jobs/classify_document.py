@@ -185,7 +185,10 @@ async def classify_document(session: AsyncSession, payload: dict[str, object]) -
         get_logger().error("classify_document payload has invalid document_id", document_id=raw_id)
         return
 
-    document = await session.scalar(select(Document).where(Document.id == document_id))
+    # Locked, so a duplicate run waits and then sees the document past parsed.
+    document = await session.scalar(
+        select(Document).where(Document.id == document_id).with_for_update()
+    )
     if document is None:
         get_logger().info("classify_document skipped; document is gone", document_id=raw_id)
         return
