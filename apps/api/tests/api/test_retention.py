@@ -306,11 +306,10 @@ async def test_audit_row_per_purge(db: AsyncSession) -> None:
 
     assert len(storage.deleted) == 2
     assert len(audits) == 2
-    assert {audit.entity_id for audit in audits} == {document.id for document in documents}
-    assert all(
-        audit.after == {"storage_key": document.storage_key, "size": 128}
-        for audit, document in zip(audits, documents, strict=False)
-    )
+    # Keyed, not zipped: the audit rows come back in no particular order (#591).
+    assert {audit.entity_id: audit.after for audit in audits} == {
+        document.id: {"storage_key": document.storage_key, "size": 128} for document in documents
+    }
 
 
 COVERS: list[str] = []
