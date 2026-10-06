@@ -488,3 +488,7 @@ Refs: loops/dogfood/README.md (new), docs/integrations/doppler.md (updated), CLA
 ## 2026-10-07 · Decimal request fields bounded by their columns · #api #bug
 What: Every request Decimal that lands in a Numeric column now uses a shared `Numeric18_6`/`Numeric18_8`/`Numeric7_4`/`Numeric5_2` type (`app/schemas/base.py`), so too many digits or more places than the column's scale is a 422, not an overflow or a rounded-to-zero check violation 500 (pack confirm, FX overrides, quotes, invoices, observations, RFQs, negotiations, policy).
 Refs: apps/api/app/schemas/base.py (updated), #630.
+
+## 2026-10-07 · Non-positive prices are never comparable · #api #bug
+What: A goods quote line priced at or below zero is a 422 (discount lines keep negative prices), price observations need a positive price, normalize returns `non_positive_price` for a non-positive price or landed price, compare blocks one, and a migration marks existing non-positive normalized rows unresolved.
+Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/app/schemas/quote.py, apps/api/app/migrations/versions/20261007_0622_unresolve_non_positive_prices.py (new), #622.

@@ -24,7 +24,7 @@ class PriceObservationCreate(BaseModel):
     source_type: SourceType
     source_id: UUID
     observed_at: datetime
-    quoted_price: Numeric18_6 = Field(ge=0)
+    quoted_price: Numeric18_6 = Field(gt=0)
     quoted_unit: str = Field(min_length=1)
     item_pack_id: UUID | None = None
     quantity: Numeric18_6 | None = Field(default=None, gt=0)
