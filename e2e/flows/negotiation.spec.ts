@@ -356,7 +356,7 @@ test.describe("negotiation", () => {
     // freight), never from the 0.55 the draft cites (#627). The 0.455 target is 6.8% under it,
     // inside the 12% limit when set; the admin then tightens the limit to 5%, so the submitted
     // ask is above it and tiers high.
-    await adminApi.json("PATCH", "/policy", { max_concession_pct: "5" });
+    await adminApi.json("PUT", "/policy", { max_concession_pct: "5" });
     try {
       await negotiation.submitForApproval();
       await expect(negotiation.state()).toHaveText("WAITING_APPROVAL");
@@ -381,7 +381,7 @@ test.describe("negotiation", () => {
       expect(after.state).toBe("WAITING_APPROVAL");
       expect(after.approvals.at(-1)?.status).toBe("pending");
     } finally {
-      await adminApi.json("PATCH", "/policy", { max_concession_pct: "12" });
+      await adminApi.json("PUT", "/policy", { max_concession_pct: "12" });
     }
   });
 
