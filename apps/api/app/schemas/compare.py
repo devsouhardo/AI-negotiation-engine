@@ -111,6 +111,8 @@ class Comparison(BaseModel):
     baseline_reason: str | None
     rows: list[CompareRow]
     best: CompareRow | None
+    # "no_cheaper_comparable_quote" when quotes compare but none lands below the baseline.
+    best_reason: str | None
     inputs: list[CompareInputRow]
     annual_volume: Decimal
     currency: str

@@ -5,6 +5,14 @@ import { formatPrice, formatSavings, formatThousands } from "@/lib/format";
 
 type Comparison = components["schemas"]["Comparison"];
 
+/** Word a signed delta_pct ("-6.2" or "1.7") by its sign, never "-6.2% below" (#625). */
+export function deltaWords(deltaPct: string | null): string {
+  if (deltaPct === null) return "delta to baseline not available";
+  return deltaPct.startsWith("-")
+    ? `${deltaPct.slice(1)}% below baseline`
+    : `${deltaPct}% above baseline`;
+}
+
 export function TrapNote({
   comparison,
   normalized,
@@ -38,7 +46,9 @@ export function TrapNote({
         data-testid="trap-note"
         className="border-l-2 border-line py-2 pl-3 text-xs text-mut"
       >
-        No comparable quote has a complete deterministic baseline yet.
+        {comparison.best_reason === "no_cheaper_comparable_quote"
+          ? "No comparable quote lands below the baseline, so there is no saving."
+          : "No comparable quote has a complete deterministic baseline yet."}
       </p>
     );
   }
@@ -50,8 +60,7 @@ export function TrapNote({
     >
       Best comparable landed price: {best.supplier.name} at{" "}
       {formatPrice(best.normalized.landed_unit_price)} /each,{" "}
-      {best.delta_pct ?? "not available"}% below baseline. (
-      {formatPrice(baseline.price)} -{" "}
+      {deltaWords(best.delta_pct)}. ({formatPrice(baseline.price)} -{" "}
       {formatPrice(best.normalized.landed_unit_price)}) x{" "}
       {formatThousands(comparison.annual_volume)} ={" "}
       {formatSavings(comparison.savings_per_year)} /yr. Deterministic; no model
