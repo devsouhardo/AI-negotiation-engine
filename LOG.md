@@ -498,3 +498,6 @@ Refs: infra/web.Dockerfile, infra/dokploy/web.compose.yml, .github/workflows/ci.
 ## 2026-10-07 · Non-positive prices are never comparable · #api #bug
 What: A goods quote line priced at or below zero is a 422 (discount lines keep negative prices), price observations need a positive price, normalize returns `non_positive_price` for a non-positive price or landed price, compare blocks one, and a migration marks existing non-positive normalized rows unresolved.
 Refs: apps/api/app/rules/normalize.py, apps/api/app/rules/compare.py, apps/api/app/schemas/quote.py, apps/api/app/migrations/versions/20261007_0622_unresolve_non_positive_prices.py (new), #622.
+## 2026-10-07 · Unmapped price observations list without a 500 · #api #bug
+What: `PriceObservationOut.canonical_item_id` is nullable like its column, the contract fuzz tenant carries an unmapped observation so lists are fuzzed with one, and the 0199 downgrade deletes unmapped rows before restoring NOT NULL instead of failing.
+Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_openapi_fuzz.py, apps/api/app/migrations/versions/20260914_0199_import_run.py, apps/web/src/api/types.ts (updated), #673.
