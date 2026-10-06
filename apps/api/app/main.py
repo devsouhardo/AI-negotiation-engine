@@ -9,6 +9,7 @@ from app.auth.jwt import JwksCache
 from app.auth.principal import router as auth_router
 from app.config import Settings, get_settings
 from app.db.engine import create_engine
+from app.handlers import UnhandledErrorMiddleware
 from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
 from app.middleware import BodySizeLimitMiddleware, RateLimitMiddleware, RequestIdMiddleware
@@ -65,6 +66,8 @@ def _cors_origins(settings: Settings) -> list[str]:
 
 
 def register_middleware(app: FastAPI, settings: Settings) -> None:
+    # Added first, so innermost: a 500 still passes CORS and gets its request id.
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(RateLimitMiddleware, settings=settings)

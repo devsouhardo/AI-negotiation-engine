@@ -496,3 +496,7 @@ Refs: .github/workflows/ci.yml, docs/GATES.md, e2e/README.md (updated), #680.
 ## 2026-10-07 · Only admins create a citable supplier · #api #bug
 What: `POST /suppliers` with `do_not_cite: false` is a 403 without `supplier.do_not_cite.write`, as PATCH already was.
 Refs: apps/api/app/routers/suppliers.py, #596.
+
+## 2026-10-07 · Savings period bounds and CORS on every 500 · #api #bug
+What: `/savings/summary` and `/savings/by` reject periods outside 2000-01-01..2100-12-31 with 422 instead of overflowing, and unhandled errors become the 500 problem inside CORSMiddleware, so the browser sees the error instead of "Network error".
+Refs: apps/api/app/handlers.py, apps/api/app/main.py, apps/api/app/routers/savings.py, #608.

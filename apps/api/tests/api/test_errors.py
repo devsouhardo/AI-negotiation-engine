@@ -130,6 +130,18 @@ async def test_unhandled_exception_500_no_leak(
 
 
 @pytest.mark.asyncio
+async def test_unhandled_error_response_has_cors_headers(client: httpx.AsyncClient) -> None:
+    """A 500 without CORS headers reads as "Network error" in the browser (#608)."""
+
+    response = await client.get("/test/crash", headers={"Origin": "http://localhost:5173"})
+
+    assert response.status_code == 500
+    assert response.json()["type"] == "internal_error"
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["x-request-id"]
+
+
+@pytest.mark.asyncio
 async def test_no_fastapi_default_detail_shape(client: httpx.AsyncClient) -> None:
     responses = [
         await client.get("/test/conflict"),

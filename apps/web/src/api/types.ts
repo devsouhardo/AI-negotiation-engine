@@ -13089,7 +13089,9 @@ export interface operations {
     parameters: {
       query: {
         dimension: components["schemas"]["SavingsDimension"];
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         to?: string | null;
       };
       header?: never;
@@ -13239,7 +13241,9 @@ export interface operations {
   get_savings_summary_savings_summary_get: {
     parameters: {
       query?: {
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
         to?: string | null;
       };
       header?: never;

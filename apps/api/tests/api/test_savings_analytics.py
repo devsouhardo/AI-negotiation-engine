@@ -344,3 +344,23 @@ COVERS = [
     "GET /savings/events.csv",
     "GET /savings/summary",
 ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/savings/summary", "/savings/by?dimension=month"])
+@pytest.mark.parametrize("bounds", [{"to": "9999-12-31"}, {"from": "0001-01-01"}])
+async def test_period_to_max_date_is_422_not_500(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    path: str,
+    bounds: dict[str, str],
+) -> None:
+    """The period picker can send 9999-12; the exclusive upper bound used to overflow (#608)."""
+
+    tenant, _, _, _ = await _tenant(db, "period-bounds")
+
+    response = await client.get(path, headers=_headers(auth_headers, tenant), params=bounds)
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
