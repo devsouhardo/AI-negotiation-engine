@@ -10,6 +10,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs-only changes (docs/, loops/, signals/, plan/, .claude/, root *.md) run lint
+  # alone, which still covers what docs can break; every other job is skipped with
+  # `if:`, and a skipped job counts as passing. Prompt .md files under apps/ ship in
+  # the app, so they are code. A push with no usable base runs everything (#680).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          # A pull_request checkout is the merge commit: its first parent is the base.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          docs_only=false
+          if git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
+            code=$(git diff --name-only "$BASE" HEAD | grep -vE '^(docs|loops|signals|plan|\.claude)/|^[^/]+\.md$' || true)
+            [ -z "$code" ] && docs_only=true
+          fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   # Repo-level checks that need no secrets. Issue 009 extends this workflow with the api and web jobs
   # (postgres, pgbouncer and minio service containers, ruff, mypy, pytest, tsc, eslint, vitest).
   lint:
@@ -21,6 +45,10 @@ jobs:
           python-version: "3.12"
       - name: golden-rule lints
         run: make lint
+      - uses: ./.github/actions/setup-api
+      - name: tests that read docs (em dash scan, docs/GATES.md)
+        working-directory: apps/api
+        run: uv run pytest -q -p no:cacheprovider tests/unit/test_lint_config.py tests/unit/test_gates_doc.py
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -30,6 +58,8 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @apron/e2e --filter @apron/auth && pnpm --filter @apron/e2e typecheck && pnpm --filter @apron/auth check && pnpm --filter @apron/auth test
 
   api:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -156,6 +186,8 @@ jobs:
   # Issue 292: exercise every documented API operation with generated requests
   # against a seeded database; keep this independent of the broader API suite.
   contract:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     # Measured at about 6 minutes on this runner (5m22s of fuzzing); see PR #495.
     timeout-minutes: 10
@@ -254,6 +286,8 @@ jobs:
   # other tests run against. A separate job so a pooling regression here can be a
   # required check without blocking on the rest of the api suite.
   rls-pooled:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -332,6 +366,8 @@ jobs:
 
   # Issue 276: exercise the HTTP routes through pgbouncer with real RLS and two tenants.
   cross-tenant-fuzz:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -422,11 +458,14 @@ jobs:
 
   # Issue 291 and 479: the e2e/ suite on the seeded stack, with real accounts for every
   # role, real endpoints and cassette-replayed model calls. Each spec file reseeds the
-  # tenant first. Two required checks on the same stack: `journey` is the fast one every
-  # PR sees fail first; `full` runs every other flow and spec and fails on any test.fixme
-  # left in the tree (e2e/README.md: green means no fixme remains).
+  # tenant first, so the suite splits by file. `journey` is the fast one every PR sees
+  # fail first; `full` runs every other flow and spec in three Playwright shards, each
+  # on its own seeded stack, and fails on any test.fixme left in the tree
+  # (e2e/README.md: green means no fixme remains).
   e2e:
     name: e2e (${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -435,8 +474,12 @@ jobs:
         include:
           - suite: journey
             args: flows/journey.spec.ts
-          - suite: full
-            args: --grep-invert journey.spec.ts
+          - suite: full-1
+            args: --grep-invert journey.spec.ts --shard=1/3
+          - suite: full-2
+            args: --grep-invert journey.spec.ts --shard=2/3
+          - suite: full-3
+            args: --grep-invert journey.spec.ts --shard=3/3
     env:
       DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
       DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:6432/apron
@@ -579,7 +622,7 @@ jobs:
       - name: run the ${{ matrix.suite }} e2e suite
         run: make e2e ARGS="${{ matrix.args }}"
       - name: fail on any remaining test.fixme
-        if: matrix.suite == 'full'
+        if: startsWith(matrix.suite, 'full')
         run: |
           fixme=$(jq '[.. | objects | select(has("projectName") and has("annotations")) | select(any(.annotations[]; .type == "fixme"))] | length' e2e/test-results/results.json)
           echo "test.fixme remaining: $fixme"
@@ -601,6 +644,8 @@ jobs:
             e2e/test-results
 
   web:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -623,6 +668,8 @@ jobs:
   # Settings > Code security and analysis, not reachable from a workflow or
   # from this token's `push` scope: see docs/security/README.md.
   dependency-audit:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -640,6 +687,8 @@ jobs:
 
   # Proves infra/web.Dockerfile still builds with the Dokploy build args. No image is pushed anywhere.
   web-image:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -656,6 +705,8 @@ jobs:
 
   # Proves infra/Dockerfile builds with the commit version metadata. No image is pushed anywhere.
   image:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

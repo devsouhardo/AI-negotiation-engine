@@ -16,7 +16,7 @@ All of the following green on the seeded stack:
 8. `flows/edge-cases.spec.ts`: empty and not-found states, filters with no matches, unicode and long and whitespace inputs, inline validation, number formatting, double submits, refresh mid-flow, browser back, expired session token, role change mid-session, wrong-type and oversize uploads, duplicate uploads, scanned and encrypted and oversized PDFs, emails without Message-ID or over the size limit or malformed, concurrent approval decisions, rate limits, offline recovery, timezones and currencies.
 9. Every page in every spec is watched: a console error or a response status of 400 or above fails unless it is the buyer's explicit admin-only 403 case and the access message is visible.
 
-While a screen is not built yet its flow spec is `test.fixme` and reports as such; the suite is green when no fixme remains and every spec passes. CI enforces both as two required checks: `e2e (journey)` runs `flows/journey.spec.ts` alone so a journey regression fails fast, and `e2e (full)` runs every other spec and fails on any `test.fixme` left in the tree. `docs/GATES.md` (issue 146) links the suite from the production gates.
+While a screen is not built yet its flow spec is `test.fixme` and reports as such; the suite is green when no fixme remains and every spec passes. CI enforces both: `e2e (journey)` runs `flows/journey.spec.ts` alone so a journey regression fails fast, and `e2e (full-1)` to `e2e (full-3)` run every other spec in three Playwright shards (`--shard=n/3`, each on its own seeded stack) and fail on any `test.fixme` left in the tree. `docs/GATES.md` (issue 146) links the suite from the production gates.
 
 ## Accounts
 
