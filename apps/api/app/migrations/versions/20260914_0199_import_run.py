@@ -11,6 +11,7 @@ Revises: 0198_import_mapping
 Create Date: 2026-09-14
 """
 
+import os
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -145,4 +146,16 @@ def downgrade() -> None:
     op.drop_index("ix_import_run_tenant_id", table_name="import_run")
     op.drop_table("import_run")
 
+    # Unmapped import rows cannot exist in the older schema; without this the
+    # downgrade fails on the first one (#673). A cross-tenant delete, so it
+    # bypasses the statement guard like every migration data step.
+    previous = os.environ.get("ALLOW_UNSCOPED")
+    os.environ["ALLOW_UNSCOPED"] = "1"
+    try:
+        op.execute("DELETE FROM price_observation WHERE canonical_item_id IS NULL")
+    finally:
+        if previous is None:
+            os.environ.pop("ALLOW_UNSCOPED", None)
+        else:
+            os.environ["ALLOW_UNSCOPED"] = previous
     op.alter_column("price_observation", "canonical_item_id", nullable=False)

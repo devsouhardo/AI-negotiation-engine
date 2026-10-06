@@ -488,3 +488,7 @@ Refs: loops/dogfood/README.md (new), docs/integrations/doppler.md (updated), CLA
 ## 2026-10-07 · Decimal request fields bounded by their columns · #api #bug
 What: Every request Decimal that lands in a Numeric column now uses a shared `Numeric18_6`/`Numeric18_8`/`Numeric7_4`/`Numeric5_2` type (`app/schemas/base.py`), so too many digits or more places than the column's scale is a 422, not an overflow or a rounded-to-zero check violation 500 (pack confirm, FX overrides, quotes, invoices, observations, RFQs, negotiations, policy).
 Refs: apps/api/app/schemas/base.py (updated), #630.
+
+## 2026-10-07 · Unmapped price observations list without a 500 · #api #bug
+What: `PriceObservationOut.canonical_item_id` is nullable like its column, the contract fuzz tenant carries an unmapped observation so lists are fuzzed with one, and the 0199 downgrade deletes unmapped rows before restoring NOT NULL instead of failing.
+Refs: apps/api/app/schemas/price_observation.py, apps/api/tests/contract/test_openapi_fuzz.py, apps/api/app/migrations/versions/20260914_0199_import_run.py, apps/web/src/api/types.ts (updated), #673.

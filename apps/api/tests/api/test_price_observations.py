@@ -11,6 +11,7 @@ import pytest_asyncio
 from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
+from app.models.price_observation import PriceObservation
 from app.models.site import Site
 from app.models.tenant import Tenant
 from fastapi import FastAPI
@@ -309,6 +310,39 @@ async def test_list_filters_and_order(
     body = response.json()
     assert body["total"] == 1
     assert [row["id"] for row in body["items"]] == [newest.json()["id"]]
+
+
+@pytest.mark.asyncio
+async def test_list_includes_unmapped_observation(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """An imported row lands before item matching, with no canonical item (#673)."""
+
+    tenant = await _tenant(db, "unmapped", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers)
+    async with with_tenant(db, tenant.id):
+        db.add(
+            PriceObservation.new(
+                tenant_id=tenant.id,
+                canonical_item_id=None,
+                supplier_id=UUID(supplier.json()["id"]),
+                source_type="csv",
+                source_id=uuid4(),
+                observed_at=datetime(2026, 9, 10, tzinfo=UTC),
+                quoted_price=Decimal("48.00"),
+                quoted_unit="box",
+                currency="USD",
+            )
+        )
+        await db.flush()
+
+    response = await client.get("/price-observations", headers=headers)
+
+    assert response.status_code == 200
+    assert [row["canonical_item_id"] for row in response.json()["items"]] == [None]
 
 
 @pytest.mark.asyncio

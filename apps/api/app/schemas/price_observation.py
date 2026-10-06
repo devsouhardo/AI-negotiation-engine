@@ -56,7 +56,8 @@ class PriceObservationOut(BaseModel):
 
     id: UUID
     tenant_id: UUID
-    canonical_item_id: UUID
+    # NULL until item matching links an imported row's catalog item (#672, #673).
+    canonical_item_id: UUID | None
     supplier_id: UUID
     source_type: SourceType
     source_id: UUID
