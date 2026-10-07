@@ -1,10 +1,14 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockedAuthClient = vi.hoisted(() => ({
   useActiveMemberRole: vi.fn(),
   useActiveOrganization: vi.fn(),
+  useListOrganizations: vi.fn(),
   useSession: vi.fn(),
+  organization: {
+    setActive: vi.fn(),
+  },
   signOut: vi.fn(),
 }));
 const routerMocks = vi.hoisted(() => ({
@@ -26,7 +30,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => routerMocks.navigate,
 }));
 
-import { SessionGate } from "./__root";
+import { RootNotFound, SessionGate } from "./__root";
 
 function renderSignedOutAt(pathname: string) {
   routerMocks.pathname.current = pathname;
@@ -39,6 +43,27 @@ function renderSignedOutAt(pathname: string) {
   return render(
     <SessionGate>
       <p>policy body</p>
+    </SessionGate>,
+  );
+}
+
+function renderSignedInNotFound(
+  pathname = "/documents/01a1114e-8fc5-7f28-a22c-d8bb10852eb6",
+) {
+  routerMocks.pathname.current = pathname;
+  routerMocks.navigate.mockClear();
+  mockedAuthClient.useSession.mockReturnValue({
+    data: { user: { name: "Maya" } },
+    isPending: false,
+  });
+  mockedAuthClient.useActiveOrganization.mockReturnValue({
+    data: { id: "org-1", name: "Harbor Fresh" },
+    isPending: false,
+  });
+  mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
+  return render(
+    <SessionGate>
+      <RootNotFound />
     </SessionGate>,
   );
 }
@@ -61,6 +86,69 @@ describe("SessionGate", () => {
     renderSignedOutAt("/suppliers");
 
     expect(screen.queryByText("policy body")).not.toBeInTheDocument();
+    expect(routerMocks.navigate).toHaveBeenCalledWith({
+      to: "/sign-in",
+      replace: true,
+    });
+  });
+});
+
+describe("RootNotFound", () => {
+  beforeEach(() => {
+    document.title = "APRON";
+  });
+
+  it("not-found under a signed-in session renders exactly one nav and one banner", () => {
+    const { container } = renderSignedInNotFound();
+
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(container.querySelectorAll("header")).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { name: "Page not found" }),
+    ).toBeInTheDocument();
+  });
+
+  it("not-found renders inside a single main landmark", () => {
+    const { container } = renderSignedInNotFound();
+
+    expect(container.querySelectorAll("main")).toHaveLength(1);
+  });
+
+  it("not-found sets the page title", () => {
+    renderSignedInNotFound();
+
+    expect(document.title).toBe("Page not found · APRON");
+  });
+
+  it("not-found links back to the Overview", () => {
+    renderSignedInNotFound();
+
+    const link = screen.getByRole("link", { name: "Back to Overview" });
+    expect(link).toHaveAttribute("href", "/");
+  });
+
+  it("a signed-out visitor at an unknown path is still sent to sign-in", () => {
+    routerMocks.pathname.current = "/no-such-page";
+    routerMocks.navigate.mockClear();
+    mockedAuthClient.useSession.mockReturnValue({
+      data: null,
+      isPending: false,
+    });
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: null,
+      isPending: false,
+    });
+    mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
+
+    render(
+      <SessionGate>
+        <RootNotFound />
+      </SessionGate>,
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: "Page not found" }),
+    ).not.toBeInTheDocument();
     expect(routerMocks.navigate).toHaveBeenCalledWith({
       to: "/sign-in",
       replace: true,

@@ -594,3 +594,6 @@ Refs: issue #670, branch MIMohit/issue-670.
 ## 2026-10-07 · fix(web): sign-in continues to the password step with a blank email · #web #auth
 What: Sign-in now requires a well-formed email before the password step, with an inline message and focus kept on the field.
 Refs: issue #653, branch MIMohit/issue-653.
+## 2026-10-07 · fix(web): the not-found page renders the app shell twice · #web
+What: The not-found page renders only its message inside the existing shell (one nav, one header, one main), sets the title to Page not found · APRON and links back to the Overview.
+Refs: issue #599, branch MIMohit/issue-599.
