@@ -276,6 +276,7 @@ async def _apply_manual_classification(
             currency,
             datetime.now(UTC).date(),
             action.incoterm,
+            None,
         )
         classification["counter_price"] = (
             str(normalized.landed_unit_price)

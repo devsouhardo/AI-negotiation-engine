@@ -11,6 +11,7 @@ from app.db.tenant import with_tenant
 from app.models.approval import Approval, ApprovalStatus
 from app.models.audit import AuditLog
 from app.models.document import Document
+from app.models.evidence import EvidenceRole
 from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
 from app.models.opportunity import (
@@ -23,6 +24,8 @@ from app.models.price_observation import PriceObservation, SourceType
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
+from app.services import evidence as evidence_service
+from app.services import savings_analytics
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -500,8 +503,111 @@ async def test_audit_and_evidence_refs(
     assert updated_savings.approval_id == approval.id
 
 
+async def test_agreed_event_has_acceptance_evidence(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """#610: won writes an evidence row quoting the supplier's written acceptance."""
+
+    tenant, negotiation, savings_event, _, _, _ = await _fixture(db, "acceptance-evidence")
+    accept_message = await _inbound(
+        db,
+        negotiation,
+        classification={
+            "kind": "accept",
+            "counter_price": "0.455",
+            "quoted_span": "We accept 0.455 DAP",
+        },
+    )
+    tenant_id, negotiation_id, event_id = tenant.id, negotiation.id, savings_event.id
+    message_id = accept_message.id
+
+    response = await client.post(
+        f"/negotiations/{negotiation_id}/close",
+        json={"outcome": "won", "confirmation_message_id": str(message_id)},
+        headers=_headers(tenant, auth_headers, user_id="close-buyer"),
+    )
+    assert response.status_code == 200
+
+    async with with_tenant(db, tenant_id):
+        chain = await evidence_service.build_chain(db, "savings_event", event_id)
+        acceptance = [item for item in chain if item.role is EvidenceRole.ACCEPTANCE]
+        assert len(acceptance) == 1
+        assert acceptance[0].source_type.value == "negotiation_message"
+        assert acceptance[0].source_id == message_id
+        assert acceptance[0].quoted_text == "We accept 0.455 DAP"
+
+        rows = await savings_analytics.events(db)
+        refs = [ref for ref in rows[0].evidence if ref.role is EvidenceRole.ACCEPTANCE]
+        assert len(refs) == 1
+        assert refs[0].reference == "Supplier email"
+        assert refs[0].supplier_name == "Meridian Supplies"
+        assert refs[0].href == f"/negotiations/{negotiation_id}"
+
+
 __all__: list[str] = []
 
 COVERS = [
     "POST /negotiations/{negotiation_id}/close",
 ]
+
+
+async def test_close_cancels_pending_approvals(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, _, _, decided, _ = await _fixture(
+        db, "cancel-pending", state=NegotiationState.WAITING_APPROVAL
+    )
+    async with with_tenant(db, tenant.id):
+        draft = NegotiationMessage.new(
+            tenant_id=tenant.id,
+            negotiation_id=negotiation.id,
+            round=1,
+            direction="out",
+            status="draft",
+            body="We need 0.44 DAP.",
+        )
+        db.add(draft)
+        await db.flush()
+        pending = Approval.new(
+            tenant_id=tenant.id,
+            subject_type="negotiation_message",
+            subject_id=draft.id,
+            risk_tier=RiskTier.HIGH,
+            requested_by=decided.requested_by,
+            reason="",
+        )
+        db.add(pending)
+        await db.flush()
+    pending_id, decided_id, tenant_id = pending.id, decided.id, tenant.id
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/close",
+        json={"outcome": "lost"},
+        headers=_headers(tenant, auth_headers, user_id="close-buyer"),
+    )
+
+    assert response.status_code == 200
+    async with with_tenant(db, tenant_id):
+        cancelled = await db.get(Approval, pending_id, populate_existing=True)
+        untouched = await db.get(Approval, decided_id, populate_existing=True)
+        audit_row = await db.scalar(
+            select(AuditLog).where(
+                AuditLog.entity_id == pending_id, AuditLog.action == "approval.cancelled"
+            )
+        )
+    assert cancelled is not None
+    assert cancelled.status == ApprovalStatus.CANCELLED.value
+    assert untouched is not None
+    assert untouched.status == ApprovalStatus.APPROVED.value
+    assert audit_row is not None
+
+    queue = await client.get(
+        "/approvals?status=pending",
+        headers=_headers(tenant, auth_headers, user_id="close-admin", role="admin"),
+    )
+    assert queue.status_code == 200
+    assert queue.json() == []

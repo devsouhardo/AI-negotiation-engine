@@ -1941,7 +1941,7 @@ export interface paths {
     };
     /**
      * Get Savings Events
-     * @description List tenant savings events with optional status and supplier filters.
+     * @description List tenant savings events, optionally by status, supplier, and stage period.
      */
     get: operations["get_savings_events_savings_events_get"];
     put?: never;
@@ -2559,7 +2559,7 @@ export interface components {
      * @description The persisted states of an approval request.
      * @enum {string}
      */
-    ApprovalStatus: "pending" | "approved" | "rejected" | "auto";
+    ApprovalStatus: "pending" | "approved" | "rejected" | "auto" | "cancelled";
     /**
      * AttributeSupplierAction
      * @description Attribute a sender-mismatch document to a known supplier.
@@ -3009,16 +3009,17 @@ export interface components {
      * CompareNormalized
      * @description The stored deterministic normalization result for one row.
      *
-     *     ``unit_price_ex_tax`` and ``freight_per_unit`` are ``None`` today: the
-     *     normalize job (#231) persists only the landed price, not the full
-     *     breakdown, so there is nothing stored to read for those two fields yet.
-     *     ``fx_rate`` and ``fx_rate_date`` (#514) are real, read straight off the
-     *     stored ``QuoteLine`` row -- the FX rate and date actually used to land
-     *     the price, not recomputed against today's rate.
+     *     Every field is read straight off the stored ``QuoteLine`` row, as the
+     *     normalize job (#231) wrote it: the breakdown that sums to the landed
+     *     price (#639) and the FX rate and date actually used (#514), never
+     *     recomputed against today's rate. The breakdown is ``None`` only on a
+     *     row normalized before it was stored.
      */
     CompareNormalized: {
       /** Currency */
       currency: string;
+      /** Discount Per Unit */
+      discount_per_unit: string | null;
       /** Freight Per Unit */
       freight_per_unit: string | null;
       /** Fx Rate */
@@ -3073,6 +3074,8 @@ export interface components {
       delta_pct: string | null;
       /** Naive Number */
       naive_number: string;
+      /** Naive Ratio */
+      naive_ratio?: string | null;
       /** Naive Saving */
       naive_saving: string;
       normalized: components["schemas"]["CompareNormalized"] | null;
@@ -3892,11 +3895,19 @@ export interface components {
      * @description The role one piece of evidence plays in a chain.
      *
      *     Declaration order is the chain order the plan calls for -- baseline, quote,
-     *     contract, assumption, calc -- and ``services/evidence.py`` sorts on it
+     *     contract, assumption, calc, then a savings event's acceptance and
+     *     realization (#610) -- and ``services/evidence.py`` sorts on it
      *     directly via this enum's member order.
      * @enum {string}
      */
-    EvidenceRole: "baseline" | "quote" | "contract" | "assumption" | "calc";
+    EvidenceRole:
+      | "baseline"
+      | "quote"
+      | "contract"
+      | "assumption"
+      | "calc"
+      | "acceptance"
+      | "realization";
     /**
      * EvidenceSourceType
      * @description The source row kind a piece of evidence quotes.
@@ -3907,7 +3918,9 @@ export interface components {
       | "quote_line"
       | "invoice_line"
       | "contract_constraint"
-      | "document_chunk";
+      | "document_chunk"
+      | "negotiation_message"
+      | "document";
     /**
      * EvidenceSubjectType
      * @description The kind of thing an evidence link attaches evidence to.
@@ -6817,13 +6830,13 @@ export interface components {
      */
     SavingsByRow: {
       /** Agreed */
-      agreed: string;
+      agreed: string | null;
       /** Asked */
-      asked: string;
+      asked: string | null;
       /** Identified */
-      identified: string;
+      identified: string | null;
       /** Identified Probable */
-      identified_probable: string;
+      identified_probable: string | null;
       /** Item Id */
       item_id?: string | null;
       /** Key */
@@ -6833,7 +6846,7 @@ export interface components {
       /** Month */
       month?: string | null;
       /** Realized */
-      realized: string;
+      realized: string | null;
       /** Supplier Id */
       supplier_id?: string | null;
     };
@@ -6870,6 +6883,8 @@ export interface components {
       confidence: components["schemas"]["OpportunityConfidence"];
       /** Currency */
       currency: string;
+      /** Evidence */
+      evidence: components["schemas"]["SavingsEvidenceRef"][];
       /** Evidence Ids */
       evidence_ids: string[];
       /**
@@ -6890,6 +6905,8 @@ export interface components {
       item_id: string;
       /** Item Name */
       item_name: string;
+      /** Negotiation Id */
+      negotiation_id: string | null;
       /** Quantity */
       quantity: string;
       /** Realized At */
@@ -6908,6 +6925,30 @@ export interface components {
       supplier_name: string;
       /** Target Price */
       target_price: string | null;
+    };
+    /**
+     * SavingsEvidenceRef
+     * @description One evidence row behind a savings event, named and dated for the screen (#610).
+     */
+    SavingsEvidenceRef: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /**
+       * Evidence Id
+       * Format: uuid
+       */
+      evidence_id: string;
+      /** Href */
+      href: string | null;
+      /** Reference */
+      reference: string;
+      role: components["schemas"]["EvidenceRole"];
+      source_type: components["schemas"]["EvidenceSourceType"];
+      /** Supplier Name */
+      supplier_name: string;
     };
     /**
      * SavingsPeriod
@@ -6931,18 +6972,22 @@ export interface components {
      */
     SavingsSummary: {
       /** Agreed */
-      agreed: string;
+      agreed: string | null;
       /** Asked */
-      asked: string;
+      asked: string | null;
       /** Currency */
       currency: string;
       /** Identified */
-      identified: string;
+      identified: string | null;
       /** Identified Probable */
-      identified_probable: string;
+      identified_probable: string | null;
       period: components["schemas"]["SavingsPeriod"];
       /** Realized */
-      realized: string;
+      realized: string | null;
+      /** Unavailable */
+      unavailable?: {
+        [key: string]: string;
+      };
     };
     /**
      * ScoreWeights
@@ -13164,6 +13209,10 @@ export interface operations {
       query?: {
         status?: components["schemas"]["SavingsStage"] | null;
         supplier_id?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        to?: string | null;
       };
       header?: never;
       path?: never;
@@ -13214,6 +13263,10 @@ export interface operations {
       query?: {
         status?: components["schemas"]["SavingsStage"] | null;
         supplier_id?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        to?: string | null;
       };
       header?: never;
       path?: never;

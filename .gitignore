@@ -34,3 +34,4 @@ apps/api/tests/golden/adversarial/last_run.json
 apps/api/tests/contract/hypothesis_db/*
 !apps/api/tests/contract/hypothesis_db/.gitkeep
 apps/api/gates-report.json
+apps/api/report.xml

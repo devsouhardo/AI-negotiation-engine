@@ -2,8 +2,12 @@
 
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 import pytest
+from app.rules.baseline import Baseline
+from app.rules.compare import Comparable
+from app.rules.detect_cheaper import QuoteCandidate, detect
 from app.rules.savings import (
     Volume,
     agreed,
@@ -14,6 +18,9 @@ from app.rules.savings import (
     quantize,
     realized,
 )
+from app.services.comparison import _savings_per_year
+
+from tests.unit.test_comparison import _row
 
 
 def test_gloves_identified_3840_00() -> None:
@@ -153,3 +160,34 @@ def test_annual_volume_none_when_nothing() -> None:
         as_of=date(2026, 9, 5),
     )
     assert result is None
+
+
+def test_compare_and_opportunity_saving_match() -> None:
+    """One saving for one quote: full precision, rounded once at the end (#632)."""
+
+    # Meridian: 0.55 incl 20% tax plus 30 freight per 1,000 lands at 0.488333.
+    landed = Decimal("0.488333")
+    baseline = Baseline(
+        observation_id=UUID(int=1),
+        price=Decimal("0.520000"),
+        source="invoice",
+        observed_at=date(2026, 7, 14),
+        currency="USD",
+        assumptions=(),
+    )
+    candidate = QuoteCandidate(
+        quote_line_id=UUID(int=2),
+        supplier_id=UUID(int=3),
+        supplier_quote_id=UUID(int=4),
+        landed_unit_price=landed,
+        currency="USD",
+        confidence="verified",
+        comparison=Comparable(assumptions=()),
+        assumptions=(),
+    )
+    volume = Decimal("120000")
+
+    opportunity = detect(baseline, [candidate], annual_volume=volume).proposals[0]
+    compare = _savings_per_year(_row(str(landed)), baseline.price, volume, "USD")
+
+    assert compare == opportunity.identified_savings == Decimal("3800.04")

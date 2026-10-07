@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 from sqlalchemy.pool import NullPool
 
 from tests.factories import TenantIds
-from tests.rls.probe import admin_connection, create_probe_role, drop_probe_role, probe_url
+from tests.rls.probe import ROLE, admin_connection, create_probe_role, drop_probe_role, probe_url
 
 
 @pytest_asyncio.fixture(scope="module", autouse=True)
@@ -492,7 +492,7 @@ async def test_delete_revoked(
     admin_url = str(settings.DATABASE_URL_TEST_MIGRATE or database_url)
     admin = await admin_connection(admin_url)
     try:
-        await admin.execute("REVOKE DELETE ON price_observation FROM rls_probe")
+        await admin.execute(f"REVOKE DELETE ON price_observation FROM {ROLE}")
     finally:
         await admin.close()
     async with AsyncSession(bind=probe_engine, expire_on_commit=False) as probe:

@@ -4,12 +4,14 @@ import asyncio
 import base64
 import contextlib
 import os
+import re
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID
 
+import asyncpg
 import httpx
 import jwt
 import pytest
@@ -21,6 +23,7 @@ from app.db.session import get_session
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -50,14 +53,75 @@ def _env_or(key: str, default: str) -> str:
     return os.environ.get(key) or default
 
 
+_SHARED_TEST_DATABASE = "apron_test"
+
+
+def checkout_slug() -> str:
+    """This git checkout's directory name as an identifier fragment. Roles are
+    cluster-wide, so a test role needs it as much as the database does."""
+
+    return re.sub(r"[^a-z0-9]+", "_", Path(__file__).resolve().parents[3].name.lower())[:40]
+
+
+def _checkout_database_name() -> str:
+    """``apron_test_<checkout>``: one test database per git checkout, so
+    parallel worktrees never migrate, downgrade or truncate each other's schema
+    (signals/parallel-worktrees-share-dev-postgres.md)."""
+
+    return f"{_SHARED_TEST_DATABASE}_{checkout_slug()}"
+
+
+def _per_checkout(url: str) -> str:
+    """Point a URL at a shared database (dev ``apron`` or ``apron_test``) at this
+    checkout's own test database instead. CI (one checkout per runner), an
+    explicit other database name, and ``APRON_TEST_SHARED_DB=1`` are left alone."""
+
+    parsed = make_url(url)
+    if os.environ.get("CI") or os.environ.get("APRON_TEST_SHARED_DB"):
+        return url
+    if parsed.database not in ("apron", _SHARED_TEST_DATABASE):
+        return url
+    return parsed.set(database=_checkout_database_name()).render_as_string(hide_password=False)
+
+
+async def _ensure_database(admin_url: str) -> None:
+    """Create this checkout's test database on first use, bootstrapped like
+    ``apron_test`` in infra/postgres/init.sql. ``admin_url`` must be a
+    superuser (DATABASE_URL_TEST_MIGRATE, ``apron`` locally)."""
+
+    parsed = make_url(admin_url).set(drivername="postgresql")
+    name = parsed.database
+    if name is None or name in ("apron", _SHARED_TEST_DATABASE):
+        return
+    server = await asyncpg.connect(parsed.set(database="postgres").render_as_string(False))
+    try:
+        if not await server.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+            with contextlib.suppress(asyncpg.DuplicateDatabaseError):
+                await server.execute(f'CREATE DATABASE "{name}" OWNER apron')
+            await server.execute(f'GRANT CONNECT ON DATABASE "{name}" TO apron_app')
+    finally:
+        await server.close()
+    database = await asyncpg.connect(parsed.render_as_string(False))
+    try:
+        await database.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    finally:
+        await database.close()
+
+
 def _settings_values() -> dict[str, object]:
-    database_url_test = _env_or(
-        "DATABASE_URL_TEST", "postgresql://apron:apron@localhost:5432/apron_test"
+    database_url_test = _per_checkout(
+        _env_or("DATABASE_URL_TEST", "postgresql://apron:apron@localhost:5432/apron_test")
     )
+    optional = {
+        name: _per_checkout(os.environ[name])
+        for name in ("DATABASE_URL_TEST_MIGRATE", "DATABASE_URL_TEST_POOLED")
+        if os.environ.get(name)
+    }
     return {
         "DATABASE_URL": database_url_test,
         "DATABASE_URL_POOLED": database_url_test,
         "DATABASE_URL_TEST": database_url_test,
+        **optional,
         "AUTH_JWKS_URL": _env_or("AUTH_JWKS_URL", "http://auth.example.test/.well-known/jwks.json"),
         "AUTH_ISSUER": _env_or("AUTH_ISSUER", "http://auth.example.test"),
         "AUTH_AUDIENCE": _env_or("AUTH_AUDIENCE", "http://api.example.test"),
@@ -139,6 +203,7 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
         _async_database_url(str(database_url)),
         poolclass=NullPool,
     )
+    await _ensure_database(migrate_url)
     config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
     with migrate_as(migrate_url):
         await asyncio.to_thread(command.upgrade, config, "head")

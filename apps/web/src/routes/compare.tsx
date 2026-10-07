@@ -8,7 +8,7 @@ import { CompareTable } from "@/components/compare/CompareTable";
 import { InputsTable } from "@/components/compare/InputsTable";
 import { TrapNote } from "@/components/compare/TrapNote";
 import { apiClient } from "@/lib/apiClient";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, formatNumber } from "@/lib/format";
 
 type Comparison = components["schemas"]["Comparison"];
 type CanonicalItem = components["schemas"]["CanonicalItemOut"];
@@ -90,6 +90,111 @@ async function loadComparison(
   return data;
 }
 
+type PickerOption = { href: string; label: string };
+
+async function loadPicker(): Promise<{
+  rfqs: PickerOption[];
+  items: PickerOption[];
+}> {
+  // ponytail: first 200 of each list; page or add a server-side filter if a tenant outgrows that.
+  const query = { limit: 200 };
+  const [rfqs, quotes, items] = await Promise.all([
+    apiClient.GET("/rfqs", { params: { query } }),
+    apiClient.GET("/quotes", { params: { query } }),
+    apiClient.GET("/items", { params: { query } }),
+  ]);
+  if (
+    rfqs.data === undefined ||
+    quotes.data === undefined ||
+    items.data === undefined
+  )
+    throw new Error("The API returned no RFQs, quotes or items");
+  const quoted = new Set(
+    quotes.data.items
+      .filter((quote) => quote.status !== "superseded")
+      .flatMap((quote) => quote.lines.map((line) => line.canonical_item_id)),
+  );
+  return {
+    rfqs: rfqs.data.items
+      .filter((rfq) => rfq.status !== "closed")
+      .map((rfq) => ({ href: `/compare?rfqId=${rfq.id}`, label: rfq.title })),
+    items: items.data.items
+      .filter((item) => quoted.has(item.id))
+      .map((item) => ({
+        href: `/compare?itemId=${item.id}`,
+        label: item.name,
+      })),
+  };
+}
+
+function PickerList({
+  heading,
+  options,
+  empty,
+}: {
+  heading: string;
+  options: PickerOption[];
+  empty: string;
+}): ReactElement {
+  return (
+    <div>
+      <h2 className="text-xs font-semibold uppercase tracking-wide">
+        {heading}
+      </h2>
+      {options.length === 0 ? (
+        <p className="mt-2 text-xs text-mut">{empty}</p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-xs">
+          {options.map((option) => (
+            <li key={option.href}>
+              <a href={option.href} className="underline">
+                {option.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ComparePicker(): ReactElement {
+  const pickerQuery = useQuery({
+    queryKey: ["comparison-picker"],
+    queryFn: loadPicker,
+  });
+  return (
+    <section aria-labelledby="compare-heading" className="max-w-6xl">
+      <h1 id="compare-heading" className="text-lg font-semibold">
+        Quote comparison
+      </h1>
+      <p className="mt-1 text-xs text-mut">
+        Choose an RFQ or an item to compare its quotes.
+      </p>
+      {pickerQuery.isPending ? (
+        <p className="mt-4 text-xs text-mut">Loading RFQs and items</p>
+      ) : pickerQuery.isError ? (
+        <p role="alert" className="mt-4 text-xs text-bad">
+          {errorTitle(pickerQuery.error)}
+        </p>
+      ) : (
+        <div className="mt-4 grid gap-6 sm:grid-cols-2">
+          <PickerList
+            heading="Open RFQs"
+            options={pickerQuery.data.rfqs}
+            empty="No open RFQs."
+          />
+          <PickerList
+            heading="Items with quotes"
+            options={pickerQuery.data.items}
+            empty="No items with quotes."
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ComparePage(): ReactElement {
   const { rfqId, itemId } = Route.useSearch();
   const [normalized, setNormalized] = useState(true);
@@ -105,23 +210,11 @@ export function ComparePage(): ReactElement {
     enabled: scopeId !== undefined,
     queryFn: () => loadComparison(rfqId, itemId),
   });
-  const pack = (scopeQuery.data?.item.packs ?? []).find(
-    (candidate) => candidate.pack_name.toLowerCase() === "case",
-  );
-  const [packConfirmation, setPackConfirmation] = useState<{
-    packId: string;
-    confirmed: boolean;
-  } | null>(null);
-  const packConfirmed =
-    pack?.confirmed === true ||
-    (pack !== undefined &&
-      packConfirmation?.packId === pack.id &&
-      packConfirmation.confirmed);
+  const packs = scopeQuery.data?.item.packs ?? [];
   const confirmMutation = useMutation({
-    mutationFn: async (): Promise<void> => {
-      if (pack === undefined) throw new Error("The case pack is not available");
+    mutationFn: async (packId: string): Promise<void> => {
       const { data } = await apiClient.POST("/packs/{pack_id}/confirm", {
-        params: { path: { pack_id: pack.id } },
+        params: { path: { pack_id: packId } },
       });
       if (data === undefined)
         throw new Error("The API returned no confirmed pack");
@@ -132,27 +225,13 @@ export function ComparePage(): ReactElement {
         queryKey: ["comparison-scope", scopeId],
       });
     },
-    onError: () => {
-      setPackConfirmation(null);
-    },
   });
 
   useEffect(() => {
     document.title = "Quote comparison · APRON";
   }, []);
 
-  if (scopeId === undefined) {
-    return (
-      <section aria-labelledby="compare-heading" className="max-w-6xl">
-        <h1 id="compare-heading" className="text-lg font-semibold">
-          Quote comparison
-        </h1>
-        <p className="mt-2 text-xs text-bad">
-          Open this screen with an rfqId or itemId search parameter.
-        </p>
-      </section>
-    );
-  }
+  if (scopeId === undefined) return <ComparePicker />;
   if (scopeQuery.isPending || comparisonQuery.isPending) {
     return <p className="text-xs text-mut">Loading comparison</p>;
   }
@@ -167,11 +246,12 @@ export function ComparePage(): ReactElement {
 
   const comparison = comparisonQuery.data;
   const title = scopeQuery.data.title;
+  const baseUnit = scopeQuery.data.item.base_unit;
   const baseline = comparison.baseline;
   const baselineSummary =
     baseline === null
       ? "No deterministic baseline is available yet."
-      : `Baseline ${formatPrice(baseline.price)} /each (${baseline.source_reference}, ${baseline.supplier.name}).`;
+      : `Baseline ${formatPrice(baseline.price)} /${baseUnit} (${baseline.source_reference}, ${baseline.supplier.name}).`;
 
   return (
     <section aria-labelledby="compare-heading" className="max-w-[1500px]">
@@ -190,37 +270,41 @@ export function ComparePage(): ReactElement {
           <input
             type="checkbox"
             checked={normalized}
-            aria-label={`Normalized view (per each, ex tax, landed, ${comparison.currency})`}
+            aria-label={`Normalized view (per ${baseUnit}, ex tax, landed, ${comparison.currency})`}
             onChange={(event) => {
               setNormalized(event.target.checked);
             }}
           />
-          Normalized view (per each, ex tax, landed, {comparison.currency})
+          Normalized view (per {baseUnit}, ex tax, landed, {comparison.currency}
+          )
         </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={pack?.confirmed === true || packConfirmed}
-            disabled={
-              pack === undefined ||
-              pack.confirmed ||
-              packConfirmed ||
-              confirmMutation.isPending
-            }
-            aria-label="ItemPack: 1 case = 10 boxes = 1,000 each (confirm)"
-            onChange={(event) => {
-              if (event.target.checked && !pack?.confirmed) {
-                setPackConfirmation(
-                  pack === undefined
-                    ? null
-                    : { packId: pack.id, confirmed: true },
-                );
-                confirmMutation.mutate();
-              }
-            }}
-          />
-          ItemPack: 1 case = 10 boxes = 1,000 each (confirm)
-        </label>
+        {packs.map((pack) => {
+          if (pack.units_per_pack === null) {
+            return (
+              <span key={pack.id}>
+                ItemPack: 1 {pack.pack_name} = units not stated
+              </span>
+            );
+          }
+          const label = `ItemPack: 1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${baseUnit} (confirm)`;
+          const ticked =
+            pack.confirmed ||
+            (confirmMutation.variables === pack.id && !confirmMutation.isError);
+          return (
+            <label key={pack.id} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={ticked}
+                disabled={ticked || confirmMutation.isPending}
+                aria-label={label}
+                onChange={(event) => {
+                  if (event.target.checked) confirmMutation.mutate(pack.id);
+                }}
+              />
+              {label}
+            </label>
+          );
+        })}
       </div>
       {confirmMutation.isError ? (
         <p role="alert" className="mt-3 text-xs text-bad">
@@ -229,10 +313,18 @@ export function ComparePage(): ReactElement {
       ) : null}
 
       <div className="mt-4">
-        <CompareTable comparison={comparison} normalized={normalized} />
+        <CompareTable
+          comparison={comparison}
+          normalized={normalized}
+          baseUnit={baseUnit}
+        />
       </div>
       <div className="mt-4">
-        <TrapNote comparison={comparison} normalized={normalized} />
+        <TrapNote
+          comparison={comparison}
+          normalized={normalized}
+          baseUnit={baseUnit}
+        />
       </div>
       <section aria-labelledby="inputs-heading" className="mt-7">
         <h2

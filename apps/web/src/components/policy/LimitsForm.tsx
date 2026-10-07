@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { formatThousands } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 
 import type { DraftField, PolicyDraft } from "./policyDraft";
 
@@ -42,7 +42,7 @@ const RANGES: RangeRow[] = [
     min: 5000,
     max: 100000,
     step: 5000,
-    shown: (value) => `${formatThousands(String(value))} USD`,
+    shown: (value) => `${formatNumber(String(value))} USD`,
   },
   {
     field: "payment_terms_max_days",

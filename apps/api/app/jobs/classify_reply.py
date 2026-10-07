@@ -70,6 +70,38 @@ async def _reference_quote_line(
     return line
 
 
+def reply_line(  # noqa: PLR0913 -- every input is a distinct fact
+    reference: QuoteLine,
+    *,
+    base_unit: str,
+    price: Decimal,
+    currency: str,
+    effective_date: date,
+    incoterm: str | None,
+    tax_included: bool | None,
+) -> LineInput:
+    """The facts to land a reply's price: the reply's own terms, the reference's pack.
+
+    Only the unit, order quantity and freight come from the reference quote.
+    Tax and discounts are never borrowed (#588): a reply that does not state
+    its tax treatment stays ``tax_unknown``, a tax-inclusive one has no rate
+    to remove, and a discount counts only once a reply restates it. Freight
+    is dropped by ``normalize`` when the reply's incoterm already delivers.
+    """
+
+    return LineInput(
+        quoted_price=price,
+        quoted_unit=reference.quoted_unit,
+        base_unit=base_unit,
+        currency=currency,
+        effective_date=effective_date,
+        quantity=reference.quantity,
+        tax_included=tax_included,
+        freight_amount=reference.freight_amount,
+        incoterm=incoterm or reference.incoterm,
+    )
+
+
 async def normalize_reply_price(  # noqa: PLR0913, PLR0917 -- every input is a distinct fact
     session: AsyncSession,
     negotiation: Negotiation,
@@ -77,11 +109,12 @@ async def normalize_reply_price(  # noqa: PLR0913, PLR0917 -- every input is a d
     currency: str,
     effective_date: date,
     incoterm: str | None,
+    tax_included: bool | None,
 ) -> NormalizedPrice | Unresolved:
     """Normalize a reply's price into the negotiation's currency and base unit.
 
     Reuses the negotiation's most recent reference quote line for the pack
-    and tax facts #227's ``normalize`` needs; without one, or with an
+    and freight facts #227's ``normalize`` needs; without one, or with an
     unconfirmed pack or unknown tax treatment, the result is ``Unresolved``.
     """
 
@@ -98,19 +131,14 @@ async def normalize_reply_price(  # noqa: PLR0913, PLR0917 -- every input is a d
         if item_pack is not None:
             pack = PackInput(units_per_pack=item_pack.units_per_pack, confirmed=item_pack.confirmed)
 
-    line = LineInput(
-        quoted_price=price,
-        quoted_unit=reference.quoted_unit,
+    line = reply_line(
+        reference,
         base_unit=item.base_unit,
+        price=price,
         currency=currency,
         effective_date=effective_date,
-        quantity=reference.quantity,
-        tax_included=reference.tax_included,
-        tax_rate=reference.tax_rate,
-        freight_amount=reference.freight_amount,
-        discount_amount=reference.discount_amount,
-        discount_pct=reference.discount_pct,
-        incoterm=incoterm or reference.incoterm,
+        incoterm=incoterm,
+        tax_included=tax_included,
     )
     fx = await fx_for_session(session, negotiation.currency)
     return normalize(line, pack, fx, negotiation.currency)
@@ -176,7 +204,13 @@ async def _normalize_checked_price(  # noqa: PLR0913, PLR0917 -- every input is 
         return result, None
     currency = classification.currency or negotiation.currency
     normalized = await normalize_reply_price(
-        session, negotiation, price, currency, effective_date, classification.incoterm
+        session,
+        negotiation,
+        price,
+        currency,
+        effective_date,
+        classification.incoterm,
+        classification.tax_included,
     )
     if isinstance(normalized, Unresolved):
         return CheckResult(ok=False, reasons=normalized.reasons), None
@@ -317,4 +351,4 @@ async def classify_reply_job(session: AsyncSession, payload: dict[str, object]) 
     await session.flush()
 
 
-__all__ = ["classify_reply_job", "normalize_reply_price"]
+__all__ = ["classify_reply_job", "normalize_reply_price", "reply_line"]

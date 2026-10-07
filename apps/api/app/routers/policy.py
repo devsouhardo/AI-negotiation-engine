@@ -19,6 +19,7 @@ from app.models.negotiation_policy import NegotiationPolicy
 from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
 from app.rules.autonomy import options as autonomy_options
+from app.schemas.base import DisplayPrice
 from app.schemas.policy import AutonomyOptionRead, NegotiationPolicyRead, NegotiationPolicyUpdate
 from app.services import autonomy, platform_flags
 from app.services.policy import get_or_create_policy, update_policy
@@ -84,7 +85,7 @@ class DraftImpactOut(BaseModel):
     item_name: str
     state: str
     target_price: Decimal
-    reference_price: Decimal | None
+    reference_price: DisplayPrice | None
     concession_pct: Decimal | None
     ok: bool
     violations: list[ViolationOut]

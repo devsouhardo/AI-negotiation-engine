@@ -167,7 +167,7 @@ test.describe("edge cases", () => {
     test("refresh in the middle of the mapping screen keeps the mapping draft", async ({ admin }) => {
       const documents = new DocumentsPage(admin);
       const mapping = new MappingPage(admin);
-      const invoiceCsv = path.join(FIXTURES, "invoice_meridian_0420.csv");
+      const invoiceCsv = path.join(FIXTURES, "invoice_meridian_0468.csv");
 
       await documents.goto();
       const documentId = await documents.upload(invoiceCsv);

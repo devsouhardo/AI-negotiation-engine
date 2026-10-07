@@ -256,6 +256,26 @@ async def test_put_invalid_422(
 
 
 @pytest.mark.asyncio
+async def test_base_currency_must_be_iso_4217(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Three letters are not enough: ZZZ has no FX rate and turned every KPI into 0 (#646)."""
+
+    tenant = await _tenant(db, "put-iso", TenantIds.first)
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    rejected = await client.put("/settings", headers=headers, json={"base_currency": "ZZZ"})
+    accepted = await client.put("/settings", headers=headers, json={"base_currency": "eur"})
+
+    assert rejected.status_code == 422
+    assert rejected.json()["type"] == "validation_error"
+    assert accepted.status_code == 200
+    assert accepted.json()["base_currency"] == "EUR"
+
+
+@pytest.mark.asyncio
 async def test_score_weights_round_trip_and_job_reads_them(
     client: httpx.AsyncClient,
     db: AsyncSession,

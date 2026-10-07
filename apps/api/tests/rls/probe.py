@@ -14,7 +14,9 @@ import asyncpg
 from app.db.engine import _async_database_url
 from sqlalchemy.engine import make_url
 
-ROLE = "rls_probe"
+from tests.conftest import checkout_slug
+
+ROLE = f"rls_probe_{checkout_slug()}"  # per checkout: roles are cluster-wide
 PASSWORD = "rls-probe-local-only"  # noqa: S105 -- local test-only role, never a real secret
 
 __all__ = [

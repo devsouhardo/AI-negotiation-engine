@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatSavings } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 type SavingsSummary = components["schemas"]["SavingsSummary"];
 
@@ -22,8 +22,10 @@ const STAGES: ReadonlyArray<Stage> = [
   { key: "realized", label: "Realized", tone: "bg-ok" },
 ];
 
-function displayAmount(value: string): string {
-  return formatSavings(value).replace(/\.0+$/u, "");
+function displayAmount(value: string | null): string {
+  // null: no FX rate converts the stage into the base currency (#646).
+  if (value === null) return "Unavailable";
+  return formatMoney(value);
 }
 
 /**
@@ -31,7 +33,11 @@ function displayAmount(value: string): string {
  * every amount shown in this component, including the independent probable
  * value.
  */
-export function stageWidth(value: string, identified: string): string {
+export function stageWidth(
+  value: string | null,
+  identified: string | null,
+): string {
+  if (value === null || identified === null) return "0%";
   const base = Number(identified);
   if (!Number.isFinite(base) || base <= 0) return "0%";
 
@@ -47,9 +53,9 @@ function StageBar({
   probable,
 }: {
   stage: Stage;
-  value: string;
-  identified: string;
-  probable: string;
+  value: string | null;
+  identified: string | null;
+  probable: string | null;
 }): ReactElement {
   const width =
     stage.key === "identified" ? "100%" : stageWidth(value, identified);

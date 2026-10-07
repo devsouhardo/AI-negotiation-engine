@@ -13,6 +13,7 @@ import { isApiError } from "@/api/client";
 import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
+import { formatMoney, formatNumber } from "@/lib/format";
 
 type Supplier = components["schemas"]["SupplierOut"];
 type SupplierProfile = components["schemas"]["SupplierProfile"];
@@ -25,12 +26,6 @@ function errorTitle(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "")
     return error.message;
   return "The supplier action could not be completed";
-}
-
-function formatDecimal(value: string): string {
-  if (!value.includes(".")) return value;
-  const trimmed = value.replace(/0+$/, "").replace(/\.$/, "");
-  return trimmed === "" || trimmed === "-0" ? "0" : trimmed;
 }
 
 function formatDate(value: string | null): string {
@@ -74,7 +69,7 @@ export function SupplierScore({
         belowMinimum ? `Below policy minimum ${String(minimum)}` : undefined
       }
     >
-      {formatDecimal(score)}
+      {formatNumber(score)}
     </span>
   );
 }
@@ -267,7 +262,7 @@ export function SuppliersPage(): ReactElement {
                           : Object.entries(profile.spend_12m)
                               .map(
                                 ([currency, amount]) =>
-                                  `${currency} ${formatDecimal(amount)}`,
+                                  formatMoney(amount, currency),
                               )
                               .join(", ")}
                     </td>

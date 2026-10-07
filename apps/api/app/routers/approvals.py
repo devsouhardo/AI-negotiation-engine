@@ -1,5 +1,6 @@
 """Approval queue endpoints: list, read, approve, reject."""
 
+from decimal import Decimal
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -13,8 +14,9 @@ from app.db.tenant import tenant_session
 from app.errors import NotFound
 from app.models.approval import Approval, ApprovalStatus
 from app.models.item import CanonicalItem
-from app.models.negotiation import Negotiation, NegotiationMessage, RiskTier
+from app.models.negotiation import RiskTier
 from app.models.supplier import Supplier
+from app.rules.display import price
 from app.schemas.approval import ApprovalApproveRequest, ApprovalOut, ApprovalRejectRequest
 from app.services import approvals as approvals_service
 
@@ -24,19 +26,14 @@ router = APIRouter(prefix="/approvals", tags=["approvals"])
 async def _subject_summary(session: AsyncSession, approval: Approval) -> str | None:
     if approval.subject_type != "negotiation_message":
         return None
-    message = await session.get(NegotiationMessage, approval.subject_id)
-    if message is None:
+    terms = approval.subject_snapshot
+    if not terms:
+        # A row written without a snapshot; every requested approval has one (#633).
         return None
-    negotiation = await session.get(Negotiation, message.negotiation_id)
-    if negotiation is None:
-        return None
-    supplier = await session.get(Supplier, negotiation.supplier_id)
-    item = await session.get(CanonicalItem, negotiation.canonical_item_id)
-    ask = (
-        f"{negotiation.target_price} {negotiation.currency}"
-        if negotiation.target_price is not None
-        else "no ask"
-    )
+    supplier = await session.get(Supplier, UUID(cast("str", terms["supplier_id"])))
+    item = await session.get(CanonicalItem, UUID(cast("str", terms["canonical_item_id"])))
+    target = terms.get("target_price")
+    ask = f"{price(Decimal(str(target)))} {terms['currency']}" if target is not None else "no ask"
     supplier_name = supplier.name if supplier is not None else "unknown supplier"
     item_name = item.name if item is not None else "unknown item"
     return f"{supplier_name}, {item_name}, {ask}"

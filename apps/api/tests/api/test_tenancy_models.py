@@ -37,7 +37,9 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-_PROBE_ROLE = "tenancy_rls_probe"
+from tests.conftest import checkout_slug
+
+_PROBE_ROLE = f"tenancy_rls_probe_{checkout_slug()}"
 _PROBE_PASSWORD = "tenancy-rls-probe-local-only"  # noqa: S105 -- local test-only role
 
 

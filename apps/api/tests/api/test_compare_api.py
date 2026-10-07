@@ -159,8 +159,8 @@ async def test_seed_rfq_2031_rows_match_mock(
 
     meridian = _row_by_supplier(rows, "Meridian Supplies")
     assert meridian["status"] == "comparable"
-    assert _landed(meridian) == Decimal("0.488")
-    assert Decimal(str(meridian["delta_pct"])) == Decimal("-6.2")
+    assert _landed(meridian) == Decimal("0.488")  # the price scale (#620)
+    assert Decimal(str(meridian["delta_pct"])) == Decimal("-6.1")  # -6.09 at full precision
 
     crestline = _row_by_supplier(rows, "Crestline Distribution")
     assert crestline["status"] == "blocked"
@@ -175,7 +175,9 @@ async def test_seed_rfq_2031_rows_match_mock(
 
     best = cast("dict[str, object]", body["best"])
     assert cast("dict[str, object]", best["supplier"])["name"] == "Meridian Supplies"
-    assert Decimal(str(best["delta_pct"])) == Decimal("-6.2")
+    assert Decimal(str(best["delta_pct"])) == Decimal("-6.1")
+    # Full precision, rounded once: the same figure OPP-201 shows (#632).
+    assert Decimal(str(body["savings_per_year"])) == Decimal("3800.04")
 
 
 @pytest.mark.gate
@@ -201,8 +203,46 @@ async def test_naive_numbers_show_trap(
 
     meridian = _row_by_supplier(rows, "Meridian Supplies")
     assert Decimal(str(meridian["naive_number"])) == Decimal("0.55")
-    assert Decimal(str(meridian["naive_saving"])) == Decimal("47450")
+    # Raw view against INV-8812's 52.00 per box (#624): (52.00 - 0.55) x 1,000.
+    assert Decimal(str(meridian["naive_saving"])) == Decimal("51450")
+    # The trap ratio (#640): 52.00 / 0.55 = 94.5, half-up to a whole number.
+    assert Decimal(str(meridian["naive_ratio"])) == Decimal("95")
+    assert Decimal(str(apex["naive_ratio"])) == Decimal("1")
     assert _landed(meridian) == Decimal("0.488")
+
+
+@pytest.mark.asyncio
+async def test_row_returns_ex_tax_and_freight(
+    client: httpx.AsyncClient,
+    seeded_tenant: tuple[AsyncSession, Tenant],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The landed price's breakdown is returned, not "not available" (#639)."""
+
+    session, tenant = seeded_tenant
+    rfq_id = await _rfq_id(session, tenant.id)
+
+    response = await client.get(
+        "/compare", params={"rfq_id": str(rfq_id)}, headers=_headers(tenant, auth_headers)
+    )
+
+    assert response.status_code == 200
+    rows = cast("list[dict[str, object]]", response.json()["rows"])
+
+    # Meridian quotes 0.55 incl 20% tax plus 30 freight per 1,000: 0.458 ex tax, +0.030.
+    meridian = cast("dict[str, object]", _row_by_supplier(rows, "Meridian Supplies")["normalized"])
+    assert Decimal(str(meridian["unit_price_ex_tax"])) == Decimal("0.458")
+    assert Decimal(str(meridian["freight_per_unit"])) == Decimal("0.030")
+    assert Decimal(str(meridian["discount_per_unit"])) == Decimal("0")
+    assert (
+        Decimal(str(meridian["unit_price_ex_tax"]))
+        + Decimal(str(meridian["freight_per_unit"]))
+        - Decimal(str(meridian["discount_per_unit"]))
+    ) == Decimal(str(meridian["landed_unit_price"]))
+
+    # A blocked row has no stored breakdown to show.
+    crestline = _row_by_supplier(rows, "Crestline Distribution")
+    assert crestline["normalized"] is None
 
 
 @pytest.mark.asyncio

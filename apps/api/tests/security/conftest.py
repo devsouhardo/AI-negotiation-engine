@@ -17,6 +17,7 @@ mutable singleton.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import os
@@ -52,7 +53,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tests.conftest import migrate_as
+from tests.conftest import _ensure_database, _per_checkout, migrate_as
 from tests.security.id_harvest import harvest_ids
 
 if TYPE_CHECKING:
@@ -107,7 +108,11 @@ def _settings_values() -> dict[str, object]:
     superuser = "postgresql://apron:apron@localhost:5432/apron_test"
     values["DATABASE_URL_MIGRATE"] = _env_or("DATABASE_URL_MIGRATE", superuser)
     values["DATABASE_URL_TEST_MIGRATE"] = _env_or("DATABASE_URL_TEST_MIGRATE", superuser)
-    return values
+    # This checkout's own database, never the shared dev or test one.
+    return {
+        name: _per_checkout(str(value)) if name.startswith("DATABASE_URL") else value
+        for name, value in values.items()
+    }
 
 
 @pytest.fixture(scope="session")
@@ -135,6 +140,7 @@ def _migrated_schema(security_settings: Settings) -> None:
     """Bring the target database to head before the sweep touches it."""
 
     admin_url = str(security_settings.DATABASE_URL_MIGRATE or security_settings.DATABASE_URL)
+    asyncio.run(_ensure_database(admin_url))
     config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
     with migrate_as(admin_url):
         command.upgrade(config, "head")

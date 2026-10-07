@@ -8,6 +8,7 @@ import type { components } from "@/api/types";
 import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
+import { formatMoney, formatPercent } from "@/lib/format";
 import { SupplierScore, usePolicy } from "./suppliers.index";
 
 type Supplier = components["schemas"]["SupplierOut"];
@@ -20,12 +21,6 @@ function errorTitle(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "")
     return error.message;
   return "The supplier profile could not be loaded";
-}
-
-function formatDecimal(value: string): string {
-  if (!value.includes(".")) return value;
-  const trimmed = value.replace(/0+$/, "").replace(/\.$/, "");
-  return trimmed === "" || trimmed === "-0" ? "0" : trimmed;
 }
 
 function formatDate(value: string | null): string {
@@ -164,8 +159,7 @@ export function SupplierDetailPage(): ReactElement {
                   ? NOT_AVAILABLE
                   : Object.entries(profile.spend_12m)
                       .map(
-                        ([currency, amount]) =>
-                          `${currency} ${formatDecimal(amount)}`,
+                        ([currency, amount]) => formatMoney(amount, currency),
                       )
                       .join(", ")}
               </dd>
@@ -247,7 +241,7 @@ export function SupplierDetailPage(): ReactElement {
                         <td className="py-2">
                           {contract.price_cap_pct === null
                             ? NOT_AVAILABLE
-                            : formatDecimal(contract.price_cap_pct)}
+                            : formatPercent(contract.price_cap_pct)}
                         </td>
                       </tr>
                     ))}

@@ -60,6 +60,7 @@ function row(
         ? {
             unit_price_ex_tax: "0.480",
             freight_per_unit: "0.000",
+            discount_per_unit: null,
             landed_unit_price: "0.480",
             currency: "USD",
             fx_rate: "1",
@@ -83,6 +84,7 @@ const apex = row({
   normalized: {
     unit_price_ex_tax: "0.480",
     freight_per_unit: "0.000",
+    discount_per_unit: null,
     landed_unit_price: "0.480",
     currency: "USD",
     fx_rate: "1",
@@ -99,6 +101,7 @@ const meridian = row({
   normalized: {
     unit_price_ex_tax: null,
     freight_per_unit: null,
+    discount_per_unit: null,
     landed_unit_price: "0.488",
     currency: "USD",
     fx_rate: "1",
@@ -168,7 +171,13 @@ const comparison: Comparison = {
 
 describe("quote comparison", () => {
   it("raw view shows naive number and naive saving in red", () => {
-    render(<CompareTable comparison={comparison} normalized={false} />);
+    render(
+      <CompareTable
+        baseUnit="each"
+        comparison={comparison}
+        normalized={false}
+      />,
+    );
 
     expect(
       screen.getByTestId("naive-number-Meridian Supplies"),
@@ -182,7 +191,7 @@ describe("quote comparison", () => {
   });
 
   it("normalized view shows landed and delta and highlights best", () => {
-    render(<CompareTable comparison={comparison} normalized />);
+    render(<CompareTable baseUnit="each" comparison={comparison} normalized />);
 
     expect(screen.getByTestId("best-row")).toHaveTextContent(
       "Meridian Supplies",
@@ -202,6 +211,7 @@ describe("quote comparison", () => {
   it("says so when no comparable quote beats the baseline", () => {
     render(
       <TrapNote
+        baseUnit="each"
         comparison={{
           ...comparison,
           best: null,
@@ -219,7 +229,7 @@ describe("quote comparison", () => {
 
   it("blocked rows span numeric columns with reasons", () => {
     const { rerender } = render(
-      <CompareTable comparison={comparison} normalized />,
+      <CompareTable baseUnit="each" comparison={comparison} normalized />,
     );
 
     const numericCell = screen
@@ -231,7 +241,13 @@ describe("quote comparison", () => {
       screen.getByTestId("status-Crestline Distribution"),
     ).toHaveTextContent("pack_unresolved");
 
-    rerender(<CompareTable comparison={comparison} normalized={false} />);
+    rerender(
+      <CompareTable
+        baseUnit="each"
+        comparison={comparison}
+        normalized={false}
+      />,
+    );
     expect(
       screen
         .getByTestId("blocked-row-Crestline Distribution")
@@ -251,10 +267,46 @@ describe("quote comparison", () => {
   });
 
   it("renders API numbers without recomputation", () => {
-    render(<CompareTable comparison={comparison} normalized />);
+    render(<CompareTable baseUnit="each" comparison={comparison} normalized />);
 
     expect(screen.getByTestId("best-landed-price")).toHaveTextContent(
       /^0\.488$/,
     );
+  });
+
+  it("raw trap note states the API's ratio", () => {
+    render(
+      <TrapNote
+        baseUnit="each"
+        comparison={{
+          ...comparison,
+          rows: [apex, { ...meridian, naive_ratio: "87" }, crestline, delta],
+        }}
+        normalized={false}
+      />,
+    );
+
+    expect(screen.getByTestId("trap-note")).toHaveTextContent(
+      "Raw view: Meridian Supplies looks 87x cheaper on its quoted number",
+    );
+  });
+
+  it("raw trap note keeps its wording when the API has no ratio", () => {
+    render(
+      <TrapNote
+        baseUnit="each"
+        comparison={{
+          ...comparison,
+          rows: [apex, { ...meridian, naive_ratio: null }, crestline, delta],
+        }}
+        normalized={false}
+      />,
+    );
+
+    const note = screen.getByTestId("trap-note");
+    expect(note).toHaveTextContent(
+      "Raw view: Meridian Supplies appears cheaper on its quoted number",
+    );
+    expect(note).not.toHaveTextContent(/\dx cheaper/);
   });
 });

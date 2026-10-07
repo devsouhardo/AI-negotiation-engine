@@ -34,7 +34,7 @@ Wave 1 (2026-10-07): 14 bugs in 8 threads.
 | `mcp:f79282be` | #646 |
 
 ## Backlog
-- [x] Worker brief (sent to all 8 threads mid-run): run API tests against a per-thread `apron_test_<issue>` database so parallel `make test` runs do not collide (lesson from `parallel-wave`).
+- [x] Test isolation is automatic per checkout (`docs/testing.md` "Parallel checkouts"); workers rebase to pick it up and stop setting `DATABASE_URL_TEST` by hand. No `make dev` from a worker; `/verify` on crabbox.
 - [ ] After wave 1: one full `make check` and `make test` on `main`, since no CI ran on any merge.
 - [ ] Epics #147 and #138 stay out of scope until a child issue is assigned.
 
@@ -43,3 +43,4 @@ Clusters follow file footprint: normalization and reconcile (#624, #623), compar
 
 ## Timeline
 2026-10-07 | test run: wave 1 dispatched, 8 T3 worktree threads for 14 bugs; 10-minute progress check scheduled; #593 (branch protection) already closed not planned.
+2026-10-07 | parallel test collisions (cluster-wide probe roles, security suite migrating dev `apron`): per-checkout test database and roles landed; all threads told to rebase.

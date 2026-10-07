@@ -15,7 +15,7 @@ from app.db.base import uuid7
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.approval import Approval
 from app.models.document import Document
-from app.models.evidence import EvidenceSubjectType
+from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.price_observation import PriceObservation
@@ -27,6 +27,7 @@ from app.rules.claim_verify import FirewallContext
 from app.rules.draft_checks import claims_reference_allowed_evidence, numbers_outside_claims
 from app.rules.reassess import Recommendation, currency_minor_unit, reassess
 from app.rules.savings import agreed as agreed_savings_of
+from app.services import approvals as approvals_service
 from app.services import autonomy, draft_claims, firewall
 from app.services import evidence as evidence_service
 from app.services import savings as savings_service
@@ -603,27 +604,32 @@ async def _resolve_won_evidence(
     agreed_price: Decimal | None,
     confirmation_message_id: UUID | None,
     manual_evidence_document_id: UUID | None,
-) -> tuple[Decimal, list[UUID]]:
-    """The agreed price and its evidence ids, or a 422 if won has no real evidence."""
+) -> tuple[Decimal, list[UUID], tuple[EvidenceSourceType, str]]:
+    """The agreed price, its source ids and the acceptance to cite, or a 422 without one."""
 
     confirmation = _confirmation_message(negotiation, confirmation_message_id)
     evidence_ids: list[UUID]
     resolved_price: Decimal | None
+    citation: tuple[EvidenceSourceType, str] | None = None
 
     if confirmation is not None:
         resolved_price = agreed_price if agreed_price is not None else _message_price(confirmation)
         evidence_ids = [confirmation.id]
+        span = (confirmation.classification or {}).get("quoted_span")
+        quote = span if isinstance(span, str) and span.strip() else confirmation.body
+        citation = (EvidenceSourceType.NEGOTIATION_MESSAGE, quote)
     elif manual_evidence_document_id is not None and agreed_price is not None:
         document = await session.get(Document, manual_evidence_document_id)
         if document is None or document.tenant_id != negotiation.tenant_id:
             raise NotFound(f"Document {manual_evidence_document_id} was not found")
         resolved_price = agreed_price
         evidence_ids = [manual_evidence_document_id]
+        citation = (EvidenceSourceType.DOCUMENT, document.filename or "Uploaded document")
     else:
         resolved_price = None
         evidence_ids = []
 
-    if resolved_price is None:
+    if resolved_price is None or citation is None:
         raise ValidationFailed(
             "won requires a written confirmation message, or manual evidence with an agreed price",
             type="won_requires_confirmation",
@@ -639,7 +645,7 @@ async def _resolve_won_evidence(
                 title="Manual price out of range",
             )
 
-    return resolved_price, evidence_ids
+    return resolved_price, evidence_ids, citation
 
 
 async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request field
@@ -694,7 +700,7 @@ async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request f
     before_savings = cast("dict[str, object]", snapshot(savings_event))
 
     if outcome == "won":
-        resolved_price, evidence_ids = await _resolve_won_evidence(
+        resolved_price, evidence_ids, (source_type, quote) = await _resolve_won_evidence(
             session,
             locked,
             agreed_price=agreed_price,
@@ -717,6 +723,15 @@ async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request f
             approval_id=None if approval is None else approval.id,
             actor=actor,
         )
+        await savings_service.cite(
+            session,
+            savings_event,
+            role=EvidenceRole.ACCEPTANCE,
+            source_type=source_type,
+            source_id=evidence_ids[0],
+            quoted_text=quote,
+            actor=actor,
+        )
         if opportunity is not None:
             opportunity.status = OpportunityStatus.WON.value
         updated = await transition(session, locked, Event.CLOSE_WON, actor, note=note)
@@ -726,6 +741,7 @@ async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request f
             opportunity.status = OpportunityStatus.LOST.value
         updated = await transition(session, locked, Event.CLOSE_LOST, actor, note=note)
 
+    await approvals_service.cancel_pending(session, updated, actor)
     await session.flush()
     await session.refresh(updated)
     await session.refresh(savings_event)

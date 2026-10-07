@@ -31,6 +31,7 @@ from app.rules import detect_anomaly, detect_cheaper
 from app.rules.baseline import Baseline, ObservationView
 from app.rules.compare import Candidate, Comparable, ComparePolicy, can_compare
 from app.rules.confidence import assess
+from app.rules.display import price
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 from app.services import baseline as baseline_service
 from app.services import evidence as evidence_service
@@ -432,7 +433,7 @@ async def run_detectors(session: AsyncSession, item: CanonicalItem) -> list[Dete
 
 def _observation_text(observation: PriceObservation) -> str:
     return (
-        f"{observation.quoted_price} {observation.currency} per {observation.quoted_unit}, "
+        f"{price(observation.quoted_price)} {observation.currency} per {observation.quoted_unit}, "
         f"observed {observation.observed_at:%Y-%m-%d}"
     )
 
@@ -445,7 +446,7 @@ async def _alternative_text(
         if quote_line is None:
             return None
         return (
-            f"{quote_line.supplier_description}: {quote_line.quoted_price} "
+            f"{quote_line.supplier_description}: {price(quote_line.quoted_price)} "
             f"{quote_line.currency} per {quote_line.quoted_unit}"
         )
     observation = await session.get(PriceObservation, alternative_id)

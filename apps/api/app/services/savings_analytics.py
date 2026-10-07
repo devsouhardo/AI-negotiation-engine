@@ -12,16 +12,35 @@ from decimal import Decimal
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from sqlalchemy import Date, String, case, func, literal, select, text, union_all
+from sqlalchemy import (
+    Boolean,
+    Date,
+    String,
+    and_,
+    case,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    text,
+    union_all,
+)
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
 from app.db.guard import current_tenant_id
+from app.models.document import Document
+from app.models.evidence import Evidence, EvidenceLink, EvidenceRole, EvidenceSourceType
 from app.models.fx import FxOverride, FxRate
+from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
+from app.models.negotiation import NegotiationMessage
 from app.models.opportunity import OpportunityConfidence
+from app.models.price_observation import PriceObservation, SourceType
+from app.models.purchase import PurchaseOrder, PurchaseOrderLine
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant_settings import TenantSettings
@@ -29,6 +48,7 @@ from app.schemas.savings import (
     SavingsByResponse,
     SavingsByRow,
     SavingsEventRead,
+    SavingsEvidenceRef,
     SavingsPeriod,
     SavingsSummary,
 )
@@ -179,6 +199,16 @@ def _converted_amount(
     )
 
 
+def _unavailable_reason(base_currency: str) -> str:
+    return f"no FX rate converts every amount into {base_currency}"
+
+
+def _unconvertible(amount_column: SqlValue, converted: SqlValue) -> SqlCondition:
+    """A stored amount whose conversion found no rate: refuse, never count it as 0 (#646)."""
+
+    return and_(amount_column.is_not(None), converted.is_(None))
+
+
 def _stage_filter(
     timestamp_column: SqlValue,
     status_values: Sequence[str],
@@ -251,38 +281,50 @@ async def summary(
         tenant_id=tenant_id,
         base_currency=base_currency,
     )
-    statement = select(
-        func.coalesce(
-            func.sum(identified_amount).filter(*verified_identified_filters), _ZERO
-        ).label("identified"),
-        func.coalesce(func.sum(identified_amount).filter(*probable_filters), _ZERO).label(
-            "identified_probable"
+    # There is no separate asked amount on the ledger row.  The amount
+    # identified at the time of the ask is the stage's persisted value.
+    stages: dict[str, tuple[SqlValue, SqlValue, list[SqlCondition]]] = {
+        "identified": (
+            SavingsEvent.identified_savings,
+            identified_amount,
+            verified_identified_filters,
         ),
-        # There is no separate asked amount on the ledger row.  The amount
-        # identified at the time of the ask is the stage's persisted value.
-        func.coalesce(func.sum(identified_amount).filter(*asked_filters), _ZERO).label("asked"),
-        func.coalesce(func.sum(agreed_amount).filter(*agreed_filters), _ZERO).label("agreed"),
-        func.coalesce(func.sum(realized_amount).filter(*realized_filters), _ZERO).label("realized"),
-    ).where(SavingsEvent.tenant_id == tenant_id)
+        "identified_probable": (
+            SavingsEvent.identified_savings,
+            identified_amount,
+            probable_filters,
+        ),
+        "asked": (SavingsEvent.identified_savings, identified_amount, asked_filters),
+        "agreed": (SavingsEvent.agreed_savings, agreed_amount, agreed_filters),
+        "realized": (SavingsEvent.realized_savings, realized_amount, realized_filters),
+    }
+    columns: list[SqlValue] = []
+    for name, (raw, converted, filters) in stages.items():
+        columns.append(func.coalesce(func.sum(converted).filter(*filters), _ZERO).label(name))
+        columns.append(
+            func.count().filter(*filters, _unconvertible(raw, converted)).label(f"{name}_missing")
+        )
+    statement = select(*columns).where(SavingsEvent.tenant_id == tenant_id)
     row = (await session.execute(statement)).mappings().one()
+    unavailable = {
+        name: _unavailable_reason(base_currency) for name in stages if row[f"{name}_missing"]
+    }
+    amounts = {name: None if name in unavailable else cast("Decimal", row[name]) for name in stages}
     return SavingsSummary(
-        identified=cast("Decimal", row["identified"]),
-        identified_probable=cast("Decimal", row["identified_probable"]),
-        asked=cast("Decimal", row["asked"]),
-        agreed=cast("Decimal", row["agreed"]),
-        realized=cast("Decimal", row["realized"]),
+        **amounts,
+        unavailable=unavailable,
         currency=base_currency,
         period=SavingsPeriod(from_=period_from, to=period_to),
     )
 
 
-async def agreed_not_invoiced(session: AsyncSession) -> Decimal:
+async def agreed_not_invoiced(session: AsyncSession) -> Decimal | None:
     """Base-currency sum of every event currently at the ``agreed`` stage.
 
     This is a stage membership, not a difference between funnel sums (which
     can never be compared across periods or stages): an event leaves it the
     moment an invoice realizes it (#268's digest line "agreed but not yet
-    invoiced").
+    invoiced"). None when an amount has no FX rate into the base currency.
     """
 
     tenant_id = _tenant_id()
@@ -293,13 +335,19 @@ async def agreed_not_invoiced(session: AsyncSession) -> Decimal:
         tenant_id=tenant_id,
         base_currency=base_currency,
     )
-    total = await session.scalar(
-        select(func.coalesce(func.sum(amount), _ZERO)).where(
-            SavingsEvent.tenant_id == tenant_id,
-            SavingsEvent.status == SavingsStage.AGREED.value,
+    row = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(amount), _ZERO),
+                func.count().filter(_unconvertible(SavingsEvent.agreed_savings, amount)),
+            ).where(
+                SavingsEvent.tenant_id == tenant_id,
+                SavingsEvent.status == SavingsStage.AGREED.value,
+            )
         )
-    )
-    return cast("Decimal", total)
+    ).one()
+    total, missing = row
+    return None if missing else cast("Decimal", total)
 
 
 def _dimension_columns(
@@ -355,6 +403,9 @@ def _breakdown_stage(  # noqa: PLR0913 -- each SQL stage input is distinct
             sql_cast(item_id, String).label("item_id"),
             literal(stage_name, type_=String).label("stage"),
             converted_amount.label("amount"),
+            sql_cast(_unconvertible(amount_column, converted_amount), Boolean).label(
+                "unconvertible"
+            ),
         )
         .select_from(SavingsEvent)
         .join(Supplier, Supplier.id == SavingsEvent.supplier_id)
@@ -441,10 +492,14 @@ async def by_dimension(
     unioned: Any = union_all(*selects).subquery("savings_stages")
 
     def stage_amount(name: str) -> ColumnElement[Decimal]:
+        in_stage = unioned.c.stage == name
         return cast(
             "ColumnElement[Decimal]",
-            func.coalesce(
-                func.sum(case((unioned.c.stage == name, unioned.c.amount), else_=_ZERO)), _ZERO
+            case(
+                (func.bool_or(and_(in_stage, unioned.c.unconvertible)), null()),
+                else_=func.coalesce(
+                    func.sum(case((in_stage, unioned.c.amount), else_=_ZERO)), _ZERO
+                ),
             ).label(name),
         )
 
@@ -476,11 +531,11 @@ async def by_dimension(
             month=str(row["group_key"]) if dimension == "month" else None,
             supplier_id=(None if row["supplier_id"] is None else UUID(str(row["supplier_id"]))),
             item_id=(None if row["item_id"] is None else UUID(str(row["item_id"]))),
-            identified=cast("Decimal", row["identified"]),
-            identified_probable=cast("Decimal", row["identified_probable"]),
-            asked=cast("Decimal", row["asked"]),
-            agreed=cast("Decimal", row["agreed"]),
-            realized=cast("Decimal", row["realized"]),
+            identified=row["identified"],
+            identified_probable=row["identified_probable"],
+            asked=row["asked"],
+            agreed=row["agreed"],
+            realized=row["realized"],
         )
         for row in result_rows
     ]
@@ -497,8 +552,14 @@ async def events(
     *,
     status: SavingsStage | None = None,
     supplier_id: UUID | None = None,
+    period_from: date | None = None,
+    period_to: date | None = None,
 ) -> list[SavingsEventRead]:
-    """Return flat event rows for the JSON and CSV endpoints."""
+    """Return flat event rows for the JSON and CSV endpoints.
+
+    With a period, an event is listed when any stage it reached falls inside it:
+    the same per-stage dates the summary figures count (#611).
+    """
 
     tenant_id = _tenant_id()
     filters: list[SqlCondition] = [
@@ -510,6 +571,20 @@ async def events(
         filters.append(SavingsEvent.status == status.value)
     if supplier_id is not None:
         filters.append(SavingsEvent.supplier_id == supplier_id)
+    if period_from is not None or period_to is not None:
+        filters.append(
+            or_(
+                *(
+                    and_(*_date_filter(column, period_from, period_to))
+                    for column in (
+                        SavingsEvent.identified_at,
+                        SavingsEvent.asked_at,
+                        SavingsEvent.agreed_at,
+                        SavingsEvent.realized_at,
+                    )
+                )
+            )
+        )
     statement = (
         select(
             SavingsEvent.id,
@@ -517,6 +592,7 @@ async def events(
             Supplier.name.label("supplier_name"),
             SavingsEvent.canonical_item_id.label("item_id"),
             CanonicalItem.name.label("item_name"),
+            SavingsEvent.negotiation_id,
             SavingsEvent.status,
             SavingsEvent.confidence,
             SavingsEvent.baseline_date,
@@ -545,7 +621,97 @@ async def events(
         .order_by(SavingsEvent.created_at, SavingsEvent.id)
     )
     result_rows = (await session.execute(statement)).mappings().all()
-    return [SavingsEventRead.model_validate(row) for row in result_rows]
+    rows = [SavingsEventRead.model_validate({**row, "evidence": []}) for row in result_rows]
+    await _attach_evidence(session, rows)
+    return rows
+
+
+async def _observation_reference(
+    session: AsyncSession, observation: PriceObservation
+) -> tuple[str, date]:
+    """The invoice or PO number and date an observation came from, else its own."""
+
+    if observation.source_type == SourceType.INVOICE.value:
+        invoice_line = await session.get(InvoiceLine, observation.source_id)
+        invoice = await session.get(Invoice, invoice_line.invoice_id) if invoice_line else None
+        if invoice is not None:
+            return invoice.invoice_number, invoice.issued_at
+    if observation.source_type == SourceType.PO.value:
+        po_line = await session.get(PurchaseOrderLine, observation.source_id)
+        order = await session.get(PurchaseOrder, po_line.purchase_order_id) if po_line else None
+        if order is not None:
+            return order.po_number, order.ordered_at
+    return observation.source_type.replace("_", " ").capitalize(), observation.observed_at.date()
+
+
+async def _evidence_ref(
+    session: AsyncSession, row: SavingsEventRead, link: EvidenceLink, evidence: Evidence
+) -> SavingsEvidenceRef | None:
+    reference: str
+    when: date
+    href: str | None
+    source_type = EvidenceSourceType(evidence.source_type)
+    if source_type is EvidenceSourceType.PRICE_OBSERVATION:
+        observation = await session.get(PriceObservation, evidence.source_id)
+        if observation is None:
+            return None
+        reference, when = await _observation_reference(session, observation)
+        href = f"/items/{row.item_id}"
+    elif source_type is EvidenceSourceType.INVOICE_LINE:
+        invoice_line = await session.get(InvoiceLine, evidence.source_id)
+        invoice = await session.get(Invoice, invoice_line.invoice_id) if invoice_line else None
+        if invoice is None:
+            return None
+        reference, when = invoice.invoice_number, invoice.issued_at
+        href = f"/items/{row.item_id}"
+    elif source_type is EvidenceSourceType.NEGOTIATION_MESSAGE:
+        message = await session.get(NegotiationMessage, evidence.source_id)
+        if message is None:
+            return None
+        reference = "Supplier email"
+        when = (message.sent_at or message.created_at).date()
+        href = None if message.negotiation_id is None else f"/negotiations/{message.negotiation_id}"
+    elif source_type is EvidenceSourceType.DOCUMENT:
+        document = await session.get(Document, evidence.source_id)
+        if document is None:
+            return None
+        reference = document.filename or "Uploaded document"
+        when = document.created_at.date()
+        href = None if row.negotiation_id is None else f"/negotiations/{row.negotiation_id}"
+    else:
+        return None
+    return SavingsEvidenceRef(
+        evidence_id=evidence.id,
+        role=EvidenceRole(link.role),
+        source_type=source_type,
+        reference=reference,
+        date=when,
+        supplier_name=row.supplier_name,
+        href=href,
+    )
+
+
+async def _attach_evidence(session: AsyncSession, rows: list[SavingsEventRead]) -> None:
+    """Name, date and link every evidence row behind each event (#610)."""
+
+    by_id = {row.id: row for row in rows}
+    if not by_id:
+        return
+    linked = await session.execute(
+        select(EvidenceLink, Evidence)
+        .join(Evidence, Evidence.id == EvidenceLink.evidence_id)
+        .where(
+            EvidenceLink.subject_type == "savings_event",
+            EvidenceLink.subject_id.in_(by_id),
+        )
+        .order_by(EvidenceLink.created_at, EvidenceLink.id)
+    )
+    # ponytail: a few gets per evidence row; batch them if event lists grow past a screenful.
+    for link, evidence in linked.all():
+        row = by_id[link.subject_id]
+        ref = await _evidence_ref(session, row, link, evidence)
+        if ref is not None:
+            row.evidence.append(ref)
 
 
 __all__ = ["by_dimension", "events", "summary"]

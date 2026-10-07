@@ -8,6 +8,7 @@ import type { components } from "@/api/types";
 import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
 import { apiClient } from "@/lib/apiClient";
+import { formatPrice } from "@/lib/format";
 
 type Item = components["schemas"]["CanonicalItemOut"];
 type ItemPack = components["schemas"]["ItemPackOut"];
@@ -21,12 +22,6 @@ function errorTitle(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "")
     return error.message;
   return "The item detail could not be loaded";
-}
-
-function formatDecimal(value: string): string {
-  if (!value.includes(".")) return value;
-  const trimmed = value.replace(/0+$/, "").replace(/\.$/, "");
-  return trimmed === "" || trimmed === "-0" ? "0" : trimmed;
 }
 
 function date(value: string): string {
@@ -60,7 +55,7 @@ export function ObservationPrice({
     <span>
       {observation.normalized_unit_price === null
         ? NOT_AVAILABLE
-        : formatDecimal(observation.normalized_unit_price)}
+        : formatPrice(observation.normalized_unit_price)}
     </span>
   );
 }
@@ -243,7 +238,7 @@ export function ItemDetailPage(): ReactElement {
                       {label(observation.source_type)}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                      {formatDecimal(observation.quoted_price)} /{" "}
+                      {formatPrice(observation.quoted_price)} /{" "}
                       {observation.quoted_unit} {observation.currency}
                     </td>
                     <td className="py-3 pr-4 text-right">

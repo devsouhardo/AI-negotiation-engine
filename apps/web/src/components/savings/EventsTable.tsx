@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatPrice, formatSavings, formatThousands } from "@/lib/format";
+import { formatMoney, formatNumber, formatPrice } from "@/lib/format";
 
 type SavingsEvent = components["schemas"]["SavingsEventRead"];
 
@@ -11,7 +11,7 @@ export type EventsTableProps = {
 
 function displaySavings(value: string | null): ReactElement {
   if (value === null) return <span className="text-dim">-</span>;
-  return <>{formatSavings(value).replace(/\.0+$/u, "")}</>;
+  return <>{formatMoney(value)}</>;
 }
 
 function displayPrice(value: string | null): ReactElement {
@@ -20,16 +20,26 @@ function displayPrice(value: string | null): ReactElement {
 }
 
 function displayReferences(event: SavingsEvent): ReactElement {
-  const references = [
-    event.baseline_source,
-    ...event.evidence_ids,
-    ...event.invoice_ids,
-  ];
+  if (event.evidence.length === 0) {
+    return <span className="text-[11px] text-mut">{event.baseline_source}</span>;
+  }
   return (
     <div className="grid gap-1 text-[11px] text-mut">
-      {references.map((reference, index) => (
-        <span key={`${reference}-${index.toString()}`}>{reference}</span>
-      ))}
+      {event.evidence.map((item) => {
+        const label = `${item.reference} ${item.date}`;
+        return item.href === null ? (
+          <span key={item.evidence_id}>{label}</span>
+        ) : (
+          <a
+            key={item.evidence_id}
+            href={item.href}
+            title={`${item.role}, ${item.supplier_name}`}
+            className="text-fg underline"
+          >
+            {label}
+          </a>
+        );
+      })}
     </div>
   );
 }
@@ -134,7 +144,7 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
                   {displayPrice(event.realized_price)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
-                  {formatThousands(event.quantity)}
+                  {formatNumber(event.quantity)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
                   {displaySavings(event.agreed_savings)}

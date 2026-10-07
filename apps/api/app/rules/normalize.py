@@ -10,6 +10,9 @@ from app.rules.types import Assumption, LineInput, NormalizedPrice, PackInput, U
 _ONE = Decimal("1")
 _ZERO = Decimal("0")
 _SIX_PLACES = Decimal("0.000001")
+# C- and D-terms: the seller pays carriage to the named place, so a freight
+# amount on the line is already in the price and is not added again (#588).
+DELIVERED_INCOTERMS = frozenset({"DAP", "DDP", "DPU", "CIP", "CPT", "CIF", "CFR"})
 
 # ``convert`` has two lookup dependencies; callers bind those with ``partial``
 # (or another bound callable) before passing it to ``normalize``.
@@ -53,14 +56,14 @@ def _tax_exclusive_price(line: LineInput, reasons: list[str]) -> Decimal | None:
 
 
 def _freight_per_unit(line: LineInput, reasons: list[str]) -> Decimal:
-    if line.freight_amount is not None:
-        if line.quantity is None or line.quantity <= _ZERO:
-            _add_reason(reasons, "quantity_missing_for_freight")
-            return _ZERO
-        return line.freight_amount / line.quantity
-    if line.incoterm is not None and line.incoterm.upper() in {"EXW", "FCA"}:
+    if line.freight_amount is None:
         return _ZERO
-    return _ZERO
+    if line.incoterm is not None and line.incoterm.upper() in DELIVERED_INCOTERMS:
+        return _ZERO
+    if line.quantity is None or line.quantity <= _ZERO:
+        _add_reason(reasons, "quantity_missing_for_freight")
+        return _ZERO
+    return line.freight_amount / line.quantity
 
 
 def _discount_per_unit(
@@ -166,4 +169,4 @@ def normalize(
     )
 
 
-__all__ = ["FxFn", "normalize"]
+__all__ = ["DELIVERED_INCOTERMS", "FxFn", "normalize"]

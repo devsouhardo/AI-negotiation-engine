@@ -187,6 +187,7 @@ async def test_counter_0_468_transitions_to_counter_with_message(
             currency=None,
             terms_days=30,
             incoterm="DAP",
+            tax_included=False,
             confidence=0.95,
             quoted_span="0.468 DAP, Net 30",
         ),
@@ -210,6 +211,44 @@ async def test_counter_0_468_transitions_to_counter_with_message(
 
 
 @pytest.mark.asyncio
+async def test_counter_without_tax_treatment_routes_to_review_as_tax_unknown(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refs = await _setup(db, "no-tax", target_price=Decimal("0.40"))
+    tenant = cast("Tenant", refs["tenant"])
+    negotiation = cast("Negotiation", refs["negotiation"])
+    document = cast("Document", refs["document"])
+    _patch_classification(
+        monkeypatch,
+        tenant.id,
+        ReplyClassification(
+            kind="counter",
+            counter_price="0.468",
+            currency=None,
+            terms_days=30,
+            incoterm="DAP",
+            confidence=0.95,
+            quoted_span="0.468 DAP, Net 30",
+        ),
+    )
+
+    async with with_tenant(db, tenant.id):
+        await classify_reply_job(db, {"document_id": str(document.id)})
+        await db.refresh(negotiation)
+        message = await db.scalar(
+            select(NegotiationMessage).where(
+                NegotiationMessage.negotiation_id == negotiation.id,
+                NegotiationMessage.direction == "in",
+            )
+        )
+
+    assert negotiation.state == NegotiationState.SUPPLIER_RESPONSE.value
+    assert message is not None
+    assert message.classification is not None
+    assert message.classification["check_reasons"] == ["tax_unknown"]
+
+
+@pytest.mark.asyncio
 async def test_accept_with_span_transitions_to_accept(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -226,6 +265,7 @@ async def test_accept_with_span_transitions_to_accept(
             currency=None,
             terms_days=45,
             incoterm="DAP",
+            tax_included=False,
             confidence=0.95,
             quoted_span="0.455 DAP Newark Net 45 confirmed for 120k units",
         ),

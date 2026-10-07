@@ -42,8 +42,11 @@ from app.rules.compare import (
     Comparable,
     ComparePolicy,
     can_compare,
+    naive_ratio,
 )
 from app.rules.confidence import Confidence, assess
+from app.rules.display import quantity
+from app.rules.savings import format_money, identified, quantize
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 from app.schemas.compare import (
     CompareAssumption,
@@ -61,13 +64,6 @@ from app.services import baseline as baseline_service
 _PCT_PLACES = Decimal("0.1")
 _HUNDRED = Decimal("100")
 _TRAILING_MONTHS_DAYS = 365
-# Landed price is stored to the rules module's full six-place precision, but
-# the screen shows and compares "price per unit" at three decimals -- the
-# mock's own baseline (0.520) and quoted landed prices (0.480, 0.488, 0.470)
-# are always three places, and rounding here (not re-deriving the price) is
-# what makes a repeating-decimal quote like 0.55/1.20 + 30/1000 read as the
-# mock's 0.488 instead of the unrounded 0.488333.
-_UNIT_PRICE_PLACES = Decimal("0.001")
 
 _INPUT_LABELS: tuple[tuple[str, BlockReason | None], ...] = (
     ("tax", BlockReason.TAX_UNRESOLVED),
@@ -105,18 +101,19 @@ def _delta_pct(price: Decimal, baseline_price: Decimal) -> Decimal | None:
     )
 
 
-def _naive_saving(naive_number: Decimal, naive_baseline: Decimal, volume: Decimal) -> Decimal:
+def _naive_saving(
+    naive_number: Decimal, naive_baseline: Decimal, volume: Decimal, currency: str
+) -> Decimal:
     delta = naive_baseline - naive_number
-    return delta * volume if delta > 0 else Decimal("0")
+    return quantize(delta * volume, currency) if delta > 0 else Decimal("0")
 
 
 def _reconstruct_normalized(row: QuoteLine) -> NormalizedPrice | Unresolved:
     """Rebuild the shape ``can_compare`` needs from what is stored on the row.
 
     Only ``landed_unit_price`` and ``assumptions`` are read by the rules this
-    feeds. The other ``NormalizedPrice`` fields are not persisted per line
-    today (see ``CompareNormalized``), so they are filled with placeholders
-    that never leave this function.
+    feeds, so the other ``NormalizedPrice`` fields are filled with
+    placeholders that never leave this function.
     """
 
     if (
@@ -314,6 +311,7 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
     baseline_candidate: Candidate,
     baseline_price: Decimal,
     naive_baseline: Decimal,
+    naive_baseline_currency: str,
     policy: ComparePolicy,
     base_ccy: str,
 ) -> tuple[CompareRow, tuple[BlockReason | str, ...]]:
@@ -331,10 +329,13 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
     normalized_view: CompareNormalized | None = None
     delta_pct: Decimal | None = None
     if row.normalized_unit_price is not None:
-        landed = row.normalized_unit_price.quantize(_UNIT_PRICE_PLACES, rounding=ROUND_HALF_EVEN)
+        # Stored precision, unrounded: the saving multiplies this exact figure
+        # and display rounding is the screen's job (#632, #620).
+        landed = row.normalized_unit_price
         normalized_view = CompareNormalized(
-            unit_price_ex_tax=None,
-            freight_per_unit=None,
+            unit_price_ex_tax=row.unit_price_ex_tax,
+            freight_per_unit=row.freight_per_unit,
+            discount_per_unit=row.discount_per_unit,
             landed_unit_price=landed,
             currency=base_ccy,
             fx_rate=row.fx_rate,
@@ -353,7 +354,12 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
         quote_reference=entry.reference,
         raw=_raw_quote(row),
         naive_number=row.quoted_price,
-        naive_saving=_naive_saving(row.quoted_price, naive_baseline, policy.typical_order_quantity),
+        naive_saving=_naive_saving(
+            row.quoted_price, naive_baseline, policy.typical_order_quantity, row.currency
+        ),
+        naive_ratio=naive_ratio(
+            naive_baseline, naive_baseline_currency, row.quoted_price, row.currency
+        ),
         normalized=normalized_view,
         blocked_reasons=[str(reason) for reason in reasons],
         confidence=confidence.value,
@@ -403,6 +409,16 @@ def _best(
     return min(cheaper, key=lambda row: row.normalized.landed_unit_price)  # type: ignore[union-attr]
 
 
+def _savings_per_year(
+    best: CompareRow | None, baseline_price: Decimal, annual_volume: Decimal, currency: str
+) -> Decimal | None:
+    """The best row's saving, by the same rule the opportunity uses (#632)."""
+
+    if best is None or best.normalized is None:
+        return None
+    return identified(baseline_price, best.normalized.landed_unit_price, annual_volume, currency)
+
+
 def _input_value(  # noqa: PLR0911 -- one branch per input row
     label: str, row: QuoteLine, base_ccy: str
 ) -> str | None:
@@ -414,14 +430,16 @@ def _input_value(  # noqa: PLR0911 -- one branch per input row
     if label == "unit / pack":
         return row.pack_name or row.quoted_unit
     if label == "quantity tier":
-        return None if row.min_quantity is None else f"{row.min_quantity}+"
+        return None if row.min_quantity is None else f"{quantity(row.min_quantity)}+"
     if label == "currency / FX":
         if row.currency == base_ccy or row.fx_rate is None or row.fx_rate_date is None:
             return row.currency
         rate_text = format(row.fx_rate.normalize(), "f")
         return f"{row.currency} @{rate_text} ECB {row.fx_rate_date:%m-%d}"
     if label == "freight / incoterm":
-        freight = f"+{row.freight_amount}" if row.freight_amount else "incl."
+        freight = (
+            f"+{format_money(row.freight_amount, row.currency)}" if row.freight_amount else "incl."
+        )
         return f"{row.incoterm or ''} {freight}".strip()
     if label == "payment terms":
         return row.payment_terms
@@ -535,6 +553,7 @@ async def compare(
             baseline_candidate=baseline_candidate,
             baseline_price=baseline_price,
             naive_baseline=naive_baseline,
+            naive_baseline_currency=observation.currency,
             policy=policy,
             base_ccy=base_ccy,
         )
@@ -547,10 +566,7 @@ async def compare(
         if best is None and _candidates(rows, observation.supplier_id)
         else None
     )
-    savings_per_year: Decimal | None = None
-    if best is not None and best.normalized is not None:
-        # TODO(#240): replace with calc_savings once that service exists.
-        savings_per_year = (baseline_price - best.normalized.landed_unit_price) * annual_volume
+    savings_per_year = _savings_per_year(best, baseline_price, annual_volume, base_ccy)
 
     return Comparison(
         baseline=CompareBaseline(

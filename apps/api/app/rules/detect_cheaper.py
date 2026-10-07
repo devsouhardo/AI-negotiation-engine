@@ -14,6 +14,7 @@ from uuid import UUID
 
 from app.rules.baseline import Baseline, NoBaseline
 from app.rules.compare import Blocked, Comparable
+from app.rules.display import price
 from app.rules.savings import format_money, format_quantity, identified
 
 type CandidateConfidence = Literal["verified", "probable", "unverified"]
@@ -217,7 +218,7 @@ def detect(
                 assumptions=assumptions,
                 needs_review=proposal_confidence == "probable",
                 calc_text=(
-                    f"({baseline.price} - {alternative_price}) x "
+                    f"({price(baseline.price)} - {price(alternative_price)}) x "
                     f"{format_quantity(annual_volume)} = "
                     f"{format_money(savings, currency)} {currency}/yr"
                 ),

@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.base import DisplayPrice
+
 CompareStatus = Literal["comparable", "blocked", "pending"]
 
 
@@ -38,17 +40,17 @@ class CompareRawQuote(BaseModel):
 class CompareNormalized(BaseModel):
     """The stored deterministic normalization result for one row.
 
-    ``unit_price_ex_tax`` and ``freight_per_unit`` are ``None`` today: the
-    normalize job (#231) persists only the landed price, not the full
-    breakdown, so there is nothing stored to read for those two fields yet.
-    ``fx_rate`` and ``fx_rate_date`` (#514) are real, read straight off the
-    stored ``QuoteLine`` row -- the FX rate and date actually used to land
-    the price, not recomputed against today's rate.
+    Every field is read straight off the stored ``QuoteLine`` row, as the
+    normalize job (#231) wrote it: the breakdown that sums to the landed
+    price (#639) and the FX rate and date actually used (#514), never
+    recomputed against today's rate. The breakdown is ``None`` only on a
+    row normalized before it was stored.
     """
 
-    unit_price_ex_tax: Decimal | None
-    freight_per_unit: Decimal | None
-    landed_unit_price: Decimal
+    unit_price_ex_tax: DisplayPrice | None
+    freight_per_unit: DisplayPrice | None
+    discount_per_unit: DisplayPrice | None
+    landed_unit_price: DisplayPrice
     currency: str
     fx_rate: Decimal | None
     fx_rate_date: date | None
@@ -69,6 +71,9 @@ class CompareRow(BaseModel):
     raw: CompareRawQuote
     naive_number: Decimal
     naive_saving: Decimal
+    # Baseline quoted price over this quoted number, whole, half-up; None when
+    # either is missing or zero or the currencies differ (#640).
+    naive_ratio: Decimal | None = None
     normalized: CompareNormalized | None
     blocked_reasons: list[str]
     confidence: str | None

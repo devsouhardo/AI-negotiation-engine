@@ -259,3 +259,33 @@ def test_non_positive_price_is_unresolved(overrides: dict[str, object]) -> None:
 
     assert isinstance(result, Unresolved)
     assert "non_positive_price" in result.reasons
+
+
+@pytest.mark.parametrize(
+    ("incoterm", "freight_per_unit"),
+    [
+        ("EXW", Decimal("0.030000")),
+        ("FCA", Decimal("0.030000")),
+        ("FAS", Decimal("0.030000")),
+        ("FOB", Decimal("0.030000")),
+        (None, Decimal("0.030000")),
+        ("CPT", Decimal("0")),
+        ("CIP", Decimal("0")),
+        ("CFR", Decimal("0")),
+        ("CIF", Decimal("0")),
+        ("DAP", Decimal("0")),
+        ("DPU", Decimal("0")),
+        ("DDP", Decimal("0")),
+        ("dap", Decimal("0")),
+    ],
+)
+def test_freight_added_only_when_the_incoterm_leaves_carriage_to_the_buyer(
+    incoterm: str | None, freight_per_unit: Decimal
+) -> None:
+    line = _line(freight_amount=Decimal("30.00"), incoterm=incoterm)
+
+    result = normalize(line, None, _fx_identity, "USD")
+
+    assert isinstance(result, NormalizedPrice)
+    assert result.freight_per_unit == freight_per_unit
+    assert result.landed_unit_price == Decimal("1.00") + freight_per_unit

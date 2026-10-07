@@ -194,6 +194,36 @@ describe("overview dashboard", () => {
     mocks.GET.mockReset();
   });
 
+  it("an unconvertible stage reads unavailable with its reason, never 0", () => {
+    render(
+      <Kpis
+        summary={{
+          ...summary,
+          identified: null,
+          agreed: null,
+          realized: "0",
+          currency: "ZZZ",
+          unavailable: {
+            identified: "no FX rate converts every amount into ZZZ",
+            agreed: "no FX rate converts every amount into ZZZ",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("kpi-value-identified")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("kpi-value-identified")).toHaveAttribute(
+      "title",
+      "no FX rate converts every amount into ZZZ",
+    );
+    expect(screen.getByTestId("kpi-value-agreed")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("kpi-value-realized")).toHaveTextContent("0");
+  });
+
   it("renders four KPIs from summary without summing", () => {
     render(<Kpis summary={summary} />);
 
@@ -207,35 +237,43 @@ describe("overview dashboard", () => {
       "1,500.00",
     );
     expect(screen.getByTestId("kpi-value-asked")).toHaveTextContent("700.00");
-    expect(screen.getByTestId("kpi-value-agreed")).toHaveTextContent(
-      "500.00",
-    );
+    expect(screen.getByTestId("kpi-value-agreed")).toHaveTextContent("500.00");
     expect(screen.getByTestId("kpi-value-realized")).toHaveTextContent(
       "200.00",
     );
     expect(screen.getByText("verified + probable, /yr")).toBeInTheDocument();
     expect(screen.getByText("in active negotiations")).toBeInTheDocument();
-    expect(screen.getByText("supplier confirmed in writing")).toBeInTheDocument();
+    expect(
+      screen.getByText("supplier confirmed in writing"),
+    ).toBeInTheDocument();
     expect(screen.getByText("proven by later invoices")).toBeInTheDocument();
   });
 
   it("needs-you rows by type with links", () => {
-    render(<NeedsYou approvals={[approval]} counters={[counter]} reviews={[review]} />);
+    render(
+      <NeedsYou
+        approvals={[approval]}
+        counters={[counter]}
+        reviews={[review]}
+      />,
+    );
 
-    expect(screen.getByTestId(`needs-you-approval-${approval.id}`)).toHaveAttribute(
-      "href",
-      `/negotiations/${approval.subject_id}`,
-    );
-    expect(screen.getByTestId(`needs-you-counter-${counter.id}`)).toHaveAttribute(
-      "href",
-      `/negotiations/${counter.id}`,
-    );
+    expect(
+      screen.getByTestId(`needs-you-approval-${approval.id}`),
+    ).toHaveAttribute("href", `/negotiations/${approval.subject_id}`);
+    expect(
+      screen.getByTestId(`needs-you-counter-${counter.id}`),
+    ).toHaveAttribute("href", `/negotiations/${counter.id}`);
     expect(screen.getByTestId(`needs-you-review-${review.id}`)).toHaveAttribute(
       "href",
       `/items/${review.subject_id}`,
     );
-    expect(screen.getByText("Approve: Meridian gloves negotiation")).toBeInTheDocument();
-    expect(screen.getByText("Meridian Supplies countered on Nitrile gloves, medium")).toBeInTheDocument();
+    expect(
+      screen.getByText("Approve: Meridian gloves negotiation"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Meridian Supplies countered on Nitrile gloves, medium"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Nitrile gloves pack size")).toBeInTheDocument();
   });
 
@@ -249,7 +287,9 @@ describe("overview dashboard", () => {
     expect(screen.getByTestId("kpi-value-identified")).toHaveTextContent(
       "1,200.00",
     );
-    expect(screen.getByTestId(`needs-you-approval-${approval.id}`)).toBeInTheDocument();
+    expect(
+      screen.getByTestId(`needs-you-approval-${approval.id}`),
+    ).toBeInTheDocument();
     expect(screen.getByTestId(`activity-run-${run.id}`)).toBeInTheDocument();
     await waitFor(() => {
       expect(mocks.GET).toHaveBeenCalled();

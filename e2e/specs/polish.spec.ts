@@ -5,7 +5,7 @@ import routesFile from "../routes.json" with { type: "json" };
 
 // "E2e pass means full polish": every route, for both roles, at desktop and phone widths, has no serious or
 // critical accessibility violations, no horizontal overflow, labelled form controls, a visible focus ring on
-// keyboard navigation, a page title, the true-black theme, and no em dashes in rendered copy. Routes whose
+// keyboard navigation, a page title, the true-black theme, no em dashes in rendered copy, and no raw six-place Decimal. Routes whose
 // screen is not built yet (`pending`) are fixme in specs/routes.spec.ts and skipped here.
 type Route = { path: string; from?: string; issue: number; pending?: boolean };
 const routes = (routesFile.routes as Route[]).filter((r) => !r.path.includes("{id}") && !r.pending);
@@ -64,6 +64,10 @@ async function sweep(page: Page, vp: { width: number; height: number }): Promise
 
     const text = await page.getByRole("main").innerText().catch(() => "");
     if (text.includes("\u2014")) problems.push(`${r.path}: em dash in rendered copy`);
+
+    // #620: the API rounds and the web formatter only groups, so no raw storage-scale Decimal reaches the screen.
+    const raw = text.match(/\d\.\d{5,}/gu);
+    if (raw) problems.push(`${r.path}: number with more than 4 fractional digits [${raw.slice(0, 3).join(", ")}]`);
 
     // A page with nothing in the tab order (the plain-text privacy policy) has no focus ring to show.
     const focusable = await page.locator('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])').count();

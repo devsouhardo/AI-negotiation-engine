@@ -126,6 +126,9 @@ async def normalize_row(
         row.normalized_at = now
         row.stale = False
         if isinstance(row, QuoteLine):
+            row.unit_price_ex_tax = result.unit_price_ex_tax
+            row.freight_per_unit = result.freight_per_unit
+            row.discount_per_unit = result.discount_per_unit
             row.fx_rate = result.fx_rate
             row.fx_rate_date = result.fx_rate_date
         _write_detail(row)
@@ -152,6 +155,9 @@ async def normalize_row(
     row.normalized_at = now
     row.stale = False
     if isinstance(row, QuoteLine):
+        row.unit_price_ex_tax = None
+        row.freight_per_unit = None
+        row.discount_per_unit = None
         row.fx_rate = None
         row.fx_rate_date = None
     _write_detail(row)

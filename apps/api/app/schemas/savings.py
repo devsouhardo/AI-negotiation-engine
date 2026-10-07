@@ -15,9 +15,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.models.evidence import EvidenceRole, EvidenceSourceType
 from app.models.opportunity import OpportunityConfidence
 from app.models.savings import SavingsStage
-from app.schemas.base import Numeric18_6
+from app.schemas.base import DisplayPrice, Numeric18_6
 
 
 class SavingsPeriod(BaseModel):
@@ -42,11 +43,14 @@ class SavingsSummary(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    identified: Decimal
-    identified_probable: Decimal
-    asked: Decimal
-    agreed: Decimal
-    realized: Decimal
+    # None when the stage has an amount no FX rate converts into ``currency``;
+    # ``unavailable`` then names the stage and why (golden rule 6, #646).
+    identified: Decimal | None
+    identified_probable: Decimal | None
+    asked: Decimal | None
+    agreed: Decimal | None
+    realized: Decimal | None
+    unavailable: dict[str, str] = Field(default_factory=dict)
     currency: str
     period: SavingsPeriod
 
@@ -72,11 +76,12 @@ class SavingsByRow(BaseModel):
     month: str | None = None
     supplier_id: UUID | None = None
     item_id: UUID | None = None
-    identified: Decimal
-    identified_probable: Decimal
-    asked: Decimal
-    agreed: Decimal
-    realized: Decimal
+    # None when an amount in this group has no FX rate into the base currency.
+    identified: Decimal | None
+    identified_probable: Decimal | None
+    asked: Decimal | None
+    agreed: Decimal | None
+    realized: Decimal | None
 
 
 class SavingsByResponse(BaseModel):
@@ -90,6 +95,20 @@ class SavingsByResponse(BaseModel):
     rows: list[SavingsByRow]
 
 
+class SavingsEvidenceRef(BaseModel):
+    """One evidence row behind a savings event, named and dated for the screen (#610)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: UUID
+    role: EvidenceRole
+    source_type: EvidenceSourceType
+    reference: str
+    date: date
+    supplier_name: str
+    href: str | None
+
+
 class SavingsEventRead(BaseModel):
     """Flat event columns shared by JSON and CSV exports."""
 
@@ -100,11 +119,12 @@ class SavingsEventRead(BaseModel):
     supplier_name: str
     item_id: UUID
     item_name: str
+    negotiation_id: UUID | None
     status: SavingsStage
     confidence: OpportunityConfidence
     baseline_date: date
     baseline_source: str
-    baseline_price: Decimal
+    baseline_price: DisplayPrice
     target_price: Decimal | None
     agreed_price: Decimal | None
     realized_price: Decimal | None
@@ -120,6 +140,7 @@ class SavingsEventRead(BaseModel):
     evidence_ids: list[UUID]
     invoice_ids: list[UUID]
     approval_id: UUID | None
+    evidence: list[SavingsEvidenceRef]
 
 
 class SavingsEventPatch(BaseModel):
@@ -135,6 +156,7 @@ __all__ = [
     "SavingsByRow",
     "SavingsEventPatch",
     "SavingsEventRead",
+    "SavingsEvidenceRef",
     "SavingsPeriod",
     "SavingsSummary",
 ]

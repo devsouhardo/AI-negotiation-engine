@@ -19,6 +19,8 @@ class EvidenceSourceType(StrEnum):
     INVOICE_LINE = "invoice_line"
     CONTRACT_CONSTRAINT = "contract_constraint"
     DOCUMENT_CHUNK = "document_chunk"
+    NEGOTIATION_MESSAGE = "negotiation_message"
+    DOCUMENT = "document"
 
 
 class EvidenceSubjectType(StrEnum):
@@ -39,7 +41,8 @@ class EvidenceRole(StrEnum):
     """The role one piece of evidence plays in a chain.
 
     Declaration order is the chain order the plan calls for -- baseline, quote,
-    contract, assumption, calc -- and ``services/evidence.py`` sorts on it
+    contract, assumption, calc, then a savings event's acceptance and
+    realization (#610) -- and ``services/evidence.py`` sorts on it
     directly via this enum's member order.
     """
 
@@ -48,6 +51,8 @@ class EvidenceRole(StrEnum):
     CONTRACT = "contract"
     ASSUMPTION = "assumption"
     CALC = "calc"
+    ACCEPTANCE = "acceptance"
+    REALIZATION = "realization"
 
 
 class Evidence(TenantMixin, TimestampMixin, Base):
@@ -71,7 +76,7 @@ class Evidence(TenantMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(
             "source_type IN ('price_observation', 'quote_line', 'invoice_line', "
-            "'contract_constraint', 'document_chunk')",
+            "'contract_constraint', 'document_chunk', 'negotiation_message', 'document')",
             name="valid_source_type",
         ),
         CheckConstraint("page IS NULL OR page > 0", name="page_positive"),
@@ -127,7 +132,8 @@ class EvidenceLink(TenantMixin, TimestampMixin, Base):
             name="valid_subject_type",
         ),
         CheckConstraint(
-            "role IN ('baseline', 'quote', 'contract', 'assumption', 'calc')",
+            "role IN ('baseline', 'quote', 'contract', 'assumption', 'calc', "
+            "'acceptance', 'realization')",
             name="valid_role",
         ),
         UniqueConstraint(

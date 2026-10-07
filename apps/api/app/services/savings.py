@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
 from app.errors import Conflict, Forbidden
+from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
 from app.models.negotiation import Negotiation
 from app.models.opportunity import Opportunity, OpportunityConfidence
 from app.models.price_observation import PriceObservation
@@ -29,9 +30,18 @@ from app.models.savings import SavingsEvent, SavingsStage
 from app.rules.savings import realized as realized_savings_of
 from app.rules.savings_stage import Event as StageEvent
 from app.rules.savings_stage import Illegal, Stage, next_status
+from app.services import evidence as evidence_service
 from app.services.audit import Actor, audit, snapshot
 
-__all__ = ["cancel", "mark_agreed", "mark_asked", "mark_identified", "mark_realized"]
+__all__ = [
+    "cancel",
+    "cite",
+    "mark_agreed",
+    "mark_asked",
+    "mark_identified",
+    "mark_realized",
+    "observation_quote",
+]
 
 _MATCHER_MODULE = "app.services.realization"
 
@@ -81,6 +91,45 @@ async def _transition(  # noqa: PLR0913 -- every keyword is a distinct transitio
     return savings_event
 
 
+def observation_quote(observation: PriceObservation) -> str:
+    """The observation's own price facts, copied verbatim, as evidence text."""
+
+    quantity = "" if observation.quantity is None else f", qty {observation.quantity}"
+    return (
+        f"{observation.source_type} {observation.quoted_price} {observation.currency}"
+        f" per {observation.quoted_unit}{quantity}, {observation.observed_at.date().isoformat()}"
+    )
+
+
+async def cite(  # noqa: PLR0913 -- every keyword is a distinct evidence field
+    session: AsyncSession,
+    savings_event: SavingsEvent,
+    *,
+    role: EvidenceRole,
+    source_type: EvidenceSourceType,
+    source_id: UUID,
+    quoted_text: str,
+    actor: Actor | None = None,
+) -> None:
+    """Write one evidence row for a savings event's stage and link it (#610)."""
+
+    evidence = await evidence_service.create(
+        session,
+        source_type=source_type,
+        source_id=source_id,
+        quoted_text=quoted_text,
+        actor=actor,
+    )
+    await evidence_service.link(
+        session,
+        subject_type=EvidenceSubjectType.SAVINGS_EVENT,
+        subject_id=savings_event.id,
+        evidence_id=evidence.id,
+        role=role,
+        actor=actor,
+    )
+
+
 async def mark_identified(
     session: AsyncSession, opportunity: Opportunity, *, actor: Actor | None = None
 ) -> SavingsEvent | None:
@@ -122,6 +171,15 @@ async def mark_identified(
     session.add(savings_event)
     await session.flush()
     await session.refresh(savings_event)
+    await cite(
+        session,
+        savings_event,
+        role=EvidenceRole.BASELINE,
+        source_type=EvidenceSourceType.PRICE_OBSERVATION,
+        source_id=baseline_observation.id,
+        quoted_text=observation_quote(baseline_observation),
+        actor=actor,
+    )
     await audit(
         session,
         action="savings_event.mark_identified",

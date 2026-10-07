@@ -41,11 +41,14 @@ from app.models.supplier import Supplier, SupplierContact
 from app.models.supplier_score import supplier_score_history
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
+from app.rules.normalize import normalize
+from app.rules.types import NormalizedPrice
 from app.seed.harbor_fresh import DATASET, SeedRefused, _reset_seeded, _seed_id, seed_tenant
 from app.services import evidence as evidence_service
 from app.services import opportunities as opportunities_service
 from app.services import savings_analytics
 from app.services.negotiation_fsm import Event, transition
+from app.services.normalization import _line_input, fx_for_session
 from sqlalchemy import delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -220,6 +223,23 @@ async def test_seed_savings_summary_matches_seeded_events(
     assert summary.realized == spec.realized_savings
 
 
+async def test_seed_savings_event_evidence_names_its_sources(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    """#610: SE-77 cites its baseline invoice, the written acceptance and INV-8930."""
+
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        events = await savings_analytics.events(session, status=SavingsStage.REALIZED)
+    refs = {ref.role.value: ref for ref in events[0].evidence}
+    assert refs["baseline"].reference == "INV-8790"
+    assert refs["acceptance"].reference == "Supplier email"
+    assert refs["acceptance"].href == f"/negotiations/{events[0].negotiation_id}"
+    assert refs["realization"].reference == "INV-8930"
+    assert refs["realization"].date == date(2026, 9, 3)
+    assert refs["realization"].href == f"/items/{events[0].item_id}"
+
+
 async def test_apex_do_not_cite_and_confidentiality_constraint(
     seeded_session: tuple[AsyncSession, Tenant],
 ) -> None:
@@ -273,6 +293,37 @@ async def test_crestline_case_pack_unconfirmed(
         assert case is not None
         assert case.units_per_pack == 1000
         assert case.confirmed is False
+
+
+async def test_seeded_normalized_prices_match_normalizer(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    """Every seeded observation's stored price is what the normalizer produces (#624)."""
+
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        fx = await fx_for_session(session, DATASET.tenant.currency)
+        observations = (
+            await session.scalars(
+                select(PriceObservation).where(PriceObservation.tenant_id == tenant.id)
+            )
+        ).all()
+        assert observations
+        mismatches = []
+        for observation in observations:
+            line, pack, _ = await _line_input(session, observation)
+            result = normalize(line, pack, fx, DATASET.tenant.currency)
+            assert isinstance(result, NormalizedPrice), (observation.quoted_price, result)
+            if result.landed_unit_price != observation.normalized_unit_price:
+                mismatches.append(
+                    (
+                        observation.quoted_price,
+                        observation.quoted_unit,
+                        observation.normalized_unit_price,
+                        result.landed_unit_price,
+                    )
+                )
+    assert mismatches == []
 
 
 async def test_gloves_annual_volume_is_genuinely_source_linked(

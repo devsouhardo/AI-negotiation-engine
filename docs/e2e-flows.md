@@ -17,7 +17,7 @@ Every user flow the product has, who performs it, the preconditions, the steps, 
 | Email ingestion tiers | buyer, admin | `flows/email-ingestion.spec.ts` | Forwarded Outlook mail keeps original sender; duplicate no-op; lookalike quarantined; bad HMAC 401; setup screen shows address and mailbox status | 069 to 075 |
 | Quote comparison | buyer | `flows/compare.spec.ts` | Raw view trap (87x, 47,450); normalized 0.480 and 0.488; blocked reasons; API and screen agree on best | 085, 086 |
 | Opportunities | buyer | `flows/opportunities.spec.ts` | Unverified shows no number; evidence chain calc string; dismiss with reason audited; no pallet opportunity | 093, 098 |
-| Negotiation state machine | buyer, admin | `flows/negotiation.spec.ts`, `flows/journey.spec.ts` | Target outside policy rejected; fabricated claim blocked; do-not-cite effect; buyer cannot approve high; counter, reassess, accept, close won 6,240; close lost cancels | 100 to 113 |
+| Negotiation state machine | buyer, admin | `flows/negotiation.spec.ts`, `flows/journey.spec.ts` | Target outside policy rejected; fabricated claim blocked; do-not-cite effect; buyer cannot approve high; counter, accept, close won 6,240; close lost cancels | 100 to 113 |
 | Approvals | admin, buyer | `flows/approvals.spec.ts` | Approve medium; reject requires note; requester cannot approve own high | 107, 114 |
 | Policy and autonomy | admin, buyer | `flows/policy.spec.ts` | 5% concession shows draft impact; level 3 disabled without gates; buyer read-only | 100, 112, 115 |
 | Savings | buyer, admin | `flows/savings.spec.ts` | Four figures, no total; SE-77 realized with invoice; realized cannot be set by API | 116 to 118, 121 |

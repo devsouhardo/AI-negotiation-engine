@@ -548,6 +548,54 @@ Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapN
 ## 2026-10-07 · Nothing to extract is not a review item · #api #bug
 What: A classified CSV or XLSX stops after classify (ready to map), a kind without an extractor finishes the extract stage without a review item, and migration `0597_dismiss_nothing_to_extract` dismisses the open `extractor_not_implemented` items and returns their documents to classified; the tabular MIME set lives once in `app/models/document.py`.
 Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps/api/app/migrations/versions/20261007_0597_dismiss_nothing_to_extract.py (new), #597.
+## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
+What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
+Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · Each checkout tests against its own database · #api #testing #ops
+What: Outside CI, `tests/conftest.py` sends every `DATABASE_URL*` that names `apron` or `apron_test` to `apron_test_<checkout>` (created on first use), probe roles get the checkout suffix, the security suite stops migrating the dev database, and pgbouncer passes any database name through; `apps/api/report.xml` is untracked and ignored.
+Refs: apps/api/tests/conftest.py, apps/api/tests/security/conftest.py, apps/api/tests/rls/probe.py, infra/pgbouncer/pgbouncer.ini, docs/testing.md, signals/parallel-worktrees-share-dev-postgres.md.
+
+## 2026-10-07 · Comparison and opportunity report one saving · #api #bug
+What: `/compare` no longer rounds the landed price to three places before multiplying; its saving comes from `rules.savings.identified` at stored precision, rounded once to the minor unit, the same rule the opportunity uses. Meridian on RFQ-2031 reads 0.488333, -6.1% and 3,800.04 on both paths; display rounding stays with #620.
+Refs: apps/api/app/services/comparison.py, apps/api/tests/unit/test_savings.py, apps/api/tests/api/test_compare_api.py, #632.
+
+## 2026-10-07 · Base currency must be ISO 4217, unconvertible savings are unavailable · #api #web #savings
+What: `PUT /settings` rejects a base currency outside ISO 4217 (one shared list for settings, FX overrides and the importer); a savings stage with an amount no FX rate converts is returned as null with a reason and shown as Unavailable on Overview, Savings and the digest, never 0.
+Refs: apps/api/app/rules/currency.py (new), apps/api/app/services/savings_analytics.py, apps/api/app/schemas/savings.py, apps/web/src/components/overview/Kpis.tsx, apps/web/src/components/savings/StageBars.tsx, issue #646.
+
+## 2026-10-07 · Seed INV-8812 at 52.00 per box, normalizer owns seeded prices · #api #bug
+What: INV-8812 is seeded at the mock's 52.00 per box so the 0.52 baseline and OPP-201's 3,800.04 are true; every seeded observation's comparable price now comes from `normalize_row` instead of a hardcoded number, and the raw-view naive saving reads 51,450 against the 52.00 invoice.
+Refs: apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_seed.py, #624.
+
+## 2026-10-07 · Quote comparison renders the item's own packs and base unit · #web #bug
+What: `/compare` showed the gloves pack ("1 case = 10 boxes = 1,000 each") and "/each" for every item, so ticking confirm on hand sanitizer confirmed 20 L under a 1,000 each label. Each of the item's packs now renders as "1 <pack> = <units> <base unit>" with its own confirm box that confirms that pack id; baseline, table headers and the trap note use the item's base unit.
+Refs: #629, `apps/web/src/routes/compare.tsx`, `apps/web/src/routes/compare.test.tsx`, `e2e/flows/compare.spec.ts`.
+
+## 2026-10-07 · Closing a negotiation cancels its pending approvals · #api #bug
+What: `close` (won or lost) marks the negotiation's pending approvals `cancelled` with an `approval.cancelled` audit row, so they leave the queue and the digest; approve and reject on a closed negotiation return 409 `negotiation_closed`; migration 0647 adds the status and cancels rows already stranded. The approvals screen shows and filters "Cancelled".
+Refs: apps/api/app/services/approvals.py, apps/api/app/services/negotiations.py, apps/api/app/migrations/versions/20261007_0647_cancel_approvals_on_close.py, apps/web/src/components/approvals/ApprovalsTable.tsx, #647.
+
+## 2026-10-07 · Comparison returns the landed price breakdown · #api #bug
+What: Migration `0639_quote_line_breakdown` adds `unit_price_ex_tax`, `freight_per_unit` and `discount_per_unit` to `quote_line`; `normalize_row` stores the normalizer's values and `/compare` returns them for each row with a landed price, so Meridian reads 0.458333 ex tax and +0.030 freight. Lines normalized before the migration stay null until they are normalized again.
+Refs: apps/api/app/migrations/versions/20261007_0639_quote_line_breakdown.py (new), apps/api/app/services/normalization.py, apps/api/app/services/comparison.py, apps/api/app/schemas/compare.py, #639.
+
+## 2026-10-07 · A delivered counter is landed with its own terms · #api #bug
+What: `normalize` adds no freight for C- and D-terms; a supplier reply is landed with its own extracted tax treatment (`ReplyClassification.tax_included`, unstated is `tax_unknown`) and never the reference quote's tax or discount, so the journey's 0.468 DAP counter agrees at 0.468 and an invoice at 0.468 realizes.
+Refs: apps/api/app/rules/normalize.py, apps/api/app/jobs/classify_reply.py, classify_reply cassettes re-recorded, e2e/flows/journey.spec.ts, signals/counter-reply-normalization-ignores-its-own-incoterm.md (updated), #588.
+
+## 2026-10-07 · Approvals keep the price that was approved · #api #bug
+What: Each approval row stores the terms it was requested for (`subject_snapshot`: price, currency, supplier, item, message) and the queue summary renders from it, so accepting a 4.62 counter no longer rewrites an Approved 4.55 row. Migration 0633 backfills existing rows from the ask their message recorded.
+Refs: apps/api/app/services/approvals.py, apps/api/app/routers/approvals.py, apps/api/app/migrations/versions/20261007_0633_approval_subject_snapshot.py, apps/api/app/seed/harbor_fresh.py, #633.
+
+## 2026-10-07 · One number format on every screen · #api #web #bug
+What: `app/rules/display.py` rounds for people (money at the minor unit, unit prices at 3 places, quantities trimmed, ratios as percent); computed prices in API responses and the calc text, approval summary, digest and comparison labels use it. `apps/web/src/lib/format.ts` is the only web formatter (groups, pads, suffixes, never rounds) and the private copies are gone. Drafted asks still print six places: their prompt lines are pinned by cassettes.
+Refs: apps/api/app/rules/display.py, apps/api/app/schemas/base.py, apps/web/src/lib/format.ts, e2e/specs/polish.spec.ts, #620.
+
+## 2026-10-07 · Quote comparison picker and the trap ratio · #web #api #bug
+What: `/compare` with no parameters lists open RFQs and items with quotes instead of a red error. Each comparison row carries `naive_ratio` (baseline quoted price over the quoted number as written, whole number half-up, null when either is missing or zero or currencies differ), computed by `app/rules/compare.py:naive_ratio`; the raw-view trap note reads "looks 95x cheaper".
+Refs: #640, decision https://github.com/ledgercross-team/APRON/issues/640#issuecomment-6034489825, `apps/web/src/routes/compare.tsx`, `apps/web/src/components/compare/TrapNote.tsx`.
+
 ## 2026-10-07 · Retention audit test compares by key · #api #testing
 What: `test_audit_row_per_purge` matches each `document.raw_purged` row to its document by id instead of zipping two unordered lists.
 Refs: apps/api/tests/api/test_retention.py, #591.
@@ -563,10 +611,6 @@ Refs: apps/api/app/rules/claim_verify.py, apps/api/app/rules/draft_checks.py, ap
 ## 2026-10-07 · The seeded Bluepeak ask closes, and send rechecks the firewall · #api #security #bug
 What: The seeded NEG-0140 ask now comes from a verified anomaly opportunity with its reference and baseline prices, a target claim that passes the firewall, and an asked savings event, so it walks to CLOSED; `send_supplier_message` reruns the firewall (claims and do-not-cite) in a savepoint before building the mailto and answers a failure with a 409 `firewall_not_ok` that keeps its `send_refused` audit row.
 Refs: apps/api/app/tools/send.py, apps/api/app/routers/negotiations.py, apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_send_tool.py, apps/api/tests/api/test_seed.py, apps/api/tests/api/test_opportunities.py, e2e/flows/policy.spec.ts, e2e/flows/savings.spec.ts, #643.
-
-## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
-What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
-Refs: loops/sou-hardo-fleet/README.md (new).
 
 ## 2026-10-07 · make dev starts the whole stack on a cold start · #infra #bug
 What: Compose `--wait` now covers only postgres, pgbouncer and minio and the one-shot `minio-init` runs on its own with `run --rm`, so a cold `up` no longer exits after infra; `make dev` calls `scripts/dev-local.sh up` again instead of a compose-only workaround, and `setup.sh` gets the same split.

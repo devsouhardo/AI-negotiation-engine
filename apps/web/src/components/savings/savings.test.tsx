@@ -25,6 +25,7 @@ const event: SavingsEvent = {
   supplier_name: "Bluepeak Logistics",
   item_id: "33333333-3333-7333-8333-333333333333",
   item_name: "Stretch film 500mm",
+  negotiation_id: "77777777-7777-7777-8777-777777777777",
   status: "realized",
   confidence: "verified",
   baseline_date: "2026-07-02",
@@ -45,6 +46,26 @@ const event: SavingsEvent = {
   evidence_ids: ["44444444-4444-7444-8444-444444444444"],
   invoice_ids: ["55555555-5555-7555-8555-555555555555"],
   approval_id: "66666666-6666-7666-8666-666666666666",
+  evidence: [
+    {
+      evidence_id: "88888888-8888-7888-8888-888888888881",
+      role: "acceptance",
+      source_type: "negotiation_message",
+      reference: "Supplier email",
+      date: "2026-08-27",
+      supplier_name: "Bluepeak Logistics",
+      href: "/negotiations/77777777-7777-7777-8777-777777777777",
+    },
+    {
+      evidence_id: "88888888-8888-7888-8888-888888888882",
+      role: "realization",
+      source_type: "invoice_line",
+      reference: "INV-8930",
+      date: "2026-09-03",
+      supplier_name: "Bluepeak Logistics",
+      href: "/items/33333333-3333-7333-8333-333333333333",
+    },
+  ],
 };
 
 describe("savings", () => {
@@ -65,6 +86,32 @@ describe("savings", () => {
     });
   });
 
+  it("an unconvertible stage reads unavailable, never 0", () => {
+    render(
+      <StageBars
+        summary={{
+          ...summary,
+          identified: null,
+          asked: null,
+          unavailable: {
+            identified: "no FX rate converts every amount into ZZZ",
+            asked: "no FX rate converts every amount into ZZZ",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("savings-stage-identified")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("savings-stage-asked")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("savings-stage-agreed-bar").style.width).toBe(
+      "0%",
+    );
+  });
+
   it("never renders a total or a sum", () => {
     render(<StageBars summary={summary} />);
 
@@ -77,7 +124,7 @@ describe("savings", () => {
     render(<StageBars summary={summary} />);
 
     expect(screen.getByText("Probable")).toBeInTheDocument();
-    expect(screen.getByText("2,500")).toBeInTheDocument();
+    expect(screen.getByText("2,500.00")).toBeInTheDocument();
     expect(screen.getByTestId("savings-stage-probable-bar")).toHaveClass(
       "savings-probable",
     );
@@ -100,5 +147,23 @@ describe("savings", () => {
 
     const row = screen.getByTestId(`savings-event-row-${event.id}`);
     expect(within(row).getAllByText("-")).toHaveLength(4);
+  });
+
+  it("evidence renders as links with invoice references", () => {
+    render(<EventsTable events={[event]} />);
+
+    const row = screen.getByTestId(`savings-event-row-${event.id}`);
+    expect(
+      within(row).getByRole("link", { name: /INV-8930 2026-09-03/u }),
+    ).toHaveAttribute("href", "/items/33333333-3333-7333-8333-333333333333");
+    expect(
+      within(row).getByRole("link", { name: /Supplier email 2026-08-27/u }),
+    ).toHaveAttribute(
+      "href",
+      "/negotiations/77777777-7777-7777-8777-777777777777",
+    );
+    // No raw evidence or invoice uuid reaches the cell.
+    expect(within(row).queryByText(event.invoice_ids[0] ?? "")).toBeNull();
+    expect(within(row).queryByText(event.evidence_ids[0] ?? "")).toBeNull();
   });
 });

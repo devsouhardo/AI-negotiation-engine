@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import type { components } from "@/api/types";
+import { formatNumber } from "@/lib/format";
 
 type ItemPack = components["schemas"]["ItemPackOut"];
 
@@ -37,7 +38,8 @@ export function PackList({
         {packs.map((pack) => {
           const unresolved = !pack.confirmed;
           const enteredUnits = units[pack.id] ?? "";
-          const quantity = pack.units_per_pack ?? "unresolved";
+          const quantity =
+            pack.units_per_pack === null ? "unresolved" : formatNumber(pack.units_per_pack);
           return (
             <li key={pack.id} className="flex flex-wrap items-center gap-2">
               <span className={unresolved ? "text-bad" : "text-fg"}>

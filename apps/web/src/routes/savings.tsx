@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
@@ -13,31 +13,32 @@ import {
 import { StageBars } from "@/components/savings/StageBars";
 import { apiClient } from "@/lib/apiClient";
 import { downloadFromApi } from "@/lib/download";
+import {
+  currentQuarter,
+  isInverted,
+  isMonth,
+  periodCaption,
+  periodQuery,
+} from "@/lib/savingsPeriod";
+import { useTenantTimezone } from "@/lib/tenantTime";
 
 type SavingsSummary = components["schemas"]["SavingsSummary"];
 type SavingsEvent = components["schemas"]["SavingsEventRead"];
 
-const DEFAULT_PERIOD: SavingsPeriodSelection = {
-  from: "2026-07",
-  to: "2026-09",
-};
+type SavingsSearch = { from?: string | undefined; to?: string | undefined };
 
-const DAYS_IN_MONTH: Readonly<Record<string, string>> = {
-  "01": "31",
-  "02": "28",
-  "03": "31",
-  "04": "30",
-  "05": "31",
-  "06": "30",
-  "07": "31",
-  "08": "31",
-  "09": "30",
-  "10": "31",
-  "11": "30",
-  "12": "31",
-};
+// A blank month is kept (an open bound); anything else that is not YYYY-MM is dropped.
+function monthParam(value: unknown): string | undefined {
+  return value === "" || isMonth(value) ? value : undefined;
+}
 
 export const Route = createFileRoute("/savings")({
+  // Both keys are always returned: the router lays this over the raw search, so an
+  // omitted key would let a malformed value through.
+  validateSearch: (search): SavingsSearch => ({
+    from: monthParam(search.from),
+    to: monthParam(search.to),
+  }),
   component: SavingsPage,
 });
 
@@ -49,48 +50,64 @@ function errorTitle(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function monthBoundary(month: string, end: boolean): string | undefined {
-  if (!/^\d{4}-\d{2}$/u.test(month)) return undefined;
-  const day = end ? DAYS_IN_MONTH[month.slice(-2)] : "01";
-  return day === undefined ? undefined : `${month}-${day}`;
-}
-
-function periodQuery(period: SavingsPeriodSelection): {
-  from?: string;
-  to?: string;
-} {
-  const from = monthBoundary(period.from, false);
-  const to = monthBoundary(period.to, true);
-  return {
-    ...(from === undefined ? {} : { from }),
-    ...(to === undefined ? {} : { to }),
+function SavingsPage(): ReactElement {
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  // Until the tenant's timezone loads, the browser's stands in, like every tenant date.
+  const timezone =
+    useTenantTimezone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const quarter = currentQuarter(new Date(), timezone);
+  const period = {
+    from: search.from ?? quarter.from,
+    to: search.to ?? quarter.to,
   };
+  return (
+    <SavingsView
+      period={period}
+      onPeriodChange={(next) => {
+        void navigate({ to: "/savings", search: next, replace: true });
+      }}
+    />
+  );
 }
 
-export function SavingsPage(): ReactElement {
-  const [period, setPeriod] = useState<SavingsPeriodSelection>(DEFAULT_PERIOD);
+export type SavingsViewProps = {
+  period: SavingsPeriodSelection;
+  onPeriodChange: (period: SavingsPeriodSelection) => void;
+};
+
+export function SavingsView({
+  period,
+  onPeriodChange,
+}: SavingsViewProps): ReactElement {
   const [exportFailed, setExportFailed] = useState(false);
+  const query = periodQuery(period);
+  const valid = !isInverted(period);
   const summaryQuery = useQuery({
-    queryKey: ["savings-summary", period.from, period.to],
+    queryKey: ["savings-summary", query.from, query.to],
     queryFn: async (): Promise<SavingsSummary> => {
       const { data } = await apiClient.GET("/savings/summary", {
-        params: { query: periodQuery(period) },
+        params: { query },
       });
       if (data === undefined)
         throw new Error("The API returned no savings summary");
       return data;
     },
+    enabled: valid,
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
   const eventsQuery = useQuery({
-    queryKey: ["savings-events"],
+    queryKey: ["savings-events", query.from, query.to],
     queryFn: async (): Promise<SavingsEvent[]> => {
-      const { data } = await apiClient.GET("/savings/events");
+      const { data } = await apiClient.GET("/savings/events", {
+        params: { query },
+      });
       if (data === undefined)
         throw new Error("The API returned no savings events");
       return data;
     },
+    enabled: valid,
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
@@ -118,7 +135,7 @@ export function SavingsPage(): ReactElement {
             onClick={() => {
               setExportFailed(false);
               downloadFromApi(
-                "/savings/events.csv",
+                `/savings/events.csv?${new URLSearchParams(query).toString()}`,
                 "savings-events.csv",
               ).catch(() => {
                 setExportFailed(true);
@@ -134,9 +151,9 @@ export function SavingsPage(): ReactElement {
         </div>
       </div>
 
-      <PeriodPicker value={period} onChange={setPeriod} />
+      <PeriodPicker value={period} onChange={onPeriodChange} />
 
-      {summaryQuery.isPending ? (
+      {valid && summaryQuery.isPending ? (
         <p className="text-xs text-mut">Loading savings summary</p>
       ) : null}
       {summaryQuery.isError ? (
@@ -147,17 +164,17 @@ export function SavingsPage(): ReactElement {
           )}
         </p>
       ) : null}
-      {summary ? (
+      {valid && summary ? (
         <>
           <StageBars summary={summary} />
           <p className="-mt-5 text-xs text-mut">
-            {summary.currency} /yr equivalent · Q3 2026 · realized requires a
-            later invoice or PO at the agreed price
+            {summary.currency} /yr equivalent · {periodCaption(period)} ·
+            realized requires a later invoice or PO at the agreed price
           </p>
         </>
       ) : null}
 
-      {eventsQuery.isPending ? (
+      {valid && eventsQuery.isPending ? (
         <p className="text-xs text-mut">Loading savings events</p>
       ) : null}
       {eventsQuery.isError ? (
@@ -168,7 +185,7 @@ export function SavingsPage(): ReactElement {
           )}
         </p>
       ) : null}
-      {!eventsQuery.isPending && !eventsQuery.isError ? (
+      {valid && !eventsQuery.isPending && !eventsQuery.isError ? (
         <EventsTable events={eventsQuery.data} />
       ) : null}
     </div>

@@ -1,9 +1,10 @@
 """Pure rules for deciding whether two normalized prices are comparable."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
+from app.rules.normalize import DELIVERED_INCOTERMS
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 
 
@@ -58,7 +59,6 @@ class Blocked:
     reasons: tuple[BlockReason | str, ...]
 
 
-_DELIVERED_INCOTERMS = frozenset({"DAP", "DDP", "DPU", "CIP", "CPT", "CIF", "CFR"})
 _COLLECTED_INCOTERMS = frozenset({"EXW", "FCA", "FAS", "FOB"})
 _UNRESOLVED_REASON_MAP: dict[str, BlockReason] = {
     "pack_unconfirmed": BlockReason.PACK_UNRESOLVED,
@@ -103,14 +103,14 @@ def _has_unknown_exw_freight(candidate: Candidate) -> bool:
 def _incoterm_groups_differ(first: str | None, second: str | None) -> bool:
     first_group = (
         "delivered"
-        if first is not None and first.upper() in _DELIVERED_INCOTERMS
+        if first is not None and first.upper() in DELIVERED_INCOTERMS
         else "collected"
         if first is not None and first.upper() in _COLLECTED_INCOTERMS
         else None
     )
     second_group = (
         "delivered"
-        if second is not None and second.upper() in _DELIVERED_INCOTERMS
+        if second is not None and second.upper() in DELIVERED_INCOTERMS
         else "collected"
         if second is not None and second.upper() in _COLLECTED_INCOTERMS
         else None
@@ -171,6 +171,25 @@ def can_compare(
     return Comparable(assumptions=_assumption_union(a, b))
 
 
+def naive_ratio(
+    baseline_quoted: Decimal | None,
+    baseline_currency: str,
+    quoted: Decimal | None,
+    quoted_currency: str,
+) -> Decimal | None:
+    """How many times cheaper a quote looks on the numbers as written (#640).
+
+    The baseline's quoted price over the supplier's quoted number, both before
+    normalization, rounded half-up to a whole number: 48.00 / 0.55 is 87. None
+    when either number is missing or zero or the currencies differ: no ratio
+    is better than a wrong one.
+    """
+
+    if not baseline_quoted or not quoted or baseline_currency != quoted_currency:
+        return None
+    return (baseline_quoted / quoted).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+
+
 __all__ = [
     "BlockReason",
     "Blocked",
@@ -180,4 +199,5 @@ __all__ = [
     "NormalizedResult",
     "QuantityTier",
     "can_compare",
+    "naive_ratio",
 ]
