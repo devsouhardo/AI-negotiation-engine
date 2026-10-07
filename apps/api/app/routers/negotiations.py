@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +17,8 @@ from app.auth.permissions import Permission
 from app.auth.principal import Principal, current_principal
 from app.db.guard import current_tenant_id
 from app.db.tenant import tenant_session
-from app.errors import Conflict, NotFound
+from app.errors import Conflict, NotFound, problem_response
+from app.logging import request_id_var
 from app.models.approval import Approval
 from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation, NegotiationMessage
@@ -666,12 +668,17 @@ async def send_negotiation_message(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-) -> SendOut:
+) -> SendOut | JSONResponse:
     """Hand back the buyer's mailto: draft for the current round's ask."""
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
     message = _current_out_message(negotiation)
-    result = await send_tool.send_supplier_message(session, message.id, principal)
+    try:
+        result = await send_tool.send_supplier_message(session, message.id, principal)
+    except Conflict as refusal:
+        # Answered, not raised: a raised error rolls the request's transaction
+        # back, and the refusal's audit row with it.
+        return problem_response(refusal.problem(instance=request_id_var.get()))
     return SendOut(mode=result.mode, mailto=result.mailto)
 
 

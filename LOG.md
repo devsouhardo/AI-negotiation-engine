@@ -559,3 +559,7 @@ Refs: apps/api/app/rules/names.py, apps/api/app/routers/documents.py, apps/api/a
 ## 2026-10-07 · The firewall reads numbers in words and do-not-cite names · #api #security #bug
 What: Spelled cardinals, fractions and "a dozen" (not ordinals or a bare "one") count as orphan numbers in `find_orphan_numbers`, which `numbers_outside_claims` now reuses, and `firewall.check` blocks a draft naming any do-not-cite supplier other than the recipient by its leading word.
 Refs: apps/api/app/rules/claim_verify.py, apps/api/app/rules/draft_checks.py, apps/api/app/services/firewall.py, apps/api/tests/unit/test_claim_verify.py, apps/api/tests/api/test_firewall.py, #626.
+
+## 2026-10-07 · The seeded Bluepeak ask closes, and send rechecks the firewall · #api #security #bug
+What: The seeded NEG-0140 ask now comes from a verified anomaly opportunity with its reference and baseline prices, a target claim that passes the firewall, and an asked savings event, so it walks to CLOSED; `send_supplier_message` reruns the firewall (claims and do-not-cite) in a savepoint before building the mailto and answers a failure with a 409 `firewall_not_ok` that keeps its `send_refused` audit row.
+Refs: apps/api/app/tools/send.py, apps/api/app/routers/negotiations.py, apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_send_tool.py, apps/api/tests/api/test_seed.py, apps/api/tests/api/test_opportunities.py, e2e/flows/policy.spec.ts, e2e/flows/savings.spec.ts, #643.

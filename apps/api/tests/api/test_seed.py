@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -27,7 +27,12 @@ from app.models.evidence import (
     EvidenceSubjectType,
 )
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
-from app.models.negotiation import Negotiation, RiskTier
+from app.models.negotiation import (
+    Negotiation,
+    NegotiationMessage,
+    NegotiationState,
+    RiskTier,
+)
 from app.models.negotiation_policy import NegotiationPolicy
 from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine, SupplierQuote
@@ -40,6 +45,7 @@ from app.seed.harbor_fresh import DATASET, SeedRefused, _reset_seeded, _seed_id,
 from app.services import evidence as evidence_service
 from app.services import opportunities as opportunities_service
 from app.services import savings_analytics
+from app.services.negotiation_fsm import Event, transition
 from sqlalchemy import delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -725,6 +731,83 @@ async def test_empty_seed_provisions_the_organization_tenant_without_data(
                 await session.commit()
     finally:
         await migrate_engine.dispose()
+
+
+async def test_seeded_negotiations_can_reach_closed(
+    seeded_session: tuple[AsyncSession, Tenant],
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Every open seeded negotiation walks the real endpoints to CLOSED (#643).
+
+    The pending Bluepeak ask is approved, sent (its draft passes a fresh firewall),
+    marked sent, countered at its target, reassessed (needs a reference price),
+    accepted and closed won (needs a savings event in the asked stage).
+    """
+
+    _, tenant = seeded_session
+    admin = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+    async with with_tenant(db, tenant.id):
+        negotiations = (
+            await db.scalars(select(Negotiation).where(Negotiation.tenant_id == tenant.id))
+        ).all()
+        open_ids = [n.id for n in negotiations if n.state != NegotiationState.CLOSED.value]
+        assert {n.state for n in negotiations if n.id in open_ids} == {
+            NegotiationState.WAITING_APPROVAL.value
+        }
+        approvals = {
+            negotiation_id: await db.scalar(
+                select(Approval.id)
+                .join(NegotiationMessage, NegotiationMessage.id == Approval.subject_id)
+                .where(
+                    NegotiationMessage.negotiation_id == negotiation_id,
+                    Approval.status == ApprovalStatus.PENDING.value,
+                )
+            )
+            for negotiation_id in open_ids
+        }
+
+    for negotiation_id in open_ids:
+        path = f"/negotiations/{negotiation_id}"
+        approved = await client.post(
+            f"/approvals/{approvals[negotiation_id]}/approve", headers=admin
+        )
+        assert approved.status_code == 200, approved.text
+        sent = await client.post(f"{path}/send", headers=admin)
+        assert sent.status_code == 200, sent.text
+        marked = await client.post(
+            f"{path}/mark-sent", json={"external_message_id": "seed-flow"}, headers=admin
+        )
+        assert marked.status_code == 200, marked.text
+
+        # The supplier counters at the target, as classify_reply would record it.
+        async with with_tenant(db, tenant.id):
+            negotiation = await db.get(Negotiation, negotiation_id)
+            assert negotiation is not None
+            counter = NegotiationMessage.new(
+                tenant_id=tenant.id,
+                negotiation_id=negotiation_id,
+                round=negotiation.round,
+                direction="in",
+                status="received",
+                body=f"We can do {negotiation.target_price}.",
+                classification={"kind": "counter", "counter_price": str(negotiation.target_price)},
+            )
+            db.add(counter)
+            await db.flush()
+            for event in (Event.RECEIVE, Event.CLASSIFY_COUNTER):
+                negotiation = await transition(db, negotiation, event, UUID(int=0), message=counter)
+
+        reassessed = await client.post(f"{path}/reassess", headers=admin)
+        assert reassessed.status_code == 200, reassessed.text
+        assert reassessed.json()["action"] == "accept"
+        accepted = await client.post(f"{path}/accept-counter", headers=admin)
+        assert accepted.status_code == 200, accepted.text
+        closed = await client.post(f"{path}/close", json={"outcome": "won"}, headers=admin)
+        assert closed.status_code == 200, closed.text
+        assert closed.json()["state"] == NegotiationState.CLOSED.value
+        assert closed.json()["savings_status"] == SavingsStage.AGREED.value
 
 
 async def test_refuses_in_production(

@@ -29,6 +29,8 @@ QUANTITY = Decimal("120000")
 TARGET_PRICE = Decimal("0.455")
 WALK_AWAY_PRICE = Decimal("0.475")
 REFERENCE_PRICE = Decimal("0.488")
+ASK_BODY = "We would like to propose 0.455 per unit."
+TARGET_CLAIM = {"id": str(uuid4()), "text": "0.455 per unit", "number": "0.455", "kind": "target"}
 
 
 async def _fixture(  # noqa: PLR0913 -- every keyword isolates one precondition under test
@@ -42,6 +44,7 @@ async def _fixture(  # noqa: PLR0913 -- every keyword isolates one precondition 
     autonomy_level: int = 1,
     with_savings_event: bool = True,
     round_: int = 1,
+    body: str = ASK_BODY,
 ) -> tuple[Tenant, Negotiation, NegotiationMessage, Approval | None]:
     suffix = uuid4().hex[:10]
     tenant = Tenant.new(name=f"Send {label} {suffix}", auth_org_id=f"send-{label}-{suffix}")
@@ -105,7 +108,10 @@ async def _fixture(  # noqa: PLR0913 -- every keyword isolates one precondition 
             round=round_,
             direction="out",
             status="approved",
-            body="We would like to propose 0.455 per unit, DAP, net 30.",
+            body=body,
+            # Send reruns the firewall: only a claimed target clears it, so an
+            # unclaimed 0.455 is what makes a message fail it.
+            claims=[TARGET_CLAIM] if firewall_ok else [],
             firewall_result={"ok": firewall_ok},
         )
         db.add(message)
@@ -231,6 +237,52 @@ async def test_preconditions_each_409_type(
         label="autonomy",
         expected_type="autonomy_level_forbids",
     )
+
+
+@pytest.mark.gate
+async def test_send_rechecks_do_not_cite_after_approval(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """A supplier made do-not-cite after approval blocks send despite the stored ok (#643)."""
+
+    tenant, negotiation, message, _approval = await _fixture(
+        db, "dnc", body=f"Northwind is cheaper. {ASK_BODY}"
+    )
+    message_id = message.id
+    async with with_tenant(db, tenant.id):
+        db.add(
+            Supplier.new(
+                tenant_id=tenant.id,
+                name="Northwind Foods",
+                normalized_name=f"northwind-{uuid4().hex[:10]}",
+                do_not_cite=True,
+            )
+        )
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/send", headers=_headers(tenant, auth_headers, label="dnc")
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["type"] == "firewall_not_ok"
+    blocked = [c for c in response.json()["extensions"]["claims"] if c["status"] != "ok"]
+    assert [(c["reason"], c["text"]) for c in blocked] == [("do-not-cite supplier", "Northwind")]
+    assert await _send_attempt_rows(db, tenant, negotiation) == []
+    async with with_tenant(db, tenant.id):
+        refreshed = await db.get(NegotiationMessage, message_id, populate_existing=True)
+        refusals = (
+            await db.scalars(
+                select(AuditLog).where(
+                    AuditLog.entity_id == message_id,
+                    AuditLog.action == "negotiation_message.send_refused",
+                )
+            )
+        ).all()
+    # Send only checks: the approved message is not turned into an editable draft.
+    assert refreshed is not None
+    assert refreshed.status == "approved"
+    assert [row.after["type"] for row in refusals if row.after] == ["firewall_not_ok"]
 
 
 async def test_level_1_returns_mailto_and_mark_sent_transitions(
