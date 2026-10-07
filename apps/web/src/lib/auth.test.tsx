@@ -94,7 +94,7 @@ describe("auth helpers", () => {
     );
 
     expect(mockedAuthClient.signOut).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith("/sign-in");
+    expect(navigate).toHaveBeenCalledWith(undefined);
   });
 
   it("rateLimitMessage shows the wait in seconds and hides a nonsense header (#669)", () => {

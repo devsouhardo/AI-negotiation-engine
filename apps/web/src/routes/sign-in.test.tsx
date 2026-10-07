@@ -1,39 +1,54 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  signIn: vi.fn(),
+  signInEmail: vi.fn(),
   getSession: vi.fn(),
   hydrateSession: vi.fn(),
-}));
-
-vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: object) => options,
-  useNavigate: () => mocks.navigate,
-  Link: ({ children, to }: { children: ReactNode; to: string }) => (
-    <a href={to}>{children}</a>
-  ),
+  search: { current: {} satisfies { next?: string } },
 }));
 
 vi.mock("@/lib/auth", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth")>()),
   authClient: {
-    signIn: { email: mocks.signIn },
+    signIn: { email: mocks.signInEmail },
     getSession: mocks.getSession,
     hydrateSession: mocks.hydrateSession,
   },
 }));
 
-import { EMAIL_INVALID, SignIn } from "./sign-in";
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: Record<string, unknown>) => ({
+    ...options,
+    useSearch: () => mocks.search.current,
+  }),
+  useNavigate: () => mocks.navigate,
+  Link: ({
+    children,
+    to,
+    search,
+    ...props
+  }: {
+    children: ReactNode;
+    to: string;
+    search?: Record<string, unknown>;
+  }) => (
+    <a href={to} data-search={JSON.stringify(search)} {...props}>
+      {children}
+    </a>
+  ),
+}));
 
-describe("sign-in route", () => {
+import { EMAIL_INVALID, Route, SignIn } from "./sign-in";
+
+describe("SignIn", () => {
   beforeEach(() => {
-    mocks.signIn.mockReset();
-    mocks.navigate.mockReset();
-    mocks.getSession.mockReset();
-    mocks.hydrateSession.mockReset();
+    vi.clearAllMocks();
+    mocks.search.current = {};
+    mocks.signInEmail.mockResolvedValue({ error: null });
+    mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
   });
 
   it.each(["", "   ", "abc", "abc@"])(
@@ -50,7 +65,7 @@ describe("sign-in route", () => {
         screen.getByRole("button", { name: "Continue" }),
       ).toBeInTheDocument();
       expect(document.activeElement).toBe(emailInput);
-      expect(mocks.signIn).not.toHaveBeenCalled();
+      expect(mocks.signInEmail).not.toHaveBeenCalled();
     },
   );
 
@@ -65,7 +80,7 @@ describe("sign-in route", () => {
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
-    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.signInEmail).not.toHaveBeenCalled();
   });
 
   it("Sign in with the email cleared on the password step returns to the email step with a message", () => {
@@ -90,11 +105,11 @@ describe("sign-in route", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/^password$/i)).toBeNull();
     expect(document.activeElement).toBe(emailInput);
-    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.signInEmail).not.toHaveBeenCalled();
   });
 
   it("a rate-limited sign-in says how long to wait (#669)", async () => {
-    mocks.signIn.mockImplementation(
+    mocks.signInEmail.mockImplementation(
       (
         _body: unknown,
         opts?: { onError?: (context: { response: Response }) => void },
@@ -133,7 +148,7 @@ describe("sign-in route", () => {
   });
 
   it("generic error shows the error message (#669)", async () => {
-    mocks.signIn.mockResolvedValue({
+    mocks.signInEmail.mockResolvedValue({
       data: null,
       error: {
         status: 401,
@@ -156,5 +171,81 @@ describe("sign-in route", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Invalid email or password",
     );
+  });
+
+  it("returns to next after sign-in", async () => {
+    mocks.search.current = { next: "/negotiations/abc" };
+
+    render(<SignIn />);
+
+    fireEvent.change(screen.getByLabelText(/email or identifier/i), {
+      target: { value: "buyer@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: "secret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mocks.signInEmail).toHaveBeenCalledWith(
+        {
+          email: "buyer@example.com",
+          password: "secret123",
+          callbackURL: "/negotiations/abc",
+        },
+        expect.anything(),
+      );
+      expect(mocks.hydrateSession).toHaveBeenCalledWith({
+        user: { id: "u1" },
+      });
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        href: "/negotiations/abc",
+      });
+    });
+  });
+
+  it("lands on the overview without next", async () => {
+    mocks.search.current = {};
+
+    render(<SignIn />);
+
+    fireEvent.change(screen.getByLabelText(/email or identifier/i), {
+      target: { value: "buyer@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: "secret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mocks.signInEmail).toHaveBeenCalledWith(
+        {
+          email: "buyer@example.com",
+          password: "secret123",
+          callbackURL: "/",
+        },
+        expect.anything(),
+      );
+      expect(mocks.navigate).toHaveBeenCalledWith({ href: "/" });
+    });
+  });
+
+  it("validateSearch drops an off-site next", () => {
+    const validate = (
+      Route as unknown as {
+        validateSearch?: (search: Record<string, unknown>) => {
+          next?: string;
+        };
+      }
+    ).validateSearch;
+    expect(validate).toBeDefined();
+    expect(validate?.({ next: "//evil.example" })).toEqual({});
+    expect(validate?.({ next: "/compare?x=1" })).toEqual({
+      next: "/compare?x=1",
+    });
   });
 });

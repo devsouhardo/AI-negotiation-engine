@@ -6,7 +6,7 @@ System tests through the real app: real accounts in the self-hosted auth service
 
 All of the following green on the seeded stack:
 
-1. `specs/auth.spec.ts`: real sign-in, org selection and sign-out; wrong password rejected without a 5xx; signed-out redirects.
+1. `specs/auth.spec.ts`: real sign-in, org selection and sign-out; wrong password rejected without a 5xx; signed-out redirects; deep link return after sign-in; no tenant request while signed out.
 2. The API floor lives outside this suite: `apps/api/tests/contract/` (CI job `contract`) fuzzes every OpenAPI operation as admin, buyer and anonymous with schemathesis: never a 5xx, every 4xx an RFC 9457 problem details body, responses match their schema.
 3. `specs/routes.spec.ts`: the route catalog in `routes.json` renders for buyer and admin, and every primary navigation link is listed; an unknown path renders the not-found page inside one shell.
 4. `flows/journey.spec.ts`: the whole product from CSV import to realized savings, asserting verified deterministic outputs and documenting known gaps from the product mock.

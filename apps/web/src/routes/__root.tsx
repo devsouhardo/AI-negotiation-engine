@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { authClient, guardState } from "@/lib/auth";
+import { safeNext } from "@/lib/authRedirect";
 import { queryClient } from "@/lib/query";
 
 export const Route = createRootRoute({
@@ -77,12 +78,17 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   const isPublic = PUBLIC_PATHS.has(location.pathname);
+  const next = safeNext(location.href);
 
   useEffect(() => {
     if (!session.isPending && session.data === null && !isPublic) {
-      void navigate({ to: "/sign-in", replace: true });
+      void navigate({
+        to: "/sign-in",
+        search: next === undefined ? {} : { next },
+        replace: true,
+      });
     }
-  }, [isPublic, navigate, session.data, session.isPending]);
+  }, [isPublic, navigate, next, session.data, session.isPending]);
 
   if (session.isPending) return <Loading />;
   if (session.data === null) return isPublic ? <>{children}</> : null;

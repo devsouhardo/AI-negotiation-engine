@@ -3,16 +3,26 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
 import { authClient, authErrorMessage } from "@/lib/auth";
+import { safeNext } from "@/lib/authRedirect";
 
 export const Route = createFileRoute("/verify")({
-  validateSearch: (search) =>
-    typeof search.email === "string" ? { email: search.email } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { email?: string; next?: string } => {
+    const email = typeof search.email === "string" ? search.email : undefined;
+    const next = safeNext(search.next);
+    const result: { email?: string; next?: string } = {};
+    if (email !== undefined) result.email = email;
+    if (next !== undefined) result.next = next;
+    return result;
+  },
   component: Verify,
 });
 
 export function Verify() {
   const search = Route.useSearch();
   const [email, setEmail] = useState(search.email ?? "");
+  const next = search.next;
   const [message, setMessage] = useState(
     "Check your email for a verification link.",
   );
@@ -25,7 +35,7 @@ export function Verify() {
     try {
       const response = await authClient.sendVerificationEmail({
         email,
-        callbackURL: "/",
+        callbackURL: next ?? "/",
       });
       if (response.error) {
         setError(
@@ -50,7 +60,11 @@ export function Verify() {
     <AuthPage
       title="Verify your email"
       footer={
-        <Link className="text-fg underline" to="/sign-in">
+        <Link
+          className="text-fg underline"
+          to="/sign-in"
+          search={next === undefined ? {} : { next }}
+        >
           Return to sign in
         </Link>
       }

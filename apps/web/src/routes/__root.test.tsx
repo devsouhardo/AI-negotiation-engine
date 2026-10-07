@@ -17,6 +17,7 @@ const mockedAuthClient = vi.hoisted(() => ({
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   pathname: { current: "/" },
+  href: { current: "/" },
 }));
 
 vi.mock("better-auth/client/plugins", () => ({
@@ -29,7 +30,10 @@ vi.mock("better-auth/react", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: vi.fn(() => ({})),
   Outlet: () => null,
-  useLocation: () => ({ pathname: routerMocks.pathname.current }),
+  useLocation: () => ({
+    pathname: routerMocks.pathname.current,
+    href: routerMocks.href.current,
+  }),
   useNavigate: () => routerMocks.navigate,
   // AppShell (rendered via SessionGate once signed in) renders router Links.
   // Render a plain anchor that forwards ordinary DOM props and drops the
@@ -64,8 +68,9 @@ function renderWithClient(ui: ReactNode) {
   );
 }
 
-function renderSignedOutAt(pathname: string) {
+function renderSignedOutAt(pathname: string, href?: string) {
   routerMocks.pathname.current = pathname;
+  routerMocks.href.current = href ?? pathname;
   routerMocks.navigate.mockClear();
   mockedAuthClient.useSession.mockReturnValue({
     data: null,
@@ -120,8 +125,40 @@ describe("SessionGate", () => {
     expect(screen.queryByText("policy body")).not.toBeInTheDocument();
     expect(routerMocks.navigate).toHaveBeenCalledWith({
       to: "/sign-in",
+      search: { next: "/suppliers" },
       replace: true,
     });
+  });
+
+  it("carries search and hash in next when redirecting", () => {
+    renderSignedOutAt("/negotiations/abc", "/negotiations/abc?tab=log#bottom");
+
+    expect(screen.queryByText("policy body")).not.toBeInTheDocument();
+    expect(routerMocks.navigate).toHaveBeenCalledWith({
+      to: "/sign-in",
+      search: { next: "/negotiations/abc?tab=log#bottom" },
+      replace: true,
+    });
+  });
+
+  it("renders nothing and redirects nowhere while the session is pending", () => {
+    routerMocks.pathname.current = "/suppliers";
+    routerMocks.href.current = "/suppliers";
+    routerMocks.navigate.mockClear();
+    mockedAuthClient.useSession.mockReturnValue({
+      data: null,
+      isPending: true,
+    });
+
+    render(
+      <SessionGate>
+        <p>policy body</p>
+      </SessionGate>,
+    );
+
+    expect(screen.queryByText("policy body")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(routerMocks.navigate).not.toHaveBeenCalled();
   });
 });
 
@@ -161,6 +198,7 @@ describe("RootNotFound", () => {
 
   it("a signed-out visitor at an unknown path is still sent to sign-in", () => {
     routerMocks.pathname.current = "/no-such-page";
+    routerMocks.href.current = "/no-such-page";
     routerMocks.navigate.mockClear();
     mockedAuthClient.useSession.mockReturnValue({
       data: null,
@@ -183,6 +221,7 @@ describe("RootNotFound", () => {
     ).not.toBeInTheDocument();
     expect(routerMocks.navigate).toHaveBeenCalledWith({
       to: "/sign-in",
+      search: { next: "/no-such-page" },
       replace: true,
     });
   });

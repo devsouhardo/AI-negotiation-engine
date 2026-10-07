@@ -553,6 +553,9 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
 
+## 2026-10-07 · fix(web): sign-in always lands on the overview instead of the page that required sign-in · #web #auth
+What: Signed-out visits redirect to /sign-in?next=<path> (same-origin only) and sign-in, sign-up and verification return to that page; the gate renders nothing until the session is known.
+Refs: issue #665, branch MIMohit/issue-665.
 ## 2026-10-07 · fix(web): switching organization keeps showing the previous organization's data under the new name · #web #security
 What: Switching organization drops the cached API token, clears the query cache, navigates to the overview and marks the active org, so no previous-org data renders under the new name.
 Refs: issue #661, branch MIMohit/issue-661.

@@ -3,8 +3,13 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
 import { authClient, authErrorMessage, rateLimitMessage } from "@/lib/auth";
+import { safeNext } from "@/lib/authRedirect";
 
 export const Route = createFileRoute("/sign-in")({
+  validateSearch: (search: Record<string, unknown>): { next?: string } => {
+    const next = safeNext(search.next);
+    return next === undefined ? {} : { next };
+  },
   component: SignIn,
 });
 
@@ -12,6 +17,8 @@ export const EMAIL_INVALID = "Enter a valid email address";
 
 export function SignIn() {
   const navigate = useNavigate();
+  const { next } = Route.useSearch();
+  const target = next ?? "/";
   const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +49,7 @@ export function SignIn() {
         {
           email,
           password,
-          callbackURL: "/",
+          callbackURL: target,
         },
         {
           onError: (context) => {
@@ -63,7 +70,7 @@ export function SignIn() {
 
       const session = await authClient.getSession();
       if (session.data) authClient.hydrateSession(session.data);
-      await navigate({ to: "/" });
+      await navigate({ href: target });
     } catch (submitError) {
       setError(authErrorMessage(submitError, "Incorrect email or password"));
     } finally {
@@ -76,7 +83,11 @@ export function SignIn() {
       title="Sign in"
       footer={
         <>
-          <Link className="text-fg underline" to="/sign-up">
+          <Link
+            className="text-fg underline"
+            to="/sign-up"
+            search={next === undefined ? {} : { next }}
+          >
             Create an account
           </Link>
           <span className="px-2">·</span>

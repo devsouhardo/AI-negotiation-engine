@@ -3,13 +3,19 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
 import { authClient, authErrorMessage } from "@/lib/auth";
+import { safeNext } from "@/lib/authRedirect";
 
 export const Route = createFileRoute("/sign-up")({
+  validateSearch: (search: Record<string, unknown>): { next?: string } => {
+    const next = safeNext(search.next);
+    return next === undefined ? {} : { next };
+  },
   component: SignUp,
 });
 
 export function SignUp() {
   const navigate = useNavigate();
+  const { next } = Route.useSearch();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,13 +30,16 @@ export function SignUp() {
         name,
         email,
         password,
-        callbackURL: "/",
+        callbackURL: next ?? "/",
       });
       if (response.error) {
         setError(authErrorMessage(response.error, "Unable to create account"));
         return;
       }
-      await navigate({ to: "/verify", search: { email } });
+      await navigate({
+        to: "/verify",
+        search: next === undefined ? { email } : { email, next },
+      });
     } catch (submitError) {
       setError(authErrorMessage(submitError, "Unable to create account"));
     } finally {
@@ -44,7 +53,11 @@ export function SignUp() {
       footer={
         <>
           <span>Already have an account? </span>
-          <Link className="text-fg underline" to="/sign-in">
+          <Link
+            className="text-fg underline"
+            to="/sign-in"
+            search={next === undefined ? {} : { next }}
+          >
             Sign in
           </Link>
         </>

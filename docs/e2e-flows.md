@@ -4,7 +4,7 @@ Every user flow the product has, who performs it, the preconditions, the steps, 
 
 | Flow | Actor | Spec | Steps and assertions | Issue |
 |---|---|---|---|---|
-| Sign in, org selection, sign out | any member | `specs/auth.spec.ts` | Real Better Auth sign-in; app shell and org name visible; sign-out returns to sign-in; wrong password rejected with no 5xx; signed-out redirect on every route | 021 |
+| Sign in, org selection, sign out | any member | `specs/auth.spec.ts` | Real Better Auth sign-in; app shell and org name visible; sign-out returns to sign-in; wrong password rejected with no 5xx; signed-out redirect on every route; deep link survives sign-in (`?next=`, same-origin only); a signed-out visit makes no tenant API request | 021, 665 |
 | Invite a buyer, accept, promote, remove | admin, invitee | `flows/onboarding-and-users.spec.ts` | Invite (through the auth service as the admin; setup has no invite form yet); invitee signs up through the real sign-up, verification link read from the auth service's local outbox; lands in tenant as buyer; policy read-only; promotion unlocks it; removal shows not-provisioned | 014, 021, 023, 024 |
 | Provision a new tenant | new owner | `flows/onboarding-and-users.spec.ts` | Sign up; create org; provision with currency, region, retention; empty and isolated tenant; settings match | 023, 024 |
 | Tenant settings | admin, buyer | `flows/setup.spec.ts`, `flows/roles-and-isolation.spec.ts` | Edit and save; region locked after ingestion; buyer sees "Admin only" (settings are admin-read) | 023, 024 |
