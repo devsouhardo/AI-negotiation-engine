@@ -1,4 +1,16 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createMemoryHistory,
@@ -9,26 +21,57 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 
-const mockedAuthClient = vi.hoisted(() => ({
-  useSession: vi.fn(() => ({ data: { user: { name: "Maya" } } })),
-  useActiveOrganization: vi.fn(() => ({
-    data: { id: "org-1", name: "Harbor Fresh" },
-  })),
-  useListOrganizations: vi.fn(() => ({
-    data: [
-      { id: "org-1", name: "Harbor Fresh" },
-      { id: "org-2", name: "Nordic Test Co" },
-    ],
-  })),
-  organization: {
-    setActive: vi.fn(() => Promise.resolve({ data: {}, error: null })),
-  },
-  signOut: vi.fn(),
-}));
+const mocked = vi.hoisted(() => {
+  const navigate = vi.fn();
+  const resetSessionToken = vi.fn();
+  const organizations = [
+    { id: "org-a", name: "Harbor Fresh" },
+    { id: "org-b", name: "Nordic Test Co" },
+  ];
+  const state = {
+    active: { id: "org-a", name: "Harbor Fresh" },
+  };
+  const authClient = {
+    useSession: vi.fn(() => ({ data: { user: { name: "Maya" } } })),
+    useActiveOrganization: vi.fn(() => ({ data: state.active })),
+    useListOrganizations: vi.fn(() => ({ data: organizations })),
+    organization: {
+      setActive: vi.fn(
+        (params: {
+          organizationId: string;
+        }): Promise<{ data?: unknown; error?: unknown }> => {
+          const next = organizations.find((o) => o.id === params.organizationId);
+          if (next) state.active = next;
+          return Promise.resolve({ data: {}, error: null });
+        },
+      ),
+    },
+    signOut: vi.fn(),
+  };
+  return {
+    navigate,
+    resetSessionToken,
+    organizations,
+    state,
+    authClient,
+  };
+});
 
 vi.mock("@/lib/auth", () => ({
-  authClient: mockedAuthClient,
+  authClient: mocked.authClient,
   authErrorMessage: (_error: unknown, fallback: string) => fallback,
+}));
+// AppShell renders real Links and reads useLocation, so keep the real router
+// and override only useNavigate; that lets the organization-switch tests assert
+// the post-switch navigate({ to: "/" }) while nav/accessibility tests exercise
+// the real Link + useLocation behaviour.
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@tanstack/react-router")>();
+  return { ...actual, useNavigate: () => mocked.navigate };
+});
+vi.mock("@/lib/apiClient", () => ({
+  resetSessionToken: mocked.resetSessionToken,
 }));
 
 import { AppShell } from "./AppShell";
@@ -42,7 +85,15 @@ const PATHS = [
   "/suppliers",
 ];
 
-async function renderShellAt(path: string) {
+async function renderShellAt(
+  path: string,
+  options: { client?: QueryClient; page?: ReactNode } = {},
+) {
+  const client =
+    options.client ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
   const root = createRootRoute({
     component: () => (
       <AppShell>
@@ -54,17 +105,56 @@ async function renderShellAt(path: string) {
     createRoute({
       getParentRoute: () => root,
       path: p,
-      component: () => <h1>{`page ${p}`}</h1>,
+      component:
+        p === "/" && options.page !== undefined
+          ? () => <>{options.page}</>
+          : () => <h1>{`page ${p}`}</h1>,
     }),
   );
   const router = createRouter({
     routeTree: root.addChildren(children),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  const result = render(<RouterProvider router={router as never} />);
+  const result = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router as never} />
+    </QueryClientProvider>,
+  );
   await screen.findByTestId("app-shell");
-  return { router, ...result };
+  return { router, client, ...result };
 }
+
+function Probe({
+  fetchSuppliers,
+}: {
+  fetchSuppliers: () => Promise<string[]>;
+}) {
+  const { data = [] } = useQuery({
+    queryKey: ["suppliers"],
+    queryFn: () => fetchSuppliers(),
+  });
+  return (
+    <div>
+      {data.map((name) => (
+        <p key={name}>{name}</p>
+      ))}
+    </div>
+  );
+}
+
+beforeEach(() => {
+  mocked.navigate.mockReset();
+  mocked.resetSessionToken.mockReset();
+  mocked.authClient.organization.setActive.mockReset();
+  mocked.authClient.organization.setActive.mockImplementation(
+    ({ organizationId }: { organizationId: string }) => {
+      const next = mocked.organizations.find((o) => o.id === organizationId);
+      if (next) mocked.state.active = next;
+      return Promise.resolve({ data: {}, error: null });
+    },
+  );
+  mocked.state.active = { id: "org-a", name: "Harbor Fresh" };
+});
 
 describe("AppShell at phone width", () => {
   beforeEach(async () => {
@@ -228,7 +318,7 @@ describe("AppShell navigation and accessibility", () => {
     if (!menu) {
       throw new Error("menu not found");
     }
-    const harborBtn = within(menu).getByRole("button", { name: "Harbor Fresh" });
+    const harborBtn = within(menu).getByRole("button", { name: /Harbor Fresh/i });
     const nordicBtn = within(menu).getByRole("button", { name: "Nordic Test Co" });
     expect(harborBtn).toHaveAttribute("aria-current", "true");
     expect(nordicBtn).not.toHaveAttribute("aria-current");
@@ -237,15 +327,15 @@ describe("AppShell navigation and accessibility", () => {
     await waitFor(() => {
       expect(screen.queryByText("Switch organization")).not.toBeInTheDocument();
     });
-    expect(mockedAuthClient.organization.setActive).toHaveBeenCalledWith({
-      organizationId: "org-2",
+    expect(mocked.authClient.organization.setActive).toHaveBeenCalledWith({
+      organizationId: "org-b",
     });
   });
 
   it("keeps the organization menu open with the error when switching fails", async () => {
-    mockedAuthClient.organization.setActive.mockResolvedValueOnce({
+    mocked.authClient.organization.setActive.mockResolvedValueOnce({
       error: { message: "Failed" },
-    } as never);
+    });
     await renderShellAt("/");
     const orgButton = screen.getByTestId("org-name");
     fireEvent.click(orgButton);
@@ -276,5 +366,119 @@ describe("AppShell navigation and accessibility", () => {
       screen.queryByRole("menuitem", { name: "Sign out" }),
     ).not.toBeInTheDocument();
     expect(userButton).toHaveFocus();
+  });
+});
+
+describe("organization switch", () => {
+  it("after switching, no query from the previous org renders", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    const fetchSuppliers = vi.fn(() => {
+      return Promise.resolve(
+        mocked.state.active.id === "org-a" ? ["Apex Packaging"] : [],
+      );
+    });
+
+    await renderShellAt("/", {
+      client,
+      page: <Probe fetchSuppliers={fetchSuppliers} />,
+    });
+
+    expect(await screen.findByText("Apex Packaging")).toBeInTheDocument();
+    expect(fetchSuppliers).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("org-name"));
+    fireEvent.click(screen.getByRole("button", { name: "Nordic Test Co" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Apex Packaging")).toBeNull();
+    });
+    expect(fetchSuppliers).toHaveBeenCalledTimes(2);
+    expect(mocked.navigate).toHaveBeenCalledWith({ to: "/" });
+    expect(mocked.resetSessionToken).toHaveBeenCalledTimes(1);
+
+    const resetOrder = mocked.resetSessionToken.mock.invocationCallOrder[0];
+    const secondFetchOrder = fetchSuppliers.mock.invocationCallOrder[1];
+    expect(typeof resetOrder).toBe("number");
+    expect(typeof secondFetchOrder).toBe("number");
+    if (resetOrder !== undefined && secondFetchOrder !== undefined) {
+      expect(resetOrder).toBeLessThan(secondFetchOrder);
+    }
+  });
+
+  it("marks the active organization in the menu", async () => {
+    await renderShellAt("/");
+    fireEvent.click(screen.getByTestId("org-name"));
+
+    const menu = screen.getByText("Switch organization").parentElement;
+    expect(menu).not.toBeNull();
+    if (!menu) throw new Error("menu not found");
+
+    const activeBtn = within(menu).getByRole("button", {
+      name: /Harbor Fresh/i,
+    });
+    expect(activeBtn).toHaveAttribute("aria-current", "true");
+    expect(activeBtn).toHaveTextContent("Active");
+
+    const inactiveBtn = within(menu).getByRole("button", {
+      name: "Nordic Test Co",
+    });
+    expect(inactiveBtn).not.toHaveAttribute("aria-current");
+    expect(inactiveBtn).not.toHaveTextContent("Active");
+  });
+
+  it("keeps the cache when the current organization is picked again", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    const fetchSuppliers = vi.fn(() => Promise.resolve(["Apex Packaging"]));
+
+    await renderShellAt("/", {
+      client,
+      page: <Probe fetchSuppliers={fetchSuppliers} />,
+    });
+    expect(await screen.findByText("Apex Packaging")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("org-name"));
+    const menu = screen.getByText("Switch organization").parentElement;
+    expect(menu).not.toBeNull();
+    if (!menu) throw new Error("menu not found");
+
+    const activeBtn = within(menu).getByRole("button", {
+      name: /Harbor Fresh/i,
+    });
+    fireEvent.click(activeBtn);
+
+    expect(mocked.authClient.organization.setActive).not.toHaveBeenCalled();
+    expect(mocked.resetSessionToken).not.toHaveBeenCalled();
+    expect(screen.getByText("Apex Packaging")).toBeInTheDocument();
+    expect(screen.queryByText("Switch organization")).toBeNull();
+  });
+
+  it("keeps the previous view and shows the error when the switch fails", async () => {
+    mocked.authClient.organization.setActive.mockResolvedValueOnce({
+      error: { message: "nope" },
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    const fetchSuppliers = vi.fn(() => Promise.resolve(["Apex Packaging"]));
+
+    await renderShellAt("/", {
+      client,
+      page: <Probe fetchSuppliers={fetchSuppliers} />,
+    });
+    expect(await screen.findByText("Apex Packaging")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("org-name"));
+    fireEvent.click(screen.getByRole("button", { name: "Nordic Test Co" }));
+
+    expect(
+      await screen.findByText("Unable to switch organization"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Apex Packaging")).toBeInTheDocument();
+    expect(mocked.navigate).not.toHaveBeenCalled();
+    expect(mocked.resetSessionToken).not.toHaveBeenCalled();
   });
 });

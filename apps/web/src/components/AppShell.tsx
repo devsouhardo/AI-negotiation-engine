@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
+import { resetSessionToken } from "@/lib/apiClient";
 import { authClient, authErrorMessage } from "@/lib/auth";
 
 const NAV = [
@@ -68,6 +70,7 @@ function useDismiss<T extends HTMLElement>(
 
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const session = authClient.useSession();
   const activeOrganization = authClient.useActiveOrganization();
   const organizations = authClient.useListOrganizations();
@@ -124,8 +127,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   const activeName = activeOrganization.data?.name ?? "No organization";
+  const activeId = activeOrganization.data?.id ?? null;
 
   async function setActiveOrganization(organizationId: string): Promise<void> {
+    if (organizationId === activeId) {
+      setOrganizationMenuOpen(false);
+      return;
+    }
     setOrganizationError(null);
     try {
       const response = await authClient.organization.setActive({
@@ -135,9 +143,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         setOrganizationError(
           authErrorMessage(response.error, "Unable to switch organization"),
         );
-      } else {
-        setOrganizationMenuOpen(false);
+        return;
       }
+      resetSessionToken();
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      setOrganizationMenuOpen(false);
+      setNavOpen(false);
+      await navigate({ to: "/" });
     } catch (error) {
       setOrganizationError(
         authErrorMessage(error, "Unable to switch organization"),
@@ -249,25 +262,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </p>
                 <div className="grid gap-1">
                   {(organizations.data ?? []).map((organization) => {
-                    const current =
-                      organization.id === activeOrganization.data?.id;
+                    const isActive = organization.id === activeId;
                     return (
                       <button
                         key={organization.id}
                         type="button"
-                        aria-current={current ? "true" : undefined}
+                        aria-current={isActive ? "true" : undefined}
                         className={`px-2 py-1 text-left text-xs hover:bg-line ${
-                          current ? "bg-sur2 text-fg" : "text-mut"
+                          isActive
+                            ? "font-semibold text-fg"
+                            : "text-mut hover:text-fg"
                         }`}
-                        onClick={() => {
-                          if (current) {
-                            setOrganizationMenuOpen(false);
-                          } else {
-                            void setActiveOrganization(organization.id);
-                          }
-                        }}
+                        onClick={() =>
+                          void setActiveOrganization(organization.id)
+                        }
                       >
                         {organization.name}
+                        {isActive ? (
+                          <span className="ml-2 text-dim">Active</span>
+                        ) : null}
                       </button>
                     );
                   })}
@@ -311,6 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main
+          key={activeId ?? "none"}
           id="main-content"
           ref={mainRef}
           tabIndex={-1}

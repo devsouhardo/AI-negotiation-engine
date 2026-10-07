@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ const mockedAuthClient = vi.hoisted(() => ({
     setActive: vi.fn(),
   },
   signOut: vi.fn(),
+  $store: { listen: vi.fn() },
 }));
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -51,6 +53,17 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { RootNotFound, SessionGate } from "./__root";
 
+// SessionGate renders the real AppShell once signed in, and AppShell reads a
+// React Query client; supply one so these tests can mount it.
+function renderWithClient(ui: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+  );
+}
+
 function renderSignedOutAt(pathname: string) {
   routerMocks.pathname.current = pathname;
   routerMocks.navigate.mockClear();
@@ -59,7 +72,7 @@ function renderSignedOutAt(pathname: string) {
     isPending: false,
   });
 
-  return render(
+  return renderWithClient(
     <SessionGate>
       <p>policy body</p>
     </SessionGate>,
@@ -80,7 +93,7 @@ function renderSignedInNotFound(
     isPending: false,
   });
   mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
-  return render(
+  return renderWithClient(
     <SessionGate>
       <RootNotFound />
     </SessionGate>,
@@ -159,7 +172,7 @@ describe("RootNotFound", () => {
     });
     mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
 
-    render(
+    renderWithClient(
       <SessionGate>
         <RootNotFound />
       </SessionGate>,
