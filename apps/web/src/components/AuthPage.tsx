@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 export function AuthPage({
   title,
@@ -28,6 +28,9 @@ export function AuthField({
   value,
   onChange,
   autoComplete,
+  required,
+  inputRef,
+  invalid,
 }: {
   label: string;
   name: string;
@@ -35,11 +38,15 @@ export function AuthField({
   value: string;
   onChange: (value: string) => void;
   autoComplete?: string;
+  required?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  invalid?: boolean;
 }) {
   return (
     <label className="grid gap-1.5 text-xs text-mut" htmlFor={name}>
       {label}
       <input
+        ref={inputRef}
         id={name}
         name={name}
         type={type}
@@ -48,6 +55,8 @@ export function AuthField({
           onChange(event.target.value);
         }}
         autoComplete={autoComplete}
+        required={required}
+        aria-invalid={invalid || undefined}
         className="border border-line bg-bg px-2.5 py-2 text-sm text-fg outline-none focus:border-acc"
       />
     </label>
