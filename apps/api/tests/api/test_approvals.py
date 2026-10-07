@@ -842,6 +842,85 @@ async def test_migration_backfills_snapshot_from_the_message_ask(
     assert snapshot["supplier_id"] == str(negotiation.supplier_id)
 
 
+async def test_submit_sets_negotiation_risk_tier(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "negotiation-tier")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id, reference_price=Decimal("100"))
+    assert negotiation.risk_tier is None
+    await _draft_message(db, negotiation, claims=_price_claims("100"))
+    tenant_id, negotiation_id = tenant.id, negotiation.id
+
+    async def stored_tier() -> str | None:
+        async with with_tenant(db, tenant_id):
+            row = await db.get(Negotiation, negotiation_id, populate_existing=True)
+        assert row is not None
+        return row.risk_tier
+
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+    assert submitted.json()["risk_tier"] == "high"
+    assert await stored_tier() == "high"
+
+    # Rejected, then resubmitted against a reference the 50 target is within policy of.
+    rejected = await client.post(
+        f"/approvals/{submitted.json()['id']}/reject",
+        headers=auth_headers(tenant_id, "admin", user_id="admin1", org_id=tenant.auth_org_id),
+        json={"reason": "Reference was wrong"},
+    )
+    assert rejected.status_code == 200
+    async with with_tenant(db, tenant_id):
+        row = await db.get(Negotiation, negotiation_id)
+        assert row is not None
+        row.reference_price = Decimal("52")
+        await db.flush()
+    resubmitted = await _submit(client, negotiation, tenant, auth_headers)
+    assert resubmitted.json()["risk_tier"] == "medium"
+    assert await stored_tier() == "medium"
+
+    async with with_tenant(db, tenant_id):
+        audits = (
+            await db.scalars(
+                select(AuditLog)
+                .where(
+                    AuditLog.entity_id == negotiation_id,
+                    AuditLog.action == "negotiation.risk_tier",
+                )
+                .order_by(AuditLog.created_at, AuditLog.id)
+            )
+        ).all()
+    assert [(row.before or {}).get("risk_tier") for row in audits] == [None, "high"]
+    assert [(row.after or {}).get("risk_tier") for row in audits] == ["high", "medium"]
+
+
+async def test_migration_backfills_negotiation_risk_tier(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    migration = importlib.import_module(
+        "app.migrations.versions.20261007_0634_negotiation_risk_tier"
+    )
+    tenant = await _tenant(db, "backfill-tier")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id, reference_price=Decimal("100"))
+    await _draft_message(db, negotiation, claims=_price_claims("100"))
+    await _submit(client, negotiation, tenant, auth_headers)
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+    # The state a pre-#634 submit left behind.
+    await db.execute(
+        text("UPDATE negotiation SET risk_tier = NULL WHERE id = :id"), {"id": negotiation.id}
+    )
+
+    await db.execute(text(migration._BACKFILL))
+
+    tier = await db.scalar(
+        text("SELECT risk_tier FROM negotiation WHERE id = :id"), {"id": negotiation.id}
+    )
+    assert tier == "high"
+
+
 COVERS = [
     "GET /me",
     "POST /approvals/{approval_id}/approve",

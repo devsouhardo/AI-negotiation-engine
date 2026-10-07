@@ -227,7 +227,22 @@ async def request(session: AsyncSession, message: NegotiationMessage, actor: Pri
     policy_result = policy_rules.evaluate(action, policy_row, supplier_facts, policy_context)
 
     # Raises Conflict (409) when the firewall has not cleared this message.
-    await transition(session, negotiation, Event.SUBMIT, actor, message=message)
+    negotiation = await transition(session, negotiation, Event.SUBMIT, actor, message=message)
+
+    # The negotiation carries the tier of its latest submitted ask (#634).
+    before_tier = cast("dict[str, object]", snapshot(negotiation))
+    negotiation.risk_tier = risk_assessment.tier.value
+    await session.flush()
+    await session.refresh(negotiation)
+    await audit(
+        session,
+        action="negotiation.risk_tier",
+        entity_type="negotiation",
+        entity_id=negotiation.id,
+        before=before_tier,
+        after=cast("dict[str, object]", snapshot(negotiation)),
+        actor=actor,
+    )
 
     status = _routing_status(risk_assessment.tier, policy_row, policy_result)
     approval = Approval.new(
