@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ApiError, createApiClient, isApiError } from "./client"
+import { ApiError, createApiClient, isApiError, isNotFoundError } from "./client"
 
 const baseUrl = "http://api.example.test"
 
@@ -150,5 +150,129 @@ describe("createApiClient", () => {
       throw new Error("expected response data")
     }
     expect(typeof data.version).toBe("string")
+  })
+
+  it("a problem body maps to detail", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          type: "not_found",
+          title: "Not found",
+          status: 404,
+          detail: "Negotiation 123 was not found",
+        }),
+        {
+          status: 404,
+          headers: { "content-type": "application/problem+json" },
+        },
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const client = createApiClient({ baseUrl, getToken: () => Promise.resolve(null) })
+
+    try {
+      await client.GET("/version")
+      throw new Error("expected ApiError")
+    } catch (error) {
+      expect(isApiError(error)).toBe(true)
+      if (!isApiError(error)) {
+        throw new Error("expected ApiError")
+      }
+      expect(error.message).toBe("Negotiation 123 was not found")
+      expect(error.status).toBe(404)
+      expect(error.type).toBe("not_found")
+      expect(error.title).toBe("Not found")
+    }
+  })
+
+  it("a problem without detail falls back to title", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          type: "validation_error",
+          title: "Validation error",
+          status: 422,
+          errors: [
+            {
+              loc: ["path", "supplier_id"],
+              msg: "Input should be a valid UUID",
+              type: "uuid_parsing",
+            },
+          ],
+        }),
+        {
+          status: 422,
+          headers: { "content-type": "application/problem+json" },
+        },
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const client = createApiClient({ baseUrl, getToken: () => Promise.resolve(null) })
+
+    try {
+      await client.GET("/version")
+      throw new Error("expected ApiError")
+    } catch (error) {
+      expect(isApiError(error)).toBe(true)
+      if (!isApiError(error)) {
+        throw new Error("expected ApiError")
+      }
+      expect(error.message).toBe("Validation error")
+    }
+  })
+})
+
+describe("isNotFoundError", () => {
+  it("recognizes 404 not_found and about:blank, but not feature_disabled", () => {
+    expect(isNotFoundError(new ApiError(404, "not_found", "Not found", undefined, undefined, undefined))).toBe(true)
+    expect(isNotFoundError(new ApiError(404, "about:blank", "Not found", undefined, undefined, undefined))).toBe(true)
+    expect(isNotFoundError(new ApiError(404, "feature_disabled", "Feature disabled", undefined, undefined, undefined))).toBe(false)
+  })
+
+  it("recognizes 422 where all errors are on the path", () => {
+    expect(
+      isNotFoundError(
+        new ApiError(422, "validation_error", "Validation error", undefined, undefined, [
+          { loc: ["path", "supplier_id"], msg: "Input should be a valid UUID", type: "uuid_parsing" },
+        ]),
+      ),
+    ).toBe(true)
+  })
+
+  it("rejects 422 with body or query errors, or no errors", () => {
+    expect(
+      isNotFoundError(
+        new ApiError(422, "validation_error", "Validation error", undefined, undefined, [
+          { loc: ["body", "name"], msg: "Field required", type: "missing" },
+        ]),
+      ),
+    ).toBe(false)
+    expect(
+      isNotFoundError(
+        new ApiError(422, "validation_error", "Validation error", undefined, undefined, [
+          { loc: ["query", "rfq_id"], msg: "Input should be a valid UUID", type: "uuid_parsing" },
+        ]),
+      ),
+    ).toBe(false)
+    expect(
+      isNotFoundError(
+        new ApiError(422, "validation_error", "Validation error", undefined, undefined, []),
+      ),
+    ).toBe(false)
+    expect(
+      isNotFoundError(
+        new ApiError(422, "validation_error", "Validation error", undefined, undefined, undefined),
+      ),
+    ).toBe(false)
+  })
+
+  it("rejects other status codes and non-ApiError values", () => {
+    expect(isNotFoundError(new ApiError(403, "forbidden", "Forbidden", undefined, undefined, undefined))).toBe(false)
+    expect(isNotFoundError(new ApiError(500, "internal", "Internal server error", undefined, undefined, undefined))).toBe(false)
+    expect(isNotFoundError(new ApiError(0, "network_error", "Network error", undefined, undefined, undefined))).toBe(false)
+    expect(isNotFoundError(new Error("Not found"))).toBe(false)
+    expect(isNotFoundError(null)).toBe(false)
   })
 })

@@ -3,9 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
+import { NotFoundState } from "@/components/NotFoundState";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 import { formatMoney, formatPercent } from "@/lib/format";
@@ -90,6 +91,15 @@ export function SupplierDetailPage(): ReactElement {
   if (supplierQuery.isPending)
     return <p className="text-xs text-mut">Loading supplier</p>;
   if (supplierQuery.isError) {
+    if (isNotFoundError(supplierQuery.error)) {
+      return (
+        <NotFoundState
+          noun="supplier"
+          backHref="/suppliers"
+          backLabel="Back to suppliers"
+        />
+      );
+    }
     return (
       <p role="alert" className="text-xs text-bad">
         {errorTitle(supplierQuery.error)}

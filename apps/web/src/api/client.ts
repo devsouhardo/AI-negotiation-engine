@@ -36,7 +36,7 @@ export class ApiError extends Error {
       | undefined,
     readonly extensions?: Readonly<Record<string, unknown>>,
   ) {
-    super(`${status.toString()} ${title}`);
+    super(detail !== undefined && detail.trim() !== "" ? detail : title);
     this.name = "ApiError";
   }
 
@@ -53,6 +53,18 @@ export class ApiError extends Error {
 
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
+}
+
+/** A 404 for a missing row, or a 422 whose only complaint is a malformed id in the URL path. */
+export function isNotFoundError(error: unknown): boolean {
+  if (!isApiError(error)) return false;
+  if (error.status === 404) return error.type !== "feature_disabled";
+  return (
+    error.status === 422 &&
+    error.errors !== undefined &&
+    error.errors.length > 0 &&
+    error.errors.every((field) => field.loc[0] === "path")
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -4,8 +4,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 
 import type { components } from "@/api/types";
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import { ColumnMapper } from "@/components/mapping/ColumnMapper";
+import { NotFoundState } from "@/components/NotFoundState";
 import { SamplePreview } from "@/components/mapping/SamplePreview";
 import {
   TaxConventionChoice,
@@ -316,8 +317,28 @@ export function MappingScreen({
     return <div className="p-4 text-xs text-mut">Loading detected columns</div>;
   }
   if (columnsQuery.isError) {
+    if (isNotFoundError(columnsQuery.error)) {
+      return (
+        <NotFoundState
+          noun="document"
+          backHref="/documents"
+          backLabel="Back to documents"
+        />
+      );
+    }
     return (
-      <div className="p-4 text-xs text-bad">{columnsQuery.error.message}</div>
+      <section className="max-w-7xl">
+        <a
+          className="text-xs text-mut underline hover:text-fg"
+          href="/documents"
+        >
+          Back to documents
+        </a>
+        <h1 className="mt-4 text-lg font-semibold">Map document</h1>
+        <p role="alert" className="mt-2 text-xs text-bad">
+          {columnsQuery.error.message}
+        </p>
+      </section>
     );
   }
 

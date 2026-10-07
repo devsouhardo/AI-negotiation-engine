@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { CompareTable } from "@/components/compare/CompareTable";
 import { InputsTable } from "@/components/compare/InputsTable";
+import { NotFoundState } from "@/components/NotFoundState";
 import { TrapNote } from "@/components/compare/TrapNote";
 import { apiClient } from "@/lib/apiClient";
 import { formatPrice, formatNumber } from "@/lib/format";
@@ -237,6 +238,15 @@ export function ComparePage(): ReactElement {
   }
   if (scopeQuery.isError || comparisonQuery.isError) {
     const error = scopeQuery.error ?? comparisonQuery.error;
+    if (isNotFoundError(error)) {
+      return (
+        <NotFoundState
+          noun="comparison"
+          backHref="/opportunities"
+          backLabel="Back to opportunities"
+        />
+      );
+    }
     return (
       <p role="alert" className="text-xs text-bad">
         {errorTitle(error)}

@@ -3,8 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
+import { NotFoundState } from "@/components/NotFoundState";
 import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
 import { apiClient } from "@/lib/apiClient";
@@ -122,12 +123,22 @@ export function ItemDetailPage(): ReactElement {
 
   if (itemQuery.isPending)
     return <p className="text-xs text-mut">Loading item</p>;
-  if (itemQuery.isError)
+  if (itemQuery.isError) {
+    if (isNotFoundError(itemQuery.error)) {
+      return (
+        <NotFoundState
+          noun="item"
+          backHref="/items"
+          backLabel="Back to items"
+        />
+      );
+    }
     return (
       <p role="alert" className="text-xs text-bad">
         {errorTitle(itemQuery.error)}
       </p>
     );
+  }
   const item = itemQuery.data;
   const history = historyQuery.data;
   const values = history?.monthly.slice(-8).map((month) => month.median) ?? [];
