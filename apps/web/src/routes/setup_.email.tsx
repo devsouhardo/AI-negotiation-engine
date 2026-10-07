@@ -15,6 +15,12 @@ export const Route = createFileRoute("/setup_/email")({
   component: SetupEmail,
 });
 
+// docs/integrations/it-guide.md; a build from another repository or with a public copy of the
+// guide sets VITE_IT_GUIDE_URL (docs/runbooks/handover.md). Blank means unset.
+const IT_GUIDE_URL =
+  import.meta.env.VITE_IT_GUIDE_URL ||
+  "https://github.com/ledgercross-team/APRON/blob/main/docs/integrations/it-guide.md";
+
 export function SetupEmail(): ReactElement {
   useEffect(() => {
     document.title = "Email setup · APRON";
@@ -236,7 +242,7 @@ export function SetupEmail(): ReactElement {
               detail="not configured"
               action={
                 <a
-                  href="https://github.com/ledgercross-team/APRON/blob/main/docs/integrations/it-guide.md"
+                  href={IT_GUIDE_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="underline text-xs text-mut hover:text-fg"
@@ -264,7 +270,7 @@ export function SetupEmail(): ReactElement {
       <p className="mt-8 text-xs text-mut">
         Need help setting up automated mail flow? See the{" "}
         <a
-          href="https://github.com/ledgercross-team/APRON/blob/main/docs/integrations/it-guide.md"
+          href={IT_GUIDE_URL}
           target="_blank"
           rel="noreferrer"
           className="underline text-fg"

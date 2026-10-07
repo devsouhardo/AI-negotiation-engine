@@ -61,10 +61,7 @@ Cloudflare Email Routing provides domain-level catch-all routing to Workers:
 
 ## Worker Configuration and Environments
 
-The worker is implemented in `infra/email-worker/` with two deployment environments:
-
-- `staging`: uses `vars.INGEST_DOMAIN = "ingest-staging.apron.dev"`
-- `production`: uses `vars.INGEST_DOMAIN = "ingest.apron.tuiber.com"`
+The worker is implemented in `infra/email-worker/` with two deployment environments, `staging` (`apron-email-worker-staging`) and `production` (`apron-email-worker-production`). Neither names a domain: the zone whose Email Routing catch-all points at the worker decides which mail arrives, and the API checks the recipient domain against `INBOUND_EMAIL_DOMAIN` in Doppler. Moving to another domain is Email Routing on the new zone plus that one Doppler value (`docs/runbooks/handover.md`).
 
 Secrets (`INBOUND_EMAIL_HMAC_SECRET` and `API_BASE_URL`) are never committed to git or declared in `wrangler.toml` vars (CLAUDE.md Rule 12).
 

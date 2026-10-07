@@ -564,3 +564,7 @@ Refs: scripts/dev-local.sh, infra/docker-compose.yml, Makefile, .claude/skills/d
 ## 2026-10-07 · pgbouncer log volume and container log rotation · #infra #ops
 What: Production pgbouncer stops logging every client connect and disconnect, its healthcheck probes the real `apron` database instead of a nonexistent `apron_app`, and every service in both Dokploy compose files rotates its `json-file` log at 20 MB x 5 through one `x-logging` anchor per file.
 Refs: infra/pgbouncer/pgbouncer-prod.ini, infra/dokploy/compose.yml, infra/dokploy/web.compose.yml, docs/runbooks/deploy.md, #674.
+
+## 2026-10-07 · Handover checklist and one-command integration check · #ops #docs #infra
+What: `docs/runbooks/handover.md` orders the swap of every service to the client's accounts with console steps, regeneration and revocation; `make check-integrations` prints one PASS/FAIL/SKIP line per external service under any Doppler config; the email worker names no domain, `infra/r2-cors.json` takes `WEB_BASE_URL`, and the GHCR owner and IT guide link are variables with compose defaults.
+Refs: docs/runbooks/handover.md, apps/api/scripts/check_integrations.py, apps/api/tests/unit/test_check_integrations.py, Makefile, infra/email-worker/wrangler.toml, infra/r2-cors.json, infra/dokploy/compose.yml, infra/dokploy/web.compose.yml, infra/web.Dockerfile, .github/workflows/deploy.yml, apps/web/src/routes/setup_.email.tsx, docs/integrations/doppler.md, docs/runbooks/storage.md, docs/runbooks/rotate-secrets.md, #659.

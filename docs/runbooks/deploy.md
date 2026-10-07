@@ -134,9 +134,9 @@ push, `IMAGE_TAG` update, migration ordering, and smoke test are future work in
 break-glass sequence from an authenticated environment, keeping tokens out of
 shell history and logs:
 
-1. Build and push `ghcr.io/ledgercross-team/apron-api:<git-sha>` using a
-   short-lived CI identity with package write permission. Never use a floating
-   tag.
+1. Build and push `ghcr.io/<owner>/apron-api:<git-sha>` (`<owner>` is `GHCR_OWNER`,
+   default `ledgercross-team`) using a short-lived CI identity with package write
+   permission. Never use a floating tag.
 2. Update `IMAGE_TAG` in the target Dokploy Compose service to that exact SHA.
 3. Trigger the Dokploy compose deploy for the target compose id.
 4. Watch the API healthcheck and worker logs. Verify the API's `/readyz` and

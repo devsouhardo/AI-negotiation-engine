@@ -1,6 +1,6 @@
 # Developer interface. Targets become real as their owning issues land.
 
-.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth check-email-worker fmt lint api-install api-types web-install install email-worker-test email-worker-deploy
+.PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth check-email-worker fmt lint api-install api-types web-install install email-worker-test email-worker-deploy check-integrations
 
 # Every target that touches the database runs through this, so a linked worktree uses its own compose
 # project and ports (scripts/dev-local.sh, #594); in the main checkout and CI it just runs the command.
@@ -79,7 +79,13 @@ check:
 	@$(MAKE) lint
 
 check-api:
-	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests && uv run mypy scripts/check_api_coverage.py && uv run python scripts/check_api_coverage.py
+	cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run mypy tests && uv run mypy scripts/check_api_coverage.py scripts/check_integrations.py && uv run python scripts/check_api_coverage.py
+
+# Every external service the current Doppler config points at, one PASS/FAIL/SKIP line each; run before
+# and after the delivery swap (docs/runbooks/handover.md). Not wrapped in $(RUN): it checks the services
+# the config names, not this checkout's infra.
+check-integrations:
+	@cd apps/api && uv run python scripts/check_integrations.py
 
 check-web:
 	@if [ -f apps/web/tsconfig.json ]; then pnpm -C apps/web run check && pnpm -C apps/web run check:api-types; else echo "web: skipped, no tsconfig yet"; fi

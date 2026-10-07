@@ -27,6 +27,8 @@ services:
       dockerfile: infra/web.Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        # Optional, so a config without the name still deploys (docs/runbooks/handover.md).
+        VITE_IT_GUIDE_URL: ${VITE_IT_GUIDE_URL:-}
         STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
         GIT_SHA: ${GIT_SHA}
     restart: unless-stopped

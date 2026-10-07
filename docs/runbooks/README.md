@@ -26,3 +26,4 @@ part of the runbook.
 - [Restore](restore.md)
 - [Storage](storage.md)
 - [Web deploy](web-deploy.md)
+- [Handover to the client's accounts](handover.md)

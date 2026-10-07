@@ -76,7 +76,7 @@ coordinated redeploy when changed.
 
 | Name | Consumer | Doppler location | Rotation notes |
 | --- | --- | --- | --- |
-| `BETTER_AUTH_SECRET` | Better Auth sessions and cookies | `dev`, `stg`, `prd` | Every session is invalidated. Redeploy auth; the API continues to verify JWTs through JWKS. |
+| `BETTER_AUTH_SECRET` | Better Auth sessions and cookies | `dev`, `stg`, `prd` | Every session is invalidated. Better Auth encrypts its JWKS private key with this secret, so in the same window run `DELETE FROM auth.jwks;` or token minting fails; the next sign-in creates a new key pair. Redeploy auth; the API verifies JWTs through JWKS. |
 | `AUTH_DATABASE_URL` | Better Auth direct PostgreSQL connection | `dev`, `stg`, `prd` | Direct URL to the auth schema. Update it when the auth database role password changes. |
 | `POSTGRES_PASSWORD` | Postgres `apron` bootstrap superuser | `dev`, `stg`, `prd` | On an existing volume, update the role with SQL first. The compose variable is otherwise only used on a fresh volume. |
 | `POSTGRES_MIGRATE_PASSWORD` | `init-prod.sh` bootstrap input for `apron_migrate` | `stg`, `prd` | On an existing volume, update `apron_migrate` with SQL and then update this value for future fresh-volume bootstrap. |

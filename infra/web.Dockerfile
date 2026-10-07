@@ -3,6 +3,7 @@
 FROM node:22-alpine AS build
 ARG GIT_SHA=unknown
 ARG VITE_API_BASE_URL
+ARG VITE_IT_GUIDE_URL
 RUN corepack enable
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -11,7 +12,7 @@ RUN pnpm install --frozen-lockfile --filter @apron/web
 COPY apps/web apps/web
 # /privacy renders docs/legal/privacy-policy.md at build time
 COPY docs/legal docs/legal
-RUN VITE_API_BASE_URL=${VITE_API_BASE_URL} pnpm --filter @apron/web build
+RUN VITE_API_BASE_URL=${VITE_API_BASE_URL} VITE_IT_GUIDE_URL=${VITE_IT_GUIDE_URL} pnpm --filter @apron/web build
 RUN echo "{\"sha\":\"${GIT_SHA}\"}" > apps/web/dist/version.json
 
 FROM nginx:1.27-alpine
