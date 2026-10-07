@@ -99,6 +99,28 @@ test.describe("polish", () => {
     });
   }
 
+  test("the shell has a skip link first and navigates in place with the current page marked", async ({ buyer }) => {
+    await buyer.setViewportSize({ width: 1440, height: 900 });
+    await buyer.goto("/");
+    await expect(buyer.getByTestId("app-shell")).toBeVisible();
+    await buyer.keyboard.press("Tab");
+    const skip = buyer.getByRole("link", { name: "Skip to content" });
+    await expect(skip).toBeFocused();
+    await buyer.keyboard.press("Enter");
+    await expect(buyer.getByRole("main")).toBeFocused();
+
+    // A full document load would drop this marker; client navigation keeps it.
+    await buyer.evaluate(() => {
+      (window as unknown as { __apronNoReload?: boolean }).__apronNoReload = true;
+    });
+    const nav = buyer.getByRole("navigation", { name: "Primary navigation" });
+    await nav.getByRole("link", { name: "Suppliers" }).click();
+    await expect(buyer).toHaveURL(/\/suppliers$/);
+    await expect(nav.getByRole("link", { name: "Suppliers" })).toHaveAttribute("aria-current", "page");
+    await expect(buyer.getByRole("heading", { level: 1, name: "Suppliers" })).toBeFocused();
+    expect(await buyer.evaluate(() => (window as unknown as { __apronNoReload?: boolean }).__apronNoReload)).toBe(true);
+  });
+
   test("every table with more than 50 rows paginates and keeps filters in the URL", async ({ buyer, buyerApi }) => {
     // The documents list is the only paginated table (50 per page, DocumentsTable). The filter is chosen in
     // the UI and must survive in the URL through paging and a reload; the row count must match the API. The

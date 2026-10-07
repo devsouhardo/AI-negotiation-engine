@@ -552,3 +552,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · fix(web): the sidebar shows no current page, reloads the app on every click and has no skip link · #web #accessibility
+What: Sidebar uses router links with aria-current and an active style, adds a skip link and heading focus after navigation; org and user menus close on Escape, outside click and choice, and mark the active org.
+Refs: issue #618, branch MIMohit/issue-618.
