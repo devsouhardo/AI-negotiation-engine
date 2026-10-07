@@ -560,3 +560,7 @@ Refs: scripts/dev-local.sh, Makefile, setup.sh, README.md, .claude/skills/dev-lo
 ## 2026-10-07 · One dev stack per worktree · #infra
 What: `scripts/dev-local.sh` gives each linked git worktree its own compose project, infra ports and `DATABASE_URL*`/`STORAGE_ENDPOINT` via a new `run` wrapper that the database make targets use, so parallel worktrees no longer recreate or migrate the shared `infra` postgres; the main checkout is unchanged.
 Refs: scripts/dev-local.sh, infra/docker-compose.yml, Makefile, .claude/skills/dev-local/SKILL.md, docs/ENGINEERING.md, signals/parallel-worktrees-share-dev-postgres.md, #594.
+
+## 2026-10-07 · pgbouncer log volume and container log rotation · #infra #ops
+What: Production pgbouncer stops logging every client connect and disconnect, its healthcheck probes the real `apron` database instead of a nonexistent `apron_app`, and every service in both Dokploy compose files rotates its `json-file` log at 20 MB x 5 through one `x-logging` anchor per file.
+Refs: infra/pgbouncer/pgbouncer-prod.ini, infra/dokploy/compose.yml, infra/dokploy/web.compose.yml, docs/runbooks/deploy.md, #674.

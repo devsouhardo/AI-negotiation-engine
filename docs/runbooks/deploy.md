@@ -47,8 +47,9 @@ repository CI job.
 1. Provision the US Dokploy host. Restrict SSH to keys, allow only ports 22, 80
    and 443 at the host firewall, enable automatic security updates, protect the
    Dokploy UI with its own authentication and, in production, Cloudflare Access
-   or an IP allowlist. Configure Docker log rotation with `max-size: 50m` and
-   `max-file: 5`.
+   or an IP allowlist. Leave the Docker daemon's log config alone on a shared
+   host: every service in both compose files rotates its own `json-file` log
+   (`x-logging`: `max-size: 20m`, `max-file: 5`).
 
 2. In Dokploy, create project `apron`, environments `staging` and `production`,
    and one Compose service named `apron` in each environment. Point both at

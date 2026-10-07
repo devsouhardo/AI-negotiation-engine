@@ -11,6 +11,15 @@
 # lands with that file, not here.
 # Service names carry the apron- prefix: on the shared dokploy-network a service name is a
 # DNS alias visible to every project on the host, so a bare `web` or `auth` collides.
+
+# Per-service log rotation: the shared host has no daemon-wide default, and an unrotated
+# json-file log grows without bound (#674).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   apron-web:
     build:
@@ -21,6 +30,7 @@ services:
         STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
         GIT_SHA: ${GIT_SHA}
     restart: unless-stopped
+    logging: *logging
     networks:
       - dokploy-network
     labels:
@@ -36,6 +46,7 @@ services:
       context: ../..
       dockerfile: infra/auth.Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       ENV: ${ENV}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
@@ -64,6 +75,7 @@ services:
   apron-pgbouncer:
     image: edoburu/pgbouncer:latest
     restart: unless-stopped
+    logging: *logging
     environment:
       PGBOUNCER_APP_PASSWORD: ${PGBOUNCER_APP_PASSWORD}
       POSTGRES_HOST: ${POSTGRES_HOST}
@@ -81,7 +93,7 @@ services:
         sed "s/host=postgres /host=$$POSTGRES_HOST /" /etc/pgbouncer/pgbouncer.template.ini > /etc/pgbouncer/pgbouncer.ini
         exec pgbouncer /etc/pgbouncer/pgbouncer.ini
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U apron_app"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U apron_app -d apron"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -98,6 +110,7 @@ services:
       context: ../..
       dockerfile: infra/backup.Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       PGHOST: ${POSTGRES_HOST}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
