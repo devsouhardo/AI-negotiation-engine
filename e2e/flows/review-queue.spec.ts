@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { formatPrice } from "../../apps/web/src/lib/format";
 import { test, expect } from "../fixtures";
 import { unique, type Api } from "../helpers/api";
 import { ReviewPage } from "./pages/review";
@@ -101,7 +102,7 @@ test.describe("review-queue", () => {
     await expect(buyer.getByTestId("best-row").getByTestId("best-landed-price")).toHaveText("0.470");
     const comparison = await buyerApi.json<Comparison>("GET", `/compare?rfq_id=${rfqId}`);
     expect(comparison.best?.supplier.name).toBe("Crestline Distribution");
-    expect(comparison.best?.normalized?.landed_unit_price).toBe("0.470");
+    expect(formatPrice(comparison.best?.normalized?.landed_unit_price ?? null)).toBe("0.470");
   });
 
   // The catalog asks for a required dismissal reason. The API's DiscardAction carries none and issue 061

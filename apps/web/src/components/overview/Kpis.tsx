@@ -91,11 +91,16 @@ function Kpi({
       {probable !== undefined ? (
         <p className="mt-1 text-[10px] text-mut">
           Probable{" "}
-          <span data-testid="kpi-value-probable">
-            {probable === null
-              ? "unavailable"
-              : `${formatMoney(probable)} ${currency} /yr`}
-          </span>
+          {probable === null ? (
+            <span data-testid="kpi-value-probable">unavailable</span>
+          ) : (
+            <>
+              <span data-testid="kpi-value-probable">
+                {formatMoney(probable)}
+              </span>{" "}
+              {currency} /yr
+            </>
+          )}
         </p>
       ) : null}
       {value === null && reason ? (

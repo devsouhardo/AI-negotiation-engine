@@ -312,7 +312,7 @@ test.describe("roles and isolation", () => {
         expect(tenantB).not.toBe(tenantA);
 
         await page.getByTestId("org-name").click();
-        await expect(page.getByRole("button", { name: new RegExp(`^${orgNameB}`) })).toHaveAttribute("aria-current", "true");
+        await expect(page.getByRole("button", { name: new RegExp(`^${orgNameB}\\s*Active$`) })).toHaveAttribute("aria-current", "true");
         await page.getByTestId("org-name").click();
       });
 

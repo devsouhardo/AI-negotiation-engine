@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import schemathesis
+from app.auth import principal
 from app.db.base import Base, TenantMixin
 from app.db.engine import _async_database_url
 from app.db.tenant import with_tenant
@@ -35,7 +36,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 if TYPE_CHECKING:
+    from app.auth.jwt import Claims
     from app.config import Settings
+    from app.models.tenant import Role
     from fastapi import FastAPI
     from schemathesis.schemas import APIOperation
     from tests.security.conftest import TenantsAB
@@ -316,8 +319,31 @@ def schema(security_app: FastAPI) -> schemathesis.schemas.BaseSchema:
     return schemathesis.openapi.from_asgi("/openapi.json", security_app)
 
 
+async def _token_role(session: AsyncSession, claims: Claims) -> Role:
+    return principal._role_from_claims(claims)
+
+
 @pytest.fixture(scope="session")
-def sweep(  # noqa: PLR0912, PLR0915 -- coordinates all probes required by the issue
+def sweep(
+    schema: schemathesis.schemas.BaseSchema,
+    tenants_ab: TenantsAB,
+    security_settings: Settings,
+) -> SweepResult:
+    """Run the sweep once, with each fuzz principal a member in the role its token claims.
+
+    The fuzz tenants have no Better Auth organization behind them, so the per-request
+    auth.member check (#660) would refuse every probe with 403 membership_revoked before
+    any route ran. tests/conftest.py stubs that check per test function, which is too late
+    for this session-scoped sweep, so it is stubbed here for the sweep's duration only;
+    tests/security/test_revocation.py proves the real check.
+    """
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(principal, "_auth_member_role", _token_role)
+        return _run_sweep(schema, tenants_ab, security_settings)
+
+
+def _run_sweep(  # noqa: PLR0912, PLR0915 -- coordinates all probes required by the issue
     schema: schemathesis.schemas.BaseSchema,
     tenants_ab: TenantsAB,
     security_settings: Settings,

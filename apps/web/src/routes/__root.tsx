@@ -4,6 +4,7 @@ import {
   Outlet,
   useLocation,
   useNavigate,
+  useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -73,6 +74,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   const isPublic = PUBLIC_PATHS.has(location.pathname);
+  // While a navigation is pending, location is already the target but the Outlet still
+  // renders the previous match. Redirecting a signed-out /policy visit to /sign-in would
+  // otherwise mount /policy for that window and fire its API reads, whose 401 signs out and
+  // navigates again. Render signed-out children only once the rendered match is public too.
+  const renderedPath = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
+  const renderPublic = isPublic && PUBLIC_PATHS.has(renderedPath);
   const next = safeNext(location.href);
 
   useEffect(() => {
@@ -86,7 +95,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, [isPublic, navigate, next, session.data, session.isPending]);
 
   if (session.isPending) return <Loading />;
-  if (session.data === null) return isPublic ? <>{children}</> : null;
+  if (session.data === null) return renderPublic ? <>{children}</> : null;
 
   return (
     <OrganizationGate sessionData={session.data}>{children}</OrganizationGate>
@@ -101,7 +110,6 @@ function OrganizationGate({
   children: ReactNode;
 }) {
   const organization = authClient.useActiveOrganization();
-  const memberRole = authClient.useActiveMemberRole();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -127,15 +135,11 @@ function OrganizationGate({
         ? "error"
         : tenantQuery.data;
 
-  const isOwner = memberRole.isPending
-    ? undefined
-    : memberRole.data?.role === "owner";
-
   const decision = gateDecision({
     state,
     pathname: location.pathname,
     tenant: tenantStatus,
-    isOwner,
+    isOwner: undefined,
   });
 
   const redirectTo = decision.kind === "redirect" ? decision.to : null;
@@ -144,6 +148,18 @@ function OrganizationGate({
       void navigate({ to: redirectTo, replace: true });
     }
   }, [navigate, redirectTo]);
+
+  if (shouldProbe && tenantStatus === "not-provisioned") {
+    return (
+      <OwnerGate
+        state={state}
+        pathname={location.pathname}
+        organizationName={organization.data?.name}
+      >
+        {children}
+      </OwnerGate>
+    );
+  }
 
   if (decision.kind === "loading" || decision.kind === "redirect") {
     return <Loading />;
@@ -158,6 +174,38 @@ function OrganizationGate({
     return <NotSetUp organizationName={organization.data?.name} />;
   }
   return <AppShell>{children}</AppShell>;
+}
+
+function OwnerGate({
+  state,
+  pathname,
+  organizationName,
+  children,
+}: {
+  state: ReturnType<typeof guardState>;
+  pathname: string;
+  organizationName?: string | undefined;
+  children: ReactNode;
+}) {
+  const memberRole = authClient.useActiveMemberRole();
+  const navigate = useNavigate();
+  const isOwner = memberRole.isPending
+    ? undefined
+    : memberRole.data?.role === "owner";
+  const decision = gateDecision({
+    state,
+    pathname,
+    tenant: "not-provisioned",
+    isOwner,
+  });
+  const redirectTo = decision.kind === "redirect" ? decision.to : null;
+  useEffect(() => {
+    if (redirectTo) void navigate({ to: redirectTo, replace: true });
+  }, [navigate, redirectTo]);
+  if (decision.kind === "render") return <>{children}</>;
+  if (decision.kind === "not-set-up")
+    return <NotSetUp organizationName={organizationName} />;
+  return <Loading />;
 }
 
 function Loading() {

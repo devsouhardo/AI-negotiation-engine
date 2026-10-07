@@ -649,3 +649,7 @@ Refs: issue #660, branch MIMohit/issue-660.
 ## 2026-10-07 · fix(api): permission and role denials are never written to audit_log · #api #security
 What: Permission, role and pre-tenant denials and negotiation policy refusals write an auth.denied or negotiation.policy_refused audit row in their own transaction (NULL tenant where none exists), deduped per actor, route and minute; the four TODO(#168) markers are gone.
 Refs: issue #590, branch MIMohit/issue-590.
+
+## 2026-10-07 · main red after the auth batch · #ci #e2e #tests
+What: Fix denial audit database resolution in make test-api, stub member role in cross-tenant fuzz sweep, fix e2e tests (invite flow, outbox timing, active org locator, price display), and gate owner check only when tenant is not-provisioned.
+Refs: PRs #703, #704-#715.

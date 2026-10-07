@@ -38,9 +38,9 @@ test.describe("onboarding and users", () => {
         const form = admin.getByRole("form", { name: "Invite member" });
         await form.getByLabel("Email").fill(email);
         await form.getByRole("button", { name: "Invite" }).click();
+        await expect(admin.getByText(invitedText)).toBeVisible();
         // The mailed link points at the pending invitation the auth service holds.
         expect(await outboxLink(email, "invitation")).toBe(await invitationUrl(cookie, orgId, email));
-        await expect(admin.getByText(invitedText)).toBeVisible();
       });
 
       const page = await context.newPage();
@@ -122,14 +122,16 @@ test.describe("onboarding and users", () => {
 
   test("a signed-out invitee follows the link, signs up, verifies, and lands in the inviting organization", async ({ browser, admin, adminApi }) => {
     const email = testEmail(unique("buyer"));
-    const cookie = (await admin.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
     const context = await browser.newContext({ baseURL: env.webUrl });
     try {
-      const orgId = await organizationIdByName(cookie, env.orgName);
       const tenant = (await adminApi.json<Me>("GET", "/me")).tenant_id;
 
-      await test.step("admin invites a buyer", async () => {
-        await invite(cookie, orgId, email);
+      await test.step("admin invites a buyer from the setup screen", async () => {
+        await admin.goto("/setup");
+        const form = admin.getByRole("form", { name: "Invite member" });
+        await form.getByLabel("Email").fill(email);
+        await form.getByRole("button", { name: "Invite" }).click();
+        await expect(admin.getByText(new RegExp(`${email.replace(/[.+]/g, "\\$&")}\\s*invited`))).toBeVisible();
       });
 
       const page = await context.newPage();

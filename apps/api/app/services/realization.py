@@ -20,6 +20,7 @@ from app.models.price_observation import NormalizationStatus, PriceObservation, 
 from app.models.realization_link import RealizationLink
 from app.models.review import ReviewKind
 from app.models.savings import SavingsEvent, SavingsStage
+from app.rules.display import price
 from app.services import savings as savings_service
 from app.services.audit import Actor, audit
 from app.services.review import route_to_review
@@ -117,9 +118,12 @@ async def apply(
             subject_type="savings_event",
             subject_id=event.id,
             # Per-unit prices carry more precision than a currency's minor
-            # unit (fractions of a cent per item are routine), so the raw
-            # Decimal is reported here, never money-rounded.
-            reason=f"agreed_price_not_honoured: agreed {agreed_price} observed {normalized_price}",
+            # unit, so they are shown at the price scale (app/rules/display.py),
+            # never money-rounded and never as a raw storage-scale Decimal (#620).
+            reason=(
+                f"agreed_price_not_honoured: agreed {price(agreed_price)}"
+                f" observed {price(normalized_price)}"
+            ),
             dedupe_key=f"realization:{event.id}:{observation.id}",
         )
         await audit(

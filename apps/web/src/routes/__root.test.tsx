@@ -43,6 +43,11 @@ vi.mock("@tanstack/react-router", () => ({
     href: routerMocks.href.current,
   }),
   useNavigate: () => routerMocks.navigate,
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: { location: { pathname: string } }) => unknown;
+  }) => select({ location: { pathname: routerMocks.pathname.current } }),
   // AppShell (rendered via SessionGate once signed in) renders router Links.
   // Render a plain anchor that forwards ordinary DOM props and drops the
   // router-only ones (activeProps, inactiveProps, activeOptions, preload, ...).
