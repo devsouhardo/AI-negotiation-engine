@@ -643,6 +643,9 @@ Refs: apps/api/app/rules/display.py, apps/api/app/schemas/base.py, apps/web/src/
 What: `/compare` with no parameters lists open RFQs and items with quotes instead of a red error. Each comparison row carries `naive_ratio` (baseline quoted price over the quoted number as written, whole number half-up, null when either is missing or zero or currencies differ), computed by `app/rules/compare.py:naive_ratio`; the raw-view trap note reads "looks 95x cheaper".
 Refs: #640, decision https://github.com/ledgercross-team/APRON/issues/640#issuecomment-6034489825, `apps/web/src/routes/compare.tsx`, `apps/web/src/components/compare/TrapNote.tsx`.
 
+## 2026-10-07 · fix(api): a demoted or removed member keeps their old role and tenant access until their token expires · #api #security
+What: The API checks the caller's current auth.member role on every request (read-only grant migration) and refuses a removed or demoted member with 403 instead of trusting the token's role. Ops before release: one-time GRANT and AUTH_JWT_TTL=120, see docs/runbooks/database.md.
+Refs: issue #660, branch MIMohit/issue-660.
 ## 2026-10-07 · fix(api): permission and role denials are never written to audit_log · #api #security
 What: Permission, role and pre-tenant denials and negotiation policy refusals write an auth.denied or negotiation.policy_refused audit row in their own transaction (NULL tenant where none exists), deduped per actor, route and minute; the four TODO(#168) markers are gone.
 Refs: issue #590, branch MIMohit/issue-590.

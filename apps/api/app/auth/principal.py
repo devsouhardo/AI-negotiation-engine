@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,12 +47,56 @@ def _unauthenticated() -> Unauthenticated:
     return Unauthenticated("A valid bearer token is required")
 
 
-def _role_from_claims(claims: Claims) -> Role:
-    if claims.org_role in {"owner", "admin"}:
+_ROLE_RANK = {Role.BUYER: 0, Role.ADMIN: 1}
+
+
+def _role_from_org_role(org_role: str | None) -> Role:
+    if org_role in {"owner", "admin"}:
         return Role.ADMIN
-    if claims.org_role == "member":
+    if org_role == "member":
         return Role.BUYER
     raise TokenVerificationError("JWT organization role is invalid")
+
+
+def _role_from_claims(claims: Claims) -> Role:
+    return _role_from_org_role(claims.org_role)
+
+
+_AUTH_MEMBER_ROLES = text(
+    'SELECT role FROM auth.member WHERE "userId" = :user_id AND "organizationId" = :org_id'
+)
+
+
+async def _auth_member_role(session: AsyncSession, claims: Claims) -> Role | None:
+    """The caller's current role in the auth service's own membership table.
+
+    Returns None when the caller is not a member of the organization.
+    """
+    if claims.org_id is None:
+        return None
+    try:
+        user_uuid = UUID(claims.sub)
+        org_uuid = UUID(claims.org_id)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+    result = await session.execute(
+        _AUTH_MEMBER_ROLES,
+        {"user_id": user_uuid, "org_id": org_uuid},
+    )
+    rows = result.scalars().all()
+    if not rows:
+        return None
+
+    strongest: Role | None = None
+    for row in rows:
+        for raw_part in row.split(","):
+            part = raw_part.strip()
+            if part in {"owner", "admin"}:
+                return Role.ADMIN
+            if part == "member":
+                strongest = Role.BUYER
+    return strongest
 
 
 async def _deny(
@@ -105,7 +149,7 @@ async def _resolve_principal(
                 title="Organization required",
             ),
         )
-    role = _role_from_claims(claims)
+    claimed_role = _role_from_claims(claims)
     tenant = await session.scalar(select(Tenant).where(Tenant.auth_org_id == claims.org_id))
     if tenant is None:
         raise await _deny(
@@ -122,6 +166,19 @@ async def _resolve_principal(
     # object in the session, and a later synchronous attribute read (tenant.id)
     # would otherwise trigger an implicit lazy-load outside any awaited context.
     tenant_id = tenant.id
+
+    stored_role = await _auth_member_role(session, claims)
+    if stored_role is None or _ROLE_RANK[stored_role] < _ROLE_RANK[claimed_role]:
+        raise await _deny(
+            session,
+            claims,
+            route,
+            Forbidden(
+                "The organization membership behind this token was removed or changed",
+                type="membership_revoked",
+                title="Membership changed",
+            ),
+        )
 
     user = await session.scalar(select(AppUser).where(AppUser.auth_user_id == claims.sub))
     if user is None:
@@ -163,9 +220,9 @@ async def _resolve_principal(
                 )
             )
             if membership is None:
-                session.add(Membership(tenant_id=tenant_id, user_id=user_id, role=role))
-            else:
-                membership.role = role
+                session.add(Membership(tenant_id=tenant_id, user_id=user_id, role=stored_role))
+            elif membership.role != stored_role:
+                membership.role = stored_role
     except IntegrityError:
         # Same race as above, for the membership row: the concurrent request
         # that won already created it, so nothing further to do here. rollback()
@@ -185,7 +242,7 @@ async def _resolve_principal(
     bind_tenant(str(tenant_id))
     bind_user(str(user_id))
     return Principal(
-        tenant_id=tenant_id, user_id=user_id, role=role, is_operator=claims.is_operator
+        tenant_id=tenant_id, user_id=user_id, role=claimed_role, is_operator=claims.is_operator
     )
 
 

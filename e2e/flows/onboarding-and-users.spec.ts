@@ -88,7 +88,12 @@ test.describe("onboarding and users", () => {
         expect(await invitee.json<Me>("GET", "/me")).toMatchObject({ tenant_id: tenant, role: "admin" });
       });
 
-      await test.step("admin removes the member from the setup list, with a confirmation", async () => {
+      await test.step("admin removes the member from the setup list, with a confirmation; removal ends access for unexpired tokens", async () => {
+        // Captured while still a member: a token minted before the removal must stop working at once, not
+        // only when it expires (#660).
+        const staleToken = await page.evaluate(
+          async () => ((await (await fetch("/api/auth/token")).json()) as { token: string }).token,
+        );
         await admin.goto("/setup");
         const row = admin.getByTestId(`member-row-${memberId}`);
         await row.getByRole("button", { name: "Remove" }).click();
@@ -96,6 +101,7 @@ test.describe("onboarding and users", () => {
         await page.reload();
         await expect(page.getByTestId("not-provisioned")).toBeVisible();
         await invitee.expectProblem("GET", "/me", 403);
+        await new Api(() => Promise.resolve(staleToken)).expectProblem("GET", "/suppliers", 403);
       });
 
       await test.step("every team change left an audit row", async () => {

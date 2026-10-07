@@ -8,6 +8,18 @@ export async function migrate(): Promise<void> {
   await pool.query("create schema if not exists auth")
   const { runMigrations } = await getMigrations(auth.options)
   await runMigrations()
+
+  // The API reads auth.member per request to end a removed or demoted member's access (#660); grant read only.
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app') THEN
+        GRANT USAGE ON SCHEMA auth TO apron_app;
+        GRANT SELECT ON auth.member TO apron_app;
+      END IF;
+    END
+    $$;
+  `)
 }
 
 if (process.argv[1]?.endsWith("migrate.js") || process.argv[1]?.endsWith("migrate.ts")) {

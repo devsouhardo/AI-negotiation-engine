@@ -53,6 +53,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tests.auth_schema import ensure_auth_member_stub
 from tests.conftest import _ensure_database, _per_checkout, migrate_as
 from tests.security.id_harvest import harvest_ids
 
@@ -141,6 +142,7 @@ def _migrated_schema(security_settings: Settings) -> None:
 
     admin_url = str(security_settings.DATABASE_URL_MIGRATE or security_settings.DATABASE_URL)
     asyncio.run(_ensure_database(admin_url))
+    ensure_auth_member_stub(admin_url)
     config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
     with migrate_as(admin_url):
         command.upgrade(config, "head")

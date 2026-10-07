@@ -17,6 +17,7 @@ import jwt
 import pytest
 from alembic import command
 from alembic.config import Config
+from app.auth import principal
 from app.config import Settings, get_settings
 from app.db.engine import _async_database_url
 from app.db.session import get_session
@@ -27,6 +28,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.auth_schema import ensure_auth_member_stub_async
 from tests.factories import BaseFactory
 
 AuthRole = Literal["admin", "buyer"]
@@ -205,6 +207,7 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
     )
     await _ensure_database(migrate_url)
     config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    await ensure_auth_member_stub_async(migrate_url)
     with migrate_as(migrate_url):
         await asyncio.to_thread(command.upgrade, config, "head")
     try:
@@ -216,6 +219,23 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
                     await asyncio.to_thread(command.downgrade, config, "base")
         finally:
             await test_engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _token_role_is_membership(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Most tests have no auth service; the membership is whatever the token claims.
+    Tests marked auth_membership read the real auth.member (#660)."""
+    if request.node.get_closest_marker("auth_membership") is not None:
+        return
+
+    if hasattr(principal, "_auth_member_role"):
+
+        async def from_claims(session: Any, claims: Any) -> Any:
+            return principal._role_from_claims(claims)
+
+        monkeypatch.setattr(principal, "_auth_member_role", from_claims)
 
 
 @pytest.fixture

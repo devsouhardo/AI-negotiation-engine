@@ -50,6 +50,9 @@ Two roles, because they have different trust levels and different lifecycles:
 - **`apron_app`**: the runtime role for the API and worker. No ownership. `USAGE` on `public` plus
   CRUD via `ALTER DEFAULT PRIVILEGES` and the one-time `GRANT ... ON ALL TABLES/SEQUENCES`.
   `NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB NOREPLICATION`.
+  `apron_app` also has `USAGE` on schema `auth` and `SELECT` on `auth.member` only (read-only, for the
+  per-request membership check, #660), granted by the auth service's migrate step as the schema owner;
+  Alembic's `0660` grants it only where it can (local/CI), and skips as `apron_migrate`.
 
 Both a superuser and a table's owner bypass row level security regardless of any policy on that
 table (this is PostgreSQL's own rule, not APRON's). That is why the runtime role must be neither. It
@@ -115,6 +118,17 @@ GRANT  USAGE  ON SCHEMA public TO apron_app;
 REVOKE CREATE ON SCHEMA public FROM apron_app, PUBLIC;
 
 CREATE EXTENSION IF NOT EXISTS vector;
+
+-- Read-only grant for the API to verify membership in auth.member (#660).
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'apron_app')
+       AND to_regclass('auth.member') IS NOT NULL THEN
+        GRANT USAGE ON SCHEMA auth TO apron_app;
+        GRANT SELECT ON auth.member TO apron_app;
+    END IF;
+END
+$$;
 ```
 
 **A Dokploy database service never runs `init-prod.sh`** (only the local compose stack mounts it),
@@ -135,6 +149,25 @@ psql "$DATABASE_URL_ADMIN" -c "select rolname from pg_roles where rolname in ('a
 If both rows are already present, bootstrap has run (either via `init-prod.sh` on a fresh volume, or
 by hand) and re-running the block above is a safe no-op: the role and ownership statements are all
 guarded or idempotent once ownership has moved.
+
+### Production pre-deploy grant for #660 (R1)
+
+In production, `deploy.yml` deploys the API compose before the web/auth compose. Alembic runs as
+`apron_migrate`, which does not own `auth` and cannot grant permissions on it. Run once as `apron`
+on the Dokploy host before deploying the API release that contains #660:
+
+```sh
+docker exec -i "$(docker ps -q -f name=apron-postgres | head -1)" psql -U apron -d apron -c "GRANT USAGE ON SCHEMA auth TO apron_app; GRANT SELECT ON auth.member TO apron_app;"
+```
+
+### Production token TTL for #660
+
+The per-request `auth.member` check (#660) ends a removed or demoted member's access on the next
+request, but a cached token still carries its old `org_role` until it expires. Shorten the auth
+service's token lifetime so a stale token's window is small: set `AUTH_JWT_TTL=120` (seconds) in the
+Doppler `prd` config (the only source of configuration; it is read by `apps/auth/src/env.ts` and
+defaults to 900 when unset). This is an ops change in Doppler, not in the repo; it is not applied by
+any migration or deploy step here.
 
 ## 4. Migration path
 
