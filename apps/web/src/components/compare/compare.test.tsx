@@ -168,7 +168,13 @@ const comparison: Comparison = {
 
 describe("quote comparison", () => {
   it("raw view shows naive number and naive saving in red", () => {
-    render(<CompareTable comparison={comparison} normalized={false} />);
+    render(
+      <CompareTable
+        baseUnit="each"
+        comparison={comparison}
+        normalized={false}
+      />,
+    );
 
     expect(
       screen.getByTestId("naive-number-Meridian Supplies"),
@@ -182,7 +188,7 @@ describe("quote comparison", () => {
   });
 
   it("normalized view shows landed and delta and highlights best", () => {
-    render(<CompareTable comparison={comparison} normalized />);
+    render(<CompareTable baseUnit="each" comparison={comparison} normalized />);
 
     expect(screen.getByTestId("best-row")).toHaveTextContent(
       "Meridian Supplies",
@@ -202,6 +208,7 @@ describe("quote comparison", () => {
   it("says so when no comparable quote beats the baseline", () => {
     render(
       <TrapNote
+        baseUnit="each"
         comparison={{
           ...comparison,
           best: null,
@@ -219,7 +226,7 @@ describe("quote comparison", () => {
 
   it("blocked rows span numeric columns with reasons", () => {
     const { rerender } = render(
-      <CompareTable comparison={comparison} normalized />,
+      <CompareTable baseUnit="each" comparison={comparison} normalized />,
     );
 
     const numericCell = screen
@@ -231,7 +238,13 @@ describe("quote comparison", () => {
       screen.getByTestId("status-Crestline Distribution"),
     ).toHaveTextContent("pack_unresolved");
 
-    rerender(<CompareTable comparison={comparison} normalized={false} />);
+    rerender(
+      <CompareTable
+        baseUnit="each"
+        comparison={comparison}
+        normalized={false}
+      />,
+    );
     expect(
       screen
         .getByTestId("blocked-row-Crestline Distribution")
@@ -251,7 +264,7 @@ describe("quote comparison", () => {
   });
 
   it("renders API numbers without recomputation", () => {
-    render(<CompareTable comparison={comparison} normalized />);
+    render(<CompareTable baseUnit="each" comparison={comparison} normalized />);
 
     expect(screen.getByTestId("best-landed-price")).toHaveTextContent(
       /^0\.488$/,

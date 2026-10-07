@@ -28,9 +28,7 @@ test.describe("compare", () => {
       table.getByRole("row", { name: /Delta Gloves GmbH/ }),
     ).toContainText("tier_incompatible");
 
-    const pack = buyer.getByLabel(
-      /ItemPack: 1 case = 10 boxes = 1,000 each/,
-    );
+    const pack = buyer.getByLabel("ItemPack: 1 case = 1,000 each (confirm)");
     await expect(pack).not.toBeChecked();
     // The checkbox ticks optimistically before POST /packs/{id}/confirm lands; the
     // confirm is what enqueues renormalization, so drain the worker only after it.
@@ -61,5 +59,29 @@ test.describe("compare", () => {
     }>("GET", `/compare?rfq_id=${rfq.id}`);
     expect(comparison.best?.supplier.name).toBe("Crestline Distribution");
     expect(comparison.best?.normalized?.landed_unit_price).toBe("0.470");
+  });
+
+  test("a non-gloves item renders its own packs and base unit", async ({
+    buyer,
+    buyerApi,
+  }) => {
+    const items = await buyerApi.json<{
+      items: Array<{ id: string; name: string }>;
+    }>("GET", "/items?limit=200");
+    const item = items.items.find(
+      (candidate) => candidate.name === "Hand sanitizer 5L",
+    );
+    if (item === undefined) throw new Error("Seed hand sanitizer was not found");
+
+    await buyer.goto(`/compare?itemId=${item.id}`);
+    await expect(
+      buyer.getByLabel("ItemPack: 1 case = 20 L (confirm)"),
+    ).toBeVisible();
+    await expect(
+      buyer.getByLabel("ItemPack: 1 drum = 5 L (confirm)"),
+    ).toBeVisible();
+    await expect(buyer.getByLabel(/Normalized view \(per L,/)).toBeVisible();
+    await expect(buyer.getByText(/Baseline .* \/L /)).toBeVisible();
+    await expect(buyer.getByText(/1,000 each|10 boxes/)).toHaveCount(0);
   });
 });

@@ -16,9 +16,11 @@ export function deltaWords(deltaPct: string | null): string {
 export function TrapNote({
   comparison,
   normalized,
+  baseUnit,
 }: {
   comparison: Comparison;
   normalized: boolean;
+  baseUnit: string;
 }): ReactElement {
   if (!normalized) {
     const trapRow = comparison.rows.find(
@@ -59,7 +61,7 @@ export function TrapNote({
       className="border-l-2 border-ok py-2 pl-3 text-xs text-ok"
     >
       Best comparable landed price: {best.supplier.name} at{" "}
-      {formatPrice(best.normalized.landed_unit_price)} /each,{" "}
+      {formatPrice(best.normalized.landed_unit_price)} /{baseUnit},{" "}
       {deltaWords(best.delta_pct)}. ({formatPrice(baseline.price)} -{" "}
       {formatPrice(best.normalized.landed_unit_price)}) x{" "}
       {formatThousands(comparison.annual_volume)} ={" "}

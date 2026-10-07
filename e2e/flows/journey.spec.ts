@@ -134,7 +134,7 @@ test.describe("full journey", () => {
       // The pack may already have confirmed as unresolved via the review queue above; the
       // comparison screen's own checkbox is the second, independently sufficient path to the
       // same fact (compare.spec.ts's own proven pattern) when review had nothing left to do.
-      await compare.confirmPack(/ItemPack: 1 case = 10 boxes = 1,000 each/);
+      await compare.confirmPack(/ItemPack: 1 case = 1,000 each/);
       await buyerApi.runJobs();
       await compare.gotoRfq(rfq.id);
       await expect(compare.row(/Crestline/)).toContainText("0.470");

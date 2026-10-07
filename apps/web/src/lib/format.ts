@@ -29,3 +29,10 @@ export function formatThousands(value: string | null): string {
 }
 
 export const formatSavings = formatThousands;
+
+/** A stored quantity such as "1000.000000" as "1,000"; trims zeros, no arithmetic. */
+export function formatQuantity(value: string): string {
+  return formatThousands(
+    value.includes(".") ? value.replace(/\.?0+$/, "") : value,
+  );
+}

@@ -10,6 +10,7 @@ type CompareRawQuote = components["schemas"]["CompareRawQuote"];
 export type CompareTableProps = {
   comparison: Comparison;
   normalized: boolean;
+  baseUnit: string;
 };
 
 function rawDescription(raw: CompareRawQuote): string {
@@ -26,9 +27,7 @@ function taxDescription(raw: CompareRawQuote): string {
 
 function freightDescription(raw: CompareRawQuote): string {
   if (raw.freight_amount === null) return "not stated";
-  return isZero(raw.freight_amount)
-    ? "incl."
-    : `${raw.freight_amount}/order`;
+  return isZero(raw.freight_amount) ? "incl." : `${raw.freight_amount}/order`;
 }
 
 function tierDescription(raw: CompareRawQuote): string {
@@ -138,14 +137,11 @@ function rawCells(row: CompareRow): ReactElement {
 export function CompareTable({
   comparison,
   normalized,
+  baseUnit,
 }: CompareTableProps): ReactElement {
   const bestId = comparison.best?.supplier.id;
   return (
-    <div
-      className="overflow-x-auto"
-      tabIndex={0}
-      aria-label="Quote comparison"
-    >
+    <div className="overflow-x-auto" tabIndex={0} aria-label="Quote comparison">
       {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <table
         data-testid="compare-table"
@@ -162,11 +158,11 @@ export function CompareTable({
             {normalized ? (
               <>
                 <th className="py-2 pl-4 text-right font-normal">
-                  Ex tax /each
+                  Ex tax /{baseUnit}
                 </th>
                 <th className="py-2 pl-4 text-right font-normal">+ freight</th>
                 <th className="py-2 pl-4 text-right font-normal">
-                  Landed /each
+                  Landed /{baseUnit}
                 </th>
                 <th className="py-2 pl-4 text-right font-normal">
                   vs baseline

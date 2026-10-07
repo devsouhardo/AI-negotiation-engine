@@ -568,3 +568,7 @@ Refs: apps/api/app/rules/currency.py (new), apps/api/app/services/savings_analyt
 ## 2026-10-07 · Seed INV-8812 at 52.00 per box, normalizer owns seeded prices · #api #bug
 What: INV-8812 is seeded at the mock's 52.00 per box so the 0.52 baseline and OPP-201's 3,800.04 are true; every seeded observation's comparable price now comes from `normalize_row` instead of a hardcoded number, and the raw-view naive saving reads 51,450 against the 52.00 invoice.
 Refs: apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_seed.py, #624.
+
+## 2026-10-07 · Quote comparison renders the item's own packs and base unit · #web #bug
+What: `/compare` showed the gloves pack ("1 case = 10 boxes = 1,000 each") and "/each" for every item, so ticking confirm on hand sanitizer confirmed 20 L under a 1,000 each label. Each of the item's packs now renders as "1 <pack> = <units> <base unit>" with its own confirm box that confirms that pack id; baseline, table headers and the trap note use the item's base unit.
+Refs: #629, `apps/web/src/routes/compare.tsx`, `apps/web/src/routes/compare.test.tsx`, `e2e/flows/compare.spec.ts`.
