@@ -1,5 +1,6 @@
 """Approval engine: submit routing per risk tier, approve/reject, role checks."""
 
+import importlib
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -22,7 +23,7 @@ from app.models.price_observation import PriceObservation, SourceType
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.services import evidence as evidence_service
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -718,6 +719,61 @@ async def test_approve_without_a_note_leaves_reason_blank(
     body = approve.json()
     assert body["status"] == "approved"
     assert body["reason"] == ""
+
+
+async def test_cannot_approve_for_closed_negotiation(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "approve-closed")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(db, negotiation, claims=_price_claims("52"))
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+    approval_id = submitted.json()["id"]
+    # A pending row left on a negotiation closed before close cancelled them (#647).
+    async with with_tenant(db, tenant.id):
+        row = await db.get(Negotiation, negotiation.id)
+        assert row is not None
+        row.state = NegotiationState.CLOSED.value
+        await db.flush()
+
+    admin = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
+    approve = await client.post(f"/approvals/{approval_id}/approve", headers=admin)
+    reject = await client.post(
+        f"/approvals/{approval_id}/reject", headers=admin, json={"reason": "too late"}
+    )
+
+    assert approve.status_code == 409
+    assert approve.json()["type"] == "negotiation_closed"
+    assert reject.status_code == 409
+    assert reject.json()["type"] == "negotiation_closed"
+
+
+async def test_migration_cancels_pending_on_closed_negotiations(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    migration = importlib.import_module(
+        "app.migrations.versions.20261007_0647_cancel_approvals_on_close"
+    )
+    tenant = await _tenant(db, "backfill-cancel")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(db, negotiation, claims=_price_claims("52"))
+    approval_id = UUID((await _submit(client, negotiation, tenant, auth_headers)).json()["id"])
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+    await db.execute(
+        text("UPDATE negotiation SET state = 'CLOSED' WHERE id = :id"), {"id": negotiation.id}
+    )
+
+    await db.execute(text(migration._CANCEL_ON_CLOSED))
+
+    status = await db.scalar(
+        text("SELECT status FROM approval WHERE id = :id"), {"id": approval_id}
+    )
+    assert status == "cancelled"
 
 
 COVERS = [

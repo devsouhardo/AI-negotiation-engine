@@ -40,6 +40,7 @@ const STATUS_LABELS: Record<ApprovalStatus, string> = {
   approved: "Approved",
   rejected: "Rejected",
   auto: "Auto-approved",
+  cancelled: "Cancelled",
 };
 
 const STATUS_CLASSES: Record<ApprovalStatus, string> = {
@@ -47,6 +48,7 @@ const STATUS_CLASSES: Record<ApprovalStatus, string> = {
   approved: "border-ok text-ok",
   rejected: "border-bad text-bad",
   auto: "border-ok text-ok",
+  cancelled: "border-line text-mut",
 };
 
 /**
@@ -287,6 +289,7 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
               <option value="auto">Auto-approved</option>
+              <option value="cancelled">Cancelled</option>
             </select>
           </label>
           <label className="grid gap-1 text-[11px] text-mut">

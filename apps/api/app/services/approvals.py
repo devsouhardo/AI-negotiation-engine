@@ -14,13 +14,14 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal, cast
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.permissions import Permission, has
 from app.auth.principal import Principal
 from app.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.models.approval import Approval, ApprovalStatus
-from app.models.negotiation import Negotiation, NegotiationMessage, RiskTier
+from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
 from app.models.negotiation_policy import NegotiationPolicy
 from app.models.supplier import Supplier
 from app.models.tenant import Role
@@ -305,6 +306,12 @@ async def decide(
     negotiation = await session.get(Negotiation, message.negotiation_id)
     if negotiation is None:
         raise NotFound(f"Negotiation {message.negotiation_id} was not found")
+    if negotiation.state == NegotiationState.CLOSED.value:
+        raise Conflict(
+            f"Negotiation {negotiation.id} is closed",
+            type="negotiation_closed",
+            title="Negotiation is closed",
+        )
 
     before = cast("dict[str, object]", snapshot(approval))
     approval.decided_by = actor.user_id
@@ -337,4 +344,38 @@ async def decide(
     return approval
 
 
-__all__ = ["Decision", "allowed_actions", "decide", "request"]
+async def cancel_pending(session: AsyncSession, negotiation: Negotiation, actor: Principal) -> None:
+    """Cancel every undecided approval on a negotiation that is closing (#647)."""
+
+    pending = (
+        await session.scalars(
+            select(Approval).where(
+                Approval.tenant_id == negotiation.tenant_id,
+                Approval.status == ApprovalStatus.PENDING.value,
+                Approval.subject_type == "negotiation_message",
+                Approval.subject_id.in_(
+                    select(NegotiationMessage.id).where(
+                        NegotiationMessage.negotiation_id == negotiation.id
+                    )
+                ),
+            )
+        )
+    ).all()
+    for approval in pending:
+        before = cast("dict[str, object]", snapshot(approval))
+        approval.status = ApprovalStatus.CANCELLED.value
+        approval.decided_at = datetime.now(UTC)
+        await session.flush()
+        await session.refresh(approval)
+        await audit(
+            session,
+            action="approval.cancelled",
+            entity_type="approval",
+            entity_id=approval.id,
+            before=before,
+            after=cast("dict[str, object]", snapshot(approval)),
+            actor=actor,
+        )
+
+
+__all__ = ["Decision", "allowed_actions", "cancel_pending", "decide", "request"]

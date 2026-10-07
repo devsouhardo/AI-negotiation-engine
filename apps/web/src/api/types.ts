@@ -2559,7 +2559,7 @@ export interface components {
      * @description The persisted states of an approval request.
      * @enum {string}
      */
-    ApprovalStatus: "pending" | "approved" | "rejected" | "auto";
+    ApprovalStatus: "pending" | "approved" | "rejected" | "auto" | "cancelled";
     /**
      * AttributeSupplierAction
      * @description Attribute a sender-mismatch document to a known supplier.

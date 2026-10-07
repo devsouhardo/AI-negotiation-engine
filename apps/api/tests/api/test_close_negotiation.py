@@ -551,3 +551,63 @@ __all__: list[str] = []
 COVERS = [
     "POST /negotiations/{negotiation_id}/close",
 ]
+
+
+async def test_close_cancels_pending_approvals(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant, negotiation, _, _, decided, _ = await _fixture(
+        db, "cancel-pending", state=NegotiationState.WAITING_APPROVAL
+    )
+    async with with_tenant(db, tenant.id):
+        draft = NegotiationMessage.new(
+            tenant_id=tenant.id,
+            negotiation_id=negotiation.id,
+            round=1,
+            direction="out",
+            status="draft",
+            body="We need 0.44 DAP.",
+        )
+        db.add(draft)
+        await db.flush()
+        pending = Approval.new(
+            tenant_id=tenant.id,
+            subject_type="negotiation_message",
+            subject_id=draft.id,
+            risk_tier=RiskTier.HIGH,
+            requested_by=decided.requested_by,
+            reason="",
+        )
+        db.add(pending)
+        await db.flush()
+    pending_id, decided_id, tenant_id = pending.id, decided.id, tenant.id
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/close",
+        json={"outcome": "lost"},
+        headers=_headers(tenant, auth_headers, user_id="close-buyer"),
+    )
+
+    assert response.status_code == 200
+    async with with_tenant(db, tenant_id):
+        cancelled = await db.get(Approval, pending_id, populate_existing=True)
+        untouched = await db.get(Approval, decided_id, populate_existing=True)
+        audit_row = await db.scalar(
+            select(AuditLog).where(
+                AuditLog.entity_id == pending_id, AuditLog.action == "approval.cancelled"
+            )
+        )
+    assert cancelled is not None
+    assert cancelled.status == ApprovalStatus.CANCELLED.value
+    assert untouched is not None
+    assert untouched.status == ApprovalStatus.APPROVED.value
+    assert audit_row is not None
+
+    queue = await client.get(
+        "/approvals?status=pending",
+        headers=_headers(tenant, auth_headers, user_id="close-admin", role="admin"),
+    )
+    assert queue.status_code == 200
+    assert queue.json() == []

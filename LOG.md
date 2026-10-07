@@ -572,3 +572,7 @@ Refs: apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_seed.py, #624.
 ## 2026-10-07 · Quote comparison renders the item's own packs and base unit · #web #bug
 What: `/compare` showed the gloves pack ("1 case = 10 boxes = 1,000 each") and "/each" for every item, so ticking confirm on hand sanitizer confirmed 20 L under a 1,000 each label. Each of the item's packs now renders as "1 <pack> = <units> <base unit>" with its own confirm box that confirms that pack id; baseline, table headers and the trap note use the item's base unit.
 Refs: #629, `apps/web/src/routes/compare.tsx`, `apps/web/src/routes/compare.test.tsx`, `e2e/flows/compare.spec.ts`.
+
+## 2026-10-07 · Closing a negotiation cancels its pending approvals · #api #bug
+What: `close` (won or lost) marks the negotiation's pending approvals `cancelled` with an `approval.cancelled` audit row, so they leave the queue and the digest; approve and reject on a closed negotiation return 409 `negotiation_closed`; migration 0647 adds the status and cancels rows already stranded. The approvals screen shows and filters "Cancelled".
+Refs: apps/api/app/services/approvals.py, apps/api/app/services/negotiations.py, apps/api/app/migrations/versions/20261007_0647_cancel_approvals_on_close.py, apps/web/src/components/approvals/ApprovalsTable.tsx, #647.
