@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
+from app.models.evidence import EvidenceRole, EvidenceSourceType
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.realization_link import RealizationLink
 from app.models.review import ReviewKind
@@ -148,7 +149,7 @@ async def apply(
     # mark_realized's shared _transition helper already audits this stage
     # write (before/after snapshot, including the appended invoice_ids); no
     # second audit call for the same invocation.
-    return await savings_service.mark_realized(
+    realized = await savings_service.mark_realized(
         session,
         event,
         realized_price=normalized_price,
@@ -156,3 +157,15 @@ async def apply(
         invoice_ids=[observation.source_id],
         actor=actor,
     )
+    # The observation, not its invoice or PO line, is cited: it exists for both
+    # sources, and it is the row the matcher actually compared (#610).
+    await savings_service.cite(
+        session,
+        realized,
+        role=EvidenceRole.REALIZATION,
+        source_type=EvidenceSourceType.PRICE_OBSERVATION,
+        source_id=observation.id,
+        quoted_text=savings_service.observation_quote(observation),
+        actor=actor,
+    )
+    return realized

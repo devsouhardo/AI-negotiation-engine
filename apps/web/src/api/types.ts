@@ -3882,11 +3882,19 @@ export interface components {
      * @description The role one piece of evidence plays in a chain.
      *
      *     Declaration order is the chain order the plan calls for -- baseline, quote,
-     *     contract, assumption, calc -- and ``services/evidence.py`` sorts on it
+     *     contract, assumption, calc, then a savings event's acceptance and
+     *     realization (#610) -- and ``services/evidence.py`` sorts on it
      *     directly via this enum's member order.
      * @enum {string}
      */
-    EvidenceRole: "baseline" | "quote" | "contract" | "assumption" | "calc";
+    EvidenceRole:
+      | "baseline"
+      | "quote"
+      | "contract"
+      | "assumption"
+      | "calc"
+      | "acceptance"
+      | "realization";
     /**
      * EvidenceSourceType
      * @description The source row kind a piece of evidence quotes.
@@ -3897,7 +3905,9 @@ export interface components {
       | "quote_line"
       | "invoice_line"
       | "contract_constraint"
-      | "document_chunk";
+      | "document_chunk"
+      | "negotiation_message"
+      | "document";
     /**
      * EvidenceSubjectType
      * @description The kind of thing an evidence link attaches evidence to.
@@ -6860,6 +6870,8 @@ export interface components {
       confidence: components["schemas"]["OpportunityConfidence"];
       /** Currency */
       currency: string;
+      /** Evidence */
+      evidence: components["schemas"]["SavingsEvidenceRef"][];
       /** Evidence Ids */
       evidence_ids: string[];
       /**
@@ -6880,6 +6892,8 @@ export interface components {
       item_id: string;
       /** Item Name */
       item_name: string;
+      /** Negotiation Id */
+      negotiation_id: string | null;
       /** Quantity */
       quantity: string;
       /** Realized At */
@@ -6898,6 +6912,30 @@ export interface components {
       supplier_name: string;
       /** Target Price */
       target_price: string | null;
+    };
+    /**
+     * SavingsEvidenceRef
+     * @description One evidence row behind a savings event, named and dated for the screen (#610).
+     */
+    SavingsEvidenceRef: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /**
+       * Evidence Id
+       * Format: uuid
+       */
+      evidence_id: string;
+      /** Href */
+      href: string | null;
+      /** Reference */
+      reference: string;
+      role: components["schemas"]["EvidenceRole"];
+      source_type: components["schemas"]["EvidenceSourceType"];
+      /** Supplier Name */
+      supplier_name: string;
     };
     /**
      * SavingsPeriod

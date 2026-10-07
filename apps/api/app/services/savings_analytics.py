@@ -19,9 +19,15 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
 from app.db.guard import current_tenant_id
+from app.models.document import Document
+from app.models.evidence import Evidence, EvidenceLink, EvidenceRole, EvidenceSourceType
 from app.models.fx import FxOverride, FxRate
+from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
+from app.models.negotiation import NegotiationMessage
 from app.models.opportunity import OpportunityConfidence
+from app.models.price_observation import PriceObservation, SourceType
+from app.models.purchase import PurchaseOrder, PurchaseOrderLine
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant_settings import TenantSettings
@@ -29,6 +35,7 @@ from app.schemas.savings import (
     SavingsByResponse,
     SavingsByRow,
     SavingsEventRead,
+    SavingsEvidenceRef,
     SavingsPeriod,
     SavingsSummary,
 )
@@ -517,6 +524,7 @@ async def events(
             Supplier.name.label("supplier_name"),
             SavingsEvent.canonical_item_id.label("item_id"),
             CanonicalItem.name.label("item_name"),
+            SavingsEvent.negotiation_id,
             SavingsEvent.status,
             SavingsEvent.confidence,
             SavingsEvent.baseline_date,
@@ -545,7 +553,97 @@ async def events(
         .order_by(SavingsEvent.created_at, SavingsEvent.id)
     )
     result_rows = (await session.execute(statement)).mappings().all()
-    return [SavingsEventRead.model_validate(row) for row in result_rows]
+    rows = [SavingsEventRead.model_validate({**row, "evidence": []}) for row in result_rows]
+    await _attach_evidence(session, rows)
+    return rows
+
+
+async def _observation_reference(
+    session: AsyncSession, observation: PriceObservation
+) -> tuple[str, date]:
+    """The invoice or PO number and date an observation came from, else its own."""
+
+    if observation.source_type == SourceType.INVOICE.value:
+        invoice_line = await session.get(InvoiceLine, observation.source_id)
+        invoice = await session.get(Invoice, invoice_line.invoice_id) if invoice_line else None
+        if invoice is not None:
+            return invoice.invoice_number, invoice.issued_at
+    if observation.source_type == SourceType.PO.value:
+        po_line = await session.get(PurchaseOrderLine, observation.source_id)
+        order = await session.get(PurchaseOrder, po_line.purchase_order_id) if po_line else None
+        if order is not None:
+            return order.po_number, order.ordered_at
+    return observation.source_type.replace("_", " ").capitalize(), observation.observed_at.date()
+
+
+async def _evidence_ref(
+    session: AsyncSession, row: SavingsEventRead, link: EvidenceLink, evidence: Evidence
+) -> SavingsEvidenceRef | None:
+    reference: str
+    when: date
+    href: str | None
+    source_type = EvidenceSourceType(evidence.source_type)
+    if source_type is EvidenceSourceType.PRICE_OBSERVATION:
+        observation = await session.get(PriceObservation, evidence.source_id)
+        if observation is None:
+            return None
+        reference, when = await _observation_reference(session, observation)
+        href = f"/items/{row.item_id}"
+    elif source_type is EvidenceSourceType.INVOICE_LINE:
+        invoice_line = await session.get(InvoiceLine, evidence.source_id)
+        invoice = await session.get(Invoice, invoice_line.invoice_id) if invoice_line else None
+        if invoice is None:
+            return None
+        reference, when = invoice.invoice_number, invoice.issued_at
+        href = f"/items/{row.item_id}"
+    elif source_type is EvidenceSourceType.NEGOTIATION_MESSAGE:
+        message = await session.get(NegotiationMessage, evidence.source_id)
+        if message is None:
+            return None
+        reference = "Supplier email"
+        when = (message.sent_at or message.created_at).date()
+        href = None if message.negotiation_id is None else f"/negotiations/{message.negotiation_id}"
+    elif source_type is EvidenceSourceType.DOCUMENT:
+        document = await session.get(Document, evidence.source_id)
+        if document is None:
+            return None
+        reference = document.filename or "Uploaded document"
+        when = document.created_at.date()
+        href = None if row.negotiation_id is None else f"/negotiations/{row.negotiation_id}"
+    else:
+        return None
+    return SavingsEvidenceRef(
+        evidence_id=evidence.id,
+        role=EvidenceRole(link.role),
+        source_type=source_type,
+        reference=reference,
+        date=when,
+        supplier_name=row.supplier_name,
+        href=href,
+    )
+
+
+async def _attach_evidence(session: AsyncSession, rows: list[SavingsEventRead]) -> None:
+    """Name, date and link every evidence row behind each event (#610)."""
+
+    by_id = {row.id: row for row in rows}
+    if not by_id:
+        return
+    linked = await session.execute(
+        select(EvidenceLink, Evidence)
+        .join(Evidence, Evidence.id == EvidenceLink.evidence_id)
+        .where(
+            EvidenceLink.subject_type == "savings_event",
+            EvidenceLink.subject_id.in_(by_id),
+        )
+        .order_by(EvidenceLink.created_at, EvidenceLink.id)
+    )
+    # ponytail: a few gets per evidence row; batch them if event lists grow past a screenful.
+    for link, evidence in linked.all():
+        row = by_id[link.subject_id]
+        ref = await _evidence_ref(session, row, link, evidence)
+        if ref is not None:
+            row.evidence.append(ref)
 
 
 __all__ = ["by_dimension", "events", "summary"]

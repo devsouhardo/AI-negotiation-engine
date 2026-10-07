@@ -41,7 +41,7 @@ from app.models.document import (
     DocumentStatus,
 )
 from app.models.enums import LineType
-from app.models.evidence import Evidence, EvidenceLink, EvidenceSourceType
+from app.models.evidence import Evidence, EvidenceLink, EvidenceRole, EvidenceSourceType
 from app.models.fx import FxRate
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
@@ -56,6 +56,7 @@ from app.models.site import Site
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
+from app.services import savings as savings_service
 from app.services.normalization import fx_for_session, normalize_row
 from app.services.sender_verification import verify_document_sender
 from app.services.settings import lock_region
@@ -1497,7 +1498,7 @@ async def _get_or_add_negotiation(  # noqa: PLR0913, PLR0917 -- persistence shap
                 status="received" if is_inbound else "sent",
                 body=body,
                 message_id="8f21…" if "msg-id" in body else None,
-                sent_at=spec.closed_at if not is_inbound else None,
+                sent_at=spec.closed_at,
                 classification={"state": "COUNTER" if "COUNTER" in body else "ACCEPT"}
                 if is_inbound
                 else None,
@@ -1629,6 +1630,59 @@ async def _get_or_add_savings(  # noqa: PLR0913, PLR0917 -- persistence shape mi
     session.add(event)
     await session.flush()
     return event, True
+
+
+async def _get_or_add_savings_evidence(  # noqa: PLR0913, PLR0917 -- one source row per cited stage
+    session: AsyncSession,
+    tenant_id: UUID,
+    event: SavingsEvent,
+    baseline_observation: PriceObservation,
+    negotiation: NegotiationSeed,
+    realized_line: InvoiceLine,
+) -> bool:
+    """Cite the baseline, the written acceptance and the realizing invoice line (#610)."""
+
+    existing = await session.scalar(
+        select(EvidenceLink.id).where(
+            EvidenceLink.tenant_id == tenant_id,
+            EvidenceLink.subject_type == "savings_event",
+            EvidenceLink.subject_id == event.id,
+        )
+    )
+    if existing is not None:
+        return False
+    accept_index = next(i for i, body in enumerate(negotiation.log) if "ACCEPT" in body)
+    citations = (
+        (
+            EvidenceRole.BASELINE,
+            EvidenceSourceType.PRICE_OBSERVATION,
+            baseline_observation.id,
+            savings_service.observation_quote(baseline_observation),
+        ),
+        (
+            EvidenceRole.ACCEPTANCE,
+            EvidenceSourceType.NEGOTIATION_MESSAGE,
+            _seed_id(tenant_id, f"negotiation-message:{negotiation.mock_id}:{accept_index}"),
+            negotiation.log[accept_index],
+        ),
+        (
+            EvidenceRole.REALIZATION,
+            EvidenceSourceType.INVOICE_LINE,
+            realized_line.id,
+            f"{realized_line.description} {realized_line.quantity} {realized_line.unit}"
+            f" at {realized_line.unit_price}",
+        ),
+    )
+    for role, source_type, source_id, quote in citations:
+        await savings_service.cite(
+            session,
+            event,
+            role=role,
+            source_type=source_type,
+            source_id=source_id,
+            quoted_text=quote,
+        )
+    return True
 
 
 async def _get_or_add_spoof_document(
@@ -2231,7 +2285,7 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
     )
     changed |= pending_approval_created
     baseline = observations["invoice:INV-8790"]
-    _, savings_created = await _get_or_add_savings(
+    savings_event, savings_created = await _get_or_add_savings(
         session,
         tenant_id,
         DATASET.savings,
@@ -2242,6 +2296,14 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         invoices[DATASET.savings.invoice_number],
     )
     changed |= savings_created
+    changed |= await _get_or_add_savings_evidence(
+        session,
+        tenant_id,
+        savings_event,
+        baseline,
+        DATASET.negotiation,
+        invoice_lines[DATASET.savings.invoice_number],
+    )
 
     _, _, spoof_created = await _get_or_add_spoof_document(session, tenant_id)
     changed |= spoof_created

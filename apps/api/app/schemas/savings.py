@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.models.evidence import EvidenceRole, EvidenceSourceType
 from app.models.opportunity import OpportunityConfidence
 from app.models.savings import SavingsStage
 from app.schemas.base import Numeric18_6
@@ -90,6 +91,20 @@ class SavingsByResponse(BaseModel):
     rows: list[SavingsByRow]
 
 
+class SavingsEvidenceRef(BaseModel):
+    """One evidence row behind a savings event, named and dated for the screen (#610)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: UUID
+    role: EvidenceRole
+    source_type: EvidenceSourceType
+    reference: str
+    date: date
+    supplier_name: str
+    href: str | None
+
+
 class SavingsEventRead(BaseModel):
     """Flat event columns shared by JSON and CSV exports."""
 
@@ -100,6 +115,7 @@ class SavingsEventRead(BaseModel):
     supplier_name: str
     item_id: UUID
     item_name: str
+    negotiation_id: UUID | None
     status: SavingsStage
     confidence: OpportunityConfidence
     baseline_date: date
@@ -120,6 +136,7 @@ class SavingsEventRead(BaseModel):
     evidence_ids: list[UUID]
     invoice_ids: list[UUID]
     approval_id: UUID | None
+    evidence: list[SavingsEvidenceRef]
 
 
 class SavingsEventPatch(BaseModel):
@@ -135,6 +152,7 @@ __all__ = [
     "SavingsByRow",
     "SavingsEventPatch",
     "SavingsEventRead",
+    "SavingsEvidenceRef",
     "SavingsPeriod",
     "SavingsSummary",
 ]

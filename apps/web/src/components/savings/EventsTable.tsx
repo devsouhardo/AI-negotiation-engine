@@ -20,16 +20,26 @@ function displayPrice(value: string | null): ReactElement {
 }
 
 function displayReferences(event: SavingsEvent): ReactElement {
-  const references = [
-    event.baseline_source,
-    ...event.evidence_ids,
-    ...event.invoice_ids,
-  ];
+  if (event.evidence.length === 0) {
+    return <span className="text-[11px] text-mut">{event.baseline_source}</span>;
+  }
   return (
     <div className="grid gap-1 text-[11px] text-mut">
-      {references.map((reference, index) => (
-        <span key={`${reference}-${index.toString()}`}>{reference}</span>
-      ))}
+      {event.evidence.map((item) => {
+        const label = `${item.reference} ${item.date}`;
+        return item.href === null ? (
+          <span key={item.evidence_id}>{label}</span>
+        ) : (
+          <a
+            key={item.evidence_id}
+            href={item.href}
+            title={`${item.role}, ${item.supplier_name}`}
+            className="text-fg underline"
+          >
+            {label}
+          </a>
+        );
+      })}
     </div>
   );
 }

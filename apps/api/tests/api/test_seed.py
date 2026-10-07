@@ -214,6 +214,23 @@ async def test_seed_savings_summary_matches_seeded_events(
     assert summary.realized == spec.realized_savings
 
 
+async def test_seed_savings_event_evidence_names_its_sources(
+    seeded_session: tuple[AsyncSession, Tenant],
+) -> None:
+    """#610: SE-77 cites its baseline invoice, the written acceptance and INV-8930."""
+
+    session, tenant = seeded_session
+    async with with_tenant(session, tenant.id):
+        events = await savings_analytics.events(session, status=SavingsStage.REALIZED)
+    refs = {ref.role.value: ref for ref in events[0].evidence}
+    assert refs["baseline"].reference == "INV-8790"
+    assert refs["acceptance"].reference == "Supplier email"
+    assert refs["acceptance"].href == f"/negotiations/{events[0].negotiation_id}"
+    assert refs["realization"].reference == "INV-8930"
+    assert refs["realization"].date == date(2026, 9, 3)
+    assert refs["realization"].href == f"/items/{events[0].item_id}"
+
+
 async def test_apex_do_not_cite_and_confidentiality_constraint(
     seeded_session: tuple[AsyncSession, Tenant],
 ) -> None:

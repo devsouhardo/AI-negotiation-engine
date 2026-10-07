@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 import pytest
 from app.db.tenant import with_tenant
 from app.jobs.realize_savings import realize_savings as realize_savings_job
+from app.models.evidence import EvidenceRole
+from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.realization_link import RealizationLink
@@ -22,7 +24,9 @@ from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.rules.savings import realized as realized_savings_of
+from app.services import evidence as evidence_service
 from app.services import realization as realization_service
+from app.services import savings_analytics
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -375,6 +379,63 @@ async def test_seed_inv_9012_realizes_se_80(db: AsyncSession) -> None:
         assert event.realized_price == AGREED_PRICE
         assert event.realized_savings == expected
         assert invoice_ref in event.invoice_ids
+
+
+@pytest.mark.asyncio
+async def test_realized_event_has_invoice_evidence(db: AsyncSession) -> None:
+    """#610: realizing writes an evidence row naming the invoice, returned with the event."""
+
+    tenant, supplier, item, _baseline, event = await _fixture(db, "invoice-evidence")
+    async with with_tenant(db, tenant.id):
+        invoice = Invoice.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            invoice_number="INV-9012",
+            issued_at=datetime(2026, 10, 2, tzinfo=UTC).date(),
+            currency="USD",
+        )
+        db.add(invoice)
+        await db.flush()
+        line = InvoiceLine.new(
+            tenant_id=tenant.id,
+            invoice_id=invoice.id,
+            line_no=1,
+            description="Nitrile gloves, medium",
+            quantity=QUANTITY,
+            unit="each",
+            unit_price=AGREED_PRICE,
+        )
+        db.add(line)
+        await db.flush()
+        observation = _observation(
+            tenant, item, supplier, observed_at=datetime(2026, 10, 2, tzinfo=UTC)
+        )
+        observation.source_id = line.id
+        db.add(observation)
+        await db.flush()
+        observation_id = observation.id
+
+    await _run_job(db, tenant, [observation_id])
+
+    async with with_tenant(db, tenant.id):
+        chain = await evidence_service.build_chain(db, "savings_event", event.id)
+        realization = [item for item in chain if item.role is EvidenceRole.REALIZATION]
+        assert len(realization) == 1
+        assert realization[0].source_id == observation_id
+
+        rows = await savings_analytics.events(db)
+        refs = [ref for ref in rows[0].evidence if ref.role is EvidenceRole.REALIZATION]
+        assert len(refs) == 1
+        assert refs[0].reference == "INV-9012"
+        assert refs[0].date == datetime(2026, 10, 2, tzinfo=UTC).date()
+        assert refs[0].supplier_name == "Meridian Supplies"
+        assert refs[0].href == f"/items/{item.id}"
+
+    # A re-run over the same observation writes no second evidence row.
+    await _run_job(db, tenant, [observation_id])
+    async with with_tenant(db, tenant.id):
+        chain = await evidence_service.build_chain(db, "savings_event", event.id)
+        assert len([i for i in chain if i.role is EvidenceRole.REALIZATION]) == 1
 
 
 __all__: list[str] = []

@@ -89,6 +89,8 @@ def _csv_value(value: object) -> str:
         return ""
     if isinstance(value, list):
         return ";".join(_csv_value(item) for item in value)
+    if isinstance(value, dict):
+        return f"{value['reference']} {_csv_value(value['date'])}"
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, (Decimal, UUID)):

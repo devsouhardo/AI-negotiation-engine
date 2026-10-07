@@ -28,7 +28,7 @@ from app.models.evidence import (
     EvidenceSubjectType,
 )
 from app.models.invoice import Invoice, InvoiceLine
-from app.models.negotiation import Negotiation
+from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.supplier import Supplier
@@ -117,13 +117,15 @@ class EvidenceItem:
 # document reference that a caller-supplied document_id can be checked
 # against. price_observation has no document link at all, so any document_id
 # given for it would always mismatch; the create() validation is therefore
-# only meaningful for these four.
+# only meaningful for these.
 _DOCUMENT_LINKED_SOURCE_TYPES = frozenset(
     {
         EvidenceSourceType.QUOTE_LINE,
         EvidenceSourceType.INVOICE_LINE,
         EvidenceSourceType.CONTRACT_CONSTRAINT,
         EvidenceSourceType.DOCUMENT_CHUNK,
+        EvidenceSourceType.NEGOTIATION_MESSAGE,
+        EvidenceSourceType.DOCUMENT,
     }
 )
 
@@ -160,6 +162,10 @@ async def _load_source(
         row = await session.get(InvoiceLine, source_id)
     elif source_type is EvidenceSourceType.CONTRACT_CONSTRAINT:
         row = await session.get(ContractConstraint, source_id)
+    elif source_type is EvidenceSourceType.NEGOTIATION_MESSAGE:
+        row = await session.get(NegotiationMessage, source_id)
+    elif source_type is EvidenceSourceType.DOCUMENT:
+        row = await session.get(Document, source_id)
     else:
         row = await session.get(DocumentChunk, source_id)
     if row is None:
@@ -171,7 +177,7 @@ async def _load_source(
     return row
 
 
-async def _source_document_id(
+async def _source_document_id(  # noqa: PLR0911 -- one return per source type
     session: AsyncSession, source_type: EvidenceSourceType, source_row: object
 ) -> UUID | None:
     """The document a source row points at, or None when it has no such pointer."""
@@ -188,10 +194,16 @@ async def _source_document_id(
         constraint = cast("ContractConstraint", source_row)
         contract = await session.get(Contract, constraint.contract_id)
         return contract.document_id if contract is not None else None
+    if source_type is EvidenceSourceType.NEGOTIATION_MESSAGE:
+        return cast("NegotiationMessage", source_row).document_id
+    if source_type is EvidenceSourceType.DOCUMENT:
+        return cast("Document", source_row).id
     return None
 
 
-def _source_summary(source_type: EvidenceSourceType, source_row: object) -> dict[str, object]:
+def _source_summary(  # noqa: PLR0911 -- one return per source type
+    source_type: EvidenceSourceType, source_row: object
+) -> dict[str, object]:
     """A small typed dict of the source row's own fields, copied verbatim."""
 
     if source_type is EvidenceSourceType.PRICE_OBSERVATION:
@@ -230,6 +242,18 @@ def _source_summary(source_type: EvidenceSourceType, source_row: object) -> dict
             "unit": invoice_line.unit,
             "unit_price": invoice_line.unit_price,
         }
+    if source_type is EvidenceSourceType.NEGOTIATION_MESSAGE:
+        message = cast("NegotiationMessage", source_row)
+        return {
+            "negotiation_id": message.negotiation_id,
+            "direction": message.direction,
+            "message_id": message.message_id,
+            "sent_at": message.sent_at,
+            "created_at": message.created_at,
+        }
+    if source_type is EvidenceSourceType.DOCUMENT:
+        document = cast("Document", source_row)
+        return {"filename": document.filename, "kind": document.kind}
     chunk = cast("DocumentChunk", source_row)
     return {
         "document_id": chunk.document_id,
@@ -466,7 +490,7 @@ class MessageEvidence:
     excluded: list[Excluded]
 
 
-async def _source_supplier_id(
+async def _source_supplier_id(  # noqa: PLR0911 -- one return per source type
     session: AsyncSession, source_type: EvidenceSourceType, source_id: UUID
 ) -> UUID | None:
     """The supplier that owns an evidence item's source row, if any."""
@@ -486,6 +510,12 @@ async def _source_supplier_id(
         constraint = await session.get(ContractConstraint, source_id)
         contract = await session.get(Contract, constraint.contract_id) if constraint else None
         return contract.supplier_id if contract is not None else None
+    if source_type is EvidenceSourceType.NEGOTIATION_MESSAGE:
+        message = await session.get(NegotiationMessage, source_id)
+        return message.supplier_id if message is not None else None
+    if source_type is EvidenceSourceType.DOCUMENT:
+        source_document = await session.get(Document, source_id)
+        return source_document.supplier_id if source_document is not None else None
     chunk = await session.get(DocumentChunk, source_id)
     document = await session.get(Document, chunk.document_id) if chunk else None
     return document.supplier_id if document is not None else None
