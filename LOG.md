@@ -552,3 +552,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · fix(web): sign-in continues to the password step with a blank email · #web #auth
+What: Sign-in now requires a well-formed email before the password step, with an inline message and focus kept on the field.
+Refs: issue #653, branch MIMohit/issue-653.

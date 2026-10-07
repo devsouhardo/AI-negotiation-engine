@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
@@ -8,8 +8,11 @@ export const Route = createFileRoute("/sign-in")({
   component: SignIn,
 });
 
+export const EMAIL_INVALID = "Enter a valid email address";
+
 export function SignIn() {
   const navigate = useNavigate();
+  const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<"email" | "password">("email");
@@ -17,6 +20,14 @@ export function SignIn() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function submit(): Promise<void> {
+    const input = emailRef.current;
+    if (input && !input.validity.valid) {
+      setStep("email");
+      setError(EMAIL_INVALID);
+      input.focus();
+      return;
+    }
+
     if (step === "email") {
       setError(null);
       setStep("password");
@@ -64,6 +75,7 @@ export function SignIn() {
       }
     >
       <form
+        noValidate
         className="grid gap-4"
         onSubmit={(event) => {
           event.preventDefault();
@@ -71,11 +83,17 @@ export function SignIn() {
         }}
       >
         <AuthField
+          inputRef={emailRef}
+          required
+          invalid={error === EMAIL_INVALID}
           label="Email or identifier"
           name="email"
           type="email"
           value={email}
-          onChange={setEmail}
+          onChange={(v) => {
+            setEmail(v);
+            if (error === EMAIL_INVALID) setError(null);
+          }}
           autoComplete="username"
         />
         {step === "password" ? (
