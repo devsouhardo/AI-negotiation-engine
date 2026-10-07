@@ -1,16 +1,16 @@
 """Typed request and response schemas for tenant settings."""
 
-import re
 from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from typing import ClassVar, Self, cast
+from typing import Self, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.tenant_settings import DEFAULT_SCORE_WEIGHTS, DEFAULT_WON_DEFINITION
+from app.rules.currency import ISO_4217
 
 
 class Region(StrEnum):
@@ -159,18 +159,16 @@ class TenantSettingsUpdate(BaseModel):
     checklist: dict[ChecklistItem, ChecklistStatus] | None = None
     score_weights: ScoreWeights | None = None
 
-    _CURRENCY_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Z]{3}$")
-
     @field_validator("base_currency", mode="before")
     @classmethod
     def validate_currency(cls, value: object) -> object:
-        """Normalise ISO currency codes while enforcing the three-letter shape."""
+        """Normalise the code and refuse anything that is not ISO 4217 (#646)."""
 
         if not isinstance(value, str):
             return value
         normalized = value.upper()
-        if not cls._CURRENCY_PATTERN.fullmatch(normalized):
-            raise ValueError("base_currency must contain exactly three letters")
+        if normalized not in ISO_4217:
+            raise ValueError("base_currency must be a valid ISO 4217 three-letter code")
         return normalized
 
     @field_validator("timezone", mode="before")

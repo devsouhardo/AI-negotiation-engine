@@ -12,7 +12,19 @@ from decimal import Decimal
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from sqlalchemy import Date, String, case, func, literal, select, text, union_all
+from sqlalchemy import (
+    Boolean,
+    Date,
+    String,
+    and_,
+    case,
+    func,
+    literal,
+    null,
+    select,
+    text,
+    union_all,
+)
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -186,6 +198,16 @@ def _converted_amount(
     )
 
 
+def _unavailable_reason(base_currency: str) -> str:
+    return f"no FX rate converts every amount into {base_currency}"
+
+
+def _unconvertible(amount_column: SqlValue, converted: SqlValue) -> SqlCondition:
+    """A stored amount whose conversion found no rate: refuse, never count it as 0 (#646)."""
+
+    return and_(amount_column.is_not(None), converted.is_(None))
+
+
 def _stage_filter(
     timestamp_column: SqlValue,
     status_values: Sequence[str],
@@ -258,38 +280,50 @@ async def summary(
         tenant_id=tenant_id,
         base_currency=base_currency,
     )
-    statement = select(
-        func.coalesce(
-            func.sum(identified_amount).filter(*verified_identified_filters), _ZERO
-        ).label("identified"),
-        func.coalesce(func.sum(identified_amount).filter(*probable_filters), _ZERO).label(
-            "identified_probable"
+    # There is no separate asked amount on the ledger row.  The amount
+    # identified at the time of the ask is the stage's persisted value.
+    stages: dict[str, tuple[SqlValue, SqlValue, list[SqlCondition]]] = {
+        "identified": (
+            SavingsEvent.identified_savings,
+            identified_amount,
+            verified_identified_filters,
         ),
-        # There is no separate asked amount on the ledger row.  The amount
-        # identified at the time of the ask is the stage's persisted value.
-        func.coalesce(func.sum(identified_amount).filter(*asked_filters), _ZERO).label("asked"),
-        func.coalesce(func.sum(agreed_amount).filter(*agreed_filters), _ZERO).label("agreed"),
-        func.coalesce(func.sum(realized_amount).filter(*realized_filters), _ZERO).label("realized"),
-    ).where(SavingsEvent.tenant_id == tenant_id)
+        "identified_probable": (
+            SavingsEvent.identified_savings,
+            identified_amount,
+            probable_filters,
+        ),
+        "asked": (SavingsEvent.identified_savings, identified_amount, asked_filters),
+        "agreed": (SavingsEvent.agreed_savings, agreed_amount, agreed_filters),
+        "realized": (SavingsEvent.realized_savings, realized_amount, realized_filters),
+    }
+    columns: list[SqlValue] = []
+    for name, (raw, converted, filters) in stages.items():
+        columns.append(func.coalesce(func.sum(converted).filter(*filters), _ZERO).label(name))
+        columns.append(
+            func.count().filter(*filters, _unconvertible(raw, converted)).label(f"{name}_missing")
+        )
+    statement = select(*columns).where(SavingsEvent.tenant_id == tenant_id)
     row = (await session.execute(statement)).mappings().one()
+    unavailable = {
+        name: _unavailable_reason(base_currency) for name in stages if row[f"{name}_missing"]
+    }
+    amounts = {name: None if name in unavailable else cast("Decimal", row[name]) for name in stages}
     return SavingsSummary(
-        identified=cast("Decimal", row["identified"]),
-        identified_probable=cast("Decimal", row["identified_probable"]),
-        asked=cast("Decimal", row["asked"]),
-        agreed=cast("Decimal", row["agreed"]),
-        realized=cast("Decimal", row["realized"]),
+        **amounts,
+        unavailable=unavailable,
         currency=base_currency,
         period=SavingsPeriod(from_=period_from, to=period_to),
     )
 
 
-async def agreed_not_invoiced(session: AsyncSession) -> Decimal:
+async def agreed_not_invoiced(session: AsyncSession) -> Decimal | None:
     """Base-currency sum of every event currently at the ``agreed`` stage.
 
     This is a stage membership, not a difference between funnel sums (which
     can never be compared across periods or stages): an event leaves it the
     moment an invoice realizes it (#268's digest line "agreed but not yet
-    invoiced").
+    invoiced"). None when an amount has no FX rate into the base currency.
     """
 
     tenant_id = _tenant_id()
@@ -300,13 +334,19 @@ async def agreed_not_invoiced(session: AsyncSession) -> Decimal:
         tenant_id=tenant_id,
         base_currency=base_currency,
     )
-    total = await session.scalar(
-        select(func.coalesce(func.sum(amount), _ZERO)).where(
-            SavingsEvent.tenant_id == tenant_id,
-            SavingsEvent.status == SavingsStage.AGREED.value,
+    row = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(amount), _ZERO),
+                func.count().filter(_unconvertible(SavingsEvent.agreed_savings, amount)),
+            ).where(
+                SavingsEvent.tenant_id == tenant_id,
+                SavingsEvent.status == SavingsStage.AGREED.value,
+            )
         )
-    )
-    return cast("Decimal", total)
+    ).one()
+    total, missing = row
+    return None if missing else cast("Decimal", total)
 
 
 def _dimension_columns(
@@ -362,6 +402,9 @@ def _breakdown_stage(  # noqa: PLR0913 -- each SQL stage input is distinct
             sql_cast(item_id, String).label("item_id"),
             literal(stage_name, type_=String).label("stage"),
             converted_amount.label("amount"),
+            sql_cast(_unconvertible(amount_column, converted_amount), Boolean).label(
+                "unconvertible"
+            ),
         )
         .select_from(SavingsEvent)
         .join(Supplier, Supplier.id == SavingsEvent.supplier_id)
@@ -448,10 +491,14 @@ async def by_dimension(
     unioned: Any = union_all(*selects).subquery("savings_stages")
 
     def stage_amount(name: str) -> ColumnElement[Decimal]:
+        in_stage = unioned.c.stage == name
         return cast(
             "ColumnElement[Decimal]",
-            func.coalesce(
-                func.sum(case((unioned.c.stage == name, unioned.c.amount), else_=_ZERO)), _ZERO
+            case(
+                (func.bool_or(and_(in_stage, unioned.c.unconvertible)), null()),
+                else_=func.coalesce(
+                    func.sum(case((in_stage, unioned.c.amount), else_=_ZERO)), _ZERO
+                ),
             ).label(name),
         )
 
@@ -483,11 +530,11 @@ async def by_dimension(
             month=str(row["group_key"]) if dimension == "month" else None,
             supplier_id=(None if row["supplier_id"] is None else UUID(str(row["supplier_id"]))),
             item_id=(None if row["item_id"] is None else UUID(str(row["item_id"]))),
-            identified=cast("Decimal", row["identified"]),
-            identified_probable=cast("Decimal", row["identified_probable"]),
-            asked=cast("Decimal", row["asked"]),
-            agreed=cast("Decimal", row["agreed"]),
-            realized=cast("Decimal", row["realized"]),
+            identified=row["identified"],
+            identified_probable=row["identified_probable"],
+            asked=row["asked"],
+            agreed=row["agreed"],
+            realized=row["realized"],
         )
         for row in result_rows
     ]

@@ -16,26 +16,11 @@ from app.db.session import get_session
 from app.db.tenant import tenant_session
 from app.errors import ValidationFailed
 from app.models.fx import FxOverride, FxRate
+from app.rules.currency import ISO_4217
 from app.schemas.base import Numeric18_8
 from app.services.audit import audit, snapshot
 
 router = APIRouter(prefix="/fx", tags=["fx"])
-
-
-# ISO 4217 alphabetic codes.  This intentionally lives at the API boundary so
-# malformed or fictional codes cannot become persistent tenant overrides.
-_ISO_CURRENCIES = frozenset(
-    """
-    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV BRL BSD BTN
-    BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP
-    ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK
-    JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK
-    MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN
-    PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB
-    TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XCD
-    XDR XOF XPF YER ZAR ZMW ZWG
-    """.split()  # noqa: SIM905 -- grouped ISO codes stay reviewable
-)
 
 
 class FxRateRead(BaseModel):
@@ -75,7 +60,7 @@ class FxOverrideRead(BaseModel):
 
 def _currency_code(value: str) -> str:
     normalized = value.upper()
-    if normalized not in _ISO_CURRENCIES:
+    if normalized not in ISO_4217:
         raise ValidationFailed(
             "currency must be a valid ISO 4217 three-letter code",
             type="validation_error",

@@ -36,6 +36,7 @@ from app.models.price_observation import PriceObservation, SourceType
 from app.models.purchase import PurchaseOrder, PurchaseOrderLine
 from app.models.site import Site
 from app.models.supplier import Supplier
+from app.rules.currency import ISO_4217
 from app.services.audit import audit
 from app.services.purchase_orders import po_hash
 from app.services.sites import default_site
@@ -56,18 +57,6 @@ _PUNCTUATION = re.compile(r"[^\w\s]")
 
 _TRUE_TAX_TOKENS = frozenset({"y", "yes", "true", "1", "inc"})
 _FALSE_TAX_TOKENS = frozenset({"n", "no", "false", "0", "ex"})
-
-# Not exhaustive, but covers every currency this pipeline is expected to see;
-# extending it is data, not logic, and no named test exercises the boundary.
-_ISO4217_CODES = frozenset(
-    {
-        "USD", "EUR", "GBP", "JPY", "CNY", "AUD", "CAD", "CHF", "HKD", "NZD",
-        "SEK", "KRW", "SGD", "NOK", "MXN", "INR", "RUB", "ZAR", "TRY", "BRL",
-        "TWD", "DKK", "PLN", "THB", "IDR", "HUF", "CZK", "ILS", "CLP", "PHP",
-        "AED", "COP", "SAR", "MYR", "RON", "BGN", "HRK", "VND", "EGP", "PKR",
-        "NGN", "BDT", "UAH", "KES", "QAR", "KWD", "ARS", "PEN", "ISK", "GHS",
-    }
-)  # fmt: skip
 
 
 class RowRejectedError(Exception):
@@ -283,7 +272,7 @@ async def _normalize_goods_row(  # noqa: PLR0913, PLR0917 -- one keyword per val
 
     currency_text = _cell_to_str(mapped.get("currency"))
     currency = (currency_text or mapping.currency_default or "").upper()
-    if currency not in _ISO4217_CODES:
+    if currency not in ISO_4217:
         raise RowRejectedError(REASON_CURRENCY_NOT_ISO4217)
 
     tax_included, tax_rate = _resolve_tax(tax_convention, mapped)

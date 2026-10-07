@@ -63,8 +63,8 @@ class Digest:
     subject: str
     opportunities: list[DigestOpportunity]
     waiting: list[Waiting]
-    realized_this_month: Decimal
-    agreed_not_invoiced: Decimal
+    realized_this_month: Decimal | None
+    agreed_not_invoiced: Decimal | None
     currency: str
     base_url: str
 
@@ -80,7 +80,9 @@ def iso_week(now: datetime) -> str:
     return f"{calendar.year}-W{calendar.week:02d}"
 
 
-def _money(amount: Decimal, currency: str) -> str:
+def _money(amount: Decimal | None, currency: str) -> str:
+    if amount is None:
+        return f"unavailable (no FX rate into {currency})"
     return f"{format_money(amount, currency)} {currency}"
 
 

@@ -560,3 +560,7 @@ Refs: apps/api/tests/conftest.py, apps/api/tests/security/conftest.py, apps/api/
 ## 2026-10-07 · Comparison and opportunity report one saving · #api #bug
 What: `/compare` no longer rounds the landed price to three places before multiplying; its saving comes from `rules.savings.identified` at stored precision, rounded once to the minor unit, the same rule the opportunity uses. Meridian on RFQ-2031 reads 0.488333, -6.1% and 3,800.04 on both paths; display rounding stays with #620.
 Refs: apps/api/app/services/comparison.py, apps/api/tests/unit/test_savings.py, apps/api/tests/api/test_compare_api.py, #632.
+
+## 2026-10-07 · Base currency must be ISO 4217, unconvertible savings are unavailable · #api #web #savings
+What: `PUT /settings` rejects a base currency outside ISO 4217 (one shared list for settings, FX overrides and the importer); a savings stage with an amount no FX rate converts is returned as null with a reason and shown as Unavailable on Overview, Savings and the digest, never 0.
+Refs: apps/api/app/rules/currency.py (new), apps/api/app/services/savings_analytics.py, apps/api/app/schemas/savings.py, apps/web/src/components/overview/Kpis.tsx, apps/web/src/components/savings/StageBars.tsx, issue #646.

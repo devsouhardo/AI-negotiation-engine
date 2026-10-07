@@ -43,11 +43,14 @@ class SavingsSummary(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    identified: Decimal
-    identified_probable: Decimal
-    asked: Decimal
-    agreed: Decimal
-    realized: Decimal
+    # None when the stage has an amount no FX rate converts into ``currency``;
+    # ``unavailable`` then names the stage and why (golden rule 6, #646).
+    identified: Decimal | None
+    identified_probable: Decimal | None
+    asked: Decimal | None
+    agreed: Decimal | None
+    realized: Decimal | None
+    unavailable: dict[str, str] = Field(default_factory=dict)
     currency: str
     period: SavingsPeriod
 
@@ -73,11 +76,12 @@ class SavingsByRow(BaseModel):
     month: str | None = None
     supplier_id: UUID | None = None
     item_id: UUID | None = None
-    identified: Decimal
-    identified_probable: Decimal
-    asked: Decimal
-    agreed: Decimal
-    realized: Decimal
+    # None when an amount in this group has no FX rate into the base currency.
+    identified: Decimal | None
+    identified_probable: Decimal | None
+    asked: Decimal | None
+    agreed: Decimal | None
+    realized: Decimal | None
 
 
 class SavingsByResponse(BaseModel):

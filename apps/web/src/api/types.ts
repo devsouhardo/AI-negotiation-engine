@@ -6817,13 +6817,13 @@ export interface components {
      */
     SavingsByRow: {
       /** Agreed */
-      agreed: string;
+      agreed: string | null;
       /** Asked */
-      asked: string;
+      asked: string | null;
       /** Identified */
-      identified: string;
+      identified: string | null;
       /** Identified Probable */
-      identified_probable: string;
+      identified_probable: string | null;
       /** Item Id */
       item_id?: string | null;
       /** Key */
@@ -6833,7 +6833,7 @@ export interface components {
       /** Month */
       month?: string | null;
       /** Realized */
-      realized: string;
+      realized: string | null;
       /** Supplier Id */
       supplier_id?: string | null;
     };
@@ -6959,18 +6959,22 @@ export interface components {
      */
     SavingsSummary: {
       /** Agreed */
-      agreed: string;
+      agreed: string | null;
       /** Asked */
-      asked: string;
+      asked: string | null;
       /** Currency */
       currency: string;
       /** Identified */
-      identified: string;
+      identified: string | null;
       /** Identified Probable */
-      identified_probable: string;
+      identified_probable: string | null;
       period: components["schemas"]["SavingsPeriod"];
       /** Realized */
-      realized: string;
+      realized: string | null;
+      /** Unavailable */
+      unavailable?: {
+        [key: string]: string;
+      };
     };
     /**
      * ScoreWeights

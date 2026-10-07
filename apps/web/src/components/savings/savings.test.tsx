@@ -86,6 +86,32 @@ describe("savings", () => {
     });
   });
 
+  it("an unconvertible stage reads unavailable, never 0", () => {
+    render(
+      <StageBars
+        summary={{
+          ...summary,
+          identified: null,
+          asked: null,
+          unavailable: {
+            identified: "no FX rate converts every amount into ZZZ",
+            asked: "no FX rate converts every amount into ZZZ",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("savings-stage-identified")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("savings-stage-asked")).toHaveTextContent(
+      "Unavailable",
+    );
+    expect(screen.getByTestId("savings-stage-agreed-bar").style.width).toBe(
+      "0%",
+    );
+  });
+
   it("never renders a total or a sum", () => {
     render(<StageBars summary={summary} />);
 

@@ -15,6 +15,7 @@ from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
 from app.schemas.savings import SavingsEventRead, SavingsSummary
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -220,6 +221,7 @@ def test_schema_has_no_total_field() -> None:
         "realized",
         "currency",
         "period",
+        "unavailable",
     }
 
 
@@ -337,6 +339,51 @@ async def test_summary_sums_stage_events_into_mock_figures(
     assert body["asked"] == "31400.000000"
     assert body["agreed"] == "12900.000000"
     assert body["realized"] == "6150.000000"
+
+
+@pytest.mark.asyncio
+async def test_missing_fx_rate_is_unavailable_not_zero(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """A stage whose amounts cannot be converted is refused, never shown as 0 (#646)."""
+
+    tenant, supplier, item, observation_id = await _tenant(db, "no-fx")
+    async with with_tenant(db, tenant.id):
+        # A row saved before ISO validation existed: no FX rate can ever reach it.
+        await db.execute(
+            update(TenantSettings)
+            .where(TenantSettings.tenant_id == tenant.id)
+            .values(base_currency="ZZZ")
+        )
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.AGREED,
+            identified="100",
+            agreed="30",
+        )
+    headers = _headers(auth_headers, tenant)
+    response = await client.get("/savings/summary", headers=headers)
+    by_supplier = await client.get("/savings/by?dimension=supplier", headers=headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    for stage in ("identified", "asked", "agreed"):
+        assert body[stage] is None, body
+        assert "ZZZ" in body["unavailable"][stage]
+    # Nothing to convert is a real zero, not an unavailable stage.
+    assert Decimal(body["realized"]) == Decimal("0")
+    assert Decimal(body["identified_probable"]) == Decimal("0")
+    assert set(body["unavailable"]) == {"identified", "asked", "agreed"}
+    row = by_supplier.json()["rows"][0]
+    assert row["identified"] is None
+    assert row["agreed"] is None
+    assert Decimal(row["realized"]) == Decimal("0")
 
 
 COVERS = [
