@@ -584,3 +584,7 @@ Refs: apps/api/app/migrations/versions/20261007_0639_quote_line_breakdown.py (ne
 ## 2026-10-07 · A delivered counter is landed with its own terms · #api #bug
 What: `normalize` adds no freight for C- and D-terms; a supplier reply is landed with its own extracted tax treatment (`ReplyClassification.tax_included`, unstated is `tax_unknown`) and never the reference quote's tax or discount, so the journey's 0.468 DAP counter agrees at 0.468 and an invoice at 0.468 realizes.
 Refs: apps/api/app/rules/normalize.py, apps/api/app/jobs/classify_reply.py, classify_reply cassettes re-recorded, e2e/flows/journey.spec.ts, signals/counter-reply-normalization-ignores-its-own-incoterm.md (updated), #588.
+
+## 2026-10-07 · Approvals keep the price that was approved · #api #bug
+What: Each approval row stores the terms it was requested for (`subject_snapshot`: price, currency, supplier, item, message) and the queue summary renders from it, so accepting a 4.62 counter no longer rewrites an Approved 4.55 row. Migration 0633 backfills existing rows from the ask their message recorded.
+Refs: apps/api/app/services/approvals.py, apps/api/app/routers/approvals.py, apps/api/app/migrations/versions/20261007_0633_approval_subject_snapshot.py, apps/api/app/seed/harbor_fresh.py, #633.

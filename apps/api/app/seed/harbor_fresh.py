@@ -59,6 +59,7 @@ from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
 from app.rules.types import NormalizedPrice
+from app.services import approvals as approvals_service
 from app.services import savings as savings_service
 from app.services.normalization import fx_for_session, normalize_row
 from app.services.sender_verification import verify_document_sender
@@ -1580,6 +1581,7 @@ async def _get_or_add_pending_medium_approval(
         reason="",
         policy_result={"ok": True, "violations": []},
         risk_assessment={"tier": "medium", "reasons": ["ordinary_price_delivery_or_terms_ask"]},
+        subject_snapshot=approvals_service.subject_snapshot(negotiation, message),
         status=ApprovalStatus.PENDING,
     )
     approval.id = _seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")

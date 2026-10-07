@@ -52,6 +52,10 @@ class Approval(TenantMixin, TimestampMixin, Base):
     risk_assessment: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
+    # The terms as requested (#633): the negotiation's live target moves on a counter accept.
+    subject_snapshot: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
 
     requester: Mapped["AppUser"] = relationship(foreign_keys=[requested_by])
     decider: Mapped["AppUser | None"] = relationship(foreign_keys=[decided_by])
@@ -84,6 +88,7 @@ class Approval(TenantMixin, TimestampMixin, Base):
         reason: str,
         policy_result: dict[str, object] | None = None,
         risk_assessment: dict[str, object] | None = None,
+        subject_snapshot: dict[str, object] | None = None,
         status: ApprovalStatus = ApprovalStatus.PENDING,
         decided_by: UUID | None = None,
         decided_at: datetime | None = None,
@@ -103,6 +108,7 @@ class Approval(TenantMixin, TimestampMixin, Base):
             reason=reason,
             policy_result={} if policy_result is None else policy_result,
             risk_assessment={} if risk_assessment is None else risk_assessment,
+            subject_snapshot={} if subject_snapshot is None else subject_snapshot,
         )
 
 

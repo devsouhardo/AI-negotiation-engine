@@ -776,6 +776,72 @@ async def test_migration_cancels_pending_on_closed_negotiations(
     assert status == "cancelled"
 
 
+async def test_summary_keeps_approved_price_after_counter_accept(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "summary-snapshot")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    message = await _draft_message(db, negotiation, claims=_price_claims("52"))
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+    approval_id = submitted.json()["id"]
+    admin = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
+    approved = await client.post(f"/approvals/{approval_id}/approve", headers=admin)
+    assert approved.json()["subject_summary"] == "Acme Supply, Widget, 50.000000 USD"
+    # accept_counter overwrites the live target with the counter price.
+    async with with_tenant(db, tenant.id):
+        row = await db.get(Negotiation, negotiation.id)
+        assert row is not None
+        row.target_price = Decimal("51.25")
+        await db.flush()
+
+    after = await client.get(f"/approvals/{approval_id}", headers=admin)
+
+    assert after.json()["subject_summary"] == "Acme Supply, Widget, 50.000000 USD"
+    stored = await _approval_row(db, tenant, UUID(approval_id))
+    assert stored.subject_snapshot == {
+        "message_id": str(message.id),
+        "supplier_id": str(negotiation.supplier_id),
+        "canonical_item_id": str(negotiation.canonical_item_id),
+        "target_price": "50.000000",
+        "currency": "USD",
+    }
+
+
+async def test_migration_backfills_snapshot_from_the_message_ask(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    migration = importlib.import_module(
+        "app.migrations.versions.20261007_0633_approval_subject_snapshot"
+    )
+    tenant = await _tenant(db, "backfill-snapshot")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(db, negotiation, claims=_price_claims("52"))
+    approval_id = UUID((await _submit(client, negotiation, tenant, auth_headers)).json()["id"])
+    monkeypatch.setenv("ALLOW_UNSCOPED", "1")
+    # A pre-#633 row whose negotiation has since accepted a 51.25 counter.
+    await db.execute(
+        text("UPDATE approval SET subject_snapshot = '{}'::jsonb WHERE id = :id"),
+        {"id": approval_id},
+    )
+    await db.execute(
+        text("UPDATE negotiation SET target_price = 51.25 WHERE id = :id"), {"id": negotiation.id}
+    )
+
+    await db.execute(text(migration._BACKFILL))
+
+    snapshot = await db.scalar(
+        text("SELECT subject_snapshot FROM approval WHERE id = :id"), {"id": approval_id}
+    )
+    assert snapshot["target_price"] == "50.000000"
+    assert snapshot["currency"] == "USD"
+    assert snapshot["supplier_id"] == str(negotiation.supplier_id)
+
+
 COVERS = [
     "GET /me",
     "POST /approvals/{approval_id}/approve",

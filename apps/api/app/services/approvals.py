@@ -34,6 +34,9 @@ from app.services.policy import get_or_create_policy
 
 Decision = Literal["approve", "reject"]
 
+# Numeric(18, 6), the scale of ``Negotiation.target_price``.
+_PRICE_SCALE = Decimal("0.000001")
+
 _TIER_PERMISSION: dict[RiskTier, Permission] = {
     RiskTier.LOW: Permission.APPROVAL_DECIDE_MEDIUM,
     RiskTier.MEDIUM: Permission.APPROVAL_DECIDE_MEDIUM,
@@ -169,6 +172,19 @@ def _risk_assessment_json(assessment: risk_rules.RiskAssessment) -> dict[str, ob
     return {"tier": assessment.tier.value, "reasons": list(assessment.reasons)}
 
 
+def subject_snapshot(negotiation: Negotiation, message: NegotiationMessage) -> dict[str, object]:
+    """The terms an approval is requested for, frozen onto its row (#633)."""
+
+    price = negotiation.target_price
+    return {
+        "message_id": str(message.id),
+        "supplier_id": str(negotiation.supplier_id),
+        "canonical_item_id": str(negotiation.canonical_item_id),
+        "target_price": None if price is None else str(price.quantize(_PRICE_SCALE)),
+        "currency": negotiation.currency,
+    }
+
+
 def _routing_status(
     tier: risk_rules.RiskTier,
     policy: NegotiationPolicy,
@@ -223,6 +239,7 @@ async def request(session: AsyncSession, message: NegotiationMessage, actor: Pri
         reason="",
         policy_result=_policy_result_json(policy_result),
         risk_assessment=_risk_assessment_json(risk_assessment),
+        subject_snapshot=subject_snapshot(negotiation, message),
         status=status,
     )
     session.add(approval)
@@ -378,4 +395,4 @@ async def cancel_pending(session: AsyncSession, negotiation: Negotiation, actor:
         )
 
 
-__all__ = ["Decision", "allowed_actions", "cancel_pending", "decide", "request"]
+__all__ = ["Decision", "allowed_actions", "cancel_pending", "decide", "request", "subject_snapshot"]
