@@ -636,3 +636,7 @@ Refs: apps/api/app/rules/display.py, apps/api/app/schemas/base.py, apps/web/src/
 ## 2026-10-07 · Quote comparison picker and the trap ratio · #web #api #bug
 What: `/compare` with no parameters lists open RFQs and items with quotes instead of a red error. Each comparison row carries `naive_ratio` (baseline quoted price over the quoted number as written, whole number half-up, null when either is missing or zero or currencies differ), computed by `app/rules/compare.py:naive_ratio`; the raw-view trap note reads "looks 95x cheaper".
 Refs: #640, decision https://github.com/ledgercross-team/APRON/issues/640#issuecomment-6034489825, `apps/web/src/routes/compare.tsx`, `apps/web/src/components/compare/TrapNote.tsx`.
+
+## 2026-10-07 · fix(api): permission and role denials are never written to audit_log · #api #security
+What: Permission, role and pre-tenant denials and negotiation policy refusals write an auth.denied or negotiation.policy_refused audit row in their own transaction (NULL tenant where none exists), deduped per actor, route and minute; the four TODO(#168) markers are gone.
+Refs: issue #590, branch MIMohit/issue-590.

@@ -32,6 +32,7 @@ from app.services import autonomy, draft_claims, firewall
 from app.services import evidence as evidence_service
 from app.services import savings as savings_service
 from app.services.audit import audit, snapshot
+from app.services.denials import record_denial
 from app.services.negotiation_fsm import Event, transition
 from app.services.policy import get_or_create_policy
 
@@ -61,8 +62,30 @@ def _violations(result: policy_rules.PolicyResult) -> list[dict[str, object]]:
     )
 
 
-def _raise_policy_conflict(result: policy_rules.PolicyResult) -> None:
+async def _refuse_by_policy(  # noqa: PLR0913
+    session: AsyncSession,
+    actor: Principal,
+    *,
+    tenant_id: UUID,
+    entity_type: str,
+    entity_id: UUID,
+    result: policy_rules.PolicyResult,
+    proposed: dict[str, object],
+) -> None:
     first = result.violations[0]
+    await record_denial(
+        session,
+        action="negotiation.policy_refused",
+        tenant_id=tenant_id,
+        actor=actor,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        details={
+            "problem_type": first.code,
+            "violations": _violations(result),
+            **proposed,
+        },
+    )
     raise Conflict(
         first.detail,
         type=first.code,
@@ -150,7 +173,15 @@ async def create_from_opportunity(
         policy_rules.PolicyContext(),
     )
     if not result.ok:
-        _raise_policy_conflict(result)
+        await _refuse_by_policy(
+            session,
+            actor,
+            tenant_id=locked.tenant_id,
+            entity_type="opportunity",
+            entity_id=locked.id,
+            result=result,
+            proposed={"supplier_id": locked.supplier_id},
+        )
 
     baseline_price, reference_price = await _source_prices(session, locked)
     before_opportunity = snapshot(locked)
@@ -244,7 +275,15 @@ async def set_target(
         policy_rules.PolicyContext(walk_away_price=walk_away),
     )
     if not result.ok:
-        _raise_policy_conflict(result)
+        await _refuse_by_policy(
+            session,
+            actor,
+            tenant_id=locked.tenant_id,
+            entity_type="negotiation",
+            entity_id=locked.id,
+            result=result,
+            proposed={"target_price": target, "walk_away_price": walk_away},
+        )
 
     locked.target_price = target
     locked.walk_away_price = walk_away

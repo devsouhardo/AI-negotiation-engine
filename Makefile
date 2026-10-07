@@ -41,7 +41,7 @@ test:
 	@test -f infra/email-worker/package.json && $(MAKE) email-worker-test || echo "email-worker: skipped"
 
 test-api:
-	@cd apps/api && uv run pytest -q tests/unit tests/api tests/golden tests/security/test_retry_*.py -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
+	@cd apps/api && uv run pytest -q tests/unit tests/api tests/golden tests/security/test_retry_*.py tests/security/test_auth_denied_audit.py -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
 
 test-web:
 	@pnpm -C apps/web run test

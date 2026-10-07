@@ -55,22 +55,68 @@ def _role_from_claims(claims: Claims) -> Role:
     raise TokenVerificationError("JWT organization role is invalid")
 
 
-async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal:
+async def _deny(
+    session: AsyncSession,
+    claims: Claims,
+    route: str | None,
+    problem: Forbidden,
+) -> Forbidden:
+    from app.services.denials import record_denial  # noqa: PLC0415 -- denials imports this module
+
+    await record_denial(
+        session,
+        action="auth.denied",
+        tenant_id=None,
+        actor=None,
+        entity_type="tenant",
+        entity_id=None,
+        details={
+            "auth_org_id": claims.org_id,
+            "auth_user_id": claims.sub,
+            "route": route,
+            "problem_type": problem.type,
+            "org_role": claims.org_role,
+        },
+        dedupe_key=(
+            "auth.denied",
+            claims.sub,
+            claims.org_id or "",
+            route or "",
+            problem.type,
+        ),
+    )
+    return problem
+
+
+async def _resolve_principal(
+    session: AsyncSession,
+    claims: Claims,
+    *,
+    route: str | None = None,
+) -> Principal:
     if claims.org_id is None:
-        # TODO(#168): audit auth.denied via audit_log write helper once it exists
-        raise Forbidden(
-            "The token has no active organization",
-            type="no_organization",
-            title="Organization required",
+        raise await _deny(
+            session,
+            claims,
+            route,
+            Forbidden(
+                "The token has no active organization",
+                type="no_organization",
+                title="Organization required",
+            ),
         )
     role = _role_from_claims(claims)
     tenant = await session.scalar(select(Tenant).where(Tenant.auth_org_id == claims.org_id))
     if tenant is None:
-        # TODO(#168): audit auth.denied via audit_log write helper once it exists
-        raise Forbidden(
-            "The organization is not provisioned",
-            type="tenant_not_provisioned",
-            title="Tenant not provisioned",
+        raise await _deny(
+            session,
+            claims,
+            route,
+            Forbidden(
+                "The organization is not provisioned",
+                type="tenant_not_provisioned",
+                title="Tenant not provisioned",
+            ),
         )
     # Captured once as plain values: a race's rollback() expires every ORM
     # object in the session, and a later synchronous attribute read (tenant.id)
@@ -185,13 +231,16 @@ async def verified_claims(
 
 
 async def current_principal(
+    request: Request,
     claims: Annotated[Claims, Depends(verified_claims)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> Principal:
     """Authenticate the request and resolve its local tenant membership."""
 
+    from app.services.denials import route_of  # noqa: PLC0415 -- denials imports this module
+
     try:
-        return await _resolve_principal(session, claims)
+        return await _resolve_principal(session, claims, route=route_of(request))
     except TokenVerificationError as exc:
         raise _unauthenticated() from exc
 
