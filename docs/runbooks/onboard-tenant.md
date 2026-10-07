@@ -216,12 +216,12 @@ From the setup screen, use Better Auth's organization invitation flow for each
 approved address. Assign `admin` only to people who need to edit settings,
 approve high-risk actions or change supplier citation controls. Assign
 `member` to buyers. Verify the membership list shows the expected role before
-sharing the web URL. Invitation email delivery requires the auth service's
-`RESEND_API_KEY`; if mail is not configured, follow the auth-service outbox
-procedure only in local or staging and never expose its links in a ticket.
-The invite call returns 200 with a `pending` invitation even when the mail
-fails (#577), so confirm with each invitee that the mail arrived; if it did
-not, look for `Failed to run background task` in the auth service log.
+sharing the web URL. Invitation email delivery requires the auth service's `RESEND_API_KEY`;
+outside production, mail is sent only with `AUTH_SEND_MAIL=true`, otherwise
+follow the auth-service outbox procedure only in local or staging and never
+expose its links in a ticket. The invite call returns 502 `EMAIL_SEND_FAILED`
+when the mail fails (#580). The pending invitation is still written; retry
+with invite-member `resend: true` after fixing `RESEND_API_KEY`/`AUTH_FROM`.
 
 ## 6. Complete the first import
 

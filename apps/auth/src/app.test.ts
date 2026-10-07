@@ -14,6 +14,8 @@ process.env.WEB_BASE_URL ??= "http://localhost:5173"
 process.env.APP_BASE_URL ??= "http://localhost:8000"
 process.env.AUTH_DATABASE_URL ??= "postgresql://x@localhost/x"
 process.env.RESEND_API_KEY = "re_test"
+// Opt in to sending outside production so the 502 path below goes through the (mocked) Resend client.
+process.env.AUTH_SEND_MAIL = "true"
 
 const { createApp } = await import("./app.js")
 const { sendMail } = await import("./email.js")

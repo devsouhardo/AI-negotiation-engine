@@ -16,7 +16,9 @@ export function lastMail(to: string, kind: MailKind): Mail | undefined {
   return outbox.find((m) => m.to === to && m.kind === kind)
 }
 
-const resend = env.resendApiKey ? new Resend(env.resendApiKey) : null
+// Production always sends; elsewhere only with AUTH_SEND_MAIL=true, so a real key paired with a local sender
+// (apron@localhost) does not fail every local sign-up. The outbox below covers local and CI.
+const resend = env.resendApiKey && (env.isProduction || env.sendMail) ? new Resend(env.resendApiKey) : null
 if (!resend && env.isProduction) {
   console.warn("RESEND_API_KEY is empty: verification, reset and invitation mails will fail until it is set")
 }

@@ -588,3 +588,6 @@ Refs: apps/api/app/rules/normalize.py, apps/api/app/jobs/classify_reply.py, clas
 ## 2026-10-07 · Approvals keep the price that was approved · #api #bug
 What: Each approval row stores the terms it was requested for (`subject_snapshot`: price, currency, supplier, item, message) and the queue summary renders from it, so accepting a 4.62 counter no longer rewrites an Approved 4.55 row. Migration 0633 backfills existing rows from the ask their message recorded.
 Refs: apps/api/app/services/approvals.py, apps/api/app/routers/approvals.py, apps/api/app/migrations/versions/20261007_0633_approval_subject_snapshot.py, apps/api/app/seed/harbor_fresh.py, #633.
+## 2026-10-07 · fix(auth): every local sign-up and invite answers 502 because doppler dev pairs a real resend key with auth_from=apron@localhost · #auth #infra
+What: Outside production the auth service now sends through Resend only with AUTH_SEND_MAIL=true, so local sign-up, resend and invites succeed with the outbox; onboard-tenant runbook corrected for the 502 invite behaviour.
+Refs: issue #670, branch MIMohit/issue-670.
