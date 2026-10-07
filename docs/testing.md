@@ -34,7 +34,7 @@ Tests are written before implementation. Every issue names its test files and ca
 
 Outside CI, every git checkout tests against its own database, `apron_test_<checkout dir>` (e.g. `apron_test_t3_7bc03040`), and its own probe roles (`rls_probe_<checkout>`). `tests/conftest.py` rewrites any `DATABASE_URL*` that names the shared `apron` or `apron_test` database, creates the database on first use, and pgbouncer's `*` entry pools it. So parallel worktrees on different migration heads never upgrade, downgrade or truncate each other's schema. Nothing to set: run `doppler run -- make test` as usual. `APRON_TEST_SHARED_DB=1` opts out; an explicit other database name is left alone. Drop a stale one with `docker exec infra-postgres-1 dropdb -U apron apron_test_<checkout>`.
 
-Still shared on one machine: the dev database `apron` that `make dev`, `scripts/check_rls.py` and the seed use, and the compose containers themselves (#594). When agents run in parallel, do not run `make dev` from a worktree (it recreates the shared containers with that worktree's mounts); `/verify` and `make e2e` go to a crabbox box.
+The dev stack is per checkout too: in a linked worktree `make dev`, `make migrate` and `make seed` use that worktree's own compose project and ports (`scripts/dev-local.sh`, #594). Still shared on one machine: the main checkout's dev database `apron`, which `scripts/check_rls.py` reads, and the app ports (8000, 3001, 5173), so one checkout serves the app at a time; parallel `/verify` and `make e2e` go to a crabbox box.
 
 ## Commands
 

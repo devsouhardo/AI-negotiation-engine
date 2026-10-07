@@ -617,7 +617,7 @@ What: Compose `--wait` now covers only postgres, pgbouncer and minio and the one
 Refs: scripts/dev-local.sh, Makefile, setup.sh, README.md, .claude/skills/dev-local/SKILL.md, loops/dogfood/README.md, #592.
 
 ## 2026-10-07 · One dev stack per worktree · #infra
-What: `scripts/dev-local.sh` gives each linked git worktree its own compose project, infra ports and `DATABASE_URL*`/`STORAGE_ENDPOINT` via a new `run` wrapper that the database make targets use, so parallel worktrees no longer recreate or migrate the shared `infra` postgres; the main checkout is unchanged.
+What: `scripts/dev-local.sh` gives each linked git worktree its own compose project, infra ports and `DATABASE_URL*`/`STORAGE_ENDPOINT` via a new `run` wrapper that `make migrate`, `migration` and `seed` use (tests keep #690's per-checkout database), so parallel worktrees no longer recreate or migrate the shared `infra` postgres; the main checkout is unchanged.
 Refs: scripts/dev-local.sh, infra/docker-compose.yml, Makefile, .claude/skills/dev-local/SKILL.md, docs/ENGINEERING.md, signals/parallel-worktrees-share-dev-postgres.md, #594.
 
 ## 2026-10-07 · pgbouncer log volume and container log rotation · #infra #ops

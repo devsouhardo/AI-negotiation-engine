@@ -9,7 +9,7 @@
 #   scripts/dev-local.sh attach
 #   scripts/dev-local.sh migrate       # alembic upgrade head (one-shot, not part of up)
 #   scripts/dev-local.sh seed          # Harbor Fresh Foods dataset (one-shot)
-#   scripts/dev-local.sh run <cmd...>  # cmd against this checkout's infra (make wraps every DB target in it)
+#   scripts/dev-local.sh run <cmd...>  # cmd against this checkout's infra (make wraps migrate, migration and seed in it)
 #   scripts/dev-local.sh compose <args...>  # docker compose on this checkout's project, e.g. `compose logs -f`
 # Secrets come from Doppler: run as `doppler run -- make dev` (same as `doppler run -- scripts/dev-local.sh up`).
 # Per checkout (#594): the main checkout keeps compose project `infra`, tmux session `apron` and ports

@@ -2,8 +2,9 @@
 
 .PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth check-email-worker fmt lint api-install api-types web-install install email-worker-test email-worker-deploy check-integrations
 
-# Every target that touches the database runs through this, so a linked worktree uses its own compose
+# Targets that write the dev database run through this, so a linked worktree uses its own compose
 # project and ports (scripts/dev-local.sh, #594); in the main checkout and CI it just runs the command.
+# Tests need no wrapper: tests/conftest.py gives each checkout its own test database (#690).
 RUN := $(CURDIR)/scripts/dev-local.sh run
 
 # Compose infra, then api, worker, auth and web in this checkout's tmux session. Run under `doppler run --`.
@@ -30,7 +31,7 @@ test:
 	@test -f infra/email-worker/package.json && $(MAKE) email-worker-test || echo "email-worker: skipped"
 
 test-api:
-	@cd apps/api && $(RUN) uv run pytest -q tests/unit tests/api tests/golden tests/security/test_retry_*.py -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
+	@cd apps/api && uv run pytest -q tests/unit tests/api tests/golden tests/security/test_retry_*.py -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
 
 test-web:
 	@pnpm -C apps/web run test
@@ -74,7 +75,7 @@ check:
 	@$(MAKE) check-web
 	@$(MAKE) check-auth
 	@$(MAKE) check-email-worker
-	@cd apps/api && $(RUN) uv run python ../../scripts/check_rls.py
+	@cd apps/api && uv run python ../../scripts/check_rls.py
 	@cd apps/api && uv run python scripts/check_ai_imports.py
 	@$(MAKE) lint
 
