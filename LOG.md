@@ -597,3 +597,6 @@ Refs: issue #653, branch MIMohit/issue-653.
 ## 2026-10-07 · fix(web): the not-found page renders the app shell twice · #web
 What: The not-found page renders only its message inside the existing shell (one nav, one header, one main), sets the title to Page not found · APRON and links back to the Overview.
 Refs: issue #599, branch MIMohit/issue-599.
+## 2026-10-07 · fix(web): the sidebar shows no current page, reloads the app on every click and has no skip link · #web #accessibility
+What: Sidebar uses router links with aria-current and an active style, adds a skip link and heading focus after navigation; org and user menus close on Escape, outside click and choice, and mark the active org.
+Refs: issue #618, branch MIMohit/issue-618.

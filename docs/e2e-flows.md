@@ -28,7 +28,7 @@ Every user flow the product has, who performs it, the preconditions, the steps, 
 | API floor | buyer, admin, anonymous | `apps/api/tests/contract/` (schemathesis, job `contract`) | Every OpenAPI operation: allowed 2xx, typed 4xx problem details, malformed 422, never 5xx | 011, 144, 292 |
 | Route catalog | buyer, admin | `specs/routes.spec.ts` | Every route in `routes.json` renders and every primary navigation link is listed; an unknown path renders the not-found page inside one shell | 145 |
 | Route sweep | buyer, admin | `flows/routes.spec.ts` | Reads `apps/web/src/routeTree.gen.ts`; every static and dynamic route renders with seeded ids, with no console error, response status 400 or above, or empty `<main>`; a buyer's admin-only 403 must render its access message. | 293 |
-| Polish sweep | buyer, admin | `specs/polish.spec.ts` | Accessibility (axe A and AA), overflow at phone width, labels, focus ring, title, true black, no em dashes, error and loading states | 145 |
+| Polish sweep | buyer, admin | `specs/polish.spec.ts` | Accessibility (axe A and AA), overflow at phone width, labels, focus ring, title, true black, no em dashes, error and loading states, skip link first in tab order, sidebar navigation in place with the current page marked | 145, 618 |
 | Edge cases | all | `flows/edge-cases.spec.ts` | Empty, not-found, filters, validation, formatting, double submit, refresh, back, expired token, role change, uploads (type, size, duplicate, scanned, encrypted, pages), email limits, concurrency, rate limit, offline, timezone and currency | per screen issue |
 | Full journey | buyer, admin, supplier (via email) | `flows/journey.spec.ts` | Import to realized savings with the mock's numbers | 143 |
 
