@@ -44,6 +44,7 @@ from app.rules.compare import (
     can_compare,
 )
 from app.rules.confidence import Confidence, assess
+from app.rules.savings import identified
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 from app.schemas.compare import (
     CompareAssumption,
@@ -61,13 +62,6 @@ from app.services import baseline as baseline_service
 _PCT_PLACES = Decimal("0.1")
 _HUNDRED = Decimal("100")
 _TRAILING_MONTHS_DAYS = 365
-# Landed price is stored to the rules module's full six-place precision, but
-# the screen shows and compares "price per unit" at three decimals -- the
-# mock's own baseline (0.520) and quoted landed prices (0.480, 0.488, 0.470)
-# are always three places, and rounding here (not re-deriving the price) is
-# what makes a repeating-decimal quote like 0.55/1.20 + 30/1000 read as the
-# mock's 0.488 instead of the unrounded 0.488333.
-_UNIT_PRICE_PLACES = Decimal("0.001")
 
 _INPUT_LABELS: tuple[tuple[str, BlockReason | None], ...] = (
     ("tax", BlockReason.TAX_UNRESOLVED),
@@ -331,7 +325,9 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
     normalized_view: CompareNormalized | None = None
     delta_pct: Decimal | None = None
     if row.normalized_unit_price is not None:
-        landed = row.normalized_unit_price.quantize(_UNIT_PRICE_PLACES, rounding=ROUND_HALF_EVEN)
+        # Stored precision, unrounded: the saving multiplies this exact figure
+        # and display rounding is the screen's job (#632, #620).
+        landed = row.normalized_unit_price
         normalized_view = CompareNormalized(
             unit_price_ex_tax=None,
             freight_per_unit=None,
@@ -401,6 +397,16 @@ def _best(
     if not cheaper:
         return None
     return min(cheaper, key=lambda row: row.normalized.landed_unit_price)  # type: ignore[union-attr]
+
+
+def _savings_per_year(
+    best: CompareRow | None, baseline_price: Decimal, annual_volume: Decimal, currency: str
+) -> Decimal | None:
+    """The best row's saving, by the same rule the opportunity uses (#632)."""
+
+    if best is None or best.normalized is None:
+        return None
+    return identified(baseline_price, best.normalized.landed_unit_price, annual_volume, currency)
 
 
 def _input_value(  # noqa: PLR0911 -- one branch per input row
@@ -547,10 +553,7 @@ async def compare(
         if best is None and _candidates(rows, observation.supplier_id)
         else None
     )
-    savings_per_year: Decimal | None = None
-    if best is not None and best.normalized is not None:
-        # TODO(#240): replace with calc_savings once that service exists.
-        savings_per_year = (baseline_price - best.normalized.landed_unit_price) * annual_volume
+    savings_per_year = _savings_per_year(best, baseline_price, annual_volume, base_ccy)
 
     return Comparison(
         baseline=CompareBaseline(

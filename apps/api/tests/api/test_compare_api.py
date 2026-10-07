@@ -159,8 +159,8 @@ async def test_seed_rfq_2031_rows_match_mock(
 
     meridian = _row_by_supplier(rows, "Meridian Supplies")
     assert meridian["status"] == "comparable"
-    assert _landed(meridian) == Decimal("0.488")
-    assert Decimal(str(meridian["delta_pct"])) == Decimal("-6.2")
+    assert _landed(meridian) == Decimal("0.488333")
+    assert Decimal(str(meridian["delta_pct"])) == Decimal("-6.1")  # -6.09 at full precision
 
     crestline = _row_by_supplier(rows, "Crestline Distribution")
     assert crestline["status"] == "blocked"
@@ -175,7 +175,9 @@ async def test_seed_rfq_2031_rows_match_mock(
 
     best = cast("dict[str, object]", body["best"])
     assert cast("dict[str, object]", best["supplier"])["name"] == "Meridian Supplies"
-    assert Decimal(str(best["delta_pct"])) == Decimal("-6.2")
+    assert Decimal(str(best["delta_pct"])) == Decimal("-6.1")
+    # Full precision, rounded once: the same figure OPP-201 shows (#632).
+    assert Decimal(str(body["savings_per_year"])) == Decimal("3800.04")
 
 
 @pytest.mark.gate
@@ -202,7 +204,7 @@ async def test_naive_numbers_show_trap(
     meridian = _row_by_supplier(rows, "Meridian Supplies")
     assert Decimal(str(meridian["naive_number"])) == Decimal("0.55")
     assert Decimal(str(meridian["naive_saving"])) == Decimal("47450")
-    assert _landed(meridian) == Decimal("0.488")
+    assert _landed(meridian) == Decimal("0.488333")
 
 
 @pytest.mark.asyncio

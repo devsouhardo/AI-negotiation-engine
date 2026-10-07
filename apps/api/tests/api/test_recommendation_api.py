@@ -177,7 +177,7 @@ async def test_seed_gloves_recommends_crestline_after_pack_confirm_else_meridian
     body = before.json()
     assert body["status"] == "recommended"
     assert _supplier_name(body["supplier"]) == "Meridian Supplies"
-    assert Decimal(str(body["landed_unit_price"])) == Decimal("0.488")
+    assert Decimal(str(body["landed_unit_price"])) == Decimal("0.488333")
     reasons = _reasons(body)
     assert reasons["Meridian Supplies"] == "lowest_landed"
     # Pack unresolved and tier incompatible: never ranked, always explained.

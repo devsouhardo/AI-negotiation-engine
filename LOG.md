@@ -556,3 +556,7 @@ Refs: loops/sou-hardo-fleet/README.md (new).
 ## 2026-10-07 · Each checkout tests against its own database · #api #testing #ops
 What: Outside CI, `tests/conftest.py` sends every `DATABASE_URL*` that names `apron` or `apron_test` to `apron_test_<checkout>` (created on first use), probe roles get the checkout suffix, the security suite stops migrating the dev database, and pgbouncer passes any database name through; `apps/api/report.xml` is untracked and ignored.
 Refs: apps/api/tests/conftest.py, apps/api/tests/security/conftest.py, apps/api/tests/rls/probe.py, infra/pgbouncer/pgbouncer.ini, docs/testing.md, signals/parallel-worktrees-share-dev-postgres.md.
+
+## 2026-10-07 · Comparison and opportunity report one saving · #api #bug
+What: `/compare` no longer rounds the landed price to three places before multiplying; its saving comes from `rules.savings.identified` at stored precision, rounded once to the minor unit, the same rule the opportunity uses. Meridian on RFQ-2031 reads 0.488333, -6.1% and 3,800.04 on both paths; display rounding stays with #620.
+Refs: apps/api/app/services/comparison.py, apps/api/tests/unit/test_savings.py, apps/api/tests/api/test_compare_api.py, #632.
