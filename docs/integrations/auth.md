@@ -8,13 +8,15 @@
 | --- | --- |
 | Better Auth config (plugins `organization`, `jwt`) | `apps/auth/src/auth.ts` |
 | JWT claim shape shared with the API | `apps/auth/src/claims.ts` |
-| HTTP surface: `/healthz`, `/api/auth/*`, local-only `/api/auth/testing/*` | `apps/auth/src/app.ts`, `server.ts` |
+| HTTP surface: `/healthz`, `/api/auth/*`, local-only `/api/auth/testing/*` | `apps/auth/src/app.ts`, `ids.ts`, `server.ts` |
 | Mail through Resend, plus the local outbox | `apps/auth/src/email.ts` |
 | Migrations (idempotent, run before the server starts and by `pnpm migrate`) | `apps/auth/src/migrate.ts` |
 | e2e accounts and organizations | `apps/auth/scripts/seed.ts`, run by `make seed` |
 | Image and compose | `infra/auth.Dockerfile`, `infra/dokploy/web.compose.yml` (service `auth` behind Traefik `PathPrefix(/api/auth)`) |
 
 Same origin: production serves it at `https://apron.tuiber.com/api/auth`; locally Vite proxies `/api/auth` to port 3001. First-party cookies, no CORS.
+
+Organization routes (`/api/auth/organization/*`) reject a non-UUID `organizationId`, `memberId`, `invitationId`, `teamId`, `userId`, a non-email `memberIdOrEmail` (and `id` on `get-invitation`) with 400 `INVALID_ID` before Better Auth sees them: ids are Postgres `uuid` and Better Auth forwards them unvalidated (#656).
 
 ## Claims the API relies on
 

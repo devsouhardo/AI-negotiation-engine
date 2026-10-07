@@ -10,6 +10,8 @@ export const Route = createFileRoute("/accept-invitation")({
   component: AcceptInvitation,
 });
 
+const INVALID_LINK = "This invitation link is not valid.";
+
 export function AcceptInvitation() {
   const navigate = useNavigate();
   const { id } = Route.useSearch();
@@ -27,9 +29,13 @@ export function AcceptInvitation() {
         invitationId: id,
       });
       if (response.error) {
-        setError(
-          authErrorMessage(response.error, "Unable to accept invitation"),
-        );
+        if ("code" in response.error && response.error.code === "INVALID_ID") {
+          setError(INVALID_LINK);
+        } else {
+          setError(
+            authErrorMessage(response.error, "Unable to accept invitation"),
+          );
+        }
       } else {
         // Accepting writes the active organization to the session row but not to the
         // session cookie the auth service caches for 5 minutes; without this the app
