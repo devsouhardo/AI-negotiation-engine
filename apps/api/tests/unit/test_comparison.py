@@ -32,6 +32,7 @@ def _row(landed: str) -> CompareRow:
         normalized=CompareNormalized(
             unit_price_ex_tax=None,
             freight_per_unit=None,
+            discount_per_unit=None,
             landed_unit_price=price,
             currency="USD",
             fx_rate=None,

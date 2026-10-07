@@ -576,3 +576,7 @@ Refs: #629, `apps/web/src/routes/compare.tsx`, `apps/web/src/routes/compare.test
 ## 2026-10-07 · Closing a negotiation cancels its pending approvals · #api #bug
 What: `close` (won or lost) marks the negotiation's pending approvals `cancelled` with an `approval.cancelled` audit row, so they leave the queue and the digest; approve and reject on a closed negotiation return 409 `negotiation_closed`; migration 0647 adds the status and cancels rows already stranded. The approvals screen shows and filters "Cancelled".
 Refs: apps/api/app/services/approvals.py, apps/api/app/services/negotiations.py, apps/api/app/migrations/versions/20261007_0647_cancel_approvals_on_close.py, apps/web/src/components/approvals/ApprovalsTable.tsx, #647.
+
+## 2026-10-07 · Comparison returns the landed price breakdown · #api #bug
+What: Migration `0639_quote_line_breakdown` adds `unit_price_ex_tax`, `freight_per_unit` and `discount_per_unit` to `quote_line`; `normalize_row` stores the normalizer's values and `/compare` returns them for each row with a landed price, so Meridian reads 0.458333 ex tax and +0.030 freight. Lines normalized before the migration stay null until they are normalized again.
+Refs: apps/api/app/migrations/versions/20261007_0639_quote_line_breakdown.py (new), apps/api/app/services/normalization.py, apps/api/app/services/comparison.py, apps/api/app/schemas/compare.py, #639.

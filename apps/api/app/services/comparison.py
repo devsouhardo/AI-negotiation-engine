@@ -108,9 +108,8 @@ def _reconstruct_normalized(row: QuoteLine) -> NormalizedPrice | Unresolved:
     """Rebuild the shape ``can_compare`` needs from what is stored on the row.
 
     Only ``landed_unit_price`` and ``assumptions`` are read by the rules this
-    feeds. The other ``NormalizedPrice`` fields are not persisted per line
-    today (see ``CompareNormalized``), so they are filled with placeholders
-    that never leave this function.
+    feeds, so the other ``NormalizedPrice`` fields are filled with
+    placeholders that never leave this function.
     """
 
     if (
@@ -329,8 +328,9 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
         # and display rounding is the screen's job (#632, #620).
         landed = row.normalized_unit_price
         normalized_view = CompareNormalized(
-            unit_price_ex_tax=None,
-            freight_per_unit=None,
+            unit_price_ex_tax=row.unit_price_ex_tax,
+            freight_per_unit=row.freight_per_unit,
+            discount_per_unit=row.discount_per_unit,
             landed_unit_price=landed,
             currency=base_ccy,
             fx_rate=row.fx_rate,

@@ -209,6 +209,40 @@ async def test_naive_numbers_show_trap(
 
 
 @pytest.mark.asyncio
+async def test_row_returns_ex_tax_and_freight(
+    client: httpx.AsyncClient,
+    seeded_tenant: tuple[AsyncSession, Tenant],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The landed price's breakdown is returned, not "not available" (#639)."""
+
+    session, tenant = seeded_tenant
+    rfq_id = await _rfq_id(session, tenant.id)
+
+    response = await client.get(
+        "/compare", params={"rfq_id": str(rfq_id)}, headers=_headers(tenant, auth_headers)
+    )
+
+    assert response.status_code == 200
+    rows = cast("list[dict[str, object]]", response.json()["rows"])
+
+    # Meridian quotes 0.55 incl 20% tax plus 30 freight per 1,000: 0.458 ex tax, +0.030.
+    meridian = cast("dict[str, object]", _row_by_supplier(rows, "Meridian Supplies")["normalized"])
+    assert Decimal(str(meridian["unit_price_ex_tax"])) == Decimal("0.458333")
+    assert Decimal(str(meridian["freight_per_unit"])) == Decimal("0.030")
+    assert Decimal(str(meridian["discount_per_unit"])) == Decimal("0")
+    assert (
+        Decimal(str(meridian["unit_price_ex_tax"]))
+        + Decimal(str(meridian["freight_per_unit"]))
+        - Decimal(str(meridian["discount_per_unit"]))
+    ) == Decimal(str(meridian["landed_unit_price"]))
+
+    # A blocked row has no stored breakdown to show.
+    crestline = _row_by_supplier(rows, "Crestline Distribution")
+    assert crestline["normalized"] is None
+
+
+@pytest.mark.asyncio
 async def test_after_pack_confirm_crestline_best_at_0_470(
     client: httpx.AsyncClient,
     seeded_tenant: tuple[AsyncSession, Tenant],

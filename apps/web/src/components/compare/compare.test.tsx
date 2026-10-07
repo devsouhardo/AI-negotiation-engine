@@ -60,6 +60,7 @@ function row(
         ? {
             unit_price_ex_tax: "0.480",
             freight_per_unit: "0.000",
+            discount_per_unit: null,
             landed_unit_price: "0.480",
             currency: "USD",
             fx_rate: "1",
@@ -83,6 +84,7 @@ const apex = row({
   normalized: {
     unit_price_ex_tax: "0.480",
     freight_per_unit: "0.000",
+    discount_per_unit: null,
     landed_unit_price: "0.480",
     currency: "USD",
     fx_rate: "1",
@@ -99,6 +101,7 @@ const meridian = row({
   normalized: {
     unit_price_ex_tax: null,
     freight_per_unit: null,
+    discount_per_unit: null,
     landed_unit_price: "0.488",
     currency: "USD",
     fx_rate: "1",
