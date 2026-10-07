@@ -600,3 +600,6 @@ Refs: issue #599, branch MIMohit/issue-599.
 ## 2026-10-07 · fix(web): the sidebar shows no current page, reloads the app on every click and has no skip link · #web #accessibility
 What: Sidebar uses router links with aria-current and an active style, adds a skip link and heading focus after navigation; org and user menus close on Escape, outside click and choice, and mark the active org.
 Refs: issue #618, branch MIMohit/issue-618.
+## 2026-10-07 · fix(auth): organization endpoints return 500 for a malformed id instead of 400 · #auth #security
+What: Organization endpoints reject non-UUID id fields with 400 INVALID_ID before they reach the adapter, and the accept-invitation screen says the link is not valid.
+Refs: issue #656, branch MIMohit/issue-656.
