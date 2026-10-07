@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatSavings } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 import { ConfidenceBadge } from "./ConfidenceBadge";
 
@@ -40,7 +40,7 @@ export function OpportunityTable({
               opportunity.confidence === "unverified" ||
               opportunity.identified_savings === null
                 ? null
-                : formatSavings(opportunity.identified_savings);
+                : formatMoney(opportunity.identified_savings);
             return (
               <tr
                 key={opportunity.id}

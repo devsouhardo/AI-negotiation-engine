@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from app.models.price_observation import NormalizationStatus, SourceType
+from app.schemas.base import DisplayPrice
 
 
 class PriceHistorySupplier(BaseModel):
@@ -55,7 +56,7 @@ class PriceHistoryObservation(BaseModel):
     tax_included: bool | None
     incoterm: str | None
     site: PriceHistorySite | None
-    normalized_unit_price: Decimal | None
+    normalized_unit_price: DisplayPrice | None
     normalization_status: NormalizationStatus
     confidence: None = None
     unresolved_reasons: list[str]
@@ -65,8 +66,8 @@ class PriceHistoryMonth(BaseModel):
     """One SQL-computed calendar-month price summary."""
 
     month: date
-    min: Decimal
-    median: Decimal
+    min: DisplayPrice
+    median: DisplayPrice
     count: int
 
 

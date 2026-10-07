@@ -787,7 +787,7 @@ async def test_summary_keeps_approved_price_after_counter_accept(
     approval_id = submitted.json()["id"]
     admin = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
     approved = await client.post(f"/approvals/{approval_id}/approve", headers=admin)
-    assert approved.json()["subject_summary"] == "Acme Supply, Widget, 50.000000 USD"
+    assert approved.json()["subject_summary"] == "Acme Supply, Widget, 50.000 USD"
     # accept_counter overwrites the live target with the counter price.
     async with with_tenant(db, tenant.id):
         row = await db.get(Negotiation, negotiation.id)
@@ -797,7 +797,7 @@ async def test_summary_keeps_approved_price_after_counter_accept(
 
     after = await client.get(f"/approvals/{approval_id}", headers=admin)
 
-    assert after.json()["subject_summary"] == "Acme Supply, Widget, 50.000000 USD"
+    assert after.json()["subject_summary"] == "Acme Supply, Widget, 50.000 USD"
     stored = await _approval_row(db, tenant, UUID(approval_id))
     assert stored.subject_snapshot == {
         "message_id": str(message.id),

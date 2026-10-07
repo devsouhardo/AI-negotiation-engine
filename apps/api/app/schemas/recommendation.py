@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.schemas.base import DisplayPrice
 from app.schemas.compare import CompareSupplier
 
 RecommendationStatusOut = Literal["recommended", "insufficient_data", "blocked"]
@@ -43,7 +44,7 @@ class RecommendationCandidate(BaseModel):
 
     supplier: CompareSupplier
     incumbent: bool
-    landed_unit_price: Decimal | None
+    landed_unit_price: DisplayPrice | None
     confidence: str | None
     score: Decimal | None
     score_components: dict[str, int | None]
@@ -56,7 +57,7 @@ class ItemRecommendation(BaseModel):
     canonical_item_id: UUID
     status: RecommendationStatusOut
     supplier: CompareSupplier | None
-    landed_unit_price: Decimal | None
+    landed_unit_price: DisplayPrice | None
     currency: str
     reasons: list[RecommendationReason]
     alternatives: list[RecommendationCandidate]

@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, PlainSerializer, field_validator
+
+from app.rules.display import price_value
 
 
 class NulFreeModel(BaseModel):
@@ -51,8 +53,16 @@ Numeric18_8 = Annotated[Decimal, Field(max_digits=18, decimal_places=8)]
 Numeric7_4 = Annotated[Decimal, Field(max_digits=7, decimal_places=4)]
 Numeric5_2 = Annotated[Decimal, Field(max_digits=5, decimal_places=2)]
 
+# A computed unit price (landed, reference, floor) as the screen shows it: rounded
+# to the display price scale only when it carries more places (#620). Prices a
+# person typed or a supplier quoted keep plain Decimal so edits round-trip exactly.
+DisplayPrice = Annotated[
+    Decimal, PlainSerializer(lambda v: str(price_value(v)), return_type=str, when_used="json")
+]
+
 
 __all__ = [
+    "DisplayPrice",
     "NulFreeModel",
     "Numeric5_2",
     "Numeric7_4",

@@ -8,7 +8,7 @@ import { CompareTable } from "@/components/compare/CompareTable";
 import { InputsTable } from "@/components/compare/InputsTable";
 import { TrapNote } from "@/components/compare/TrapNote";
 import { apiClient } from "@/lib/apiClient";
-import { formatPrice, formatQuantity } from "@/lib/format";
+import { formatPrice, formatNumber } from "@/lib/format";
 
 type Comparison = components["schemas"]["Comparison"];
 type CanonicalItem = components["schemas"]["CanonicalItemOut"];
@@ -192,7 +192,7 @@ export function ComparePage(): ReactElement {
               </span>
             );
           }
-          const label = `ItemPack: 1 ${pack.pack_name} = ${formatQuantity(pack.units_per_pack)} ${baseUnit} (confirm)`;
+          const label = `ItemPack: 1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${baseUnit} (confirm)`;
           const ticked =
             pack.confirmed ||
             (confirmMutation.variables === pack.id && !confirmMutation.isError);

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { formatNumber } from "@/lib/format";
 
 type NegotiationPolicySummary = components["schemas"]["NegotiationPolicySummary"];
 type ApprovalOut = components["schemas"]["ApprovalOut"];
@@ -36,7 +37,7 @@ export function PolicyLine({
   return (
     <p data-testid="policy-line" className="text-xs text-mut">
       Policy: max concession{" "}
-      <span className="text-fg">≤ {policySummary.max_concession_pct}%</span>
+      <span className="text-fg">≤ {formatNumber(policySummary.max_concession_pct)}%</span>
       {" · "}terms{" "}
       <span className="text-fg">≤ Net {policySummary.payment_terms_max_days}</span>
       {" · "}supplier score{" "}

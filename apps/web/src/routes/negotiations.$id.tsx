@@ -15,6 +15,7 @@ import { Stepper } from "@/components/negotiation/Stepper";
 import { DecisionButtons } from "@/components/approvals/DecisionButtons";
 import { apiClient } from "@/lib/apiClient";
 import { useRole } from "@/lib/auth";
+import { formatPrice } from "@/lib/format";
 import {
   isNegotiationState,
   negotiationActions,
@@ -506,9 +507,9 @@ export function NegotiationWorkspacePage(): ReactElement {
         {state === "INITIATED" ? (
           <div>
             <p className="text-xs text-mut">
-              Baseline {negotiation.baseline_price ?? "not available"},
-              reference {negotiation.reference_price ?? "not available"}, policy
-              floor {negotiation.policy_floor ?? "not available"}{" "}
+              Baseline {formatPrice(negotiation.baseline_price)},
+              reference {formatPrice(negotiation.reference_price)}, policy
+              floor {formatPrice(negotiation.policy_floor)}{" "}
               {negotiation.currency}.
             </p>
             <TargetForm
@@ -526,17 +527,15 @@ export function NegotiationWorkspacePage(): ReactElement {
             <dl className="grid grid-cols-2 gap-4 border border-line p-3 text-xs sm:grid-cols-4">
               <div>
                 <dt className="text-mut">Target</dt>
-                <dd className="mt-1">{negotiation.target_price}</dd>
+                <dd className="mt-1">{formatPrice(negotiation.target_price)}</dd>
               </div>
               <div>
                 <dt className="text-mut">Walk-away</dt>
-                <dd className="mt-1">{negotiation.walk_away_price}</dd>
+                <dd className="mt-1">{formatPrice(negotiation.walk_away_price)}</dd>
               </div>
               <div>
                 <dt className="text-mut">Policy floor</dt>
-                <dd className="mt-1">
-                  {negotiation.policy_floor ?? "not available"}
-                </dd>
+                <dd className="mt-1">{formatPrice(negotiation.policy_floor)}</dd>
               </div>
               <div>
                 <dt className="text-mut">Round</dt>
@@ -655,7 +654,7 @@ export function NegotiationWorkspacePage(): ReactElement {
         {state === "ACCEPT" ? (
           <div>
             <p className="text-xs text-ok">
-              Supplier accepted {negotiation.target_price} in writing.
+              Supplier accepted {formatPrice(negotiation.target_price)} in writing.
             </p>
             <ActionsBar
               specs={specs}
@@ -672,11 +671,14 @@ export function NegotiationWorkspacePage(): ReactElement {
               Parsed counter
               {inMessage?.classification
                 ? `: ${Object.entries(inMessage.classification)
-                    .map(([key, value]) => `${key} ${String(value)}`)
+                    .map(
+                      ([key, value]) =>
+                        `${key} ${key.endsWith("price") && typeof value === "string" ? formatPrice(value) : String(value)}`,
+                    )
                     .join(", ")}`
                 : ""}
-              . Target {negotiation.target_price}, walk-away{" "}
-              {negotiation.walk_away_price}.
+              . Target {formatPrice(negotiation.target_price)}, walk-away{" "}
+              {formatPrice(negotiation.walk_away_price)}.
             </p>
             <ActionsBar
               specs={specs}

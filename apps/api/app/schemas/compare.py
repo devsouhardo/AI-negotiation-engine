@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.base import DisplayPrice
+
 CompareStatus = Literal["comparable", "blocked", "pending"]
 
 
@@ -45,10 +47,10 @@ class CompareNormalized(BaseModel):
     row normalized before it was stored.
     """
 
-    unit_price_ex_tax: Decimal | None
-    freight_per_unit: Decimal | None
-    discount_per_unit: Decimal | None
-    landed_unit_price: Decimal
+    unit_price_ex_tax: DisplayPrice | None
+    freight_per_unit: DisplayPrice | None
+    discount_per_unit: DisplayPrice | None
+    landed_unit_price: DisplayPrice
     currency: str
     fx_rate: Decimal | None
     fx_rate_date: date | None

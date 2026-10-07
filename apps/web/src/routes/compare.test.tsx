@@ -85,7 +85,7 @@ describe("compare route", () => {
     expect(
       screen.getByLabelText("ItemPack: 1 drum = 5 L (confirm)"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Baseline 3\.100000 \/L/)).toBeInTheDocument();
+    expect(screen.getByText(/Baseline 3\.100 \/L/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Normalized view \(per L,/)).toBeChecked();
     expect(screen.queryByText(/each/)).not.toBeInTheDocument();
   });

@@ -1,7 +1,7 @@
 """Negotiation lifecycle endpoints that are not part of the FSM itself."""
 
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -25,8 +25,9 @@ from app.models.opportunity import Opportunity
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
 from app.routers.approvals import serialize_approval
+from app.rules.display import price_value
 from app.schemas.approval import ApprovalOut
-from app.schemas.base import Numeric18_6
+from app.schemas.base import DisplayPrice, Numeric18_6
 from app.services import approvals as approvals_service
 from app.services import autonomy as autonomy_service
 from app.services import drafts as drafts_service
@@ -102,8 +103,8 @@ class NegotiationOut(BaseModel):
     round: int
     target_price: Decimal | None
     walk_away_price: Decimal | None
-    reference_price: Decimal | None
-    baseline_price: Decimal | None
+    reference_price: DisplayPrice | None
+    baseline_price: DisplayPrice | None
     currency: str
     risk_tier: str | None
     closed_outcome: str | None
@@ -276,7 +277,8 @@ def _current_out_message(negotiation: Negotiation) -> NegotiationMessage:
 def _policy_floor(reference_price: Decimal | None, policy: NegotiationPolicy) -> Decimal | None:
     if reference_price is None:
         return None
-    return reference_price * (Decimal("100") - policy.max_concession_pct) / Decimal("100")
+    floor = reference_price * (Decimal("100") - policy.max_concession_pct) / Decimal("100")
+    return price_value(floor, rounding=ROUND_CEILING)
 
 
 def _row_out(

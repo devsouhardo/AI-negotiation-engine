@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatPrice, formatSavings, formatThousands } from "@/lib/format";
+import { formatMoney, formatNumber, formatPrice } from "@/lib/format";
 
 type Comparison = components["schemas"]["Comparison"];
 
@@ -33,7 +33,7 @@ export function TrapNote({
       >
         Raw view: {trapRow?.supplier.name ?? "A quote"} appears cheaper on its
         quoted number and a naive tool would claim a{" "}
-        {formatSavings(trapRow?.naive_saving ?? null)} saving. This is the
+        {formatMoney(trapRow?.naive_saving ?? null, comparison.currency)} saving. This is the
         pack-size trap the comparison engine refuses to fall into. Unresolved
         pack relationships block comparison.
       </p>
@@ -64,8 +64,8 @@ export function TrapNote({
       {formatPrice(best.normalized.landed_unit_price)} /{baseUnit},{" "}
       {deltaWords(best.delta_pct)}. ({formatPrice(baseline.price)} -{" "}
       {formatPrice(best.normalized.landed_unit_price)}) x{" "}
-      {formatThousands(comparison.annual_volume)} ={" "}
-      {formatSavings(comparison.savings_per_year)} /yr. Deterministic; no model
+      {formatNumber(comparison.annual_volume)} ={" "}
+      {formatMoney(comparison.savings_per_year, comparison.currency)} /yr. Deterministic; no model
       produced this number.
     </p>
   );

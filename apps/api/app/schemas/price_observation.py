@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.price_observation import NormalizationStatus, SourceType
-from app.schemas.base import Numeric7_4, Numeric18_6
+from app.schemas.base import DisplayPrice, Numeric7_4, Numeric18_6
 
 Incoterm = Literal["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FAS", "FOB", "CFR", "CIF"]
 
@@ -73,7 +73,7 @@ class PriceObservationOut(BaseModel):
     incoterm: str | None
     payment_terms: str | None
     site_id: UUID | None
-    normalized_unit_price: Decimal | None
+    normalized_unit_price: DisplayPrice | None
     normalization_status: NormalizationStatus
     normalization_detail: dict[str, object]
     created_at: datetime

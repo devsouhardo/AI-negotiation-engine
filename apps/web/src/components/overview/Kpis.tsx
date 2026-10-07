@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatSavings } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 type SavingsSummary = components["schemas"]["SavingsSummary"];
 
@@ -82,7 +82,7 @@ function Kpi({
         ) : (
           <>
             <span data-testid={`kpi-value-${testId}`}>
-              {formatSavings(value)}
+              {formatMoney(value)}
             </span>
             <span className="ml-1 text-[10px] text-mut">{currency} /yr</span>
           </>
@@ -94,7 +94,7 @@ function Kpi({
           <span data-testid="kpi-value-probable">
             {probable === null
               ? "unavailable"
-              : `${formatSavings(probable)} ${currency} /yr`}
+              : `${formatMoney(probable)} ${currency} /yr`}
           </span>
         </p>
       ) : null}

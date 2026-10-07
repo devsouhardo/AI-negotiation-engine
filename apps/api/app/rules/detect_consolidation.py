@@ -13,6 +13,7 @@ from uuid import UUID
 
 from app.rules.baseline import Baseline
 from app.rules.compare import Blocked, Comparable
+from app.rules.display import price
 from app.rules.savings import format_money, format_quantity, identified
 
 _PURCHASE_SOURCE_TYPES = frozenset({"invoice", "po"})
@@ -134,7 +135,7 @@ def detect(
         supplier_count=supplier_count,
         assumptions=assumptions,
         calc_text=(
-            f"({baseline.price} - {best.price}) x "
+            f"({price(baseline.price)} - {price(best.price)}) x "
             f"{format_quantity(annual_volume)} = "
             f"{format_money(savings, currency)} {currency}/yr"
         ),

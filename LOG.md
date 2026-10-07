@@ -588,3 +588,7 @@ Refs: apps/api/app/rules/normalize.py, apps/api/app/jobs/classify_reply.py, clas
 ## 2026-10-07 · Approvals keep the price that was approved · #api #bug
 What: Each approval row stores the terms it was requested for (`subject_snapshot`: price, currency, supplier, item, message) and the queue summary renders from it, so accepting a 4.62 counter no longer rewrites an Approved 4.55 row. Migration 0633 backfills existing rows from the ask their message recorded.
 Refs: apps/api/app/services/approvals.py, apps/api/app/routers/approvals.py, apps/api/app/migrations/versions/20261007_0633_approval_subject_snapshot.py, apps/api/app/seed/harbor_fresh.py, #633.
+
+## 2026-10-07 · One number format on every screen · #api #web #bug
+What: `app/rules/display.py` rounds for people (money at the minor unit, unit prices at 3 places, quantities trimmed, ratios as percent); computed prices in API responses and the calc text, approval summary, digest and comparison labels use it. `apps/web/src/lib/format.ts` is the only web formatter (groups, pads, suffixes, never rounds) and the private copies are gone. Drafted asks still print six places: their prompt lines are pinned by cassettes.
+Refs: apps/api/app/rules/display.py, apps/api/app/schemas/base.py, apps/web/src/lib/format.ts, e2e/specs/polish.spec.ts, #620.

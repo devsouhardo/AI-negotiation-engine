@@ -1,5 +1,6 @@
 """Approval queue endpoints: list, read, approve, reject."""
 
+from decimal import Decimal
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from app.models.approval import Approval, ApprovalStatus
 from app.models.item import CanonicalItem
 from app.models.negotiation import RiskTier
 from app.models.supplier import Supplier
+from app.rules.display import price
 from app.schemas.approval import ApprovalApproveRequest, ApprovalOut, ApprovalRejectRequest
 from app.services import approvals as approvals_service
 
@@ -30,8 +32,8 @@ async def _subject_summary(session: AsyncSession, approval: Approval) -> str | N
         return None
     supplier = await session.get(Supplier, UUID(cast("str", terms["supplier_id"])))
     item = await session.get(CanonicalItem, UUID(cast("str", terms["canonical_item_id"])))
-    price = terms.get("target_price")
-    ask = f"{price} {terms['currency']}" if price is not None else "no ask"
+    target = terms.get("target_price")
+    ask = f"{price(Decimal(str(target)))} {terms['currency']}" if target is not None else "no ask"
     supplier_name = supplier.name if supplier is not None else "unknown supplier"
     item_name = item.name if item is not None else "unknown item"
     return f"{supplier_name}, {item_name}, {ask}"

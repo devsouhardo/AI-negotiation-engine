@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.models.evidence import EvidenceRole, EvidenceSourceType
 from app.models.opportunity import OpportunityConfidence
 from app.models.savings import SavingsStage
-from app.schemas.base import Numeric18_6
+from app.schemas.base import DisplayPrice, Numeric18_6
 
 
 class SavingsPeriod(BaseModel):
@@ -124,7 +124,7 @@ class SavingsEventRead(BaseModel):
     confidence: OpportunityConfidence
     baseline_date: date
     baseline_source: str
-    baseline_price: Decimal
+    baseline_price: DisplayPrice
     target_price: Decimal | None
     agreed_price: Decimal | None
     realized_price: Decimal | None
