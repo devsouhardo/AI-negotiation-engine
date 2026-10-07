@@ -196,3 +196,22 @@ export function rateLimitMessage(retryAfter: string | null): string {
   }
   return "Too many attempts. Try again later.";
 }
+
+// Where a verification link returns. Better Auth appends ?error=TOKEN_EXPIRED|INVALID_TOKEN on failure
+// and returns the bare URL on success, so the marker tells /verify a link was followed. The key is
+// "checked", not "status", because several routes already declare a "status" search param and a
+// shared key would widen their type in the merged route-tree search schema.
+export const VERIFY_CALLBACK_URL = "/verify?checked=verified";
+
+export const USED_LINK_MESSAGE = "This link has expired or was already used.";
+
+export function authErrorCode(error: unknown): string | undefined {
+  return isRecord(error) && typeof error.code === "string"
+    ? error.code
+    : undefined;
+}
+
+// Better Auth reports a consumed, expired or tampered reset or verification token with these codes.
+export function isUsedLinkError(code: unknown): boolean {
+  return code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED";
+}

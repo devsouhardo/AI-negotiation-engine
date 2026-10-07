@@ -82,7 +82,9 @@ describe("SignUp", () => {
     expect(screen.getByRole("button", { name: "Create account" }).closest("form")).toHaveAttribute("novalidate");
   });
 
-  it("without invitation: callbackURL is / and navigates to /verify with email only", async () => {
+  // #666: the verification link must return through /verify so a used, expired
+  // or tampered link lands on a page that can explain itself and resend.
+  it("without invitation: callbackURL returns through /verify and navigates to /verify with email only", async () => {
     mocks.signUpEmail.mockResolvedValueOnce({ data: {} });
     render(<SignUp />);
 
@@ -112,7 +114,7 @@ describe("SignUp", () => {
         name: "New User",
         email: "user@test.com",
         password: "password123",
-        callbackURL: "/",
+        callbackURL: "/verify?checked=verified",
       });
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: "/verify",
@@ -161,7 +163,9 @@ describe("SignUp", () => {
     });
   });
 
-  it("with next: callbackURL and verify search carry next", async () => {
+  // #666 + #711: without an invitation, verification returns through /verify
+  // and carries `next` so the signed-in user is forwarded after verifying.
+  it("with next: callbackURL returns through /verify with next and verify search carries next", async () => {
     mocks.search.current = { next: "/policy" };
     mocks.signUpEmail.mockResolvedValueOnce({ data: {} });
     render(<SignUp />);
@@ -179,7 +183,9 @@ describe("SignUp", () => {
 
     await waitFor(() => {
       expect(mocks.signUpEmail).toHaveBeenCalledWith(
-        expect.objectContaining({ callbackURL: "/policy" }),
+        expect.objectContaining({
+          callbackURL: "/verify?checked=verified&next=%2Fpolicy",
+        }),
       );
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: "/verify",

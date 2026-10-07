@@ -17,6 +17,7 @@ import {
   validateEmail,
   validatePassword,
   validateRequired,
+  VERIFY_CALLBACK_URL,
 } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
 import {
@@ -85,9 +86,14 @@ export function SignUp() {
         name: trimmedName,
         email,
         password,
+        // An invited user lands on /accept-invitation after verifying; otherwise
+        // verification links return through /verify (?checked=verified), which
+        // forwards a now-signed-in user on to `next` when one was carried in.
         callbackURL: invitation
           ? invitationCallbackURL(invitation)
-          : (next ?? "/"),
+          : next === undefined
+            ? VERIFY_CALLBACK_URL
+            : `${VERIFY_CALLBACK_URL}&next=${encodeURIComponent(next)}`,
       });
       if (response.error) {
         const err = authError(response.error, "Unable to create account.");

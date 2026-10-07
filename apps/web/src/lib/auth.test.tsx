@@ -18,8 +18,10 @@ vi.mock("better-auth/react", () => ({
 
 import {
   authError,
+  authErrorCode,
   authErrorMessage,
   guardState,
+  isUsedLinkError,
   MIN_PASSWORD_LENGTH,
   rateLimitMessage,
   useRole,
@@ -29,6 +31,26 @@ import {
 } from "./auth";
 
 describe("auth helpers", () => {
+  it("isUsedLinkError is true for INVALID_TOKEN and TOKEN_EXPIRED only", () => {
+    expect(isUsedLinkError("INVALID_TOKEN")).toBe(true);
+    expect(isUsedLinkError("TOKEN_EXPIRED")).toBe(true);
+    expect(isUsedLinkError("EMAIL_NOT_VERIFIED")).toBe(false);
+    expect(isUsedLinkError("invalid_token")).toBe(false);
+    expect(isUsedLinkError(undefined)).toBe(false);
+    expect(isUsedLinkError(null)).toBe(false);
+    expect(isUsedLinkError("")).toBe(false);
+  });
+
+  it("authErrorCode reads code from a Better Auth error object", () => {
+    expect(authErrorCode({ code: "INVALID_TOKEN", message: "m" })).toBe(
+      "INVALID_TOKEN",
+    );
+    expect(authErrorCode(new Error("boom"))).toBeUndefined();
+    expect(authErrorCode(null)).toBeUndefined();
+    expect(authErrorCode({})).toBeUndefined();
+    expect(authErrorCode({ code: 123 })).toBeUndefined();
+  });
+
   it("guardState returns loading while the session is pending", () => {
     expect(
       guardState(

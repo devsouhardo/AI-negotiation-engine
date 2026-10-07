@@ -12,11 +12,14 @@ import {
 import {
   authClient,
   authError,
+  authErrorCode,
+  authErrorMessage,
   type AuthFieldErrors,
   rateLimitMessage,
   setFieldError,
   validateEmail,
   validatePassword,
+  VERIFY_CALLBACK_URL,
 } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
 import {
@@ -27,11 +30,12 @@ import {
 export const Route = createFileRoute("/sign-in")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { invitation?: string; next?: string } => {
+  ): { invitation?: string; next?: string; reset?: "done" } => {
     const next = safeNext(search.next);
     return {
       ...validateInvitationSearch(search),
       ...(next === undefined ? {} : { next }),
+      ...(search.reset === "done" ? { reset: "done" as const } : {}),
     };
   },
   component: SignIn,
@@ -39,15 +43,47 @@ export const Route = createFileRoute("/sign-in")({
 
 export function SignIn() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
   const session = authClient.useSession();
-  const { invitation, next } = Route.useSearch();
+  const { invitation, next } = search;
   const target = invitation ? invitationCallbackURL(invitation) : (next ?? "/");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<"email" | "password">("email");
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [unverified, setUnverified] = useState(false);
+
+  async function resendVerification(): Promise<void> {
+    setError(null);
+    setResendStatus(null);
+    setIsResending(true);
+    try {
+      const response = await authClient.sendVerificationEmail({
+        email,
+        callbackURL: VERIFY_CALLBACK_URL,
+      });
+      if (response.error) {
+        setError(
+          authErrorMessage(
+            response.error,
+            "Unable to resend verification email",
+          ),
+        );
+      } else {
+        setResendStatus("A new verification link was sent.");
+      }
+    } catch (resendError) {
+      setError(
+        authErrorMessage(resendError, "Unable to resend verification email"),
+      );
+    } finally {
+      setIsResending(false);
+    }
+  }
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -66,6 +102,8 @@ export function SignIn() {
       }
       setFieldErrors({});
       setError(null);
+      setResendStatus(null);
+      setUnverified(false);
       setStep("password");
       return;
     }
@@ -86,6 +124,8 @@ export function SignIn() {
 
     setFieldErrors({});
     setError(null);
+    setResendStatus(null);
+    setUnverified(false);
     setIsSubmitting(true);
     try {
       let retryAfter: string | null = null;
@@ -108,6 +148,9 @@ export function SignIn() {
           setError(rateLimitMessage(retryAfter));
           return;
         }
+        if (authErrorCode(response.error) === "EMAIL_NOT_VERIFIED") {
+          setUnverified(true);
+        }
         const err = authError(response.error, "Incorrect email or password.");
         if (err.field) {
           setFieldErrors({ [err.field]: err.message });
@@ -129,6 +172,9 @@ export function SignIn() {
         await navigate({ href: target });
       }
     } catch (submitError) {
+      if (authErrorCode(submitError) === "EMAIL_NOT_VERIFIED") {
+        setUnverified(true);
+      }
       const err = authError(submitError, "Incorrect email or password.");
       if (err.field) {
         setFieldErrors({ [err.field]: err.message });
@@ -242,7 +288,31 @@ export function SignIn() {
             error={fieldErrors.password}
           />
         ) : null}
+        {resendStatus ? (
+          <p role="status" className="text-xs text-ok">
+            {resendStatus}
+          </p>
+        ) : null}
+        {!error && !resendStatus && search.reset === "done" ? (
+          <p role="status" className="text-xs text-ok">
+            Your password was reset. Sign in with the new password.
+          </p>
+        ) : null}
         <AuthError message={error} />
+        {unverified ? (
+          <div>
+            <button
+              type="button"
+              disabled={isResending}
+              onClick={() => {
+                void resendVerification();
+              }}
+              className="text-xs text-mut underline hover:text-fg disabled:cursor-wait disabled:opacity-50"
+            >
+              {isResending ? "Sending..." : "Resend verification email"}
+            </button>
+          </div>
+        ) : null}
         <div className="flex items-center gap-3">
           {step === "password" ? (
             <button
@@ -252,6 +322,9 @@ export function SignIn() {
                 setFieldErrors({});
                 setError(null);
                 setStep("email");
+                setUnverified(false);
+                setResendStatus(null);
+                setError(null);
               }}
             >
               Back

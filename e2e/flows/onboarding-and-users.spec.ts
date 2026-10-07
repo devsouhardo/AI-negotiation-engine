@@ -56,7 +56,7 @@ test.describe("onboarding and users", () => {
         await page.getByLabel("Password", { exact: true }).fill(`Pw-${unique("x")}-9!`);
         await page.getByRole("button", { name: "Create account" }).click();
         await expect(page).toHaveURL(/\/verify/);
-        // The verification link signs the invitee in (autoSignInAfterVerification) and returns to the app.
+        // The verification link signs the invitee in (autoSignInAfterVerification) and returns through /verify, which forwards a signed-in user to the app.
         await page.goto(await outboxLink(email, "verification"));
         await expect(page.getByTestId("not-provisioned")).toBeVisible();
         await expect(page.getByTestId("pending-invitations")).toContainText(env.orgName);

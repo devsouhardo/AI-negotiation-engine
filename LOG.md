@@ -610,6 +610,9 @@ Refs: apps/api/app/services/approvals.py, apps/api/app/routers/approvals.py, app
 What: Outside production the auth service now sends through Resend only with AUTH_SEND_MAIL=true, so local sign-up, resend and invites succeed with the outbox; onboard-tenant runbook corrected for the 502 invite behaviour.
 Refs: issue #670, branch MIMohit/issue-670.
 
+## 2026-10-07 · fix(web): used, expired or tampered auth links show the wrong message and unverified sign-in offers no resend · #web #auth
+What: Used, expired or tampered reset and verification links say the link expired or was already used and offer a new one, completed resets confirm on sign-in, and unverified sign-in offers to resend verification. Stacked on MIMohit/issue-670.
+Refs: issue #666, branch MIMohit/issue-666.
 ## 2026-10-07 · feat(web): admins cannot invite, promote or remove members from the app · #web #auth #security
 What: Admins invite, resend, cancel, promote and remove members from /setup People with confirmations (never the last owner), each change writes an audit_log row from the auth service, accepted invitations no longer show as invited, and docs and the onboarding e2e use the form. Stacked on MIMohit/issue-670.
 Refs: issue #655, branch MIMohit/issue-655.

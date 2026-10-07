@@ -11,25 +11,37 @@ import {
 import {
   authClient,
   authError,
+  authErrorCode,
   type AuthFieldErrors,
+  isUsedLinkError,
   MIN_PASSWORD_LENGTH,
   setFieldError,
+  USED_LINK_MESSAGE,
   validatePassword,
 } from "@/lib/auth";
 
 export const Route = createFileRoute("/reset-password")({
-  validateSearch: (search) =>
-    typeof search.token === "string" ? { token: search.token } : {},
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.token === "string" ? { token: search.token } : {}),
+    ...(typeof search.error === "string" ? { error: search.error } : {}),
+  }),
   component: ResetPassword,
 });
 
 export function ResetPassword() {
   const navigate = useNavigate();
-  const { token } = Route.useSearch();
+  const search = Route.useSearch();
+  const token = search.token;
+  const initialLinkUsed = isUsedLinkError(search.error);
+  const [linkUsed, setLinkUsed] = useState(initialLinkUsed);
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [error, setError] = useState<string | null>(
-    token ? null : "This reset link is missing a token.",
+    initialLinkUsed
+      ? USED_LINK_MESSAGE
+      : token
+        ? null
+        : "This reset link is missing a token.",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -42,7 +54,7 @@ export function ResetPassword() {
   }, [token]);
 
   async function submit(): Promise<void> {
-    if (!token) return;
+    if (!token || linkUsed) return;
 
     const passwordError = validatePassword(password, { isNew: true });
     if (passwordError) {
@@ -60,23 +72,33 @@ export function ResetPassword() {
         token,
       });
       if (response.error) {
-        const err = authError(response.error, "Unable to reset password.");
+        if (isUsedLinkError(authErrorCode(response.error))) {
+          setLinkUsed(true);
+          setError(USED_LINK_MESSAGE);
+        } else {
+          const err = authError(response.error, "Unable to reset password.");
+          if (err.field) {
+            setFieldErrors({ [err.field]: err.message });
+            passwordRef.current?.focus();
+          } else {
+            setError(err.message);
+          }
+        }
+      } else {
+        await navigate({ to: "/sign-in", search: { reset: "done" } });
+      }
+    } catch (submitError) {
+      if (isUsedLinkError(authErrorCode(submitError))) {
+        setLinkUsed(true);
+        setError(USED_LINK_MESSAGE);
+      } else {
+        const err = authError(submitError, "Unable to reset password.");
         if (err.field) {
           setFieldErrors({ [err.field]: err.message });
           passwordRef.current?.focus();
         } else {
           setError(err.message);
         }
-      } else {
-        await navigate({ to: "/sign-in" });
-      }
-    } catch (submitError) {
-      const err = authError(submitError, "Unable to reset password.");
-      if (err.field) {
-        setFieldErrors({ [err.field]: err.message });
-        passwordRef.current?.focus();
-      } else {
-        setError(err.message);
       }
     } finally {
       setIsSubmitting(false);
@@ -124,9 +146,14 @@ export function ResetPassword() {
           error={fieldErrors.password}
         />
         <AuthError message={error} />
+        {linkUsed ? (
+          <Link className="text-xs text-fg underline" to="/forgot-password">
+            Send a new link
+          </Link>
+        ) : null}
         <button
           type="submit"
-          disabled={isSubmitting || !token}
+          disabled={isSubmitting || !token || linkUsed}
           className={`${authButtonClass} disabled:cursor-not-allowed`}
         >
           {isSubmitting ? "Saving..." : "Reset password"}

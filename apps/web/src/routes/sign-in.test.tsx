@@ -6,10 +6,17 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   useSession: vi.fn(),
   signInEmail: vi.fn(),
+  sendVerificationEmail: vi.fn(),
   getSession: vi.fn(),
   hydrateSession: vi.fn(),
   signOut: vi.fn(),
-  search: { current: {} },
+  search: {
+    current: {} satisfies {
+      invitation?: string;
+      next?: string;
+      reset?: string;
+    },
+  },
 }));
 
 vi.mock("@/lib/auth", async (orig) => ({
@@ -17,6 +24,7 @@ vi.mock("@/lib/auth", async (orig) => ({
   authClient: {
     useSession: mocks.useSession,
     signIn: { email: mocks.signInEmail },
+    sendVerificationEmail: mocks.sendVerificationEmail,
     getSession: mocks.getSession,
     hydrateSession: mocks.hydrateSession,
     signOut: mocks.signOut,
@@ -53,6 +61,10 @@ describe("SignIn", () => {
     mocks.search.current = {};
     mocks.useSession.mockReturnValue({ data: null, isPending: false });
     mocks.signInEmail.mockResolvedValue({ error: null });
+    mocks.sendVerificationEmail.mockResolvedValue({
+      data: { status: true },
+      error: null,
+    });
     mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
     mocks.signOut.mockResolvedValue(undefined);
   });
@@ -287,6 +299,97 @@ describe("SignIn", () => {
     expect(validate?.({ next: "/compare?x=1" })).toEqual({
       next: "/compare?x=1",
     });
+  });
+
+  // #666: a reset that completed sends the user here with ?reset=done.
+  it("?reset=done shows the password reset confirmation", () => {
+    mocks.search.current = { reset: "done" };
+
+    render(<SignIn />);
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/password was reset/i);
+  });
+
+  it("no reset param shows no confirmation", () => {
+    mocks.search.current = {};
+
+    render(<SignIn />);
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  // #666: an unverified account can trigger a fresh verification email, whose
+  // link returns through /verify.
+  it("an unverified sign-in offers Resend verification email", async () => {
+    mocks.signInEmail.mockResolvedValue({
+      data: null,
+      error: {
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Email not verified",
+        status: 403,
+      },
+    });
+
+    render(<SignIn />);
+
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
+      target: { value: "buyer@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: "secret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Verify your email first",
+    );
+
+    const resendButton = screen.getByRole("button", {
+      name: "Resend verification email",
+    });
+    fireEvent.click(resendButton);
+
+    expect(mocks.sendVerificationEmail).toHaveBeenCalledWith({
+      email: "buyer@example.com",
+      callbackURL: "/verify?checked=verified",
+    });
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "A new verification link was sent.",
+    );
+  });
+
+  it("a wrong password offers no resend", async () => {
+    mocks.signInEmail.mockResolvedValue({
+      data: null,
+      error: {
+        code: "INVALID_EMAIL_OR_PASSWORD",
+        message: "Invalid email or password",
+        status: 401,
+      },
+    });
+
+    render(<SignIn />);
+
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
+      target: { value: "buyer@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: "wrongpass" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Incorrect email or password.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Resend verification email" }),
+    ).not.toBeInTheDocument();
   });
 
   it("without invitation: no invitation notice and links to sign-up with no invitation", () => {
