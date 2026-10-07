@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { AuthError, AuthPage } from "@/components/AuthPage";
+import {
+  authButtonClass,
+  AuthError,
+  authLinkClass,
+  AuthPage,
+} from "@/components/AuthPage";
 import { authClient, authErrorMessage } from "@/lib/auth";
 
 export const Route = createFileRoute("/accept-invitation")({
@@ -19,6 +24,14 @@ export function AcceptInvitation() {
     id ? null : "This invitation link is missing an id.",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (id) {
+      buttonRef.current?.focus();
+    }
+  }, [id]);
 
   async function accept(): Promise<void> {
     if (!id) return;
@@ -56,7 +69,7 @@ export function AcceptInvitation() {
     <AuthPage
       title="Accept invitation"
       footer={
-        <Link className="text-fg underline" to="/sign-in">
+        <Link className={authLinkClass} to="/sign-in">
           Sign in first
         </Link>
       }
@@ -67,10 +80,12 @@ export function AcceptInvitation() {
         </p>
         <AuthError message={error} />
         <button
+          ref={buttonRef}
           type="button"
+          autoFocus={Boolean(id)}
           disabled={isSubmitting || !id}
           onClick={() => void accept()}
-          className="border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
+          className={`${authButtonClass} disabled:cursor-not-allowed`}
         >
           {isSubmitting ? "Accepting..." : "Accept invitation"}
         </button>

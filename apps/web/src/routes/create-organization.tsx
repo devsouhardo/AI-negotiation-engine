@@ -1,8 +1,20 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
-import { authClient, authErrorMessage } from "@/lib/auth";
+import {
+  authButtonClass,
+  AuthError,
+  AuthField,
+  authLinkClass,
+  AuthPage,
+} from "@/components/AuthPage";
+import {
+  authClient,
+  authError,
+  type AuthFieldErrors,
+  setFieldError,
+  validateRequired,
+} from "@/lib/auth";
 
 export const Route = createFileRoute("/create-organization")({
   component: CreateOrganization,
@@ -20,10 +32,25 @@ function slugFromName(name: string): string {
 export function CreateOrganization() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
+
   async function submit(): Promise<void> {
+    const nameError = validateRequired(name, "Enter an organization name.");
+    if (nameError) {
+      setFieldErrors({ name: nameError });
+      nameRef.current?.focus();
+      return;
+    }
+
+    setFieldErrors({});
     setError(null);
     setIsSubmitting(true);
     try {
@@ -32,9 +59,16 @@ export function CreateOrganization() {
         slug: slugFromName(name),
       });
       if (response.error) {
-        setError(
-          authErrorMessage(response.error, "Unable to create organization"),
+        const err = authError(
+          response.error,
+          "Unable to create organization.",
         );
+        if (err.field) {
+          setFieldErrors({ [err.field]: err.message });
+          nameRef.current?.focus();
+        } else {
+          setError(err.message);
+        }
         return;
       }
       // Make the new organization the active one explicitly: the session cookie cache can still carry
@@ -43,16 +77,29 @@ export function CreateOrganization() {
         organizationId: response.data.id,
       });
       if (active.error) {
-        setError(
-          authErrorMessage(active.error, "Unable to open the new organization"),
+        const err = authError(
+          active.error,
+          "Unable to open the new organization.",
         );
+        if (err.field) {
+          setFieldErrors({ [err.field]: err.message });
+          nameRef.current?.focus();
+        } else {
+          setError(err.message);
+        }
         return;
       }
       const session = await authClient.getSession();
       if (session.data) authClient.hydrateSession(session.data);
       await navigate({ to: "/provision" });
     } catch (submitError) {
-      setError(authErrorMessage(submitError, "Unable to create organization"));
+      const err = authError(submitError, "Unable to create organization.");
+      if (err.field) {
+        setFieldErrors({ [err.field]: err.message });
+        nameRef.current?.focus();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -62,13 +109,14 @@ export function CreateOrganization() {
     <AuthPage
       title="Create organization"
       footer={
-        <Link className="text-fg underline" to="/sign-in">
+        <Link className={authLinkClass} to="/sign-in">
           Return to sign in
         </Link>
       }
     >
       <form
         className="grid gap-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -78,14 +126,28 @@ export function CreateOrganization() {
           label="Organization name"
           name="name"
           value={name}
-          onChange={setName}
+          onChange={(val) => {
+            setName(val);
+            if (fieldErrors.name) {
+              setFieldErrors((prev) =>
+                setFieldError(
+                  prev,
+                  "name",
+                  validateRequired(val, "Enter an organization name."),
+                ),
+              );
+            }
+          }}
           autoComplete="organization"
+          autoFocus
+          inputRef={nameRef}
+          error={fieldErrors.name}
         />
         <AuthError message={error} />
         <button
           type="submit"
           disabled={isSubmitting}
-          className="border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg disabled:cursor-wait disabled:opacity-50"
+          className={`${authButtonClass} disabled:cursor-wait`}
         >
           {isSubmitting ? "Creating..." : "Create organization"}
         </button>

@@ -1,8 +1,23 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
-import { authClient, authErrorMessage } from "@/lib/auth";
+import {
+  authButtonClass,
+  AuthError,
+  AuthField,
+  authLinkClass,
+  AuthPage,
+} from "@/components/AuthPage";
+import {
+  authClient,
+  authError,
+  type AuthFieldErrors,
+  MIN_PASSWORD_LENGTH,
+  setFieldError,
+  validateEmail,
+  validatePassword,
+  validateRequired,
+} from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
 
 export const Route = createFileRoute("/sign-up")({
@@ -19,10 +34,36 @@ export function SignUp() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const nameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
+
   async function submit(): Promise<void> {
+    const nameError = validateRequired(name, "Enter your name.");
+    const emailError = validateEmail(email);
+    const passwordError = validatePassword(password, { isNew: true });
+    const errors: AuthFieldErrors = {};
+    if (nameError) errors.name = nameError;
+    if (emailError) errors.email = emailError;
+    if (passwordError) errors.password = passwordError;
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (errors.name) nameRef.current?.focus();
+      else if (errors.email) emailRef.current?.focus();
+      else if (errors.password) passwordRef.current?.focus();
+      return;
+    }
+
+    setFieldErrors({});
     setError(null);
     setIsSubmitting(true);
     try {
@@ -33,7 +74,15 @@ export function SignUp() {
         callbackURL: next ?? "/",
       });
       if (response.error) {
-        setError(authErrorMessage(response.error, "Unable to create account"));
+        const err = authError(response.error, "Unable to create account.");
+        if (err.field) {
+          setFieldErrors({ [err.field]: err.message });
+          if (err.field === "name") nameRef.current?.focus();
+          else if (err.field === "email") emailRef.current?.focus();
+          else passwordRef.current?.focus();
+        } else {
+          setError(err.message);
+        }
         return;
       }
       await navigate({
@@ -41,7 +90,15 @@ export function SignUp() {
         search: next === undefined ? { email } : { email, next },
       });
     } catch (submitError) {
-      setError(authErrorMessage(submitError, "Unable to create account"));
+      const err = authError(submitError, "Unable to create account.");
+      if (err.field) {
+        setFieldErrors({ [err.field]: err.message });
+        if (err.field === "name") nameRef.current?.focus();
+        else if (err.field === "email") emailRef.current?.focus();
+        else passwordRef.current?.focus();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -52,9 +109,9 @@ export function SignUp() {
       title="Create account"
       footer={
         <>
-          <span>Already have an account? </span>
+          <span>Already have an account?</span>
           <Link
-            className="text-fg underline"
+            className={authLinkClass}
             to="/sign-in"
             search={next === undefined ? {} : { next }}
           >
@@ -65,6 +122,7 @@ export function SignUp() {
     >
       <form
         className="grid gap-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -74,30 +132,67 @@ export function SignUp() {
           label="Name"
           name="name"
           value={name}
-          onChange={setName}
+          onChange={(val) => {
+            setName(val);
+            if (fieldErrors.name) {
+              setFieldErrors((prev) =>
+                setFieldError(
+                  prev,
+                  "name",
+                  validateRequired(val, "Enter your name."),
+                ),
+              );
+            }
+          }}
           autoComplete="name"
+          autoFocus
+          inputRef={nameRef}
+          error={fieldErrors.name}
         />
         <AuthField
           label="Email"
           name="email"
           type="email"
           value={email}
-          onChange={setEmail}
+          onChange={(val) => {
+            setEmail(val);
+            if (fieldErrors.email) {
+              setFieldErrors((prev) =>
+                setFieldError(prev, "email", validateEmail(val)),
+              );
+            }
+          }}
           autoComplete="email"
+          inputRef={emailRef}
+          error={fieldErrors.email}
         />
         <AuthField
           label="Password"
           name="password"
           type="password"
           value={password}
-          onChange={setPassword}
+          onChange={(val) => {
+            setPassword(val);
+            if (fieldErrors.password) {
+              setFieldErrors((prev) =>
+                setFieldError(
+                  prev,
+                  "password",
+                  validatePassword(val, { isNew: true }),
+                ),
+              );
+            }
+          }}
           autoComplete="new-password"
+          hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters.`}
+          inputRef={passwordRef}
+          error={fieldErrors.password}
         />
         <AuthError message={error} />
         <button
           type="submit"
           disabled={isSubmitting}
-          className="border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg disabled:cursor-wait disabled:opacity-50"
+          className={`${authButtonClass} disabled:cursor-wait`}
         >
           {isSubmitting ? "Creating account..." : "Create account"}
         </button>

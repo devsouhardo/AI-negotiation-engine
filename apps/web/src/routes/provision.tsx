@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { AuthPage } from "@/components/AuthPage";
+import { authLinkClass, AuthPage } from "@/components/AuthPage";
 import {
   ProvisionTenantForm,
   type ProvisionRequest,
@@ -31,7 +31,7 @@ export function Provision() {
     <AuthPage
       title="Set up organization"
       footer={
-        <Link className="text-fg underline" to="/create-organization">
+        <Link className={authLinkClass} to="/create-organization">
           Create a different organization
         </Link>
       }

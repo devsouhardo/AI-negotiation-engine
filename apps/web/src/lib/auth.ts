@@ -58,22 +58,133 @@ export function isAdmin(role: AppRole | undefined): boolean {
   return role === "admin";
 }
 
+// Better Auth defaults, matched by minPasswordLength/maxPasswordLength in apps/auth/src/auth.ts
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export type AuthFormField = "name" | "email" | "password";
+export type AuthFieldErrors = Partial<Record<AuthFormField, string>>;
+
+// Set a field's message, or clear it when the validator now passes, so a field's
+// error disappears as the user fixes it. Keeps the key absent (not undefined) for
+// exactOptionalPropertyTypes.
+export function setFieldError(
+  errors: AuthFieldErrors,
+  field: AuthFormField,
+  message: string | undefined,
+): AuthFieldErrors {
+  const next: AuthFieldErrors = {};
+  for (const key of ["name", "email", "password"] as const) {
+    const value = key === field ? message : errors[key];
+    if (value) next[key] = value;
+  }
+  return next;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+export function authError(
+  error: unknown,
+  fallback: string,
+): { field?: AuthFormField; message: string } {
+  if (isRecord(error)) {
+    const code = typeof error.code === "string" ? error.code : undefined;
+    const status = typeof error.status === "number" ? error.status : undefined;
+
+    if (status === 429) {
+      return { message: "Too many attempts. Wait a few seconds and try again." };
+    }
+
+    switch (code) {
+      case "INVALID_EMAIL_OR_PASSWORD":
+        return { message: "Incorrect email or password." };
+      case "EMAIL_NOT_VERIFIED":
+        return {
+          message: "Verify your email first. Check your inbox for the link.",
+        };
+      case "INVALID_EMAIL":
+        return {
+          field: "email",
+          message: "Enter a valid email address, like name@company.com.",
+        };
+      case "PASSWORD_TOO_SHORT":
+        return {
+          field: "password",
+          message: `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`,
+        };
+      case "PASSWORD_TOO_LONG":
+        return {
+          field: "password",
+          message: `Use at most ${String(MAX_PASSWORD_LENGTH)} characters.`,
+        };
+      case "USER_ALREADY_EXISTS":
+      case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
+        return {
+          field: "email",
+          message: "An account with this email already exists. Sign in instead.",
+        };
+      case "INVALID_TOKEN":
+      case "TOKEN_EXPIRED":
+        return {
+          message:
+            "This reset link is invalid or has expired. Request a new one.",
+        };
+      case "ORGANIZATION_ALREADY_EXISTS":
+      case "ORGANIZATION_SLUG_ALREADY_TAKEN":
+        return {
+          field: "name",
+          message:
+            "An organization with this name already exists. Choose another name.",
+        };
+      default:
+        break;
+    }
+  }
+
+  return { message: fallback };
+}
+
 export function authErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim() !== "") {
-    return error.message;
+  return authError(error, fallback).message;
+}
+
+export function validateEmail(v: string): string | undefined {
+  const trimmed = v.trim();
+  if (trimmed === "") return "Enter your email address.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    return "Enter a valid email address, like name@company.com.";
   }
-  if (
-    isRecord(error) &&
-    typeof error.message === "string" &&
-    error.message.trim() !== ""
-  ) {
-    return error.message;
+  return undefined;
+}
+
+export function validatePassword(
+  v: string,
+  { isNew }: { isNew: boolean },
+): string | undefined {
+  if (v === "") {
+    return isNew
+      ? `Enter a password of at least ${String(MIN_PASSWORD_LENGTH)} characters.`
+      : "Enter your password.";
   }
-  return fallback;
+  if (isNew) {
+    if (v.length < MIN_PASSWORD_LENGTH) {
+      return `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`;
+    }
+    if (v.length > MAX_PASSWORD_LENGTH) {
+      return `Use at most ${String(MAX_PASSWORD_LENGTH)} characters.`;
+    }
+  }
+  return undefined;
+}
+
+export function validateRequired(
+  v: string,
+  message: string,
+): string | undefined {
+  if (v.trim() === "") return message;
+  return undefined;
 }
 
 // Better Auth answers a rate-limited request with 429 and X-Retry-After in seconds.

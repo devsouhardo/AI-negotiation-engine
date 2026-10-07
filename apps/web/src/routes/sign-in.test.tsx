@@ -41,7 +41,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-import { EMAIL_INVALID, Route, SignIn } from "./sign-in";
+import { Route, SignIn } from "./sign-in";
 
 describe("SignIn", () => {
   beforeEach(() => {
@@ -51,15 +51,18 @@ describe("SignIn", () => {
     mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
   });
 
+  // #653: Continue must not advance to the password step with a blank or
+  // malformed email. #667 reworked this into an inline per-field message
+  // (shown under the field, not as a role=alert banner) with focus on the field.
   it.each(["", "   ", "abc", "abc@"])(
-    "Continue with a blank or malformed email stays on the email step with a message (%j)",
+    "Continue with a blank or malformed email stays on the email step with a field message (%j)",
     (value) => {
       render(<SignIn />);
-      const emailInput = screen.getByLabelText(/email or identifier/i);
+      const emailInput = screen.getByLabelText("Email", { exact: true });
       fireEvent.change(emailInput, { target: { value } });
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-      expect(screen.getByRole("alert")).toHaveTextContent(EMAIL_INVALID);
+      expect(emailInput).toHaveAttribute("aria-invalid", "true");
       expect(screen.queryByLabelText(/^password$/i)).toBeNull();
       expect(
         screen.getByRole("button", { name: "Continue" }),
@@ -71,7 +74,7 @@ describe("SignIn", () => {
 
   it("Continue with a well-formed email moves to the password step", () => {
     render(<SignIn />);
-    const emailInput = screen.getByLabelText(/email or identifier/i);
+    const emailInput = screen.getByLabelText("Email", { exact: true });
     fireEvent.change(emailInput, {
       target: { value: "buyer@harborfresh.test" },
     });
@@ -83,9 +86,11 @@ describe("SignIn", () => {
     expect(mocks.signInEmail).not.toHaveBeenCalled();
   });
 
-  it("Sign in with the email cleared on the password step returns to the email step with a message", () => {
+  // #653: clearing the email on the password step must drop back to the email
+  // step rather than submit an empty email.
+  it("Sign in with the email cleared on the password step returns to the email step", () => {
     render(<SignIn />);
-    const emailInput = screen.getByLabelText(/email or identifier/i);
+    const emailInput = screen.getByLabelText("Email", { exact: true });
     fireEvent.change(emailInput, {
       target: { value: "buyer@harborfresh.test" },
     });
@@ -99,7 +104,7 @@ describe("SignIn", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(EMAIL_INVALID);
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
     expect(
       screen.getByRole("button", { name: "Continue" }),
     ).toBeInTheDocument();
@@ -132,7 +137,7 @@ describe("SignIn", () => {
 
     render(<SignIn />);
 
-    fireEvent.change(screen.getByLabelText(/email or identifier/i), {
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
       target: { value: "user@example.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
@@ -147,7 +152,7 @@ describe("SignIn", () => {
     );
   });
 
-  it("generic error shows the error message (#669)", async () => {
+  it("a non-rate-limit server error shows a mapped message (#669)", async () => {
     mocks.signInEmail.mockResolvedValue({
       data: null,
       error: {
@@ -158,7 +163,7 @@ describe("SignIn", () => {
 
     render(<SignIn />);
 
-    fireEvent.change(screen.getByLabelText(/email or identifier/i), {
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
       target: { value: "user@example.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
@@ -169,7 +174,7 @@ describe("SignIn", () => {
     fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Invalid email or password",
+      "Incorrect email or password.",
     );
   });
 
@@ -178,7 +183,7 @@ describe("SignIn", () => {
 
     render(<SignIn />);
 
-    fireEvent.change(screen.getByLabelText(/email or identifier/i), {
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
       target: { value: "buyer@example.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
@@ -211,7 +216,7 @@ describe("SignIn", () => {
 
     render(<SignIn />);
 
-    fireEvent.change(screen.getByLabelText(/email or identifier/i), {
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
       target: { value: "buyer@example.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));

@@ -50,6 +50,9 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    // apps/web/src/lib/auth.ts MIN_PASSWORD_LENGTH states this to users; change both together.
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
     // A reset answers a stolen password, so it must sign the thief out too (#662).
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {

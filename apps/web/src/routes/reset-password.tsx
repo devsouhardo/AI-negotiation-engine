@@ -1,8 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
-import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
-import { authClient, authErrorMessage } from "@/lib/auth";
+import {
+  authButtonClass,
+  AuthError,
+  AuthField,
+  authLinkClass,
+  AuthPage,
+} from "@/components/AuthPage";
+import {
+  authClient,
+  authError,
+  type AuthFieldErrors,
+  MIN_PASSWORD_LENGTH,
+  setFieldError,
+  validatePassword,
+} from "@/lib/auth";
 
 export const Route = createFileRoute("/reset-password")({
   validateSearch: (search) =>
@@ -14,13 +27,31 @@ export function ResetPassword() {
   const navigate = useNavigate();
   const { token } = Route.useSearch();
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [error, setError] = useState<string | null>(
     token ? null : "This reset link is missing a token.",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (token) {
+      passwordRef.current?.focus();
+    }
+  }, [token]);
+
   async function submit(): Promise<void> {
     if (!token) return;
+
+    const passwordError = validatePassword(password, { isNew: true });
+    if (passwordError) {
+      setFieldErrors({ password: passwordError });
+      passwordRef.current?.focus();
+      return;
+    }
+
+    setFieldErrors({});
     setError(null);
     setIsSubmitting(true);
     try {
@@ -29,12 +60,24 @@ export function ResetPassword() {
         token,
       });
       if (response.error) {
-        setError(authErrorMessage(response.error, "Unable to reset password"));
+        const err = authError(response.error, "Unable to reset password.");
+        if (err.field) {
+          setFieldErrors({ [err.field]: err.message });
+          passwordRef.current?.focus();
+        } else {
+          setError(err.message);
+        }
       } else {
         await navigate({ to: "/sign-in" });
       }
     } catch (submitError) {
-      setError(authErrorMessage(submitError, "Unable to reset password"));
+      const err = authError(submitError, "Unable to reset password.");
+      if (err.field) {
+        setFieldErrors({ [err.field]: err.message });
+        passwordRef.current?.focus();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -44,13 +87,14 @@ export function ResetPassword() {
     <AuthPage
       title="Choose a new password"
       footer={
-        <Link className="text-fg underline" to="/sign-in">
+        <Link className={authLinkClass} to="/sign-in">
           Return to sign in
         </Link>
       }
     >
       <form
         className="grid gap-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -61,14 +105,29 @@ export function ResetPassword() {
           name="password"
           type="password"
           value={password}
-          onChange={setPassword}
+          onChange={(val) => {
+            setPassword(val);
+            if (fieldErrors.password) {
+              setFieldErrors((prev) =>
+                setFieldError(
+                  prev,
+                  "password",
+                  validatePassword(val, { isNew: true }),
+                ),
+              );
+            }
+          }}
           autoComplete="new-password"
+          hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters.`}
+          autoFocus={Boolean(token)}
+          inputRef={passwordRef}
+          error={fieldErrors.password}
         />
         <AuthError message={error} />
         <button
           type="submit"
           disabled={isSubmitting || !token}
-          className="border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
+          className={`${authButtonClass} disabled:cursor-not-allowed`}
         >
           {isSubmitting ? "Saving..." : "Reset password"}
         </button>

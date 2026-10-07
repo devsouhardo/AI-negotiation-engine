@@ -1,6 +1,6 @@
 # Auth service (Better Auth)
 
-`apps/auth` is the only identity provider: sign-up, sign-in, email verification, password reset, organizations, memberships, invitations and short-lived JWTs. Node 22, Hono, Better Auth, `pg`. It owns schema `auth` in the shared Postgres; the API never writes there.
+`apps/auth` is the only identity provider: sign-up, sign-in, email verification, password reset, organizations, memberships, invitations and short-lived JWTs. Node 22, Hono, Better Auth, `pg`. It owns schema `auth` in the shared Postgres; the API never writes there. Passwords are 8 to 128 characters (Better Auth defaults, set explicitly in `apps/auth/src/auth.ts`, stated on the sign-up and reset screens by `apps/web/src/lib/auth.ts`); the web maps Better Auth error codes to sentences and never shows raw validator text.
 
 ## Layout
 
