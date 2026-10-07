@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockedAuthClient = vi.hoisted(() => ({
@@ -28,6 +29,24 @@ vi.mock("@tanstack/react-router", () => ({
   Outlet: () => null,
   useLocation: () => ({ pathname: routerMocks.pathname.current }),
   useNavigate: () => routerMocks.navigate,
+  // AppShell (rendered via SessionGate once signed in) renders router Links.
+  // Render a plain anchor that forwards ordinary DOM props and drops the
+  // router-only ones (activeProps, inactiveProps, activeOptions, preload, ...).
+  Link: ({
+    to,
+    children,
+    className,
+    onClick,
+  }: {
+    to: string;
+    children?: ReactNode;
+    className?: string;
+    onClick?: () => void;
+  }) => (
+    <a href={to} className={className} onClick={onClick}>
+      {children}
+    </a>
+  ),
 }));
 
 import { RootNotFound, SessionGate } from "./__root";
