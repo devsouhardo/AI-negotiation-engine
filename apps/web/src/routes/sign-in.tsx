@@ -19,11 +19,20 @@ import {
   validatePassword,
 } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
+import {
+  invitationCallbackURL,
+  validateInvitationSearch,
+} from "@/lib/invitation";
 
 export const Route = createFileRoute("/sign-in")({
-  validateSearch: (search: Record<string, unknown>): { next?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { invitation?: string; next?: string } => {
     const next = safeNext(search.next);
-    return next === undefined ? {} : { next };
+    return {
+      ...validateInvitationSearch(search),
+      ...(next === undefined ? {} : { next }),
+    };
   },
   component: SignIn,
 });
@@ -31,8 +40,8 @@ export const Route = createFileRoute("/sign-in")({
 export function SignIn() {
   const navigate = useNavigate();
   const session = authClient.useSession();
-  const { next } = Route.useSearch();
-  const target = next ?? "/";
+  const { invitation, next } = Route.useSearch();
+  const target = invitation ? invitationCallbackURL(invitation) : (next ?? "/");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<"email" | "password">("email");
@@ -111,7 +120,14 @@ export function SignIn() {
 
       const session = await authClient.getSession();
       if (session.data) authClient.hydrateSession(session.data);
-      await navigate({ href: target });
+      if (invitation) {
+        await navigate({
+          to: "/accept-invitation",
+          search: { id: invitation, accept: true },
+        });
+      } else {
+        await navigate({ href: target });
+      }
     } catch (submitError) {
       const err = authError(submitError, "Incorrect email or password.");
       if (err.field) {
@@ -158,7 +174,13 @@ export function SignIn() {
           <Link
             className={authLinkClass}
             to="/sign-up"
-            search={next === undefined ? {} : { next }}
+            search={
+              invitation
+                ? { invitation }
+                : next === undefined
+                  ? {}
+                  : { next }
+            }
           >
             Create an account
           </Link>
@@ -177,6 +199,9 @@ export function SignIn() {
           void submit();
         }}
       >
+        {invitation ? (
+          <p className="text-xs text-mut">Sign in to accept your invitation.</p>
+        ) : null}
         <AuthField
           label="Email"
           name="email"

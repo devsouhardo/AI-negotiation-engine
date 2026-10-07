@@ -61,6 +61,7 @@ test.describe("onboarding and users", () => {
         // The verification link signs the invitee in (autoSignInAfterVerification) and returns to the app.
         await page.goto(await outboxLink(email, "verification"));
         await expect(page.getByTestId("not-provisioned")).toBeVisible();
+        await expect(page.getByTestId("pending-invitations")).toContainText(env.orgName);
       });
 
       await test.step("invitee accepts the mailed invitation and lands in the tenant as a buyer", async () => {
@@ -92,6 +93,54 @@ test.describe("onboarding and users", () => {
 
       // The browser logs every refused resource as a console error; the response entries above already judge them.
       expect(watch.findings.filter((f) => !(f.kind === "console" && f.detail.includes("status of 403")))).toEqual([]);
+    } finally {
+      await context.close();
+      await deleteUser(email);
+    }
+  });
+
+  test("a signed-out invitee follows the link, signs up, verifies, and lands in the inviting organization", async ({ browser, admin, adminApi }) => {
+    const email = testEmail(unique("buyer"));
+    const cookie = (await admin.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+    const context = await browser.newContext({ baseURL: env.webUrl });
+    try {
+      const orgId = await organizationIdByName(cookie, env.orgName);
+      const tenant = (await adminApi.json<Me>("GET", "/me")).tenant_id;
+
+      await test.step("admin invites a buyer", async () => {
+        await invite(cookie, orgId, email);
+      });
+
+      const page = await context.newPage();
+      const watch = watchPage(page);
+      const invitee = apiFor(page);
+
+      await test.step("invitee follows the link signed out and begins sign-up", async () => {
+        await page.goto(await outboxLink(email, "invitation"));
+        await expect(page.getByText("Unauthorized")).toHaveCount(0);
+        await page.getByRole("link", { name: "Create account" }).click();
+        await expect(page).toHaveURL(/\/sign-up\?.*invitation=/);
+      });
+
+      await test.step("invitee signs up and receives verification link carrying invitation", async () => {
+        await page.getByLabel("Name", { exact: true }).fill("E2E Buyer");
+        await page.getByLabel("Email", { exact: true }).fill(email);
+        await page.getByLabel("Password", { exact: true }).fill(`Pw-${unique("x")}-9!`);
+        await page.getByRole("button", { name: "Create account" }).click();
+        await expect(page).toHaveURL(/\/verify\?.*invitation=/);
+      });
+
+      await test.step("verification accepts invitation automatically and lands in organization as buyer", async () => {
+        const verificationLink = await outboxLink(email, "verification");
+        expect(verificationLink).toContain(encodeURIComponent("/accept-invitation"));
+        await page.goto(verificationLink);
+        await expect(page.getByTestId("app-shell")).toBeVisible();
+        await expect(page.getByTestId("org-name")).toHaveText(env.orgName);
+        await expect(page.getByTestId("not-provisioned")).toHaveCount(0);
+        expect(await invitee.json<Me>("GET", "/me")).toMatchObject({ tenant_id: tenant, role: "buyer" });
+      });
+
+      expect(watch.findings).toEqual([]);
     } finally {
       await context.close();
       await deleteUser(email);

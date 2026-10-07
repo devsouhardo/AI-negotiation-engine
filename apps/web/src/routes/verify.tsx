@@ -16,15 +16,18 @@ import {
   validateEmail,
 } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
+import { invitationCallbackURL } from "@/lib/invitation";
 
 export const Route = createFileRoute("/verify")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { email?: string; next?: string } => {
+  ): { email?: string; invitation?: string; next?: string } => {
     const email = typeof search.email === "string" ? search.email : undefined;
     const next = safeNext(search.next);
-    const result: { email?: string; next?: string } = {};
+    const result: { email?: string; invitation?: string; next?: string } = {};
     if (email !== undefined) result.email = email;
+    if (typeof search.invitation === "string")
+      result.invitation = search.invitation;
     if (next !== undefined) result.next = next;
     return result;
   },
@@ -34,6 +37,7 @@ export const Route = createFileRoute("/verify")({
 export function Verify() {
   const search = Route.useSearch();
   const [email, setEmail] = useState(search.email ?? "");
+  const invitation = search.invitation;
   const next = search.next;
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [message, setMessage] = useState(
@@ -60,9 +64,12 @@ export function Verify() {
     setError(null);
     setIsSubmitting(true);
     try {
+      const callbackURL = invitation
+        ? invitationCallbackURL(invitation)
+        : (next ?? "/");
       const response = await authClient.sendVerificationEmail({
         email,
-        callbackURL: next ?? "/",
+        callbackURL,
       });
       if (response.error) {
         const err = authError(
@@ -101,7 +108,13 @@ export function Verify() {
         <Link
           className={authLinkClass}
           to="/sign-in"
-          search={next === undefined ? {} : { next }}
+          search={
+            invitation
+              ? { invitation }
+              : next === undefined
+                ? {}
+                : { next }
+          }
         >
           Return to sign in
         </Link>

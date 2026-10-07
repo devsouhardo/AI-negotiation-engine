@@ -19,18 +19,27 @@ import {
   validateRequired,
 } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
+import {
+  invitationCallbackURL,
+  validateInvitationSearch,
+} from "@/lib/invitation";
 
 export const Route = createFileRoute("/sign-up")({
-  validateSearch: (search: Record<string, unknown>): { next?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { invitation?: string; next?: string } => {
     const next = safeNext(search.next);
-    return next === undefined ? {} : { next };
+    return {
+      ...validateInvitationSearch(search),
+      ...(next === undefined ? {} : { next }),
+    };
   },
   component: SignUp,
 });
 
 export function SignUp() {
   const navigate = useNavigate();
-  const { next } = Route.useSearch();
+  const { invitation, next } = Route.useSearch();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,7 +85,9 @@ export function SignUp() {
         name: trimmedName,
         email,
         password,
-        callbackURL: next ?? "/",
+        callbackURL: invitation
+          ? invitationCallbackURL(invitation)
+          : (next ?? "/"),
       });
       if (response.error) {
         const err = authError(response.error, "Unable to create account.");
@@ -92,7 +103,10 @@ export function SignUp() {
       }
       await navigate({
         to: "/verify",
-        search: next === undefined ? { email } : { email, next },
+        search: {
+          email,
+          ...(invitation ? { invitation } : next === undefined ? {} : { next }),
+        },
       });
     } catch (submitError) {
       const err = authError(submitError, "Unable to create account.");
@@ -118,13 +132,24 @@ export function SignUp() {
           <Link
             className={authLinkClass}
             to="/sign-in"
-            search={next === undefined ? {} : { next }}
+            search={
+              invitation
+                ? { invitation }
+                : next === undefined
+                  ? {}
+                  : { next }
+            }
           >
             Sign in
           </Link>
         </>
       }
     >
+      {invitation ? (
+        <p className="mb-4 text-xs text-mut">
+          Create an account with the email address the invitation was sent to.
+        </p>
+      ) : null}
       <form
         className="grid gap-4"
         noValidate

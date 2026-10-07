@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,8 @@ const mockedAuthClient = vi.hoisted(() => ({
   useListOrganizations: vi.fn(),
   useSession: vi.fn(),
   organization: {
+    listUserInvitations: vi.fn(),
+    acceptInvitation: vi.fn(),
     setActive: vi.fn(),
   },
   signOut: vi.fn(),
@@ -90,6 +92,32 @@ function renderSignedOutAt(pathname: string, href?: string) {
   return renderWithClient(
     <SessionGate>
       <p>policy body</p>
+    </SessionGate>,
+  );
+}
+
+function renderSignedInNoOrgAt(pathname = "/") {
+  routerMocks.pathname.current = pathname;
+  routerMocks.navigate.mockClear();
+  mockedAuthClient.useSession.mockReturnValue({
+    data: { user: { id: "u-1" } },
+    isPending: false,
+  });
+  mockedAuthClient.useActiveOrganization.mockReturnValue({
+    data: null,
+    isPending: false,
+  });
+  // The merged OrganizationGate reads the active member role unconditionally
+  // while computing the gate decision, so it must resolve even on the
+  // no-organization path (where it is otherwise unused).
+  mockedAuthClient.useActiveMemberRole.mockReturnValue({
+    data: null,
+    isPending: false,
+  });
+
+  return renderWithClient(
+    <SessionGate>
+      <p>app content</p>
     </SessionGate>,
   );
 }
@@ -268,6 +296,88 @@ describe("RootNotFound", () => {
       search: { next: "/no-such-page" },
       replace: true,
     });
+  });
+});
+
+describe("NotProvisioned", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("lists pending invitations with Accept and accepts on click", async () => {
+    const futureDate = new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString();
+    mockedAuthClient.organization.listUserInvitations.mockResolvedValueOnce({
+      data: [
+        {
+          id: "inv-1",
+          organizationName: "Harbor Fresh Foods",
+          role: "member",
+          expiresAt: futureDate,
+          organizationId: "org-1",
+        },
+      ],
+      error: null,
+    });
+    mockedAuthClient.organization.acceptInvitation.mockResolvedValueOnce({
+      data: { invitation: { organizationId: "org-1" } },
+      error: null,
+    });
+    mockedAuthClient.organization.setActive.mockResolvedValueOnce({});
+
+    renderSignedInNoOrgAt("/opportunities");
+
+    const acceptBtn = await screen.findByRole("button", {
+      name: /Accept invitation to Harbor Fresh Foods/i,
+    });
+    expect(screen.getByTestId("pending-invitations")).toBeInTheDocument();
+    expect(screen.getByTestId("not-provisioned")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create organization" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(acceptBtn);
+
+    await waitFor(() => {
+      expect(
+        mockedAuthClient.organization.acceptInvitation,
+      ).toHaveBeenCalledWith({ invitationId: "inv-1" });
+      expect(mockedAuthClient.organization.setActive).toHaveBeenCalledWith({
+        organizationId: "org-1",
+      });
+      expect(routerMocks.navigate).toHaveBeenCalledWith({ to: "/" });
+    });
+  });
+
+  it("expired invitations are not listed", async () => {
+    const pastDate = new Date(Date.now() - 1000 * 60 * 60).toISOString();
+    mockedAuthClient.organization.listUserInvitations.mockResolvedValueOnce({
+      data: [
+        {
+          id: "inv-expired",
+          organizationName: "Old Org",
+          role: "member",
+          expiresAt: pastDate,
+          organizationId: "org-old",
+        },
+      ],
+      error: null,
+    });
+
+    renderSignedInNoOrgAt("/opportunities");
+
+    await waitFor(() => {
+      expect(
+        mockedAuthClient.organization.listUserInvitations,
+      ).toHaveBeenCalled();
+    });
+
+    expect(
+      screen.queryByRole("button", {
+        name: /Accept invitation to Old Org/i,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("pending-invitations")).not.toBeInTheDocument();
+    expect(screen.getByTestId("not-provisioned")).toBeInTheDocument();
   });
 });
 

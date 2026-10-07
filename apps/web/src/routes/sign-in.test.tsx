@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   hydrateSession: vi.fn(),
   signOut: vi.fn(),
-  search: { current: {} satisfies { next?: string } },
+  search: { current: {} },
 }));
 
 vi.mock("@/lib/auth", async (orig) => ({
@@ -286,6 +286,66 @@ describe("SignIn", () => {
     expect(validate?.({ next: "//evil.example" })).toEqual({});
     expect(validate?.({ next: "/compare?x=1" })).toEqual({
       next: "/compare?x=1",
+    });
+  });
+
+  it("without invitation: no invitation notice and links to sign-up with no invitation", () => {
+    render(<SignIn />);
+
+    expect(
+      screen.queryByText("Sign in to accept your invitation."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute("data-search", "{}");
+  });
+
+  it("with invitation: shows invitation notice, carries invitation to sign-up, and signs in to /accept-invitation", async () => {
+    mocks.search.current = { invitation: "inv-123" };
+
+    render(<SignIn />);
+
+    expect(
+      screen.getByText("Sign in to accept your invitation."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute("data-search", JSON.stringify({ invitation: "inv-123" }));
+
+    fireEvent.change(screen.getByLabelText("Email", { exact: true }), {
+      target: { value: "user@test.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText(/^password$/i), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => {
+      expect(mocks.signInEmail).toHaveBeenCalledWith(
+        {
+          email: "user@test.com",
+          password: "password123",
+          callbackURL: "/accept-invitation?id=inv-123&accept=true",
+        },
+        expect.anything(),
+      );
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: "/accept-invitation",
+        search: { id: "inv-123", accept: true },
+      });
+    });
+  });
+
+  it("validateSearch keeps both invitation and a safe next", () => {
+    const validate = (
+      Route as unknown as {
+        validateSearch: (search: Record<string, unknown>) => unknown;
+      }
+    ).validateSearch;
+    expect(validate({ invitation: "inv-1", next: "/compare" })).toEqual({
+      invitation: "inv-1",
+      next: "/compare",
     });
   });
 });

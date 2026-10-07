@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   signUpEmail: vi.fn(),
   navigate: vi.fn(),
+  search: { current: {} },
 }));
 
 vi.mock("@/lib/auth", async (orig) => ({
@@ -15,9 +16,15 @@ vi.mock("@/lib/auth", async (orig) => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({
     ...options,
-    useSearch: () => ({}),
+    useSearch: () => mocks.search.current,
   }),
-  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+  Link: ({
+    children,
+    search,
+  }: {
+    children: ReactNode;
+    search?: Record<string, unknown>;
+  }) => <a href="#" data-search={JSON.stringify(search)}>{children}</a>,
   useNavigate: () => mocks.navigate,
 }));
 
@@ -26,6 +33,7 @@ import { SignUp } from "./sign-up";
 describe("SignUp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.search.current = {};
   });
 
   it("sign-up with a blank name shows an inline error and sends nothing", async () => {
@@ -72,5 +80,111 @@ describe("SignUp", () => {
     // `required` would be inert and is not set; maxlength still caps the name.
     expect(screen.getByLabelText("Name")).toHaveAttribute("maxlength", "100");
     expect(screen.getByRole("button", { name: "Create account" }).closest("form")).toHaveAttribute("novalidate");
+  });
+
+  it("without invitation: callbackURL is / and navigates to /verify with email only", async () => {
+    mocks.signUpEmail.mockResolvedValueOnce({ data: {} });
+    render(<SignUp />);
+
+    expect(
+      screen.queryByText(
+        "Create an account with the email address the invitation was sent to.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "data-search",
+      "{}",
+    );
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "New User" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "user@test.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(mocks.signUpEmail).toHaveBeenCalledWith({
+        name: "New User",
+        email: "user@test.com",
+        password: "password123",
+        callbackURL: "/",
+      });
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: "/verify",
+        search: { email: "user@test.com" },
+      });
+    });
+  });
+
+  it("with invitation: carries invitation to callbackURL, notice, sign-in link, and verify search", async () => {
+    mocks.search.current = { invitation: "inv-123" };
+    mocks.signUpEmail.mockResolvedValueOnce({ data: {} });
+    render(<SignUp />);
+
+    expect(
+      screen.getByText(
+        "Create an account with the email address the invitation was sent to.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "data-search",
+      JSON.stringify({ invitation: "inv-123" }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "New User" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "user@test.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(mocks.signUpEmail).toHaveBeenCalledWith({
+        name: "New User",
+        email: "user@test.com",
+        password: "password123",
+        callbackURL: "/accept-invitation?id=inv-123&accept=true",
+      });
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: "/verify",
+        search: { email: "user@test.com", invitation: "inv-123" },
+      });
+    });
+  });
+
+  it("with next: callbackURL and verify search carry next", async () => {
+    mocks.search.current = { next: "/policy" };
+    mocks.signUpEmail.mockResolvedValueOnce({ data: {} });
+    render(<SignUp />);
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "New User" },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "user@test.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "password123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(mocks.signUpEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ callbackURL: "/policy" }),
+      );
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: "/verify",
+        search: { email: "user@test.com", next: "/policy" },
+      });
+    });
   });
 });
