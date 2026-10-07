@@ -548,3 +548,7 @@ Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapN
 ## 2026-10-07 · Nothing to extract is not a review item · #api #bug
 What: A classified CSV or XLSX stops after classify (ready to map), a kind without an extractor finishes the extract stage without a review item, and migration `0597_dismiss_nothing_to_extract` dismisses the open `extractor_not_implemented` items and returns their documents to classified; the tabular MIME set lives once in `app/models/document.py`.
 Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps/api/app/migrations/versions/20261007_0597_dismiss_nothing_to_extract.py (new), #597.
+
+## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
+What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
+Refs: loops/sou-hardo-fleet/README.md (new).
