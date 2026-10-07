@@ -209,3 +209,63 @@ describe("password reset", () => {
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull()
   })
 })
+
+describe("name validation", () => {
+  it("sign-up with a blank or oversized name is rejected (#657)", async () => {
+    const db: { user: Array<{ name: string }>; session: unknown[]; account: unknown[]; verification: unknown[] } = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+    }
+    const auth = betterAuth({
+      database: memoryAdapter(db),
+      emailAndPassword: { enabled: true },
+      hooks: appAuth.options.hooks,
+    })
+    const app = createApp({ ...deps, handler: auth.handler, isProduction: true })
+    const post = (name: string) =>
+      app.request("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "new@b.test", password: "password1234", name }),
+      })
+
+    const blankSpaces = await post("   ")
+    expect(blankSpaces.status).toBe(400)
+    expect(await blankSpaces.json()).toMatchObject({ code: "INVALID_NAME" })
+
+    const empty = await post("")
+    expect(empty.status).toBe(400)
+    expect(await empty.json()).toMatchObject({ code: "INVALID_NAME" })
+
+    const oversized = await post("x".repeat(101))
+    expect(oversized.status).toBe(400)
+    expect(await oversized.json()).toMatchObject({ code: "INVALID_NAME" })
+
+    expect(db.user).toHaveLength(0)
+  })
+
+  it("stores the trimmed name (#657)", async () => {
+    const db: { user: Array<{ name: string }>; session: unknown[]; account: unknown[]; verification: unknown[] } = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+    }
+    const auth = betterAuth({
+      database: memoryAdapter(db),
+      emailAndPassword: { enabled: true },
+      hooks: appAuth.options.hooks,
+    })
+    const app = createApp({ ...deps, handler: auth.handler, isProduction: true })
+
+    const res = await app.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "maya@b.test", password: "password1234", name: "  Maya  " }),
+    })
+    expect(res.status).toBe(200)
+    expect(db.user[0]?.name).toBe("Maya")
+  })
+})

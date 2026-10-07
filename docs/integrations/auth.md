@@ -34,6 +34,10 @@ EdDSA (Ed25519) JWT from `GET /api/auth/token`, public keys at `GET /api/auth/jw
 
 Role mapping in the API: `owner` and `admin` are `admin`, `member` is `buyer`. A new session starts in the user's first organization, so the first token already carries `org_id`.
 
+## Name rules
+
+The auth service rejects any sign-up or `update-user` whose trimmed name is empty or longer than 100 characters (`400 INVALID_NAME`, via `hooks.before` in `apps/auth/src/auth.ts`) and stores the trimmed name, so the `name` claim is never blank for accounts created after this change (#657). Pre-existing blank-name accounts keep `""` until updated; the web shell falls back to the email.
+
 ## Environment
 
 `ENV`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_BASE_URL`, `APP_BASE_URL`, `AUTH_DATABASE_URL` (plain Postgres URL; the service sets `search_path` to `auth` on every connection), `AUTH_JWT_TTL`, `RESEND_API_KEY`, `AUTH_FROM`, `AUTH_SEND_MAIL` (optional, outside production only), `PORT` (3001). All from Doppler; on Dokploy through the Doppler integration.

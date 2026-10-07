@@ -80,6 +80,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [organizationError, setOrganizationError] = useState<string | null>(
     null,
   );
+  const user = session.data?.user;
+  const accountLabel = user?.name.trim() || user?.email || "Account";
 
   const mainRef = useRef<HTMLElement>(null);
   const organizationMenuRef = useRef<HTMLDivElement>(null);
@@ -296,6 +298,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               ref={userToggleRef}
               type="button"
               data-testid="user-menu"
+              aria-label={`Account menu: ${accountLabel}`}
               aria-haspopup="true"
               aria-expanded={menuOpen}
               className="max-w-full truncate text-xs text-mut hover:text-fg"
@@ -304,7 +307,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 setOrganizationMenuOpen(false);
               }}
             >
-              {session.data?.user.name ?? "Account"}
+              {accountLabel}
             </button>
             {menuOpen ? (
               <div

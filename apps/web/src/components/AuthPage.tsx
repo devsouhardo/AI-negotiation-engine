@@ -42,6 +42,7 @@ export function AuthField({
   hint,
   autoFocus,
   inputRef,
+  maxLength,
 }: {
   label: string;
   name: string;
@@ -53,6 +54,7 @@ export function AuthField({
   hint?: string | undefined;
   autoFocus?: boolean | undefined;
   inputRef?: Ref<HTMLInputElement> | undefined;
+  maxLength?: number | undefined;
 }) {
   const describedBy =
     [hint ? `${name}-hint` : undefined, error ? `${name}-error` : undefined]
@@ -75,6 +77,7 @@ export function AuthField({
         }}
         autoComplete={autoComplete}
         autoFocus={autoFocus}
+        maxLength={maxLength}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={`border bg-bg px-2.5 py-2 text-sm text-fg outline-none focus:border-acc ${

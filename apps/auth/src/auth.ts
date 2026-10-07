@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { jwt } from "better-auth/plugins/jwt"
 import { organization } from "better-auth/plugins/organization"
 import { Pool, TypeOverrides } from "pg"
@@ -36,6 +37,21 @@ async function firstOrganization(userId: string): Promise<string | null> {
   )
   return r.rows[0]?.organizationId ?? null
 }
+
+export const NAME_MAX = 100
+
+// A blank name leaves the user menu and every "who did this" label empty (#657). Trimmed, 1 to 100 characters,
+// checked before the route so a duplicate email and a new one answer the same.
+export const requireName = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== "/sign-up/email" && ctx.path !== "/update-user") return
+  const raw: unknown = (ctx.body as { name?: unknown } | undefined)?.name
+  if (raw === undefined && ctx.path === "/update-user") return
+  const name = typeof raw === "string" ? raw.trim() : ""
+  if (name.length < 1 || name.length > NAME_MAX) {
+    throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: `Enter a name of 1 to ${NAME_MAX} characters.` })
+  }
+  return { context: { body: { ...(ctx.body as object), name } } }
+})
 
 export const auth = betterAuth({
   appName: "APRON",
@@ -77,6 +93,9 @@ export const auth = betterAuth({
         before: async (session) => ({ data: { ...session, activeOrganizationId: await firstOrganization(session.userId) } }),
       },
     },
+  },
+  hooks: {
+    before: requireName,
   },
   advanced: {
     database: { generateId: "uuid" },

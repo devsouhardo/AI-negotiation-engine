@@ -32,7 +32,11 @@ const mocked = vi.hoisted(() => {
     active: { id: "org-a", name: "Harbor Fresh" },
   };
   const authClient = {
-    useSession: vi.fn(() => ({ data: { user: { name: "Maya" } } })),
+    useSession: vi.fn<
+      () => {
+        data: { user: { name?: string | null; email?: string | null } } | null;
+      }
+    >(() => ({ data: { user: { name: "Maya" } } })),
     useActiveOrganization: vi.fn(() => ({ data: state.active })),
     useListOrganizations: vi.fn(() => ({ data: organizations })),
     organization: {
@@ -154,6 +158,9 @@ beforeEach(() => {
     },
   );
   mocked.state.active = { id: "org-a", name: "Harbor Fresh" };
+  mocked.authClient.useSession.mockReturnValue({
+    data: { user: { name: "Maya" } },
+  });
 });
 
 describe("AppShell at phone width", () => {
@@ -480,5 +487,43 @@ describe("organization switch", () => {
     expect(screen.getByText("Apex Packaging")).toBeInTheDocument();
     expect(mocked.navigate).not.toHaveBeenCalled();
     expect(mocked.resetSessionToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("user menu", () => {
+  it("falls back to email when name is empty (#657)", async () => {
+    mocked.authClient.useSession.mockReturnValue({
+      data: { user: { name: "", email: "owner@harbor.test" } },
+    });
+    await renderShellAt("/");
+
+    expect(screen.getByTestId("user-menu")).toHaveTextContent(
+      "owner@harbor.test",
+    );
+    expect(
+      screen.getByRole("button", { name: "Account menu: owner@harbor.test" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows name and sets aria-label when name is present", async () => {
+    mocked.authClient.useSession.mockReturnValue({
+      data: { user: { name: "Maya", email: "maya@harbor.test" } },
+    });
+    await renderShellAt("/");
+
+    expect(screen.getByTestId("user-menu")).toHaveTextContent("Maya");
+    expect(
+      screen.getByRole("button", { name: "Account menu: Maya" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows Account when there is no user session", async () => {
+    mocked.authClient.useSession.mockReturnValue({ data: null });
+    await renderShellAt("/");
+
+    expect(screen.getByTestId("user-menu")).toHaveTextContent("Account");
+    expect(
+      screen.getByRole("button", { name: "Account menu: Account" }),
+    ).toBeInTheDocument();
   });
 });

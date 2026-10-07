@@ -65,10 +65,15 @@ export function SignUp() {
 
     setFieldErrors({});
     setError(null);
+    const trimmedName = name.trim();
+    if (trimmedName.length === 0 || trimmedName.length > 100) {
+      setError("Enter your name.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const response = await authClient.signUp.email({
-        name,
+        name: trimmedName,
         email,
         password,
         callbackURL: next ?? "/",
@@ -146,6 +151,7 @@ export function SignUp() {
           }}
           autoComplete="name"
           autoFocus
+          maxLength={100}
           inputRef={nameRef}
           error={fieldErrors.name}
         />
