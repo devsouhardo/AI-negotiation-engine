@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/api/client";
 
 const mockedAuthClient = vi.hoisted(() => ({
   useActiveMemberRole: vi.fn(),
@@ -18,6 +20,10 @@ const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   pathname: { current: "/" },
   href: { current: "/" },
+}));
+const mockedApiClient = vi.hoisted(() => ({
+  GET: vi.fn(),
+  POST: vi.fn(),
 }));
 
 vi.mock("better-auth/client/plugins", () => ({
@@ -54,6 +60,10 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
+vi.mock("@/lib/apiClient", () => ({
+  apiClient: mockedApiClient,
+  resetSessionToken: vi.fn(),
+}));
 
 import { RootNotFound, SessionGate } from "./__root";
 
@@ -84,6 +94,30 @@ function renderSignedOutAt(pathname: string, href?: string) {
   );
 }
 
+function renderSignedInAt(pathname: string) {
+  routerMocks.pathname.current = pathname;
+  routerMocks.navigate.mockClear();
+  mockedAuthClient.useSession.mockReturnValue({
+    data: { user: { id: "u-1" } },
+    isPending: false,
+  });
+  // The real AppShell (rendered once the gate reaches the shell) lists
+  // organizations; default to none so it mounts without extra setup.
+  mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <SessionGate>
+        <p>gate child</p>
+      </SessionGate>
+    </QueryClientProvider>,
+  );
+}
+
 function renderSignedInNotFound(
   pathname = "/documents/01a1114e-8fc5-7f28-a22c-d8bb10852eb6",
 ) {
@@ -98,6 +132,14 @@ function renderSignedInNotFound(
     isPending: false,
   });
   mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
+  // The merged OrganizationGate probes the API tenant and the member role
+  // before it renders the shell; a provisioned owner reaches RootNotFound
+  // inside the real AppShell.
+  mockedAuthClient.useActiveMemberRole.mockReturnValue({
+    data: { role: "owner" },
+    isPending: false,
+  });
+  mockedApiClient.GET.mockResolvedValue({ data: { tenant_id: "t-1" } });
   return renderWithClient(
     <SessionGate>
       <RootNotFound />
@@ -167,32 +209,34 @@ describe("RootNotFound", () => {
     document.title = "APRON";
   });
 
-  it("not-found under a signed-in session renders exactly one nav and one banner", () => {
+  it("not-found under a signed-in session renders exactly one nav and one banner", async () => {
     const { container } = renderSignedInNotFound();
 
+    expect(
+      await screen.findByRole("heading", { name: "Page not found" }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
     expect(container.querySelectorAll("header")).toHaveLength(1);
-    expect(
-      screen.getByRole("heading", { name: "Page not found" }),
-    ).toBeInTheDocument();
   });
 
-  it("not-found renders inside a single main landmark", () => {
+  it("not-found renders inside a single main landmark", async () => {
     const { container } = renderSignedInNotFound();
 
+    await screen.findByRole("heading", { name: "Page not found" });
     expect(container.querySelectorAll("main")).toHaveLength(1);
   });
 
-  it("not-found sets the page title", () => {
+  it("not-found sets the page title", async () => {
     renderSignedInNotFound();
 
+    await screen.findByRole("heading", { name: "Page not found" });
     expect(document.title).toBe("Page not found · APRON");
   });
 
-  it("not-found links back to the Overview", () => {
+  it("not-found links back to the Overview", async () => {
     renderSignedInNotFound();
 
-    const link = screen.getByRole("link", { name: "Back to Overview" });
+    const link = await screen.findByRole("link", { name: "Back to Overview" });
     expect(link).toHaveAttribute("href", "/");
   });
 
@@ -224,5 +268,133 @@ describe("RootNotFound", () => {
       search: { next: "/no-such-page" },
       replace: true,
     });
+  });
+});
+
+describe("OrganizationGate", () => {
+  it("an owner of an unprovisioned organization is sent to /provision", async () => {
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "org-1", name: "Harbor" },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({
+      data: { role: "owner" },
+      isPending: false,
+    });
+    mockedApiClient.GET.mockRejectedValueOnce(
+      new ApiError(403, "tenant_not_provisioned", "Tenant not provisioned", undefined, undefined, undefined),
+    );
+
+    renderSignedInAt("/");
+
+    await vi.waitFor(() => {
+      expect(routerMocks.navigate).toHaveBeenCalledWith({
+        to: "/provision",
+        replace: true,
+      });
+      expect(screen.queryByText("gate child")).not.toBeInTheDocument();
+    });
+  });
+
+  it("a member of an unprovisioned organization sees not set up with sign-out", async () => {
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "org-1", name: "Harbor" },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({
+      data: { role: "member" },
+      isPending: false,
+    });
+    mockedApiClient.GET.mockRejectedValueOnce(
+      new ApiError(403, "tenant_not_provisioned", "Tenant not provisioned", undefined, undefined, undefined),
+    );
+
+    renderSignedInAt("/");
+
+    const notSetUp = await screen.findByTestId("tenant-not-set-up");
+    expect(notSetUp).toHaveTextContent(
+      "Your organization is not set up yet, ask its owner.",
+    );
+
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    fireEvent.click(signOut);
+    expect(mockedAuthClient.signOut).toHaveBeenCalled();
+  });
+
+  it("a provisioned organization renders the app shell", async () => {
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "org-1", name: "Harbor" },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({
+      data: { role: "owner" },
+      isPending: false,
+    });
+    mockedApiClient.GET.mockResolvedValueOnce({ data: { tenant_id: "t-1" } });
+
+    renderSignedInAt("/");
+
+    expect(await screen.findByText("gate child")).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).toBeInTheDocument();
+  });
+
+  it("/provision on a provisioned tenant redirects to /setup", async () => {
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "org-1", name: "Harbor" },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({
+      data: { role: "owner" },
+      isPending: false,
+    });
+    mockedApiClient.GET.mockResolvedValueOnce({ data: { tenant_id: "t-1" } });
+
+    renderSignedInAt("/provision");
+
+    await vi.waitFor(() => {
+      expect(routerMocks.navigate).toHaveBeenCalledWith({
+        to: "/setup",
+        replace: true,
+      });
+    });
+  });
+
+  it("/provision on an unprovisioned tenant renders for the owner", async () => {
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "org-1", name: "Harbor" },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({
+      data: { role: "owner" },
+      isPending: false,
+    });
+    mockedApiClient.GET.mockRejectedValueOnce(
+      new ApiError(403, "tenant_not_provisioned", "Tenant not provisioned", undefined, undefined, undefined),
+    );
+
+    renderSignedInAt("/provision");
+
+    expect(await screen.findByText("gate child")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("no organization shows Organization required with sign-out", () => {
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: null,
+      isPending: false,
+    });
+
+    renderSignedInAt("/");
+
+    expect(screen.getByTestId("not-provisioned")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create organization" }),
+    ).toBeInTheDocument();
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    expect(signOut).toBeInTheDocument();
+    fireEvent.click(signOut);
+    expect(mockedAuthClient.signOut).toHaveBeenCalled();
   });
 });

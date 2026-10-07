@@ -4,18 +4,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  useSession: vi.fn(),
   signInEmail: vi.fn(),
   getSession: vi.fn(),
   hydrateSession: vi.fn(),
+  signOut: vi.fn(),
   search: { current: {} satisfies { next?: string } },
 }));
 
 vi.mock("@/lib/auth", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth")>()),
   authClient: {
+    useSession: mocks.useSession,
     signIn: { email: mocks.signInEmail },
     getSession: mocks.getSession,
     hydrateSession: mocks.hydrateSession,
+    signOut: mocks.signOut,
   },
 }));
 
@@ -47,8 +51,39 @@ describe("SignIn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.search.current = {};
+    mocks.useSession.mockReturnValue({ data: null, isPending: false });
     mocks.signInEmail.mockResolvedValue({ error: null });
     mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
+    mocks.signOut.mockResolvedValue(undefined);
+  });
+
+  it("signed out shows the form", () => {
+    mocks.useSession.mockReturnValue({ data: null, isPending: false });
+
+    render(<SignIn />);
+
+    expect(screen.getByLabelText("Email", { exact: true })).toBeInTheDocument();
+  });
+
+  it("signed in offers continue or sign out", () => {
+    mocks.useSession.mockReturnValue({
+      data: { user: { email: "owner@example.com" } },
+      isPending: false,
+    });
+
+    render(<SignIn />);
+
+    expect(screen.getByText(/Signed in as/)).toHaveTextContent(
+      "Signed in as owner@example.com",
+    );
+
+    const continueButton = screen.getByRole("button", { name: "Continue" });
+    fireEvent.click(continueButton);
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
+
+    const signOutButton = screen.getByRole("button", { name: "Sign out" });
+    fireEvent.click(signOutButton);
+    expect(mocks.signOut).toHaveBeenCalled();
   });
 
   // #653: Continue must not advance to the password step with a blank or

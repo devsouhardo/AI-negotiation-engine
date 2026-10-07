@@ -553,6 +553,9 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
 
+## 2026-10-07 · fix(web): an unprovisioned organization opens the full app, /provision re-offers its form, and gate pages have no sign-out · #web #auth
+What: Unprovisioned orgs route owners to /provision and others to a not-set-up page, /provision redirects to /setup for an existing tenant and reports created:false, and every gate page offers sign-out.
+Refs: issue #663, branch MIMohit/issue-663.
 ## 2026-10-07 · fix(web): auth forms show raw validator text and set no focus · #web #auth #accessibility
 What: Auth forms map error codes to per-field sentences with the password minimum, validate inline, focus the first field and the password after Continue, use 44px tap targets and label the field Email.
 Refs: issue #667, branch MIMohit/issue-667.

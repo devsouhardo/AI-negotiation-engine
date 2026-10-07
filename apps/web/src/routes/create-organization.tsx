@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
+import { SignOutButton } from "@/components/SignOutButton";
 import {
   authButtonClass,
   AuthError,
@@ -109,9 +110,12 @@ export function CreateOrganization() {
     <AuthPage
       title="Create organization"
       footer={
-        <Link className={authLinkClass} to="/sign-in">
-          Return to sign in
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link className={authLinkClass} to="/sign-in">
+            Return to sign in
+          </Link>
+          <SignOutButton />
+        </div>
       }
     >
       <form

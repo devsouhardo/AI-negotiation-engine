@@ -87,7 +87,11 @@ The API resolves a verified JWT's `org_id` against `tenant.auth_org_id`. The
 web application's `/provision` screen, shown right after `/create-organization`,
 collects the week-one decisions (base currency, region `us` or `eu`, retention
 in days, at least 30) and calls `POST /tenant/provision`. Only the
-organization's `owner` may call it; an `admin` or `member` gets 403.
+organization's `owner` may call it; an `admin` or `member` gets 403. The web app
+sends an owner whose organization has no tenant (API `403 tenant_not_provisioned`)
+to `/provision`, and shows any other member "not set up yet, ask its owner".
+`/provision` for an existing tenant redirects to `/setup` and a replayed call
+(`created: false`) changes nothing and says so.
 
 The route takes the tenant identity only from the verified JWT's `org_id`. The
 body carries the display name and the three settings and nothing else; a body

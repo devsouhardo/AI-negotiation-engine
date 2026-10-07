@@ -9,9 +9,16 @@ import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/AppShell";
+import { SignOutButton } from "@/components/SignOutButton";
 import { authClient, guardState } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
 import { queryClient } from "@/lib/query";
+import {
+  CHROMELESS_PATHS,
+  gateDecision,
+  useTenantStatus,
+  type TenantStatus,
+} from "@/lib/tenantGate";
 
 export const Route = createRootRoute({
   component: RootComponent,
@@ -58,20 +65,6 @@ const PUBLIC_PATHS = new Set([
   "/accept-invitation",
 ]);
 
-// The subset that never gets the signed-in app chrome or the organization
-// gate. `/` is not in it: a signed-in user still lands in the app there.
-const CHROMELESS_PATHS = new Set([
-  "/privacy",
-  "/sign-in",
-  "/sign-up",
-  "/verify",
-  "/forgot-password",
-  "/reset-password",
-  "/accept-invitation",
-]);
-
-const ORGANIZATION_SETUP_PATHS = new Set(["/create-organization", "/provision"]);
-
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const location = useLocation();
@@ -106,23 +99,62 @@ function OrganizationGate({
   children: ReactNode;
 }) {
   const organization = authClient.useActiveOrganization();
+  const memberRole = authClient.useActiveMemberRole();
   const location = useLocation();
+  const navigate = useNavigate();
+
   const state = guardState(
     { data: sessionData, isPending: false },
     organization,
   );
 
-  if (state === "loading") return <Loading />;
-  if (state === "signed-out") return null;
-  if (CHROMELESS_PATHS.has(location.pathname)) return <>{children}</>;
-  if (
-    state === "no-organization" &&
-    location.pathname !== "/create-organization"
-  ) {
+  const shouldProbe =
+    state === "ready" &&
+    !CHROMELESS_PATHS.has(location.pathname) &&
+    location.pathname !== "/create-organization";
+
+  const tenantQuery = useTenantStatus(
+    shouldProbe && organization.data ? organization.data.id : null,
+  );
+
+  const tenantStatus: TenantStatus | "pending" | "error" = !shouldProbe
+    ? "pending"
+    : tenantQuery.isPending
+      ? "pending"
+      : tenantQuery.isError
+        ? "error"
+        : tenantQuery.data;
+
+  const isOwner = memberRole.isPending
+    ? undefined
+    : memberRole.data?.role === "owner";
+
+  const decision = gateDecision({
+    state,
+    pathname: location.pathname,
+    tenant: tenantStatus,
+    isOwner,
+  });
+
+  const redirectTo = decision.kind === "redirect" ? decision.to : null;
+  useEffect(() => {
+    if (redirectTo) {
+      void navigate({ to: redirectTo, replace: true });
+    }
+  }, [navigate, redirectTo]);
+
+  if (decision.kind === "loading" || decision.kind === "redirect") {
+    return <Loading />;
+  }
+  if (decision.kind === "render") {
+    return <>{children}</>;
+  }
+  if (decision.kind === "no-organization") {
     return <NotProvisioned />;
   }
-  // Organization setup runs before the API tenant exists, so no app chrome (its reads would 403).
-  if (ORGANIZATION_SETUP_PATHS.has(location.pathname)) return <>{children}</>;
+  if (decision.kind === "not-set-up") {
+    return <NotSetUp organizationName={organization.data?.name} />;
+  }
   return <AppShell>{children}</AppShell>;
 }
 
@@ -144,12 +176,39 @@ function NotProvisioned() {
       <p className="mt-2 text-xs text-mut">
         Your account is not provisioned for an organization yet.
       </p>
-      <a
-        className="mt-5 inline-block border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg"
-        href="/create-organization"
-      >
-        Create organization
-      </a>
+      <div className="mt-5 flex items-center gap-3">
+        <a
+          className="inline-block border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg"
+          href="/create-organization"
+        >
+          Create organization
+        </a>
+        <SignOutButton />
+      </div>
+    </main>
+  );
+}
+
+function NotSetUp({
+  organizationName,
+}: {
+  organizationName?: string | undefined;
+}) {
+  return (
+    <main
+      data-testid="tenant-not-set-up"
+      className="min-h-screen bg-bg p-6 text-sm text-fg"
+    >
+      <h1 className="text-base font-semibold">Organization not set up</h1>
+      <p className="mt-2 text-xs text-mut">
+        Your organization is not set up yet, ask its owner.
+      </p>
+      {organizationName ? (
+        <p className="mt-1 text-xs text-mut">{organizationName}</p>
+      ) : null}
+      <div className="mt-5 flex items-center gap-3">
+        <SignOutButton />
+      </div>
     </main>
   );
 }

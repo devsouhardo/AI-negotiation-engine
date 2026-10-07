@@ -505,6 +505,17 @@ describe("user menu", () => {
     ).toBeInTheDocument();
   });
 
+  it("falls back to email when name is undefined", async () => {
+    mocked.authClient.useSession.mockReturnValue({
+      data: { user: { email: "owner@harbor.test" } },
+    });
+    await renderShellAt("/");
+
+    expect(
+      screen.getByRole("button", { name: "Account menu: owner@harbor.test" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows name and sets aria-label when name is present", async () => {
     mocked.authClient.useSession.mockReturnValue({
       data: { user: { name: "Maya", email: "maya@harbor.test" } },

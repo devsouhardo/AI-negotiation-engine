@@ -81,7 +81,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     null,
   );
   const user = session.data?.user;
-  const accountLabel = user?.name.trim() || user?.email || "Account";
+  const rawName: string | null | undefined = user?.name;
+  const accountLabel = rawName?.trim() || user?.email || "Account";
 
   const mainRef = useRef<HTMLElement>(null);
   const organizationMenuRef = useRef<HTMLDivElement>(null);

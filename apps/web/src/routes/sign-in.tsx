@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
+import { SignOutButton } from "@/components/SignOutButton";
 import {
   authButtonClass,
   AuthError,
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/sign-in")({
 
 export function SignIn() {
   const navigate = useNavigate();
+  const session = authClient.useSession();
   const { next } = Route.useSearch();
   const target = next ?? "/";
   const [email, setEmail] = useState("");
@@ -121,6 +123,31 @@ export function SignIn() {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  if (!session.isPending && session.data !== null && !isSubmitting) {
+    return (
+      <AuthPage title="Signed in">
+        <div className="grid gap-4">
+          <p className="text-xs text-mut">
+            Signed in as{" "}
+            <span className="text-fg">{session.data.user.email}</span>
+          </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg"
+              onClick={() => {
+                void navigate({ to: "/" });
+              }}
+            >
+              Continue
+            </button>
+            <SignOutButton />
+          </div>
+        </div>
+      </AuthPage>
+    );
   }
 
   return (

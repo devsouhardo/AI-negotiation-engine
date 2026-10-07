@@ -103,7 +103,8 @@ test.describe("onboarding and users", () => {
     const context = await browser.newContext({ baseURL: env.webUrl });
     try {
       const page = await context.newPage();
-      const watch = watchPage(page);
+      // The gate probes /me to learn the tenant does not exist yet; that one 403 is the signal.
+      const watch = watchPage(page, [{ status: 403, path: /\/me$/ }]);
 
       await test.step("sign up with a fresh account", async () => {
         await page.goto("/sign-up");
@@ -127,6 +128,11 @@ test.describe("onboarding and users", () => {
         await page.getByRole("button", { name: /provision/i }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
         await expect(page.getByTestId("org-name")).toHaveText(orgName);
+      });
+
+      await test.step("visiting /provision on a provisioned tenant redirects to setup", async () => {
+        await page.goto("/provision");
+        await expect(page).toHaveURL(/\/setup$/);
       });
 
       await test.step("the new tenant is empty and isolated", async () => {
