@@ -147,6 +147,8 @@ make seed       # loads the Harbor Fresh Foods dummy dataset (mirrors the produc
 make check      # ruff, mypy, tsc, eslint, check_rls
 ```
 
+Each linked git worktree gets its own compose project, ports and databases; database targets run through `scripts/dev-local.sh run`. Details in `.claude/skills/dev-local/SKILL.md`.
+
 ## Definition of done for the whole project
 
 From the plan, section 21. Every item maps to at least one issue in `plan/issues.yaml` and to a test named there.

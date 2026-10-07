@@ -2,22 +2,26 @@
 
 .PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth check-email-worker fmt lint api-install api-types web-install install email-worker-test email-worker-deploy
 
-# Compose infra, then api, worker, auth and web in the `apron` tmux session. Run under `doppler run --`.
+# Every target that touches the database runs through this, so a linked worktree uses its own compose
+# project and ports (scripts/dev-local.sh, #594); in the main checkout and CI it just runs the command.
+RUN := $(CURDIR)/scripts/dev-local.sh run
+
+# Compose infra, then api, worker, auth and web in this checkout's tmux session. Run under `doppler run --`.
 dev:
 	@scripts/dev-local.sh up
 
 dev-down:
-	@docker compose -f infra/docker-compose.yml down
+	@scripts/dev-local.sh down --all
 
 dev-logs:
-	@docker compose -f infra/docker-compose.yml logs -f
+	@scripts/dev-local.sh compose logs -f
 
 migrate:
-	cd apps/api && uv run alembic upgrade head
+	cd apps/api && $(RUN) uv run alembic upgrade head
 
 migration:
 	@test -n "$(name)" || (echo "usage: make migration name=..." >&2; exit 1)
-	cd apps/api && uv run alembic revision --autogenerate -m "$(name)"
+	cd apps/api && $(RUN) uv run alembic revision --autogenerate -m "$(name)"
 
 test:
 	@$(MAKE) test-api
@@ -26,7 +30,7 @@ test:
 	@test -f infra/email-worker/package.json && $(MAKE) email-worker-test || echo "email-worker: skipped"
 
 test-api:
-	@cd apps/api && uv run pytest -q tests/unit tests/api tests/golden tests/security/test_retry_*.py -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
+	@cd apps/api && $(RUN) uv run pytest -q tests/unit tests/api tests/golden tests/security/test_retry_*.py -W 'ignore:No path_separator found in configuration:DeprecationWarning' -W error::pytest.PytestUnraisableExceptionWarning -p no:cacheprovider --override-ini asyncio_default_fixture_loop_scope=session --override-ini asyncio_default_test_loop_scope=session --junitxml=report.xml
 
 test-web:
 	@pnpm -C apps/web run test
@@ -48,10 +52,10 @@ e2e:
 
 seed:
 	@test -n "$(TENANT)" || (echo "usage: make seed TENANT=harbor-fresh [RESET=1]" >&2; exit 1)
-	@test -f apps/auth/package.json && pnpm -C apps/auth seed || echo "seed: auth not present"
-	@cd apps/api && uv run python scripts/seed.py --tenant "$(TENANT)" $(if $(RESET),--reset,)
+	@test -f apps/auth/package.json && $(RUN) pnpm -C apps/auth seed || echo "seed: auth not present"
+	@cd apps/api && $(RUN) uv run python scripts/seed.py --tenant "$(TENANT)" $(if $(RESET),--reset,)
 	@# The e2e isolation flows sign in as Nordic Test Co's admin (apps/auth/scripts/seed.ts): an empty tenant.
-	@cd apps/api && uv run python scripts/seed.py --tenant nordic-test --empty
+	@cd apps/api && $(RUN) uv run python scripts/seed.py --tenant nordic-test --empty
 
 # Run the API seed from the deployed staging compose project. The SSH connection and
 # compose-file path are deliberately required: this repository has no staging host.
@@ -70,7 +74,7 @@ check:
 	@$(MAKE) check-web
 	@$(MAKE) check-auth
 	@$(MAKE) check-email-worker
-	@cd apps/api && uv run python ../../scripts/check_rls.py
+	@cd apps/api && $(RUN) uv run python ../../scripts/check_rls.py
 	@cd apps/api && uv run python scripts/check_ai_imports.py
 	@$(MAKE) lint
 

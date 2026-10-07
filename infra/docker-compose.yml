@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: apron
       POSTGRES_DB: apron
     ports:
-      - "5432:5432"
+      # Host ports come from scripts/dev-local.sh: these defaults in the main checkout, per worktree otherwise (#594).
+      - "${APRON_PG_PORT:-5432}:5432"
     volumes:
       # Postgres 18 images keep data under a version subdirectory of this mount.
       - pgdata:/var/lib/postgresql
@@ -21,7 +22,7 @@ services:
     # Digest pin (linux/amd64): sha256:d0c07e077a1dda16eb1f317e1a38bf6fc6446285f706fb63ec202a51fc6b5f5d
     image: edoburu/pgbouncer:latest
     ports:
-      - "6432:6432"
+      - "${APRON_PGB_PORT:-6432}:6432"
     volumes:
       - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
       - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
@@ -43,8 +44,8 @@ services:
       MINIO_ROOT_USER: apron
       MINIO_ROOT_PASSWORD: apronapron
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${APRON_MINIO_PORT:-9000}:9000"
+      - "${APRON_MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - miniodata:/data
     healthcheck:

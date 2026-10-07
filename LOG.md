@@ -556,3 +556,7 @@ Refs: loops/sou-hardo-fleet/README.md (new).
 ## 2026-10-07 · make dev starts the whole stack on a cold start · #infra #bug
 What: Compose `--wait` now covers only postgres, pgbouncer and minio and the one-shot `minio-init` runs on its own with `run --rm`, so a cold `up` no longer exits after infra; `make dev` calls `scripts/dev-local.sh up` again instead of a compose-only workaround, and `setup.sh` gets the same split.
 Refs: scripts/dev-local.sh, Makefile, setup.sh, README.md, .claude/skills/dev-local/SKILL.md, loops/dogfood/README.md, #592.
+
+## 2026-10-07 · One dev stack per worktree · #infra
+What: `scripts/dev-local.sh` gives each linked git worktree its own compose project, infra ports and `DATABASE_URL*`/`STORAGE_ENDPOINT` via a new `run` wrapper that the database make targets use, so parallel worktrees no longer recreate or migrate the shared `infra` postgres; the main checkout is unchanged.
+Refs: scripts/dev-local.sh, infra/docker-compose.yml, Makefile, .claude/skills/dev-local/SKILL.md, docs/ENGINEERING.md, signals/parallel-worktrees-share-dev-postgres.md, #594.
