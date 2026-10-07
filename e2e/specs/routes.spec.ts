@@ -73,3 +73,18 @@ test("every primary navigation link is a route in routes.json", async ({ admin }
   const known = new Set(routes.map((r) => r.path.split("?")[0]));
   expect(hrefs.filter((href) => !known.has(href))).toEqual([]);
 });
+
+// Issue 599: the root not-found component renders inside the root route's shell, never a second one.
+test("an unknown path renders the not-found page inside one shell", async ({ buyer }) => {
+  for (const url of ["/no-such-page", "/documents/01a1114e-8fc5-7f28-a22c-d8bb10852eb6"]) {
+    await buyer.goto(url);
+    await buyer.waitForLoadState("networkidle");
+    await expect(buyer.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect(buyer.getByRole("navigation", { name: "Primary navigation" })).toHaveCount(1);
+    await expect(buyer.getByTestId("app-sidebar")).toHaveCount(1);
+    await expect(buyer.getByRole("banner")).toHaveCount(1);
+    await expect(buyer.getByRole("main")).toHaveCount(1);
+    await expect(buyer).toHaveTitle("Page not found · APRON");
+    await expect(buyer.getByRole("link", { name: "Back to Overview" })).toHaveAttribute("href", "/");
+  }
+});

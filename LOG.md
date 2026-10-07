@@ -552,3 +552,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · fix(web): the not-found page renders the app shell twice · #web
+What: The not-found page renders only its message inside the existing shell (one nav, one header, one main), sets the title to Page not found · APRON and links back to the Overview.
+Refs: issue #599, branch MIMohit/issue-599.

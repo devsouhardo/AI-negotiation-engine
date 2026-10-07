@@ -27,13 +27,19 @@ function RootComponent() {
   );
 }
 
-function RootNotFound() {
+export function RootNotFound() {
+  useEffect(() => {
+    document.title = "Page not found · APRON";
+  }, []);
+
   return (
-    <QueryClientProvider client={queryClient}>
-      <SessionGate>
-        <NotFound />
-      </SessionGate>
-    </QueryClientProvider>
+    <section className="text-sm">
+      <h1 className="text-base font-semibold">Page not found</h1>
+      <p className="mt-2 text-xs text-mut">The requested page does not exist.</p>
+      <a className="mt-4 inline-block text-xs underline hover:text-fg" href="/">
+        Back to Overview
+      </a>
+    </section>
   );
 }
 
@@ -138,17 +144,6 @@ function NotProvisioned() {
       >
         Create organization
       </a>
-    </main>
-  );
-}
-
-function NotFound() {
-  return (
-    <main className="p-6 text-sm">
-      <h1 className="text-base font-semibold">Page not found</h1>
-      <p className="mt-2 text-xs text-mut">
-        The requested page does not exist.
-      </p>
     </main>
   );
 }
