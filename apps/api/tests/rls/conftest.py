@@ -46,7 +46,7 @@ __all__ = ["SET_PROBE_ROLE", "TenantPair", "make_tenant_pair"]
 _LABEL = "rls-pooled"
 
 # A bind parameter can't stand in for an identifier in SET ROLE; ROLE is the
-# constant "rls_probe" from tests/rls/probe.py, never user input.
+# rls_probe_<checkout> from tests/rls/probe.py, never user input.
 SET_PROBE_ROLE = text(f"SET LOCAL ROLE {ROLE}")
 
 

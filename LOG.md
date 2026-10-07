@@ -552,3 +552,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · Each checkout tests against its own database · #api #testing #ops
+What: Outside CI, `tests/conftest.py` sends every `DATABASE_URL*` that names `apron` or `apron_test` to `apron_test_<checkout>` (created on first use), probe roles get the checkout suffix, the security suite stops migrating the dev database, and pgbouncer passes any database name through; `apps/api/report.xml` is untracked and ignored.
+Refs: apps/api/tests/conftest.py, apps/api/tests/security/conftest.py, apps/api/tests/rls/probe.py, infra/pgbouncer/pgbouncer.ini, docs/testing.md, signals/parallel-worktrees-share-dev-postgres.md.
