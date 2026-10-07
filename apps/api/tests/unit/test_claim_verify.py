@@ -9,6 +9,8 @@ from app.rules.claim_verify import (
     ClaimKind,
     Derivation,
     FirewallContext,
+    find_named_suppliers,
+    find_orphan_numbers,
     number_in_source,
     recalculate,
 )
@@ -73,3 +75,32 @@ def test_recalculate_landed_and_savings() -> None:
         ),
     )
     assert recalculate(incomplete, context) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "claims"),
+    [
+        ("Apex quoted us forty-two cents per glove.", ["forty-two"]),
+        ("You overcharged us by twelve percent in March.", ["twelve"]),
+        ("Ship a dozen cases.", ["a dozen"]),
+        ("We want a third off and half the freight.", ["a third", "half"]),
+        ("Two-thirds of our volume", ["Two-thirds"]),
+        ("one hundred and twenty dollars", ["one hundred and twenty"]),
+        ("a one percent rebate", ["one"]),
+        # Ordinals, a bare "one" and look-alike words are not numbers.
+        ("One of our suppliers asked about the first delivery.", []),
+        ("Our third order arrives in the second week of next quarter.", []),
+        ("Someone often pays attention on behalf of a third-party carrier.", []),
+    ],
+)
+def test_spelled_numbers_are_claims(text: str, claims: list[str]) -> None:
+    assert find_orphan_numbers(text, []) == claims
+    assert find_orphan_numbers(text, [text]) == []
+
+
+def test_named_suppliers_match_whole_leading_word() -> None:
+    names = ["Apex Packaging Co", "The Crest Group"]
+
+    assert find_named_suppliers("Your competitor apex beat you.", names) == ["apex"]
+    assert find_named_suppliers("Crest Group quoted less.", names) == ["Crest"]
+    assert find_named_suppliers("At the apexes of the crestline.", names) == []

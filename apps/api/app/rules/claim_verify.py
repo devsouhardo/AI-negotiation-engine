@@ -9,7 +9,7 @@ the model that produced the claim.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from enum import StrEnum
@@ -25,6 +25,7 @@ __all__ = [
     "Derivation",
     "DerivationOp",
     "FirewallContext",
+    "find_named_suppliers",
     "find_orphan_numbers",
     "matches_recalculated",
     "number_in_source",
@@ -32,6 +33,28 @@ __all__ = [
 ]
 
 _NUMBER_TOKEN = re.compile(r"[-+]?\$?\d[\d,]*(?:\.\d+)?%?")
+_NUMBER_WORD = (
+    r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen"
+    r"|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty"
+    r"|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen)"
+)
+_FRACTION_WORD = (
+    r"(?:half|halves|(?:third|quarter|fourth|fifth|sixth|seventh|eighth|ninth|tenth)s?)"
+)
+_JOIN = r"(?:[\s-]+(?:and\s+)?)"
+# A cardinal ("forty-two", "one hundred and twenty"), a fraction ("a third",
+# "two-thirds", "half") or "a dozen". An ordinal alone ("first delivery",
+# "our third order") is not a number, nor is "a third-party".
+_SPELLED_NUMBER = re.compile(
+    rf"\b(?:{_NUMBER_WORD}(?:{_JOIN}{_NUMBER_WORD})*(?:{_JOIN}{_FRACTION_WORD})?"
+    rf"|an?{_JOIN}(?:hundred|thousand|million|billion|dozen|{_FRACTION_WORD}(?![\s-]+part))"
+    r"|half|halves)\b",
+    re.IGNORECASE,
+)
+# A bare "one" is usually a pronoun ("one of our suppliers") unless money or a percent follows.
+_AFTER_ONE = re.compile(
+    r"[\s-]+(?:percent|per\s+cent|cents?|dollars?|euros?|pounds?|pence)\b", re.IGNORECASE
+)
 _TOLERANCE_PCT = Decimal("0.005")
 _PCT_PLACES = Decimal("0.01")
 
@@ -133,13 +156,45 @@ def number_in_source(
 
 
 def find_orphan_numbers(message_text: str, claim_texts: Sequence[str]) -> list[str]:
-    """Number tokens in ``message_text`` that fall outside every claim's text span."""
+    """Number tokens in ``message_text`` that fall outside every claim's text span.
 
-    return [
-        match.group()
-        for match in _NUMBER_TOKEN.finditer(message_text)
-        if not any(match.group() in text for text in claim_texts)
+    Digits and English number words both count: "twelve percent" is as much a
+    claim as "12%", so a model cannot slip a number past the firewall in words.
+    """
+
+    spelled = [
+        match
+        for match in _SPELLED_NUMBER.finditer(message_text)
+        if match.group().casefold() != "one" or _AFTER_ONE.match(message_text, match.end())
     ]
+    tokens = sorted([*_NUMBER_TOKEN.finditer(message_text), *spelled], key=lambda m: m.start())
+    return [
+        match.group() for match in tokens if not any(match.group() in text for text in claim_texts)
+    ]
+
+
+def find_named_suppliers(message_text: str, names: Iterable[str]) -> list[str]:
+    """Spans of ``message_text`` naming any supplier in ``names``.
+
+    A supplier is named by the leading word of its name, whole word and case
+    insensitive ("Apex" or "apex" for "Apex Packaging Co"), since that is how a
+    competitor gets written; a leading "The" is skipped.
+    """
+
+    # ponytail: a name led by an everyday word ("First Choice") also blocks that
+    # word; a false block costs one edit, a leaked do-not-cite name cannot be
+    # unsent. Add per-supplier aliases if it bites.
+    found: list[str] = []
+    for name in names:
+        words = re.findall(r"\w+", name)
+        if words and words[0].casefold() == "the":
+            words = words[1:]
+        if not words:
+            continue
+        match = re.search(rf"\b{re.escape(words[0])}\b", message_text, re.IGNORECASE)
+        if match is not None:
+            found.append(match.group())
+    return found
 
 
 def _within_tolerance(

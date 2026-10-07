@@ -1,9 +1,11 @@
 """The evidence firewall: source verification, recalculation, and block-to-review."""
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from app.db.base import uuid7
 from app.db.tenant import with_tenant
@@ -436,6 +438,89 @@ async def test_result_persisted_on_message(db: AsyncSession) -> None:
     assert persisted.firewall_result is not None
     assert persisted.firewall_result["ok"] is True
     assert persisted.status == "draft"
+
+
+async def _edit_then_submit(
+    client: httpx.AsyncClient,
+    auth_headers: Callable[..., dict[str, str]],
+    tenant: Tenant,
+    negotiation: Negotiation,
+    body: str,
+) -> tuple[list[dict[str, object]], httpx.Response]:
+    """Save ``body`` as the buyer's edit, then submit; return the blocked claims and the submit."""
+
+    headers = auth_headers(tenant.id, "buyer", user_id="buyer1", org_id=tenant.auth_org_id)
+    edit = await client.put(
+        f"/negotiations/{negotiation.id}/draft", headers=headers, json={"body": body}
+    )
+    assert edit.status_code == 200
+    claims = edit.json()["firewall_result"]["claims"]
+    submit = await client.post(f"/negotiations/{negotiation.id}/submit", headers=headers)
+    return [claim for claim in claims if claim["status"] == "blocked"], submit
+
+
+@pytest.mark.asyncio
+async def test_draft_with_spelled_number_blocks_submit(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "spelled")
+    negotiation, _ = await _negotiation(db, tenant)
+
+    blocked, submit = await _edit_then_submit(
+        client,
+        auth_headers,
+        tenant,
+        negotiation,
+        "A competitor quoted us forty-two cents per glove last week and you overcharged us"
+        " by twelve percent in March.",
+    )
+
+    assert [(claim["text"], claim["reason"]) for claim in blocked] == [
+        ("forty-two", "unclaimed number"),
+        ("twelve", "unclaimed number"),
+    ]
+    assert submit.status_code == 409
+    assert submit.json()["type"] == "draft_blocked"
+
+
+@pytest.mark.asyncio
+async def test_draft_naming_do_not_cite_supplier_blocks_submit(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "names")
+    negotiation, _ = await _negotiation(db, tenant)
+    async with with_tenant(db, tenant.id):
+        db.add_all(
+            [
+                Supplier.new(
+                    tenant_id=tenant.id,
+                    name="Crestline Distribution",
+                    normalized_name="crestline distribution",
+                ),
+                Supplier.new(
+                    tenant_id=tenant.id,
+                    name="Meridian Supplies",
+                    normalized_name="meridian supplies",
+                    do_not_cite=False,
+                ),
+            ]
+        )
+        await db.flush()
+
+    # The recipient (Apex) and a citable supplier (Meridian) may be named; Crestline may not.
+    blocked, submit = await _edit_then_submit(
+        client,
+        auth_headers,
+        tenant,
+        negotiation,
+        "Dear Apex Packaging team, Meridian and Crestline already offer us better terms.",
+    )
+
+    assert [(claim["text"], claim["reason"]) for claim in blocked] == [
+        ("Crestline", "do-not-cite supplier")
+    ]
+    assert submit.status_code == 409
+    assert submit.json()["type"] == "draft_blocked"
 
 
 COVERS: list[str] = []

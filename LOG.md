@@ -555,3 +555,7 @@ Refs: apps/api/tests/api/test_retention.py, #591.
 ## 2026-10-07 · Emailed documents read as their subject · #api #web #bug
 What: Documents carry a `display_name` (an email's subject without Re/Fwd, else the filename) that the documents table shows, with the filename beneath, and the review queue's subject summary uses; `filename` itself stays, since the classifier's model input and cassettes use it.
 Refs: apps/api/app/rules/names.py, apps/api/app/routers/documents.py, apps/api/app/routers/review.py, #605.
+
+## 2026-10-07 · The firewall reads numbers in words and do-not-cite names · #api #security #bug
+What: Spelled cardinals, fractions and "a dozen" (not ordinals or a bare "one") count as orphan numbers in `find_orphan_numbers`, which `numbers_outside_claims` now reuses, and `firewall.check` blocks a draft naming any do-not-cite supplier other than the recipient by its leading word.
+Refs: apps/api/app/rules/claim_verify.py, apps/api/app/rules/draft_checks.py, apps/api/app/services/firewall.py, apps/api/tests/unit/test_claim_verify.py, apps/api/tests/api/test_firewall.py, #626.
