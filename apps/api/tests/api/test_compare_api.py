@@ -203,7 +203,8 @@ async def test_naive_numbers_show_trap(
 
     meridian = _row_by_supplier(rows, "Meridian Supplies")
     assert Decimal(str(meridian["naive_number"])) == Decimal("0.55")
-    assert Decimal(str(meridian["naive_saving"])) == Decimal("47450")
+    # Raw view against INV-8812's 52.00 per box (#624): (52.00 - 0.55) x 1,000.
+    assert Decimal(str(meridian["naive_saving"])) == Decimal("51450")
     assert _landed(meridian) == Decimal("0.488333")
 
 

@@ -564,3 +564,7 @@ Refs: apps/api/app/services/comparison.py, apps/api/tests/unit/test_savings.py, 
 ## 2026-10-07 · Base currency must be ISO 4217, unconvertible savings are unavailable · #api #web #savings
 What: `PUT /settings` rejects a base currency outside ISO 4217 (one shared list for settings, FX overrides and the importer); a savings stage with an amount no FX rate converts is returned as null with a reason and shown as Unavailable on Overview, Savings and the digest, never 0.
 Refs: apps/api/app/rules/currency.py (new), apps/api/app/services/savings_analytics.py, apps/api/app/schemas/savings.py, apps/web/src/components/overview/Kpis.tsx, apps/web/src/components/savings/StageBars.tsx, issue #646.
+
+## 2026-10-07 · Seed INV-8812 at 52.00 per box, normalizer owns seeded prices · #api #bug
+What: INV-8812 is seeded at the mock's 52.00 per box so the 0.52 baseline and OPP-201's 3,800.04 are true; every seeded observation's comparable price now comes from `normalize_row` instead of a hardcoded number, and the raw-view naive saving reads 51,450 against the 52.00 invoice.
+Refs: apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_seed.py, #624.

@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from sqlalchemy import Table
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from app.rules.normalize import FxFn
+
 from app.config import get_settings
 from app.db.base import Base
 from app.db.engine import get_engine, get_migrate_engine
@@ -47,7 +49,7 @@ from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
 from app.models.negotiation_policy import NegotiationPolicy
-from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
+from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem
 from app.models.rfq import Rfq, RfqLine, RfqStatus
@@ -56,6 +58,7 @@ from app.models.site import Site
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
+from app.rules.types import NormalizedPrice
 from app.services import savings as savings_service
 from app.services.normalization import fx_for_session, normalize_row
 from app.services.sender_verification import verify_document_sender
@@ -646,7 +649,7 @@ INVOICES = (
         "Nitrile gloves, medium",
         _d("1"),
         "box",
-        _d("48.00"),
+        _d("52.00"),
         False,
         _d("0"),
     ),
@@ -1219,7 +1222,7 @@ async def _get_or_add_observation(  # noqa: PLR0913 -- persistence shape mirrors
     incoterm: str | None,
     payment_terms: str | None,
     site_id: UUID,
-    normalized_unit_price: Decimal,
+    fx: FxFn,
 ) -> tuple[PriceObservation, bool]:
     observation = await session.scalar(
         select(PriceObservation).where(
@@ -1250,10 +1253,12 @@ async def _get_or_add_observation(  # noqa: PLR0913 -- persistence shape mirrors
         site_id=site_id,
     )
     observation.id = _seed_id(tenant_id, f"observation:{key}")
-    observation.normalized_unit_price = normalized_unit_price
-    observation.normalization_status = NormalizationStatus.NORMALIZED.value
-    observation.normalization_detail = {"seed": "harbor-fresh"}
     session.add(observation)
+    await session.flush()
+    # The normalizer, not the seed, decides the comparable price (#624).
+    result = await normalize_row(session, observation, fx, DATASET.tenant.currency)
+    if not isinstance(result, NormalizedPrice):
+        raise RuntimeError(f"seed observation {key} does not normalize: {result.reasons}")
     await session.flush()
     return observation, True
 
@@ -2029,6 +2034,7 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         invoice_lines[invoice_seed.number] = line
         changed |= invoice_created
 
+    fx = await fx_for_session(session, DATASET.tenant.currency)
     observations: dict[str, PriceObservation] = {}
     # Explicit source rows retain their source invoice ids; the eight-month
     # history below fills in the chart data for every canonical item.
@@ -2040,11 +2046,10 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             SourceType.INVOICE,
             "INV-8812",
             date(2026, 7, 14),
-            _d("48.00"),
+            _d("52.00"),
             "box",
             "box",
             _d("100"),
-            _d("0.52"),
             _d("1000"),
         ),
         (
@@ -2058,7 +2063,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "box",
             "box",
             _d("100"),
-            _d("0.47"),
             _d("1000"),
         ),
         (
@@ -2072,7 +2076,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "box",
             "box",
             _d("100"),
-            _d("0.47"),
             _d("59000"),
         ),
         (
@@ -2086,7 +2089,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "box",
             "box",
             _d("100"),
-            _d("0.49"),
             _d("59000"),
         ),
         (
@@ -2100,7 +2102,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "box",
             "box",
             _d("100"),
-            _d("0.47"),
             _d("1000"),
         ),
         (
@@ -2114,7 +2115,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "roll",
             None,
             None,
-            _d("4.85"),
             _d("9600"),
         ),
         (
@@ -2128,7 +2128,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "1000 labels",
             None,
             None,
-            _d("18.4"),
             _d("2400"),
         ),
         (
@@ -2142,7 +2141,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "L",
             None,
             None,
-            _d("3.1"),
             _d("3000"),
         ),
         (
@@ -2156,7 +2154,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             "each",
             None,
             None,
-            _d("14.2"),
             _d("2200"),
         ),
     )
@@ -2171,7 +2168,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         unit,
         pack_name,
         _pack_qty,
-        normalized_price,
         quantity,
     ) in explicit:
         item = items[item_id]
@@ -2201,7 +2197,7 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
             incoterm="DAP",
             payment_terms="Net 45",
             site_id=site.id,
-            normalized_unit_price=normalized_price,
+            fx=fx,
         )
         observations[key] = observation
         changed |= observation_created
@@ -2232,7 +2228,7 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
                 incoterm="DAP",
                 payment_terms="Net 30",
                 site_id=site.id,
-                normalized_unit_price=value,
+                fx=fx,
             )
             observations[key] = observation
             changed |= observation_created
@@ -2240,7 +2236,6 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
     glove_item = items["ITM-1001"]
     rfq, rfq_line, rfq_created = await _get_or_add_rfq(session, tenant_id, glove_item, site)
     changed |= rfq_created
-    fx = await fx_for_session(session, DATASET.tenant.currency)
     for quote_spec in DATASET.quotes:
         _, quote_line, quote_created = await _get_or_add_quote(
             session,
