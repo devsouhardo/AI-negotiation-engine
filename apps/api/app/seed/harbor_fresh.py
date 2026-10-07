@@ -55,7 +55,7 @@ from app.models.opportunity import (
     OpportunityKind,
     OpportunityStatus,
 )
-from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
+from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem
 from app.models.rfq import Rfq, RfqLine, RfqStatus
