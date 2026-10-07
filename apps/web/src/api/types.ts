@@ -1941,7 +1941,7 @@ export interface paths {
     };
     /**
      * Get Savings Events
-     * @description List tenant savings events with optional status and supplier filters.
+     * @description List tenant savings events, optionally by status, supplier, and stage period.
      */
     get: operations["get_savings_events_savings_events_get"];
     put?: never;
@@ -13196,6 +13196,10 @@ export interface operations {
       query?: {
         status?: components["schemas"]["SavingsStage"] | null;
         supplier_id?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        to?: string | null;
       };
       header?: never;
       path?: never;
@@ -13246,6 +13250,10 @@ export interface operations {
       query?: {
         status?: components["schemas"]["SavingsStage"] | null;
         supplier_id?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        from?: string | null;
+        /** @description A date from 2000-01-01 to 2100-12-31, inclusive. */
+        to?: string | null;
       };
       header?: never;
       path?: never;

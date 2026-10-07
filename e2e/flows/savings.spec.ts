@@ -4,8 +4,7 @@ type SavingsEvent = {
   id: string;
   item_name: string;
   status: string;
-  baseline_source: string;
-  invoice_ids: string[];
+  evidence: { role: string; reference: string; date: string; href: string | null }[];
   realized_savings: string | null;
 };
 
@@ -27,7 +26,8 @@ const STAGES = [
 test.describe("savings", () => {
   // The seed has one realized event (SE-77, stretch film, 1,632/yr) and the opportunity scan's
   // identified gloves event; it does not carry the mock's quarter (48,200 / 31,400 / 12,900 / 6,150),
-  // so the figures asserted are the API's for the screen's default period, Q3 2026.
+  // so the figures asserted are the API's for Q3 2026, picked through the URL: the screen
+  // defaults to the current quarter (#611).
   test("seed shows the four stage figures, no total, and SE-77 realized", async ({
     buyer,
     buyerApi,
@@ -47,7 +47,8 @@ test.describe("savings", () => {
     expect(Object.keys(summary).filter((key) => /total|net/i.test(key))).toEqual([]);
     expect(summary.realized).toBe(realizedStretchFilm.realized_savings);
 
-    await buyer.goto("/savings");
+    await buyer.goto("/savings?from=2026-07&to=2026-09");
+    await expect(buyer.getByText(/Q3 2026/)).toBeVisible();
     for (const [key, label] of STAGES) {
       const stage = buyer.getByTestId(`savings-stage-${key}`);
       await expect(stage).toContainText(label);
@@ -62,11 +63,27 @@ test.describe("savings", () => {
     const row = buyer.getByTestId(`savings-event-row-${realizedStretchFilm.id}`);
     await expect(row).toContainText("Stretch film");
     await expect(row).toContainText("Realized");
-    await expect(row).toContainText(realizedStretchFilm.baseline_source);
-    expect(realizedStretchFilm.invoice_ids.length).toBeGreaterThan(0);
-    for (const invoiceId of realizedStretchFilm.invoice_ids) {
-      await expect(row).toContainText(invoiceId);
+    // Every evidence row is a named, dated link, never a raw id (#610).
+    const realization = realizedStretchFilm.evidence.find(
+      (evidence) => evidence.role === "realization",
+    );
+    if (realization?.href == null) {
+      throw new Error("SE-77 has no linked realization evidence");
     }
+    await expect(
+      row.getByRole("link", { name: `${realization.reference} ${realization.date}` }),
+    ).toHaveAttribute("href", realization.href);
+    expect(realizedStretchFilm.evidence.map((evidence) => evidence.role)).toEqual([
+      "baseline",
+      "acceptance",
+      "realization",
+    ]);
+
+    // Outside the period the event leaves the table with its figures (#611).
+    await buyer.goto("/savings?from=2026-01&to=2026-03");
+    await expect(buyer.getByText(/Q1 2026/)).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(buyer.getByTestId("savings-stage-realized")).not.toContainText("1,632");
   });
 
   test("realized cannot be set through the API", async ({ buyer, adminApi }) => {

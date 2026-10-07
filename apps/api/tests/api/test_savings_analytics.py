@@ -283,6 +283,55 @@ async def test_events_csv_columns(
 
 
 @pytest.mark.asyncio
+async def test_events_follow_the_period(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """#611: an event is listed for a period when any of its stages was reached in it."""
+
+    tenant, supplier, item, observation_id = await _tenant(db, "events-period")
+    async with with_tenant(db, tenant.id):
+        september = await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.REALIZED,
+            identified="10",
+            agreed="10",
+            realized="10",
+            month=9,
+        )
+        october = await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="20",
+            month=10,
+        )
+        september_id, october_id = str(september.id), str(october.id)
+    headers = _headers(auth_headers, tenant)
+
+    q3 = await client.get("/savings/events?from=2026-07-01&to=2026-09-30", headers=headers)
+    q4 = await client.get("/savings/events?from=2026-10-01&to=2026-12-31", headers=headers)
+    csv_q4 = await client.get("/savings/events.csv?from=2026-10-01&to=2026-12-31", headers=headers)
+    unbounded = await client.get("/savings/events", headers=headers)
+    inverted = await client.get("/savings/events?from=2026-09-01&to=2026-07-31", headers=headers)
+
+    assert [row["id"] for row in q3.json()] == [september_id]
+    assert [row["id"] for row in q4.json()] == [october_id]
+    assert september_id not in csv_q4.text
+    assert october_id in csv_q4.text
+    assert {row["id"] for row in unbounded.json()} == {september_id, october_id}
+    assert inverted.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_summary_sums_stage_events_into_mock_figures(
     client: httpx.AsyncClient,
     db: AsyncSession,

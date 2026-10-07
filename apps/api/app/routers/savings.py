@@ -113,8 +113,17 @@ async def _get_events(
     session: AsyncSession,
     status: SavingsStage | None,
     supplier_id: UUID | None,
+    period_from: date | None,
+    period_to: date | None,
 ) -> list[SavingsEventRead]:
-    return await savings_analytics.events(session, status=status, supplier_id=supplier_id)
+    period_from, period_to = _period(period_from, period_to)
+    return await savings_analytics.events(
+        session,
+        status=status,
+        supplier_id=supplier_id,
+        period_from=period_from,
+        period_to=period_to,
+    )
 
 
 @router.get("/events", response_model=list[SavingsEventRead])
@@ -122,10 +131,14 @@ async def get_savings_events(
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: SavingsStage | None = None,
     supplier_id: UUID | None = None,
+    period_from: Annotated[
+        PeriodDate | None, Query(alias="from", description=_PERIOD_BOUNDS)
+    ] = None,
+    period_to: Annotated[PeriodDate | None, Query(alias="to", description=_PERIOD_BOUNDS)] = None,
 ) -> list[SavingsEventRead]:
-    """List tenant savings events with optional status and supplier filters."""
+    """List tenant savings events, optionally by status, supplier, and stage period."""
 
-    return await _get_events(session, status, supplier_id)
+    return await _get_events(session, status, supplier_id, period_from, period_to)
 
 
 @router.get("/events.csv")
@@ -133,10 +146,14 @@ async def get_savings_events_csv(
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: SavingsStage | None = None,
     supplier_id: UUID | None = None,
+    period_from: Annotated[
+        PeriodDate | None, Query(alias="from", description=_PERIOD_BOUNDS)
+    ] = None,
+    period_to: Annotated[PeriodDate | None, Query(alias="to", description=_PERIOD_BOUNDS)] = None,
 ) -> StreamingResponse:
     """Export the event table using the same flat columns as JSON."""
 
-    rows = await _get_events(session, status, supplier_id)
+    rows = await _get_events(session, status, supplier_id, period_from, period_to)
     return StreamingResponse(
         iter([_events_csv(rows)]),
         media_type="text/csv",

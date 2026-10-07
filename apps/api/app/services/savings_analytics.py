@@ -21,6 +21,7 @@ from sqlalchemy import (
     func,
     literal,
     null,
+    or_,
     select,
     text,
     union_all,
@@ -551,8 +552,14 @@ async def events(
     *,
     status: SavingsStage | None = None,
     supplier_id: UUID | None = None,
+    period_from: date | None = None,
+    period_to: date | None = None,
 ) -> list[SavingsEventRead]:
-    """Return flat event rows for the JSON and CSV endpoints."""
+    """Return flat event rows for the JSON and CSV endpoints.
+
+    With a period, an event is listed when any stage it reached falls inside it:
+    the same per-stage dates the summary figures count (#611).
+    """
 
     tenant_id = _tenant_id()
     filters: list[SqlCondition] = [
@@ -564,6 +571,20 @@ async def events(
         filters.append(SavingsEvent.status == status.value)
     if supplier_id is not None:
         filters.append(SavingsEvent.supplier_id == supplier_id)
+    if period_from is not None or period_to is not None:
+        filters.append(
+            or_(
+                *(
+                    and_(*_date_filter(column, period_from, period_to))
+                    for column in (
+                        SavingsEvent.identified_at,
+                        SavingsEvent.asked_at,
+                        SavingsEvent.agreed_at,
+                        SavingsEvent.realized_at,
+                    )
+                )
+            )
+        )
     statement = (
         select(
             SavingsEvent.id,
