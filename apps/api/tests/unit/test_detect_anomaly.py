@@ -135,7 +135,7 @@ def test_breach_calc_text_format() -> None:
         annual_volume=Decimal("48000"),
     )
     assert result is not None
-    assert result.calc_text == "(0.91 - 0.84 x 1.03) x 48,000 = 2,150.40 USD/yr"
+    assert result.calc_text == "(0.910 - 0.840 x 1.03) x 48,000 = 2,150.40 USD/yr"
 
 
 @pytest.mark.parametrize(
@@ -166,7 +166,7 @@ def test_breach_calc_text_formats_annual_volume_without_storage_scale(
 
     assert result is not None
     assert result.calc_text == (
-        f"(0.91 - 0.84 x 1.03) x {rendered_volume} = {expected_savings} USD/yr"
+        f"(0.910 - 0.840 x 1.03) x {rendered_volume} = {expected_savings} USD/yr"
     )
 
 

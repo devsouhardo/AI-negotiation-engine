@@ -287,7 +287,7 @@ async def test_target_ok_transitions_to_target_set(
     assert Decimal(body["walk_away_price"]) == Decimal("0.475")
 
 
-async def test_detail_includes_policy_floor_0_42944(
+async def test_detail_includes_policy_floor_rounded_up_to_0_430(
     client: httpx.AsyncClient,
     db: AsyncSession,
     auth_headers: Callable[..., dict[str, str]],
@@ -303,7 +303,7 @@ async def test_detail_includes_policy_floor_0_42944(
 
     assert response.status_code == 200
     body = response.json()
-    assert Decimal(body["policy_floor"]) == Decimal("0.42944")
+    assert body["policy_floor"] == "0.430"
     assert body["messages"] == []
     assert body["approvals"] == []
     assert body["evidence_exclusions_count"] == 0

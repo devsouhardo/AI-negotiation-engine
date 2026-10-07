@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatPrice, formatSavings, formatThousands } from "@/lib/format";
+import { formatMoney, formatNumber, formatPrice } from "@/lib/format";
 
 type SavingsEvent = components["schemas"]["SavingsEventRead"];
 
@@ -11,7 +11,7 @@ export type EventsTableProps = {
 
 function displaySavings(value: string | null): ReactElement {
   if (value === null) return <span className="text-dim">-</span>;
-  return <>{formatSavings(value).replace(/\.0+$/u, "")}</>;
+  return <>{formatMoney(value)}</>;
 }
 
 function displayPrice(value: string | null): ReactElement {
@@ -144,7 +144,7 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
                   {displayPrice(event.realized_price)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
-                  {formatThousands(event.quantity)}
+                  {formatNumber(event.quantity)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
                   {displaySavings(event.agreed_savings)}

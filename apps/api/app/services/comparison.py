@@ -42,9 +42,11 @@ from app.rules.compare import (
     Comparable,
     ComparePolicy,
     can_compare,
+    naive_ratio,
 )
 from app.rules.confidence import Confidence, assess
-from app.rules.savings import identified
+from app.rules.display import quantity
+from app.rules.savings import format_money, identified, quantize
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 from app.schemas.compare import (
     CompareAssumption,
@@ -99,9 +101,11 @@ def _delta_pct(price: Decimal, baseline_price: Decimal) -> Decimal | None:
     )
 
 
-def _naive_saving(naive_number: Decimal, naive_baseline: Decimal, volume: Decimal) -> Decimal:
+def _naive_saving(
+    naive_number: Decimal, naive_baseline: Decimal, volume: Decimal, currency: str
+) -> Decimal:
     delta = naive_baseline - naive_number
-    return delta * volume if delta > 0 else Decimal("0")
+    return quantize(delta * volume, currency) if delta > 0 else Decimal("0")
 
 
 def _reconstruct_normalized(row: QuoteLine) -> NormalizedPrice | Unresolved:
@@ -307,6 +311,7 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
     baseline_candidate: Candidate,
     baseline_price: Decimal,
     naive_baseline: Decimal,
+    naive_baseline_currency: str,
     policy: ComparePolicy,
     base_ccy: str,
 ) -> tuple[CompareRow, tuple[BlockReason | str, ...]]:
@@ -349,7 +354,12 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
         quote_reference=entry.reference,
         raw=_raw_quote(row),
         naive_number=row.quoted_price,
-        naive_saving=_naive_saving(row.quoted_price, naive_baseline, policy.typical_order_quantity),
+        naive_saving=_naive_saving(
+            row.quoted_price, naive_baseline, policy.typical_order_quantity, row.currency
+        ),
+        naive_ratio=naive_ratio(
+            naive_baseline, naive_baseline_currency, row.quoted_price, row.currency
+        ),
         normalized=normalized_view,
         blocked_reasons=[str(reason) for reason in reasons],
         confidence=confidence.value,
@@ -420,14 +430,16 @@ def _input_value(  # noqa: PLR0911 -- one branch per input row
     if label == "unit / pack":
         return row.pack_name or row.quoted_unit
     if label == "quantity tier":
-        return None if row.min_quantity is None else f"{row.min_quantity}+"
+        return None if row.min_quantity is None else f"{quantity(row.min_quantity)}+"
     if label == "currency / FX":
         if row.currency == base_ccy or row.fx_rate is None or row.fx_rate_date is None:
             return row.currency
         rate_text = format(row.fx_rate.normalize(), "f")
         return f"{row.currency} @{rate_text} ECB {row.fx_rate_date:%m-%d}"
     if label == "freight / incoterm":
-        freight = f"+{row.freight_amount}" if row.freight_amount else "incl."
+        freight = (
+            f"+{format_money(row.freight_amount, row.currency)}" if row.freight_amount else "incl."
+        )
         return f"{row.incoterm or ''} {freight}".strip()
     if label == "payment terms":
         return row.payment_terms
@@ -541,6 +553,7 @@ async def compare(
             baseline_candidate=baseline_candidate,
             baseline_price=baseline_price,
             naive_baseline=naive_baseline,
+            naive_baseline_currency=observation.currency,
             policy=policy,
             base_ccy=base_ccy,
         )

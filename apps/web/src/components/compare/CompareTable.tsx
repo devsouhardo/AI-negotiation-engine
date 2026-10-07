@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatPrice, formatThousands } from "@/lib/format";
+import { formatMoney, formatNumber, formatPercent, formatPrice } from "@/lib/format";
 
 type Comparison = components["schemas"]["Comparison"];
 type CompareRow = components["schemas"]["CompareRow"];
@@ -15,23 +15,25 @@ export type CompareTableProps = {
 
 function rawDescription(raw: CompareRawQuote): string {
   const quantity =
-    raw.pack_qty_claimed === null ? "" : ` of ${raw.pack_qty_claimed}`;
-  return `${raw.quoted_price} / ${raw.quoted_unit}${quantity}`;
+    raw.pack_qty_claimed === null ? "" : ` of ${formatNumber(raw.pack_qty_claimed)}`;
+  return `${formatPrice(raw.quoted_price)} / ${raw.quoted_unit}${quantity}`;
 }
 
 function taxDescription(raw: CompareRawQuote): string {
   if (raw.tax_included === null) return "not stated";
   const treatment = raw.tax_included ? "inc" : "ex";
-  return raw.tax_rate === null ? treatment : `${treatment} ${raw.tax_rate}`;
+  return raw.tax_rate === null ? treatment : `${treatment} ${formatPercent(raw.tax_rate)}`;
 }
 
 function freightDescription(raw: CompareRawQuote): string {
   if (raw.freight_amount === null) return "not stated";
-  return isZero(raw.freight_amount) ? "incl." : `${raw.freight_amount}/order`;
+  return isZero(raw.freight_amount)
+    ? "incl."
+    : `${formatMoney(raw.freight_amount)}/order`;
 }
 
 function tierDescription(raw: CompareRawQuote): string {
-  return raw.min_quantity === null ? "not stated" : `${raw.min_quantity}+`;
+  return raw.min_quantity === null ? "not stated" : `${formatNumber(raw.min_quantity)}+`;
 }
 
 function isZero(value: string): boolean {
@@ -96,7 +98,7 @@ function normalizedCells(row: CompareRow, best: boolean): ReactElement {
         {row.delta_pct === null ? (
           <span className="text-dim">not available</span>
         ) : (
-          `${row.delta_pct}%`
+          `${formatNumber(row.delta_pct)}%`
         )}
       </td>
     </>
@@ -122,13 +124,13 @@ function rawCells(row: CompareRow): ReactElement {
         className="py-3 pl-4 text-right font-mono tabular-nums"
         data-testid={`naive-number-${row.supplier.name}`}
       >
-        {row.naive_number}
+        {formatPrice(row.naive_number)}
       </td>
       <td
         className={`py-3 pl-4 text-right font-mono tabular-nums ${isZero(row.naive_saving) ? "" : "text-bad"}`}
         data-testid={`naive-saving-${row.supplier.name}`}
       >
-        {formatThousands(row.naive_saving)}
+        {formatMoney(row.naive_saving)}
       </td>
     </>
   );

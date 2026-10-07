@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatSavings } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 type SavingsSummary = components["schemas"]["SavingsSummary"];
 
@@ -25,7 +25,7 @@ const STAGES: ReadonlyArray<Stage> = [
 function displayAmount(value: string | null): string {
   // null: no FX rate converts the stage into the base currency (#646).
   if (value === null) return "Unavailable";
-  return formatSavings(value).replace(/\.0+$/u, "");
+  return formatMoney(value);
 }
 
 /**

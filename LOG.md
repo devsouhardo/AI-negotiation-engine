@@ -603,3 +603,11 @@ Refs: issue #618, branch MIMohit/issue-618.
 ## 2026-10-07 · fix(auth): organization endpoints return 500 for a malformed id instead of 400 · #auth #security
 What: Organization endpoints reject non-UUID id fields with 400 INVALID_ID before they reach the adapter, and the accept-invitation screen says the link is not valid.
 Refs: issue #656, branch MIMohit/issue-656.
+
+## 2026-10-07 · One number format on every screen · #api #web #bug
+What: `app/rules/display.py` rounds for people (money at the minor unit, unit prices at 3 places, quantities trimmed, ratios as percent); computed prices in API responses and the calc text, approval summary, digest and comparison labels use it. `apps/web/src/lib/format.ts` is the only web formatter (groups, pads, suffixes, never rounds) and the private copies are gone. Drafted asks still print six places: their prompt lines are pinned by cassettes.
+Refs: apps/api/app/rules/display.py, apps/api/app/schemas/base.py, apps/web/src/lib/format.ts, e2e/specs/polish.spec.ts, #620.
+
+## 2026-10-07 · Quote comparison picker and the trap ratio · #web #api #bug
+What: `/compare` with no parameters lists open RFQs and items with quotes instead of a red error. Each comparison row carries `naive_ratio` (baseline quoted price over the quoted number as written, whole number half-up, null when either is missing or zero or currencies differ), computed by `app/rules/compare.py:naive_ratio`; the raw-view trap note reads "looks 95x cheaper".
+Refs: #640, decision https://github.com/ledgercross-team/APRON/issues/640#issuecomment-6034489825, `apps/web/src/routes/compare.tsx`, `apps/web/src/components/compare/TrapNote.tsx`.

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { formatNumber } from "@/lib/format";
 
 type Impact = components["schemas"]["DraftImpactOut"];
 
@@ -25,7 +26,7 @@ export function DraftImpact({ impact, pending }: DraftImpactProps): ReactElement
               <a href={`/negotiations/${row.negotiation_id}`} className="underline">
                 {row.supplier_name}, {row.item_name}
               </a>
-              : {row.concession_pct === null ? "no reference price" : `the ${row.concession_pct}% ask`}{" "}
+              : {row.concession_pct === null ? "no reference price" : `the ${formatNumber(row.concession_pct)}% ask`}{" "}
               {row.ok ? (
                 <span className="text-ok">passes</span>
               ) : (

@@ -85,7 +85,7 @@ describe("compare route", () => {
     expect(
       screen.getByLabelText("ItemPack: 1 drum = 5 L (confirm)"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Baseline 3\.100000 \/L/)).toBeInTheDocument();
+    expect(screen.getByText(/Baseline 3\.100 \/L/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Normalized view \(per L,/)).toBeChecked();
     expect(screen.queryByText(/each/)).not.toBeInTheDocument();
   });
@@ -121,5 +121,67 @@ describe("compare route", () => {
       await screen.findByText("ItemPack: 1 stack = units not stated"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /stack/ })).toBeNull();
+  });
+
+  it("with no search shows a picker of open RFQs and items with quotes", async () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({});
+    const RFQ = "cccccccc-cccc-7ccc-8ccc-cccccccccccc";
+    const OTHER = "dddddddd-dddd-7ddd-8ddd-dddddddddddd";
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/rfqs")
+        return Promise.resolve({
+          data: {
+            items: [
+              { id: RFQ, title: "RFQ-2031 Nitrile gloves", status: "sent" },
+              { id: OTHER, title: "RFQ-1999 Old towels", status: "closed" },
+            ],
+          },
+        });
+      if (path === "/quotes")
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                status: "extracted",
+                lines: [
+                  { canonical_item_id: ITEM },
+                  { canonical_item_id: ITEM },
+                  { canonical_item_id: null },
+                ],
+              },
+              { status: "superseded", lines: [{ canonical_item_id: OTHER }] },
+            ],
+          },
+        });
+      if (path === "/items")
+        return Promise.resolve({
+          data: {
+            items: [
+              sanitizer,
+              { ...sanitizer, id: OTHER, name: "Paper towels" },
+            ],
+          },
+        });
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("link", { name: "RFQ-2031 Nitrile gloves" }),
+    ).toHaveAttribute("href", `/compare?rfqId=${RFQ}`);
+    expect(
+      await screen.findByRole("link", { name: "Hand sanitizer 5L" }),
+    ).toHaveAttribute("href", `/compare?itemId=${ITEM}`);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.queryByText(/search parameter/)).not.toBeInTheDocument();
+  });
+
+  it("the picker says so when there is nothing to compare", async () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({});
+    mocks.GET.mockResolvedValue({ data: { items: [] } });
+    renderPage();
+
+    expect(await screen.findByText("No open RFQs.")).toBeInTheDocument();
+    expect(screen.getByText("No items with quotes.")).toBeInTheDocument();
   });
 });

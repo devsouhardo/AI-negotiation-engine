@@ -159,7 +159,7 @@ async def test_seed_rfq_2031_rows_match_mock(
 
     meridian = _row_by_supplier(rows, "Meridian Supplies")
     assert meridian["status"] == "comparable"
-    assert _landed(meridian) == Decimal("0.488333")
+    assert _landed(meridian) == Decimal("0.488")  # the price scale (#620)
     assert Decimal(str(meridian["delta_pct"])) == Decimal("-6.1")  # -6.09 at full precision
 
     crestline = _row_by_supplier(rows, "Crestline Distribution")
@@ -205,7 +205,10 @@ async def test_naive_numbers_show_trap(
     assert Decimal(str(meridian["naive_number"])) == Decimal("0.55")
     # Raw view against INV-8812's 52.00 per box (#624): (52.00 - 0.55) x 1,000.
     assert Decimal(str(meridian["naive_saving"])) == Decimal("51450")
-    assert _landed(meridian) == Decimal("0.488333")
+    # The trap ratio (#640): 52.00 / 0.55 = 94.5, half-up to a whole number.
+    assert Decimal(str(meridian["naive_ratio"])) == Decimal("95")
+    assert Decimal(str(apex["naive_ratio"])) == Decimal("1")
+    assert _landed(meridian) == Decimal("0.488")
 
 
 @pytest.mark.asyncio
@@ -228,7 +231,7 @@ async def test_row_returns_ex_tax_and_freight(
 
     # Meridian quotes 0.55 incl 20% tax plus 30 freight per 1,000: 0.458 ex tax, +0.030.
     meridian = cast("dict[str, object]", _row_by_supplier(rows, "Meridian Supplies")["normalized"])
-    assert Decimal(str(meridian["unit_price_ex_tax"])) == Decimal("0.458333")
+    assert Decimal(str(meridian["unit_price_ex_tax"])) == Decimal("0.458")
     assert Decimal(str(meridian["freight_per_unit"])) == Decimal("0.030")
     assert Decimal(str(meridian["discount_per_unit"])) == Decimal("0")
     assert (

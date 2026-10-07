@@ -25,6 +25,7 @@ from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationS
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
+from app.rules.display import price
 from app.rules.savings import format_money
 from app.services import savings_analytics
 from app.services.evidence import build_chain
@@ -185,11 +186,15 @@ async def _waiting(session: AsyncSession, tenant_id: UUID, base_url: str) -> lis
             .limit(1)
         )
         raw_price = (message.classification or {}).get("counter_price") if message else None
-        price = f" at {raw_price} {negotiation.currency}" if isinstance(raw_price, str) else ""
+        at = (
+            f" at {price(Decimal(raw_price))} {negotiation.currency}"
+            if isinstance(raw_price, str)
+            else ""
+        )
         result.append(
             Waiting(
                 kind="counter",
-                text=f"{supplier.name} countered{price} on {item.name}",
+                text=f"{supplier.name} countered{at} on {item.name}",
                 url=f"{base_url}/negotiations/{negotiation.id}",
             )
         )

@@ -124,7 +124,7 @@ describe("savings", () => {
     render(<StageBars summary={summary} />);
 
     expect(screen.getByText("Probable")).toBeInTheDocument();
-    expect(screen.getByText("2,500")).toBeInTheDocument();
+    expect(screen.getByText("2,500.00")).toBeInTheDocument();
     expect(screen.getByTestId("savings-stage-probable-bar")).toHaveClass(
       "savings-probable",
     );

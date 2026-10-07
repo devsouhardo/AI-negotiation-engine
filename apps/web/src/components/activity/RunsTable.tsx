@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { formatMoney } from "@/lib/format";
 
 type Run = components["schemas"]["RunOut"];
 
@@ -56,7 +57,7 @@ export function RunsTable({ runs }: RunsTableProps): ReactElement {
                     (run.status === "ok" ? "completed" : run.status)}
                 </td>
                 <td className="py-1.5 pr-3 whitespace-nowrap text-mut">
-                  {run.cost_usd ?? "n/a"} · {run.input_tokens} /{" "}
+                  {run.cost_usd === null ? "n/a" : formatMoney(run.cost_usd)} · {run.input_tokens} /{" "}
                   {run.output_tokens} · {run.duration_ms}
                 </td>
                 <td className="py-1.5">

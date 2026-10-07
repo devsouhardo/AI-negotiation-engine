@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { formatSavings } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 
 type Opportunity = components["schemas"]["OpportunityDetailOut"];
 type Evidence = components["schemas"]["EvidenceItemOut"];
@@ -33,7 +33,7 @@ export function EvidenceChain({
     opportunity.confidence === "unverified" ||
     opportunity.identified_savings === null
       ? "not shown"
-      : formatSavings(opportunity.identified_savings);
+      : formatMoney(opportunity.identified_savings, opportunity.currency);
 
   return (
     <section aria-labelledby="evidence-chain-heading">
@@ -54,7 +54,7 @@ export function EvidenceChain({
         </div>
         <div className="border border-line p-2">
           <strong className="block text-mut">Volume</strong>
-          <span>{opportunity.annual_volume}</span>
+          <span>{formatNumber(opportunity.annual_volume)}</span>
         </div>
         <div className="border border-line p-2">
           <strong className="block text-mut">Savings /yr</strong>

@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { ConfidenceBadge } from "@/components/opportunities/ConfidenceBadge";
-import { formatSavings } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 type Opportunity = components["schemas"]["OpportunityOut"];
 
@@ -42,7 +42,7 @@ export function TopOpportunities({
                 <span className="whitespace-nowrap text-right font-mono tabular-nums">
                   {opportunity.identified_savings === null
                     ? "not shown"
-                    : `${formatSavings(opportunity.identified_savings)} ${opportunity.currency} /yr`}
+                    : `${formatMoney(opportunity.identified_savings, opportunity.currency)} /yr`}
                 </span>
               </a>
             </li>

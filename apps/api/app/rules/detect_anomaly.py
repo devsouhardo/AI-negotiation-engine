@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from app.rules.baseline import ObservationView
+from app.rules.display import price
 from app.rules.savings import format_money, format_quantity, identified
 
 ProposalKind = Literal["price_anomaly", "contract_breach"]
@@ -203,7 +204,8 @@ def vs_history(  # noqa: PLR0913 -- public rule signature from issue #238
         confidence=_confidence(eligible),
         constraint_id=None,
         calc_text=(
-            f"({latest_price} - {reference_price}) x {format_quantity(annual_volume)} = "
+            f"({price(latest_price)} - {price(reference_price)}) x "
+            f"{format_quantity(annual_volume)} = "
             f"{format_money(savings, latest.currency)} {latest.currency}/yr"
         ),
     )
@@ -280,7 +282,7 @@ def vs_contract_cap(
         confidence="verified",
         constraint_id=cap.constraint_id,
         calc_text=(
-            f"({latest_price} - {prior_price} x {_number(factor)}) x "
+            f"({price(latest_price)} - {price(prior_price)} x {_number(factor)}) x "
             f"{format_quantity(annual_volume)} = {format_money(savings, latest.currency)} "
             f"{latest.currency}/yr"
         ),
