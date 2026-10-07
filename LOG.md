@@ -552,3 +552,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · fix(auth): every local sign-up and invite answers 502 because doppler dev pairs a real resend key with auth_from=apron@localhost · #auth #infra
+What: Outside production the auth service now sends through Resend only with AUTH_SEND_MAIL=true, so local sign-up, resend and invites succeed with the outbox; onboard-tenant runbook corrected for the 502 invite behaviour.
+Refs: issue #670, branch MIMohit/issue-670.

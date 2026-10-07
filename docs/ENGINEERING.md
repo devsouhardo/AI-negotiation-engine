@@ -135,7 +135,7 @@ APP_BASE_URL, WEB_BASE_URL
 ```
 
 Web: `VITE_API_BASE_URL` only; the auth service is same-origin at `/api/auth` (Vite proxies it to `localhost:3001` in dev).
-Auth service (`apps/auth`): `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `WEB_BASE_URL`), `AUTH_DATABASE_URL` (plain Postgres URL; the service sets `search_path` to `auth` itself), `AUTH_JWT_TTL` (seconds, default 900, 60 locally), `APP_BASE_URL` (JWT audience), `ENV`, `RESEND_API_KEY`, `AUTH_FROM`.
+Auth service (`apps/auth`): `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= `WEB_BASE_URL`), `AUTH_DATABASE_URL` (plain Postgres URL; the service sets `search_path` to `auth` itself), `AUTH_JWT_TTL` (seconds, default 900, 60 locally), `APP_BASE_URL` (JWT audience), `ENV`, `RESEND_API_KEY`, `AUTH_FROM`, `AUTH_SEND_MAIL` (optional, outside production only).
 
 ## Local development
 

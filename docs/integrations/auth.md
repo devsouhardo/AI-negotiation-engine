@@ -34,9 +34,9 @@ Role mapping in the API: `owner` and `admin` are `admin`, `member` is `buyer`. A
 
 ## Environment
 
-`ENV`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_BASE_URL`, `APP_BASE_URL`, `AUTH_DATABASE_URL` (plain Postgres URL; the service sets `search_path` to `auth` on every connection), `AUTH_JWT_TTL`, `RESEND_API_KEY`, `AUTH_FROM`, `PORT` (3001). All from Doppler; on Dokploy through the Doppler integration.
+`ENV`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `WEB_BASE_URL`, `APP_BASE_URL`, `AUTH_DATABASE_URL` (plain Postgres URL; the service sets `search_path` to `auth` on every connection), `AUTH_JWT_TTL`, `RESEND_API_KEY`, `AUTH_FROM`, `AUTH_SEND_MAIL` (optional, outside production only), `PORT` (3001). All from Doppler; on Dokploy through the Doppler integration.
 
-Without `RESEND_API_KEY` the service still boots. Locally that is normal (links go to the outbox and the log). In production every verification, reset and invitation mail then fails with "email delivery is not configured"; seeded accounts are pre-verified and unaffected.
+Outside production, links go to the outbox and the log, and Resend is called only when `AUTH_SEND_MAIL=true` (needs an `AUTH_FROM` on a verified Resend domain). Production always sends and fails without `RESEND_API_KEY` ("email delivery is not configured"); seeded accounts are pre-verified and unaffected.
 
 ## Local and staging only
 
