@@ -90,6 +90,111 @@ async function loadComparison(
   return data;
 }
 
+type PickerOption = { href: string; label: string };
+
+async function loadPicker(): Promise<{
+  rfqs: PickerOption[];
+  items: PickerOption[];
+}> {
+  // ponytail: first 200 of each list; page or add a server-side filter if a tenant outgrows that.
+  const query = { limit: 200 };
+  const [rfqs, quotes, items] = await Promise.all([
+    apiClient.GET("/rfqs", { params: { query } }),
+    apiClient.GET("/quotes", { params: { query } }),
+    apiClient.GET("/items", { params: { query } }),
+  ]);
+  if (
+    rfqs.data === undefined ||
+    quotes.data === undefined ||
+    items.data === undefined
+  )
+    throw new Error("The API returned no RFQs, quotes or items");
+  const quoted = new Set(
+    quotes.data.items
+      .filter((quote) => quote.status !== "superseded")
+      .flatMap((quote) => quote.lines.map((line) => line.canonical_item_id)),
+  );
+  return {
+    rfqs: rfqs.data.items
+      .filter((rfq) => rfq.status !== "closed")
+      .map((rfq) => ({ href: `/compare?rfqId=${rfq.id}`, label: rfq.title })),
+    items: items.data.items
+      .filter((item) => quoted.has(item.id))
+      .map((item) => ({
+        href: `/compare?itemId=${item.id}`,
+        label: item.name,
+      })),
+  };
+}
+
+function PickerList({
+  heading,
+  options,
+  empty,
+}: {
+  heading: string;
+  options: PickerOption[];
+  empty: string;
+}): ReactElement {
+  return (
+    <div>
+      <h2 className="text-xs font-semibold uppercase tracking-wide">
+        {heading}
+      </h2>
+      {options.length === 0 ? (
+        <p className="mt-2 text-xs text-mut">{empty}</p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-xs">
+          {options.map((option) => (
+            <li key={option.href}>
+              <a href={option.href} className="underline">
+                {option.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ComparePicker(): ReactElement {
+  const pickerQuery = useQuery({
+    queryKey: ["comparison-picker"],
+    queryFn: loadPicker,
+  });
+  return (
+    <section aria-labelledby="compare-heading" className="max-w-6xl">
+      <h1 id="compare-heading" className="text-lg font-semibold">
+        Quote comparison
+      </h1>
+      <p className="mt-1 text-xs text-mut">
+        Choose an RFQ or an item to compare its quotes.
+      </p>
+      {pickerQuery.isPending ? (
+        <p className="mt-4 text-xs text-mut">Loading RFQs and items</p>
+      ) : pickerQuery.isError ? (
+        <p role="alert" className="mt-4 text-xs text-bad">
+          {errorTitle(pickerQuery.error)}
+        </p>
+      ) : (
+        <div className="mt-4 grid gap-6 sm:grid-cols-2">
+          <PickerList
+            heading="Open RFQs"
+            options={pickerQuery.data.rfqs}
+            empty="No open RFQs."
+          />
+          <PickerList
+            heading="Items with quotes"
+            options={pickerQuery.data.items}
+            empty="No items with quotes."
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ComparePage(): ReactElement {
   const { rfqId, itemId } = Route.useSearch();
   const [normalized, setNormalized] = useState(true);
@@ -126,18 +231,7 @@ export function ComparePage(): ReactElement {
     document.title = "Quote comparison · APRON";
   }, []);
 
-  if (scopeId === undefined) {
-    return (
-      <section aria-labelledby="compare-heading" className="max-w-6xl">
-        <h1 id="compare-heading" className="text-lg font-semibold">
-          Quote comparison
-        </h1>
-        <p className="mt-2 text-xs text-bad">
-          Open this screen with an rfqId or itemId search parameter.
-        </p>
-      </section>
-    );
-  }
+  if (scopeId === undefined) return <ComparePicker />;
   if (scopeQuery.isPending || comparisonQuery.isPending) {
     return <p className="text-xs text-mut">Loading comparison</p>;
   }

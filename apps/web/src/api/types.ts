@@ -3074,6 +3074,8 @@ export interface components {
       delta_pct: string | null;
       /** Naive Number */
       naive_number: string;
+      /** Naive Ratio */
+      naive_ratio?: string | null;
       /** Naive Saving */
       naive_saving: string;
       normalized: components["schemas"]["CompareNormalized"] | null;

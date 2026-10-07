@@ -10,6 +10,7 @@ from app.rules.compare import (
     Comparable,
     ComparePolicy,
     can_compare,
+    naive_ratio,
 )
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 from hypothesis import given
@@ -228,3 +229,18 @@ def test_non_positive_landed_price_is_blocked(landed: Decimal, other: Decimal, f
 
     assert isinstance(result, Blocked)
     assert "non_positive_price" in result.reasons
+
+
+def test_naive_ratio_is_baseline_over_quoted_rounded_half_up() -> None:
+    assert naive_ratio(Decimal("48.00"), "USD", Decimal("0.55"), "USD") == Decimal("87")
+    assert naive_ratio(Decimal("52.00"), "USD", Decimal("0.55"), "USD") == Decimal("95")
+    # Half rounds up, not to even: 5 / 2 = 2.5.
+    assert naive_ratio(Decimal("5"), "USD", Decimal("2"), "USD") == Decimal("3")
+
+
+def test_naive_ratio_is_none_without_two_usable_numbers() -> None:
+    assert naive_ratio(None, "USD", Decimal("0.55"), "USD") is None
+    assert naive_ratio(Decimal("48.00"), "USD", None, "USD") is None
+    assert naive_ratio(Decimal("0"), "USD", Decimal("0.55"), "USD") is None
+    assert naive_ratio(Decimal("48.00"), "USD", Decimal("0"), "USD") is None
+    assert naive_ratio(Decimal("48.00"), "USD", Decimal("0.55"), "EUR") is None

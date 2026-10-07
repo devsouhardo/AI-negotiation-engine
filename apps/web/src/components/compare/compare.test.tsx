@@ -273,4 +273,40 @@ describe("quote comparison", () => {
       /^0\.488$/,
     );
   });
+
+  it("raw trap note states the API's ratio", () => {
+    render(
+      <TrapNote
+        baseUnit="each"
+        comparison={{
+          ...comparison,
+          rows: [apex, { ...meridian, naive_ratio: "87" }, crestline, delta],
+        }}
+        normalized={false}
+      />,
+    );
+
+    expect(screen.getByTestId("trap-note")).toHaveTextContent(
+      "Raw view: Meridian Supplies looks 87x cheaper on its quoted number",
+    );
+  });
+
+  it("raw trap note keeps its wording when the API has no ratio", () => {
+    render(
+      <TrapNote
+        baseUnit="each"
+        comparison={{
+          ...comparison,
+          rows: [apex, { ...meridian, naive_ratio: null }, crestline, delta],
+        }}
+        normalized={false}
+      />,
+    );
+
+    const note = screen.getByTestId("trap-note");
+    expect(note).toHaveTextContent(
+      "Raw view: Meridian Supplies appears cheaper on its quoted number",
+    );
+    expect(note).not.toHaveTextContent(/\dx cheaper/);
+  });
 });

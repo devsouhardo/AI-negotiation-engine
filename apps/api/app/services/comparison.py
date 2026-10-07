@@ -42,6 +42,7 @@ from app.rules.compare import (
     Comparable,
     ComparePolicy,
     can_compare,
+    naive_ratio,
 )
 from app.rules.confidence import Confidence, assess
 from app.rules.display import quantity
@@ -310,6 +311,7 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
     baseline_candidate: Candidate,
     baseline_price: Decimal,
     naive_baseline: Decimal,
+    naive_baseline_currency: str,
     policy: ComparePolicy,
     base_ccy: str,
 ) -> tuple[CompareRow, tuple[BlockReason | str, ...]]:
@@ -354,6 +356,9 @@ def _compare_row(  # noqa: PLR0913 -- one row needs the full comparison context
         naive_number=row.quoted_price,
         naive_saving=_naive_saving(
             row.quoted_price, naive_baseline, policy.typical_order_quantity, row.currency
+        ),
+        naive_ratio=naive_ratio(
+            naive_baseline, naive_baseline_currency, row.quoted_price, row.currency
         ),
         normalized=normalized_view,
         blocked_reasons=[str(reason) for reason in reasons],
@@ -548,6 +553,7 @@ async def compare(
             baseline_candidate=baseline_candidate,
             baseline_price=baseline_price,
             naive_baseline=naive_baseline,
+            naive_baseline_currency=observation.currency,
             policy=policy,
             base_ccy=base_ccy,
         )

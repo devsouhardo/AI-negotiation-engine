@@ -71,6 +71,9 @@ class CompareRow(BaseModel):
     raw: CompareRawQuote
     naive_number: Decimal
     naive_saving: Decimal
+    # Baseline quoted price over this quoted number, whole, half-up; None when
+    # either is missing or zero or the currencies differ (#640).
+    naive_ratio: Decimal | None = None
     normalized: CompareNormalized | None
     blocked_reasons: list[str]
     confidence: str | None
