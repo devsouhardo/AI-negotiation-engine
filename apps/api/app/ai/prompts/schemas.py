@@ -24,6 +24,7 @@ class ReplyClassification(BaseModel):
     currency: str | None = None
     terms_days: int | None = None
     incoterm: str | None = None
+    tax_included: bool | None = None
     confidence: float = Field(ge=0, le=1)
     quoted_span: str | None = None
 

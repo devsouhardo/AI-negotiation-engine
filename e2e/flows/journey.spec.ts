@@ -179,7 +179,7 @@ test.describe("full journey", () => {
       await expect(negotiation.state()).toHaveText("SENT");
     });
 
-    await test.step("supplier counters at 0.468 DAP, reassess, accept, close to agreed", async () => {
+    await test.step("supplier counters at 0.468 DAP plus tax, buyer accepts, close to agreed", async () => {
       const raw = (await readFile(path.join(FIXTURES, "reply_counter_0468.eml"))).toString("utf8");
       const res = await ingestEmail(Buffer.from(raw.replace("{{MESSAGE_ID}}", unique("journey-reply"))));
       expect(res.status).toBe(201);
@@ -190,36 +190,31 @@ test.describe("full journey", () => {
         await expect(negotiation.state()).toHaveText("COUNTER");
       }).toPass({ timeout: 30_000, intervals: [2_000] });
 
-      await negotiation.reassess();
+      // 0.468 sits between the 0.455 target and the 0.475 walk-away, so reassess would open a second
+      // round (ask again at the midpoint); the buyer takes the written counter instead.
       await negotiation.acceptCounter();
       await expect(negotiation.state()).toHaveText("ACCEPT");
       await negotiation.closeAndRecord();
       await expect(negotiation.state()).toHaveText("CLOSED");
 
-      // The fresh seeded journey deterministically agrees 200: classify_reply lands the 0.468
-      // DAP counter at 0.420, while annual volume currently comes only from genuine linked
-      // invoice observations (2,000 in the baseline import), not the seed declaration. #467
-      // tracks the separate seed/data-contract design needed to use the intended 120,000 volume.
+      // The counter says "0.468 per unit plus tax, DAP Newark": ex tax and delivered, so it lands at
+      // 0.468 with no freight added (#588), and (0.520 - 0.468) x 120,000 = 6,240.
       await savings.goto();
-      await expect(savings.row(/Meridian/i)).toContainText("200");
+      await expect(savings.row(/Meridian/i)).toContainText("0.468000");
+      await expect(savings.row(/Meridian/i)).toContainText("6,240");
       await expect(savings.row(/Meridian/i)).toContainText("Agreed");
     });
 
-    await test.step("an invoice at the agreed landed price realizes the saving", async () => {
+    await test.step("an invoice at the supplier's 0.468 realizes the saving", async () => {
       // The PDF invoice pipeline has no extraction stage yet (signals/document-classify-extract-stage-missing.md):
       // a raw PDF upload never becomes a PriceObservation. Realization is proven the same way the
       // NetSuite import above is: a mapped invoice import, which does run the real normalize ->
       // realize_savings path end to end.
       //
-      // Invoiced at 0.420, not the supplier's nominal 0.468 DAP counter: realization.apply
-      // (apps/api/app/services/realization.py) only realizes within 0.5% of the savings event's
-      // own agreed_price, which is 0.420 -- the same landed figure classify_reply computed for
-      // the agreed step above (see the comment there and
-      // signals/counter-reply-normalization-ignores-its-own-incoterm.md). An invoice for the raw
-      // 0.468 is >0.5% off 0.420 and would route to review instead of realizing; this fixture
-      // invoices at the price the system actually agreed to, exercising the real match/apply path.
+      // Invoiced at the supplier's own 0.468, which is the agreed landed price above, so
+      // realization.apply matches it within its 0.5% tolerance.
       await adminDocuments.goto();
-      await adminDocuments.upload(path.join(FIXTURES, "invoice_meridian_0420.csv"));
+      await adminDocuments.upload(path.join(FIXTURES, "invoice_meridian_0468.csv"));
       await adminDocuments.waitForMapRedirect();
       await admin.getByLabel("Template").selectOption("invoice");
       await adminMapping.mapColumn("invoice_number", "Invoice Number");

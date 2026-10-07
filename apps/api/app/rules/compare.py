@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from app.rules.normalize import DELIVERED_INCOTERMS
 from app.rules.types import Assumption, NormalizedPrice, Unresolved
 
 
@@ -58,7 +59,6 @@ class Blocked:
     reasons: tuple[BlockReason | str, ...]
 
 
-_DELIVERED_INCOTERMS = frozenset({"DAP", "DDP", "DPU", "CIP", "CPT", "CIF", "CFR"})
 _COLLECTED_INCOTERMS = frozenset({"EXW", "FCA", "FAS", "FOB"})
 _UNRESOLVED_REASON_MAP: dict[str, BlockReason] = {
     "pack_unconfirmed": BlockReason.PACK_UNRESOLVED,
@@ -103,14 +103,14 @@ def _has_unknown_exw_freight(candidate: Candidate) -> bool:
 def _incoterm_groups_differ(first: str | None, second: str | None) -> bool:
     first_group = (
         "delivered"
-        if first is not None and first.upper() in _DELIVERED_INCOTERMS
+        if first is not None and first.upper() in DELIVERED_INCOTERMS
         else "collected"
         if first is not None and first.upper() in _COLLECTED_INCOTERMS
         else None
     )
     second_group = (
         "delivered"
-        if second is not None and second.upper() in _DELIVERED_INCOTERMS
+        if second is not None and second.upper() in DELIVERED_INCOTERMS
         else "collected"
         if second is not None and second.upper() in _COLLECTED_INCOTERMS
         else None

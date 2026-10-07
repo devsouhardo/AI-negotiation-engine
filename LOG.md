@@ -580,3 +580,7 @@ Refs: apps/api/app/services/approvals.py, apps/api/app/services/negotiations.py,
 ## 2026-10-07 · Comparison returns the landed price breakdown · #api #bug
 What: Migration `0639_quote_line_breakdown` adds `unit_price_ex_tax`, `freight_per_unit` and `discount_per_unit` to `quote_line`; `normalize_row` stores the normalizer's values and `/compare` returns them for each row with a landed price, so Meridian reads 0.458333 ex tax and +0.030 freight. Lines normalized before the migration stay null until they are normalized again.
 Refs: apps/api/app/migrations/versions/20261007_0639_quote_line_breakdown.py (new), apps/api/app/services/normalization.py, apps/api/app/services/comparison.py, apps/api/app/schemas/compare.py, #639.
+
+## 2026-10-07 · A delivered counter is landed with its own terms · #api #bug
+What: `normalize` adds no freight for C- and D-terms; a supplier reply is landed with its own extracted tax treatment (`ReplyClassification.tax_included`, unstated is `tax_unknown`) and never the reference quote's tax or discount, so the journey's 0.468 DAP counter agrees at 0.468 and an invoice at 0.468 realizes.
+Refs: apps/api/app/rules/normalize.py, apps/api/app/jobs/classify_reply.py, classify_reply cassettes re-recorded, e2e/flows/journey.spec.ts, signals/counter-reply-normalization-ignores-its-own-incoterm.md (updated), #588.
