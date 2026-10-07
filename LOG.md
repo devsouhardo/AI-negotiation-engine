@@ -563,3 +563,23 @@ Refs: apps/api/app/rules/claim_verify.py, apps/api/app/rules/draft_checks.py, ap
 ## 2026-10-07 · The seeded Bluepeak ask closes, and send rechecks the firewall · #api #security #bug
 What: The seeded NEG-0140 ask now comes from a verified anomaly opportunity with its reference and baseline prices, a target claim that passes the firewall, and an asked savings event, so it walks to CLOSED; `send_supplier_message` reruns the firewall (claims and do-not-cite) in a savepoint before building the mailto and answers a failure with a 409 `firewall_not_ok` that keeps its `send_refused` audit row.
 Refs: apps/api/app/tools/send.py, apps/api/app/routers/negotiations.py, apps/api/app/seed/harbor_fresh.py, apps/api/tests/api/test_send_tool.py, apps/api/tests/api/test_seed.py, apps/api/tests/api/test_opportunities.py, e2e/flows/policy.spec.ts, e2e/flows/savings.spec.ts, #643.
+
+## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
+What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
+Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · make dev starts the whole stack on a cold start · #infra #bug
+What: Compose `--wait` now covers only postgres, pgbouncer and minio and the one-shot `minio-init` runs on its own with `run --rm`, so a cold `up` no longer exits after infra; `make dev` calls `scripts/dev-local.sh up` again instead of a compose-only workaround, and `setup.sh` gets the same split.
+Refs: scripts/dev-local.sh, Makefile, setup.sh, README.md, .claude/skills/dev-local/SKILL.md, loops/dogfood/README.md, #592.
+
+## 2026-10-07 · One dev stack per worktree · #infra
+What: `scripts/dev-local.sh` gives each linked git worktree its own compose project, infra ports and `DATABASE_URL*`/`STORAGE_ENDPOINT` via a new `run` wrapper that the database make targets use, so parallel worktrees no longer recreate or migrate the shared `infra` postgres; the main checkout is unchanged.
+Refs: scripts/dev-local.sh, infra/docker-compose.yml, Makefile, .claude/skills/dev-local/SKILL.md, docs/ENGINEERING.md, signals/parallel-worktrees-share-dev-postgres.md, #594.
+
+## 2026-10-07 · pgbouncer log volume and container log rotation · #infra #ops
+What: Production pgbouncer stops logging every client connect and disconnect, its healthcheck probes the real `apron` database instead of a nonexistent `apron_app`, and every service in both Dokploy compose files rotates its `json-file` log at 20 MB x 5 through one `x-logging` anchor per file.
+Refs: infra/pgbouncer/pgbouncer-prod.ini, infra/dokploy/compose.yml, infra/dokploy/web.compose.yml, docs/runbooks/deploy.md, #674.
+
+## 2026-10-07 · Handover checklist and one-command integration check · #ops #docs #infra
+What: `docs/runbooks/handover.md` orders the swap of every service to the client's accounts with console steps, regeneration and revocation; `make check-integrations` prints one PASS/FAIL/SKIP line per external service under any Doppler config; the email worker names no domain, `infra/r2-cors.json` takes `WEB_BASE_URL`, and the GHCR owner and IT guide link are variables with compose defaults.
+Refs: docs/runbooks/handover.md, apps/api/scripts/check_integrations.py, apps/api/tests/unit/test_check_integrations.py, Makefile, infra/email-worker/wrangler.toml, infra/r2-cors.json, infra/dokploy/compose.yml, infra/dokploy/web.compose.yml, infra/web.Dockerfile, .github/workflows/deploy.yml, apps/web/src/routes/setup_.email.tsx, docs/integrations/doppler.md, docs/runbooks/storage.md, docs/runbooks/rotate-secrets.md, #659.

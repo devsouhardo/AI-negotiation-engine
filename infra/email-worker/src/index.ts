@@ -3,7 +3,6 @@ import { sign } from "./hmac.js";
 export interface Env {
   INBOUND_EMAIL_HMAC_SECRET: string;
   API_BASE_URL: string;
-  INGEST_DOMAIN?: string;
   RETRY_DELAYS_MS?: number[];
 }
 

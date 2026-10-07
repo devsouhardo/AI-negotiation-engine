@@ -22,7 +22,7 @@ Until the project is handed over, every third-party key in `dev` and `prd` point
 | `[REGENERATE AT DELIVERY]` | a secret we generated: regenerate it so nothing we held stays valid |
 | `[UNUSED, PENDING REMOVAL]` | no code reads it; delete once confirmed |
 
-Known gaps as of 2026-10-06 (issue #659 tracks them, with the one-command integration check to run before and after the swap): `NYLAS_*` exist only in `prd`; `DIGEST_FROM` is blank in `dev`, so the digest cannot send locally; `SENTRY_DSN` is blank everywhere (#658); `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` are unused. Four non-Doppler values are also bound to our accounts: `infra/email-worker/wrangler.toml` (`INGEST_DOMAIN`), `infra/r2-cors.json`, the GHCR owner in `infra/dokploy/compose.yml` and `deploy.yml`, and the IT guide links on `/setup/email`.
+The swap itself, in order and per service, is `docs/runbooks/handover.md`; `doppler run --project apron --config <dev|prd> -- make check-integrations` checks every service a config points at, before and after. Known gaps as of 2026-10-06 (#659): `NYLAS_*` exist only in `prd`; `DIGEST_FROM` is blank in `dev`, so the digest cannot send locally; `SENTRY_DSN` is blank everywhere (#658); `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` are unused. Nothing outside Doppler names our accounts any more: the email worker names no domain, `infra/r2-cors.json` takes `WEB_BASE_URL`, and two optional names default in the compose files, `GHCR_OWNER` (image owner, default `ledgercross-team`) and `VITE_IT_GUIDE_URL` (the IT guide link on `/setup/email`, default this repository).
 
 ## Filling values
 

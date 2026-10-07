@@ -52,7 +52,6 @@ const mockCtx: ExecutionContext = {
 const defaultEnv: Env = {
   INBOUND_EMAIL_HMAC_SECRET: "test-secret",
   API_BASE_URL: "https://api.apron.dev",
-  INGEST_DOMAIN: "ingest-staging.apron.dev",
   RETRY_DELAYS_MS: [0, 0, 0],
 };
 

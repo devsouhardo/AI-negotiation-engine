@@ -28,7 +28,9 @@ if [ "$NEEDS_DOCKER" = 1 ] && [ -f "$COMPOSE" ]; then
   sudo chmod 666 /var/run/docker.sock 2>/dev/null || true
   phase "docker up"
   if port_up "$PG_PORT" && port_up "$MINIO_PORT"; then echo "[setup] infra already up"; else
-    docker compose -f "$COMPOSE" up -d --wait || { echo "[setup] services failed"; exit 1; }
+    # --wait counts the exited one-shot minio-init as failed: wait on the servers, run the bucket bootstrap on its own.
+    { docker compose -f "$COMPOSE" up -d --wait postgres pgbouncer minio && docker compose -f "$COMPOSE" run --rm minio-init; } \
+      || { echo "[setup] services failed"; exit 1; }
   fi
   phase "services up"
 else

@@ -13,8 +13,10 @@ workers_dev = false
 #   printf '%s\n' "https://api-staging.example.com" | wrangler secret put API_BASE_URL --env staging
 #   (and the matching prd / production commands)
 
+# No ingest domain here: Cloudflare Email Routing on the INBOUND_EMAIL_DOMAIN zone routes its
+# catch-all to this worker, and the API checks the recipient domain against INBOUND_EMAIL_DOMAIN
+# (Doppler). The worker only checks the local part, so it never needs the domain.
+
 [env.staging]
-vars = { INGEST_DOMAIN = "ingest-staging.apron.dev" }
 
 [env.production]
-vars = { INGEST_DOMAIN = "ingest.apron.tuiber.com" }
