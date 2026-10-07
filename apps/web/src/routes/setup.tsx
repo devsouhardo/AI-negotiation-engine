@@ -3,6 +3,8 @@ import type { ReactElement } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { PeoplePanel } from "@/components/PeoplePanel";
+import type { InviteRole, PeopleActions } from "@/components/PeoplePanel";
 import { SettingsForm } from "@/components/SettingsForm";
 import { apiClient } from "@/lib/apiClient";
 import { authClient, useRole, isAdmin } from "@/lib/auth";
@@ -29,6 +31,7 @@ export function Setup(): ReactElement {
   const queryClient = useQueryClient();
 
   const organization = authClient.useActiveOrganization();
+  const session = authClient.useSession();
   const tenantName = organization.data?.name ?? "";
 
   const mutation = useMutation({
@@ -66,7 +69,30 @@ export function Setup(): ReactElement {
 
   const members = organization.data?.members ?? [];
   const invitations = organization.data?.invitations ?? [];
+  const organizationId = organization.data?.id;
   const checklist = checklistStatus(settings.data);
+
+  // The web never writes its own audit rows (client-reported audit is not trustworthy); the auth service audits
+  // every one of these calls in its hooks. The organization client refetches get-full-organization after each
+  // /organization/* call, so the list updates without a manual invalidate. Each action throws on an error so the
+  // panel can show it.
+  function throwOnError(result: { error: { message?: string | undefined } | null }): void {
+    if (result.error) throw new Error(result.error.message ?? "The change could not be saved.");
+  }
+  const actions: PeopleActions = {
+    invite: async (email: string, role: InviteRole, resend?: boolean) => {
+      throwOnError(await authClient.organization.inviteMember({ email, role, organizationId, resend }));
+    },
+    cancel: async (invitationId: string) => {
+      throwOnError(await authClient.organization.cancelInvitation({ invitationId }));
+    },
+    changeRole: async (memberId: string, role: InviteRole) => {
+      throwOnError(await authClient.organization.updateMemberRole({ memberId, role, organizationId }));
+    },
+    remove: async (memberId: string) => {
+      throwOnError(await authClient.organization.removeMember({ memberIdOrEmail: memberId, organizationId }));
+    },
+  };
 
   return (
     <div className="max-w-4xl">
@@ -88,24 +114,13 @@ export function Setup(): ReactElement {
 
         <div className="border border-line p-4">
           <h2 className="font-semibold text-sm mb-4">People</h2>
-          <div className="space-y-2 text-xs">
-            {members.map((member) => (
-              <div key={member.id} className="flex justify-between">
-                <span>{member.user.name || member.user.email}</span>
-                <span className="text-mut">
-                  {member.role === "owner" || member.role === "admin"
-                    ? "admin: approves High risk, edits policy"
-                    : "buyer: reviews, drafts, sends, approves Medium"}
-                </span>
-              </div>
-            ))}
-            {invitations.map((invitation) => (
-              <div key={invitation.email} className="flex justify-between">
-                <span className="text-mut">{invitation.email}</span>
-                <span className="text-dim">invited</span>
-              </div>
-            ))}
-          </div>
+          <PeoplePanel
+            members={members}
+            invitations={invitations}
+            currentUserId={session.data?.user.id}
+            canManage={!readOnly}
+            actions={actions}
+          />
         </div>
 
         <div className="border border-line p-4">

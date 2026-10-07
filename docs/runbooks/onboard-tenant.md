@@ -78,8 +78,9 @@ curl --fail-with-body --silent --show-error \
 
 Record the returned organization id as `<auth-organization-id>`. It is an
 identifier, not a secret. The owner or an admin can later invite members from
-the setup screen; roles map to API roles as follows: Better Auth `owner` and
-`admin` are APRON `admin`, and `member` is APRON `buyer`.
+the setup screen, and change their roles or remove them there; roles map to API
+roles as follows: Better Auth `owner` and `admin` are APRON `admin`, and
+`member` is APRON `buyer`.
 
 ## 3. Provision the API tenant row
 
@@ -216,16 +217,21 @@ curl --fail-with-body --silent --show-error --request PATCH \
 
 ## 5. Invite the initial team
 
-From the setup screen, use Better Auth's organization invitation flow for each
-approved address. Assign `admin` only to people who need to edit settings,
-approve high-risk actions or change supplier citation controls. Assign
-`member` to buyers. Verify the membership list shows the expected role before
-sharing the web URL. Invitation email delivery requires the auth service's `RESEND_API_KEY`;
-outside production, mail is sent only with `AUTH_SEND_MAIL=true`, otherwise
-follow the auth-service outbox procedure only in local or staging and never
-expose its links in a ticket. The invite call returns 502 `EMAIL_SEND_FAILED`
-when the mail fails (#580). The pending invitation is still written; retry
-with invite-member `resend: true` after fixing `RESEND_API_KEY`/`AUTH_FROM`.
+On the setup screen, under People, use Invite member for each approved address:
+enter the email, pick the role (Buyer or Admin) and submit. A pending
+invitation appears with Resend and Cancel; a member row has Make admin or Make
+buyer and Remove, each with an inline confirmation. Assign Admin only to people
+who need to edit settings, approve high-risk actions or change supplier
+citation controls. Assign Buyer to buyers. Owner rows carry no actions, and the
+last owner cannot be demoted or removed. Verify the membership list shows the
+expected role before sharing the web URL. Invitation email delivery requires
+the auth service's `RESEND_API_KEY`; outside production, mail is sent only with
+`AUTH_SEND_MAIL=true`, otherwise follow the auth-service outbox procedure only
+in local or staging and never expose its links in a ticket. The invite returns
+502 `EMAIL_SEND_FAILED` when the mail fails (#580). The pending invitation is
+still written; use Resend on the pending row after fixing
+`RESEND_API_KEY`/`AUTH_FROM`. Every invite, resend, cancel, accept, role change
+and removal is recorded in Activity's audit log (`invitation.*`, `member.*`).
 
 ## 6. Complete the first import
 

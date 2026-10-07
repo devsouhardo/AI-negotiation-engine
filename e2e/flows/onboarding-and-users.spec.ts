@@ -1,26 +1,18 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 import { Api, unique } from "../helpers/api";
-import { deleteUser, invitationUrl, memberIdByEmail, organizationIdByName, outboxLink, removeFromOrganization, setOrganizationRole, testEmail } from "../helpers/auth";
+import { deleteUser, invitationUrl, memberIdByEmail, organizationIdByName, outboxLink, testEmail } from "../helpers/auth";
 import { env } from "../helpers/env";
 import { watchPage } from "../helpers/guard";
 
-// The user lifecycle with real accounts: an admin invites a buyer, the invitee signs up through the real
-// sign-up (verification and invitation links read from the auth service's local outbox), lands in the tenant,
-// is promoted to admin, then removed. Also a brand-new tenant provisioned end to end. Each test deletes its
-// throwaway user through the auth service's testing route. Contract for issues 014, 021, 023, 024, 503.
+// The user lifecycle with real accounts: an admin invites a buyer from the setup screen's People form, the
+// invitee signs up through the real sign-up (verification and invitation links read from the auth service's
+// local outbox), lands in the tenant, is promoted to admin and then removed from the same list, each with a
+// confirmation, and every change leaves an audit row. Also a brand-new tenant provisioned end to end. Each test
+// deletes its throwaway user through the auth service's testing route. Contract for issues 014, 021, 023, 024, 503, 655.
 type Me = { tenant_id: string; role: "admin" | "buyer" };
 
-// The setup screen has no invite form, so the admin invites through the organization plugin's HTTP API with
-// their own session cookie, which is what an invite form would call.
-async function invite(cookie: string, organizationId: string, email: string): Promise<void> {
-  const res = await fetch(`${env.webUrl}/api/auth/organization/invite-member`, {
-    method: "POST",
-    headers: { cookie, "content-type": "application/json", origin: env.webUrl },
-    body: JSON.stringify({ organizationId, email, role: "member" }),
-  });
-  if (!res.ok) throw new Error(`auth invite-member -> ${res.status}: ${await res.text()}`);
-}
+type AuditRow = { action: string; entity_type: string; entity_id: string | null; after: { email?: string } | null };
 
 // The API as the user signed in on this page: a JWT minted from the page's session per request, the way
 // the web app's API client gets one.
@@ -36,13 +28,19 @@ test.describe("onboarding and users", () => {
     try {
       const orgId = await organizationIdByName(cookie, env.orgName);
       const tenant = (await adminApi.json<Me>("GET", "/me")).tenant_id;
+      const invitedText = new RegExp(`${email.replace(/[.+]/g, "\\$&")}\\s*invited`);
+      // Captured while the invitee is still a member (memberIdByEmail fails once they are removed); the audit
+      // rows for the promotion and the removal carry this member id as their entity.
+      let memberId = "";
 
-      await test.step("admin invites a buyer; the setup screen lists the pending invitation", async () => {
-        await invite(cookie, orgId, email);
+      await test.step("admin invites a buyer from the setup screen; the pending invitation is listed", async () => {
+        await admin.goto("/setup");
+        const form = admin.getByRole("form", { name: "Invite member" });
+        await form.getByLabel("Email").fill(email);
+        await form.getByRole("button", { name: "Invite" }).click();
         // The mailed link points at the pending invitation the auth service holds.
         expect(await outboxLink(email, "invitation")).toBe(await invitationUrl(cookie, orgId, email));
-        await admin.goto("/setup");
-        await expect(admin.getByText(new RegExp(`${email.replace(/[.+]/g, "\\$&")}\\s*invited`))).toBeVisible();
+        await expect(admin.getByText(invitedText)).toBeVisible();
       });
 
       const page = await context.newPage();
@@ -76,19 +74,36 @@ test.describe("onboarding and users", () => {
         expect(await invitee.json<Me>("GET", "/me")).toMatchObject({ tenant_id: tenant, role: "buyer" });
       });
 
-      await test.step("promotion to admin unlocks the policy screen after the next request", async () => {
-        await setOrganizationRole(cookie, orgId, await memberIdByEmail(cookie, orgId, email), "admin");
+      await test.step("admin promotes the buyer from the setup list, with a confirmation", async () => {
+        await admin.goto("/setup");
+        // The accepted invitation no longer shows as "invited" next to the member row (dogfood X1 comment).
+        await expect(admin.getByText(invitedText)).toHaveCount(0);
+        memberId = await memberIdByEmail(cookie, orgId, email);
+        const row = admin.getByTestId(`member-row-${memberId}`);
+        await row.getByRole("button", { name: "Make admin" }).click();
+        await row.getByRole("button", { name: "Confirm" }).click();
         await page.reload();
         await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
         await expect(page.getByText(/only an admin can change policy/i)).toHaveCount(0);
         expect(await invitee.json<Me>("GET", "/me")).toMatchObject({ tenant_id: tenant, role: "admin" });
       });
 
-      await test.step("removal ends access", async () => {
-        await removeFromOrganization(cookie, orgId, await memberIdByEmail(cookie, orgId, email));
+      await test.step("admin removes the member from the setup list, with a confirmation", async () => {
+        await admin.goto("/setup");
+        const row = admin.getByTestId(`member-row-${memberId}`);
+        await row.getByRole("button", { name: "Remove" }).click();
+        await row.getByRole("button", { name: "Confirm" }).click();
         await page.reload();
         await expect(page.getByTestId("not-provisioned")).toBeVisible();
         await invitee.expectProblem("GET", "/me", 403);
+      });
+
+      await test.step("every team change left an audit row", async () => {
+        const memberAudit = await adminApi.json<{ items: AuditRow[] }>("GET", "/activity/audit?entity_type=member&limit=50");
+        expect(memberAudit.items.some((r) => r.action === "member.update_role" && r.entity_id === memberId)).toBe(true);
+        expect(memberAudit.items.some((r) => r.action === "member.remove" && r.entity_id === memberId)).toBe(true);
+        const inviteAudit = await adminApi.json<{ items: AuditRow[] }>("GET", "/activity/audit?entity_type=invitation&limit=50");
+        expect(inviteAudit.items.some((r) => r.action === "invitation.create" && r.after?.email === email)).toBe(true);
       });
 
       // The browser logs every refused resource as a console error; the response entries above already judge them.

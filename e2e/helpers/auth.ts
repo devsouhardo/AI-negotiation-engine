@@ -45,10 +45,6 @@ export async function setOrganizationRole(cookie: string, orgId: string, memberI
   await call("POST", "/organization/update-member-role", cookie, { organizationId: orgId, memberId, role });
 }
 
-export async function removeFromOrganization(cookie: string, orgId: string, memberId: string): Promise<void> {
-  await call("POST", "/organization/remove-member", cookie, { organizationId: orgId, memberIdOrEmail: memberId });
-}
-
 // Deletes a throwaway user through the local-only testing route (issue 148).
 export async function deleteUser(email: string): Promise<void> {
   const res = await fetch(`${BASE}/testing/users/${encodeURIComponent(email)}`, { method: "DELETE" });

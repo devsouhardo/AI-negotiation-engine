@@ -4,6 +4,7 @@ import { jwt } from "better-auth/plugins/jwt"
 import { organization } from "better-auth/plugins/organization"
 import { Pool, TypeOverrides } from "pg"
 
+import { pgAuditWriter, teamAudit } from "./audit.js"
 import { buildClaims } from "./claims.js"
 import { sendMail } from "./email.js"
 import { env } from "./env.js"
@@ -37,6 +38,10 @@ async function firstOrganization(userId: string): Promise<string | null> {
   )
   return r.rows[0]?.organizationId ?? null
 }
+
+// Every team change is audited here: the API never sees invites or removals, only the mirrored role on the next
+// request, so this service is the one place that sees the change and the real actor's session (golden rule 10).
+const audit = teamAudit(pgAuditWriter((sql, params) => pool.query(sql, params)))
 
 export const NAME_MAX = 100
 
@@ -96,6 +101,7 @@ export const auth = betterAuth({
   },
   hooks: {
     before: requireName,
+    after: audit.hooks.after,
   },
   advanced: {
     database: { generateId: "uuid" },
@@ -121,6 +127,7 @@ export const auth = betterAuth({
   plugins: [
     organization({
       invitationExpiresIn: 60 * 60 * 24 * 7,
+      organizationHooks: audit.organizationHooks,
       sendInvitationEmail: async (data) => {
         const url = `${env.webBaseUrl}/accept-invitation?id=${data.id}`
         await sendMail({
