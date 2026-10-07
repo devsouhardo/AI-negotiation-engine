@@ -553,6 +553,9 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
 
+## 2026-10-07 · fix(auth): sign-in 429 returns an x-retry-after of about 179 trillion seconds · #auth #web
+What: The auth pool parses int8 as Number so the rate-limit X-Retry-After is a real number of seconds, and sign-in shows Try again in N seconds.
+Refs: issue #669, branch MIMohit/issue-669.
 ## 2026-10-07 · fix(web): api errors show as a bare status line such as "404 not found" and 4xx responses are retried · #web
 What: Client errors carry the problem detail as the message, 4xx responses are no longer retried, and detail routes render a shared not-found state with a link back to their list.
 Refs: issue #601, branch MIMohit/issue-601.

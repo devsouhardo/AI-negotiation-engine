@@ -16,7 +16,7 @@ vi.mock("better-auth/react", () => ({
   createAuthClient: vi.fn(() => mockedAuthClient),
 }));
 
-import { guardState, useRole } from "./auth";
+import { guardState, rateLimitMessage, useRole } from "./auth";
 
 describe("auth helpers", () => {
   it("guardState returns loading while the session is pending", () => {
@@ -95,5 +95,24 @@ describe("auth helpers", () => {
 
     expect(mockedAuthClient.signOut).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("rateLimitMessage shows the wait in seconds and hides a nonsense header (#669)", () => {
+    expect(rateLimitMessage("7")).toBe(
+      "Too many attempts. Try again in 7 seconds.",
+    );
+    expect(rateLimitMessage("1")).toBe(
+      "Too many attempts. Try again in 1 second.",
+    );
+    expect(rateLimitMessage("179127785306644")).toBe(
+      "Too many attempts. Try again later.",
+    );
+    expect(rateLimitMessage(null)).toBe("Too many attempts. Try again later.");
+    expect(rateLimitMessage("abc")).toBe("Too many attempts. Try again later.");
+    expect(rateLimitMessage("0")).toBe("Too many attempts. Try again later.");
+    expect(rateLimitMessage("-5")).toBe("Too many attempts. Try again later.");
+    expect(rateLimitMessage("3601")).toBe(
+      "Too many attempts. Try again later.",
+    );
   });
 });

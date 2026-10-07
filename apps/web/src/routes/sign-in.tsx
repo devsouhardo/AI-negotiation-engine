@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import { AuthError, AuthField, AuthPage } from "@/components/AuthPage";
-import { authClient, authErrorMessage } from "@/lib/auth";
+import { authClient, authErrorMessage, rateLimitMessage } from "@/lib/auth";
 
 export const Route = createFileRoute("/sign-in")({
   component: SignIn,
@@ -37,14 +37,26 @@ export function SignIn() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const response = await authClient.signIn.email({
-        email,
-        password,
-        callbackURL: "/",
-      });
+      let retryAfter: string | null = null;
+      const response = await authClient.signIn.email(
+        {
+          email,
+          password,
+          callbackURL: "/",
+        },
+        {
+          onError: (context) => {
+            if (context.response.status === 429) {
+              retryAfter = context.response.headers.get("X-Retry-After");
+            }
+          },
+        },
+      );
       if (response.error) {
         setError(
-          authErrorMessage(response.error, "Incorrect email or password"),
+          response.error.status === 429
+            ? rateLimitMessage(retryAfter)
+            : authErrorMessage(response.error, "Incorrect email or password"),
         );
         return;
       }

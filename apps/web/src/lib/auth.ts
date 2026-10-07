@@ -75,3 +75,13 @@ export function authErrorMessage(error: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+// Better Auth answers a rate-limited request with 429 and X-Retry-After in seconds.
+export function rateLimitMessage(retryAfter: string | null): string {
+  const seconds =
+    retryAfter !== null && /^\d+$/.test(retryAfter) ? Number(retryAfter) : NaN;
+  if (seconds >= 1 && seconds <= 3600) {
+    return `Too many attempts. Try again in ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`;
+  }
+  return "Too many attempts. Try again later.";
+}

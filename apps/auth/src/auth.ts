@@ -1,16 +1,22 @@
 import { betterAuth } from "better-auth"
 import { jwt } from "better-auth/plugins/jwt"
 import { organization } from "better-auth/plugins/organization"
-import { Pool } from "pg"
+import { Pool, TypeOverrides } from "pg"
 
 import { buildClaims } from "./claims.js"
 import { sendMail } from "./email.js"
 import { env } from "./env.js"
 
+// node-postgres returns int8 as a string. Better Auth stores rateLimit.lastRequest as bigint milliseconds and
+// adds the window to it, so a string concatenates into a retry time of trillions of seconds (#669).
+// Millisecond timestamps fit a JS number exactly.
+export const pgTypes = new TypeOverrides()
+pgTypes.setTypeParser(20, Number)
+
 // One pool for Better Auth and for the two lookups the token needs. Every connection works in schema auth
 // through a startup parameter, so it is in place before the first query. This means the service must talk to
 // Postgres directly (pgbouncer rejects startup options); the compose stack and the dev URL both do.
-export const pool = new Pool({ connectionString: env.databaseUrl, options: "-c search_path=auth" })
+export const pool = new Pool({ connectionString: env.databaseUrl, options: "-c search_path=auth", types: pgTypes })
 
 type Membership = { organizationId: string; role: string }
 
