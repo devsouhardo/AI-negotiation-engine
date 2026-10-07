@@ -552,3 +552,7 @@ Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
+
+## 2026-10-07 · make dev starts the whole stack on a cold start · #infra #bug
+What: Compose `--wait` now covers only postgres, pgbouncer and minio and the one-shot `minio-init` runs on its own with `run --rm`, so a cold `up` no longer exits after infra; `make dev` calls `scripts/dev-local.sh up` again instead of a compose-only workaround, and `setup.sh` gets the same split.
+Refs: scripts/dev-local.sh, Makefile, setup.sh, README.md, .claude/skills/dev-local/SKILL.md, loops/dogfood/README.md, #592.

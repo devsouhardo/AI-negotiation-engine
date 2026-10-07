@@ -10,7 +10,7 @@ user_invocable: true
 
 | Service | Command (inside its window) | Port | Depends on |
 |---|---|---|---|
-| postgres (pgvector) | `docker compose -f infra/docker-compose.yml up -d --wait` | 5432 | Docker |
+| postgres (pgvector) | `docker compose -f infra/docker-compose.yml up -d --wait postgres pgbouncer minio`, then `run --rm minio-init` for the buckets | 5432 | Docker |
 | pgbouncer | same compose stack | 6432 | postgres |
 | minio | same compose stack | 9000 | Docker |
 | api | `uv run uvicorn app.main:app --reload --port 8000` | 8000 | postgres, minio, Doppler env |

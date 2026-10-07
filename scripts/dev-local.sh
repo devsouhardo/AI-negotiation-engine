@@ -8,7 +8,7 @@
 #   scripts/dev-local.sh attach
 #   scripts/dev-local.sh migrate       # alembic upgrade head (one-shot, not part of up)
 #   scripts/dev-local.sh seed          # Harbor Fresh Foods dataset (one-shot)
-# Secrets come from Doppler: run as `doppler run -- scripts/dev-local.sh up` (make dev does this when doppler is present).
+# Secrets come from Doppler: run as `doppler run -- make dev` (same as `doppler run -- scripts/dev-local.sh up`).
 # Parts that do not exist yet are skipped with the issue that creates them. No secrets live in this file.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,7 +52,10 @@ infra_up() {
   [ -f "$COMPOSE" ] || { warn "infra/docker-compose.yml not present yet (issue 003); skipping infra"; return; }
   if port_up "$PG_PORT" && port_up "$MINIO_PORT"; then say "infra already listening on $PG_PORT and $MINIO_PORT; reusing"; return; fi
   say "starting compose infra"
-  docker compose -f "$COMPOSE" up -d --wait
+  # --wait counts an exited container as failed, so wait on the long-running services only
+  # and run the one-shot bucket bootstrap (idempotent) on its own.
+  docker compose -f "$COMPOSE" up -d --wait postgres pgbouncer minio
+  docker compose -f "$COMPOSE" run --rm minio-init
 }
 
 cmd_up() {

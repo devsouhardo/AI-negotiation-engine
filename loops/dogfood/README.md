@@ -14,7 +14,7 @@ Differs from `e2e-done`: that loop keeps the automated suite green; this one is 
 
 ## How a run works
 - Drive the app through the T3 Code browser (`preview_*` MCP tools) at `http://localhost:5173`. All preview tabs share one cookie jar and the auth service trusts only that origin, so one role is signed in at a time: run buyer flows together, then admin, then the auth, onboarding and cross-role flows.
-- Start the stack on its own tmux server so the Doppler env reaches it without killing other sessions: `TMUX_TMPDIR=/tmp/apron-tmux doppler run --project apron --config dev -- scripts/dev-local.sh up` (run `up` twice if the first stops after compose), then `alembic upgrade head` and `make seed`.
+- Start the stack on its own tmux server so the Doppler env reaches it without killing other sessions: `TMUX_TMPDIR=/tmp/apron-tmux doppler run --project apron --config dev -- scripts/dev-local.sh up`, then `alembic upgrade head` and `make seed`.
 - Never call `/testing/reseed` or delete the Harbor Fresh tenant mid-run; parallel drivers share its state. Tenant delete is tried only on a throwaway tenant.
 - Findings are verified against the code, deduplicated against open and closed issues, then filed by the orchestrator, not by each driver.
 

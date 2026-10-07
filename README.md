@@ -12,9 +12,7 @@ doppler run --project apron --config dev -- make dev
 doppler run --project apron --config dev -- make seed TENANT=harbor-fresh
 ```
 
-Compose can report a nonzero status when the one-shot `minio-init` container exits after completing successfully. Run `bash scripts/dev-local.sh status`; if the API, auth service, or web app is not listening, use the helper command at the end of this section.
-
-Open [http://localhost:5173](http://localhost:5173). Sign in with `buyer@harborfresh.test` or `admin@harborfresh.test` and the matching `E2E_BUYER_PASSWORD` or `E2E_ADMIN_PASSWORD` value from the local Doppler `dev` configuration. If the app windows are not already running, use `doppler run --project apron --config dev -- scripts/dev-local.sh up` after `make dev` to launch the API, worker, auth service, and web app against the local infrastructure.
+Open [http://localhost:5173](http://localhost:5173). Sign in with `buyer@harborfresh.test` or `admin@harborfresh.test` and the matching `E2E_BUYER_PASSWORD` or `E2E_ADMIN_PASSWORD` value from the local Doppler `dev` configuration.
 
 ## Documentation
 

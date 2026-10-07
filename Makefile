@@ -2,24 +2,9 @@
 
 .PHONY: dev dev-down dev-logs migrate migration test test-api test-web web e2e seed seed-staging check check-api check-web check-auth check-email-worker fmt lint api-install api-types web-install install email-worker-test email-worker-deploy
 
+# Compose infra, then api, worker, auth and web in the `apron` tmux session. Run under `doppler run --`.
 dev:
-	@docker compose -f infra/docker-compose.yml up -d --wait; \
-	status=$$?; \
-	if [ "$$status" -eq 0 ]; then exit 0; fi; \
-	ok=true; \
-	for service in postgres pgbouncer minio; do \
-		container=$$(docker compose -f infra/docker-compose.yml ps -q "$$service"); \
-		health=$$(docker inspect --format '{{.State.Health.Status}}' "$$container" 2>/dev/null || true); \
-		if [ "$$health" != "healthy" ]; then ok=false; fi; \
-	done; \
-	init_container=$$(docker compose -f infra/docker-compose.yml ps -q --all minio-init); \
-	init_state=$$(docker inspect --format '{{.State.Status}}' "$$init_container" 2>/dev/null || true); \
-	init_code=$$(docker inspect --format '{{.State.ExitCode}}' "$$init_container" 2>/dev/null || true); \
-	if [ "$$ok" = true ] && [ "$$init_state" = exited ] && [ "$$init_code" = 0 ]; then \
-		echo "dev: compose --wait reported the expected minio-init one-shot exit"; \
-	else \
-		exit "$$status"; \
-	fi
+	@scripts/dev-local.sh up
 
 dev-down:
 	@docker compose -f infra/docker-compose.yml down
