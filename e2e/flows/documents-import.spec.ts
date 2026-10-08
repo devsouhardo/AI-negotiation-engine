@@ -216,7 +216,8 @@ test.describe("documents-import", () => {
     const second = (await startedResponse.json()) as ImportRun;
     // Reused, not a second mapping: the per-mapping row hashes are what make this a no-op.
     expect(second).toMatchObject({ document_id: csvId, mapping_id: firstRun.mapping_id, status: "queued" });
-    await buyer.waitForURL(/\/documents\/upload$/);
+    await buyer.waitForURL(new RegExp(`/documents\\?highlight=${csvId}$`));
+    await expect(documents.rowById(csvId)).toBeVisible();
     await buyerApi.runJobs();
 
     const runs = await buyerApi.json<ImportRun[]>("GET", `/imports?document_id=${csvId}`);

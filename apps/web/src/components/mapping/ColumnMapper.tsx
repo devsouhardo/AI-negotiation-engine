@@ -14,6 +14,8 @@ export type ColumnMapperProps = {
   suggested?: boolean;
   /** Targets the API rejected, e.g. two value targets sharing one column. */
   invalidTargets?: ReadonlySet<string>;
+  /** Show the mapping without letting the user change it. */
+  readOnly?: boolean;
   onChange: (columnMap: Record<string, string>) => void;
 };
 
@@ -26,6 +28,7 @@ export function ColumnMapper({
   columnMap,
   suggested = false,
   invalidTargets,
+  readOnly = false,
   onChange,
 }: ColumnMapperProps): ReactElement {
   const handleChange = (
@@ -78,6 +81,7 @@ export function ColumnMapper({
                       id={`map-${target}`}
                       aria-label={`Map ${target}`}
                       value={columnMap[target] ?? ""}
+                      disabled={readOnly}
                       aria-invalid={
                         invalidTargets?.has(target) === true || undefined
                       }

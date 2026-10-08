@@ -7,12 +7,18 @@ import type { components } from "@/api/types";
 type MappingValidation = components["schemas"]["MappingValidation"];
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+const auth = vi.hoisted((): { role: "admin" | "buyer" } => ({ role: "admin" }));
+const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<object>();
-  return { ...actual, useNavigate: () => vi.fn() };
+  return { ...actual, useNavigate: () => navigate };
 });
+vi.mock("@/lib/auth", () => ({
+  useRole: () => auth.role,
+  isAdmin: (role: string | undefined) => role === "admin",
+}));
 
 import { MappingScreen } from "./documents.$id.map";
 
@@ -53,6 +59,7 @@ function validation(body: {
 }
 
 beforeEach(() => {
+  auth.role = "admin";
   window.localStorage.clear();
   mocks.GET.mockImplementation((path: string) => {
     if (path === "/documents/{document_id}/columns") {
@@ -121,5 +128,79 @@ describe("mapping screen targets", () => {
     await waitFor(() => {
       expect(screen.queryByText(/need tax_rate/)).not.toBeInTheDocument();
     });
+  });
+});
+
+const SAVED = {
+  id: "33333333-3333-7333-8333-333333333333",
+  name: "PO mapping",
+  template: "po",
+  tax_convention: "exclusive",
+  column_map: { supplier_sku: "Vendor SKU" },
+};
+
+function withSavedMappings(saved: unknown[]): void {
+  mocks.GET.mockImplementation((path: string) => {
+    if (path === "/documents/{document_id}/columns") {
+      return Promise.resolve({
+        data: { columns: ["Vendor SKU", "Tax %"], sample: [] },
+      });
+    }
+    return Promise.resolve({ data: saved });
+  });
+}
+
+describe("mapping screen roles", () => {
+  it("tells a buyer with no saved mapping that an admin must save one, with no Start import", async () => {
+    auth.role = "buyer";
+    renderScreen();
+
+    expect(
+      await screen.findByText(/an admin must save a mapping for this file type/i),
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText("Map supplier_sku")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /start import/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets a buyer start an import with a matching saved mapping, then lands on documents", async () => {
+    auth.role = "buyer";
+    withSavedMappings([SAVED]);
+    mocks.POST.mockImplementation(
+      (
+        path: string,
+        init: {
+          body: { column_map: Record<string, string>; tax_convention: string };
+        },
+      ) => {
+        if (path === "/imports") return Promise.resolve({ data: { id: "run" } });
+        return Promise.resolve({
+          data: { ...validation(init.body), ok: true, missing_required: [] },
+        });
+      },
+    );
+    renderScreen();
+
+    fireEvent.change(await screen.findByLabelText("Saved mapping"), {
+      target: { value: SAVED.id },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /exclusive/i }));
+    const start = screen.getByRole("button", { name: /^start import$/i });
+    await waitFor(() => {
+      expect(start).toBeEnabled();
+    });
+    fireEvent.click(start);
+
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith({
+        to: "/documents",
+        search: { highlight: documentId },
+      });
+    });
+    expect(mocks.POST).not.toHaveBeenCalledWith(
+      "/import-mappings",
+      expect.anything(),
+    );
   });
 });

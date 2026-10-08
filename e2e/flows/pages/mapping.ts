@@ -22,7 +22,7 @@ export class MappingPage {
     const started = this.page.waitForResponse(
       (response) => response.url().endsWith("/imports") && response.request().method() === "POST",
     );
-    const navigated = this.page.waitForURL(/\/documents\/upload$/);
+    const navigated = this.page.waitForURL(/\/documents\?highlight=/);
     await this.page.getByRole("button", { name: /^start import$/i }).click();
     const startedResponse = await started;
     await startedResponse.finished();

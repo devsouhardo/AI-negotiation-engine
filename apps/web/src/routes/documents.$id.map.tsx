@@ -13,6 +13,7 @@ import {
   type TaxConvention,
 } from "@/components/mapping/TaxConventionChoice";
 import { apiClient } from "@/lib/apiClient";
+import { isAdmin, useRole } from "@/lib/auth";
 import {
   clearMappingDraft,
   readMappingDraft,
@@ -48,6 +49,9 @@ export function MappingScreen({
   documentId,
 }: MappingScreenProps): ReactElement {
   const navigate = useNavigate();
+  const role = useRole();
+  // Only admins may save a mapping (POST /import-mappings); a buyer imports with a saved one.
+  const canSaveMapping = isAdmin(role);
   const restoredDraft = readMappingDraft(documentId);
   const [template, setTemplate] = useState<Template>(
     restoredDraft?.template ?? "po",
@@ -219,8 +223,20 @@ export function MappingScreen({
     () => new Set(conflicts.flatMap((conflict) => conflict.targets)),
     [conflicts],
   );
+  const selectedSavedMapping = matchingSavedMappings.find(
+    (mapping) => mapping.id === selectedMappingId,
+  );
+  const usesSavedMappingAsIs =
+    selectedSavedMapping !== undefined &&
+    selectedSavedMapping.tax_convention === taxConvention &&
+    mapsEqual(selectedSavedMapping.column_map, columnMap);
+  const buyerWithoutMapping =
+    !canSaveMapping &&
+    mappingsQuery.isSuccess &&
+    matchingSavedMappings.length === 0;
   const canStart =
     taxConvention !== null &&
+    (canSaveMapping || usesSavedMappingAsIs) &&
     validation?.ok === true &&
     !validationQuery.isPending &&
     !isStarting;
@@ -324,8 +340,10 @@ export function MappingScreen({
         throw new Error("No import run returned");
       }
       clearMappingDraft(documentId);
-      // TODO(#197): Navigate to the documents list and highlight this import once that route exists.
-      await navigate({ to: "/documents/upload" });
+      await navigate({
+        to: "/documents",
+        search: { highlight: documentId },
+      });
     } catch (error) {
       setStartError(
         error instanceof Error ? error.message : "Import could not start",
@@ -404,6 +422,13 @@ export function MappingScreen({
         <p className="mb-4 text-xs text-bad">{mappingsQuery.error.message}</p>
       ) : null}
 
+      {buyerWithoutMapping ? (
+        <p role="alert" className="mb-5 text-xs text-warn">
+          An admin must save a mapping for this file type. Ask an admin to map
+          this file once; you can then import with that mapping.
+        </p>
+      ) : null}
+
       {matchingSavedMappings.length > 0 ? (
         <label className="mb-5 block max-w-md text-xs">
           <span className="mb-1 block font-semibold">
@@ -449,6 +474,7 @@ export function MappingScreen({
               columnMap={columnMap}
               suggested={suggested}
               invalidTargets={conflictingTargets}
+              readOnly={!canSaveMapping}
               onChange={(next) => {
                 setColumnMap(next);
                 setStartError(null);
@@ -511,6 +537,16 @@ export function MappingScreen({
               {warning}
             </p>
           ))}
+          {!canSaveMapping &&
+          selectedSavedMapping !== undefined &&
+          taxConvention !== null &&
+          !usesSavedMappingAsIs ? (
+            <p className="mt-3 text-xs text-warn">
+              The saved mapping uses the{" "}
+              {selectedSavedMapping.tax_convention.replace("_", " ")} tax
+              convention. Only an admin can save a different one.
+            </p>
+          ) : null}
           {taxConvention === null ? (
             <p className="mt-3 text-xs text-warn">
               Choose a tax convention to continue.
@@ -518,7 +554,9 @@ export function MappingScreen({
           ) : null}
         </section>
 
+        {buyerWithoutMapping ? null : (
         <section className="mt-5 max-w-md">
+          {canSaveMapping ? (
           <label className="block text-xs">
             <span className="mb-1 block font-semibold">Mapping name</span>
             <input
@@ -530,6 +568,7 @@ export function MappingScreen({
               className="w-full border border-line bg-bg px-2 py-1 text-xs text-fg"
             />
           </label>
+          ) : null}
           {startError ? (
             <p className="mt-2 text-xs text-bad" role="alert">
               {startError}
@@ -543,6 +582,7 @@ export function MappingScreen({
             {isStarting ? "Starting import" : "Start import"}
           </button>
         </section>
+        )}
       </form>
     </div>
   );
