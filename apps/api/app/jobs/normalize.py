@@ -5,15 +5,19 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
 from app.jobs.queue import enqueue, rerun_key
 from app.jobs.registry import job
 from app.models.enums import LineType
+from app.models.invoice import InvoiceLine
+from app.models.item import CatalogItem
 from app.models.price_observation import PriceObservation, SourceType
+from app.models.purchase import PurchaseOrderLine
 from app.models.quote import QuoteLine, SupplierQuote
+from app.models.review import ReviewItem, ReviewKind
 from app.models.tenant_settings import TenantSettings
 from app.rules.types import Unresolved
 from app.services.normalization import fx_for_session, normalize_row
@@ -148,6 +152,61 @@ async def _route_unresolved(
         )
 
 
+async def _route_unmapped(session: AsyncSession, tenant_id: UUID) -> None:
+    """Open one "map this item" review per catalog item whose rows wait (#672).
+
+    Rows without a canonical item cannot normalize. Instead of skipping them
+    silently, each catalog item they come from gets an item-match review item
+    unless one already exists (the matching job may have filled its candidates).
+    """
+
+    unmapped = PriceObservation.canonical_item_id.is_(None)
+    sources = (
+        select(PurchaseOrderLine.catalog_item_id.label("catalog_item_id"))
+        .join(PriceObservation, PriceObservation.source_id == PurchaseOrderLine.id)
+        .where(PriceObservation.tenant_id == tenant_id, unmapped)
+        .union_all(
+            select(InvoiceLine.catalog_item_id.label("catalog_item_id"))
+            .join(PriceObservation, PriceObservation.source_id == InvoiceLine.id)
+            .where(PriceObservation.tenant_id == tenant_id, unmapped)
+        )
+        .subquery()
+    )
+    counts = (
+        await session.execute(
+            select(CatalogItem.id, CatalogItem.description, func.count())
+            .join(sources, sources.c.catalog_item_id == CatalogItem.id)
+            .where(CatalogItem.tenant_id == tenant_id, CatalogItem.canonical_item_id.is_(None))
+            .group_by(CatalogItem.id, CatalogItem.description)
+            .order_by(CatalogItem.id)
+        )
+    ).all()
+    if not counts:
+        return
+    existing = set(
+        (
+            await session.scalars(
+                select(ReviewItem.dedupe_key).where(
+                    ReviewItem.tenant_id == tenant_id,
+                    ReviewItem.dedupe_key.in_([f"item_match:{row[0]}" for row in counts]),
+                )
+            )
+        ).all()
+    )
+    for catalog_item_id, description, rows in counts:
+        key = f"item_match:{catalog_item_id}"
+        if key in existing:
+            continue
+        await route_to_review(
+            session,
+            kind=ReviewKind.ITEM_MATCH.value,
+            subject_type="catalog_item",
+            subject_id=catalog_item_id,
+            reason=(f"Map this item: {description} has {rows} price rows with no canonical item"),
+            dedupe_key=key,
+        )
+
+
 async def _enqueue_continuation(session: AsyncSession, rows: Sequence[Row]) -> None:
     ids = [str(row.id) for row in rows]
     id_hash = sha256(",".join(ids).encode()).hexdigest()
@@ -174,6 +233,8 @@ async def normalize_observations(session: AsyncSession, payload: dict[str, objec
     if settings is None:
         raise RuntimeError(f"tenant settings missing for {tenant_id}")
 
+    if payload.get("all_pending") is True:
+        await _route_unmapped(session, tenant_id)
     rows = await _load_rows(session, payload)
     batch = rows[:_BATCH_SIZE]
     remaining = rows[_BATCH_SIZE:]

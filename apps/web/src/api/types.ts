@@ -187,6 +187,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/catalog-items/unmapped": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Unmapped Catalog Items
+     * @description Catalog items with no canonical item, each with its open match review (#672).
+     */
+    get: operations["list_unmapped_catalog_items_catalog_items_unmapped_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/catalog-items/{catalog_item_id}": {
     parameters: {
       query?: never;
@@ -205,6 +225,26 @@ export interface paths {
      * @description Update only the canonical mapping of a catalog row.
      */
     patch: operations["patch_catalog_item_catalog_items__catalog_item_id__patch"];
+    trace?: never;
+  };
+  "/catalog-items/{catalog_item_id}/map": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Map Catalog Item Route
+     * @description Link a catalog item to a picked or newly created canonical item (#672).
+     */
+    post: operations["map_catalog_item_route_catalog_items__catalog_item_id__map_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/compare": {
@@ -2736,6 +2776,15 @@ export interface components {
       supplier_sku?: string | null;
     };
     /**
+     * CatalogItemMap
+     * @description Map a catalog item: pick a canonical item or explicitly create one.
+     */
+    CatalogItemMap: {
+      /** Canonical Item Id */
+      canonical_item_id?: string | null;
+      create_item?: components["schemas"]["NewCanonicalItem"] | null;
+    };
+    /**
      * CatalogItemOut
      * @description Catalog item returned by the API.
      */
@@ -4856,6 +4905,21 @@ export interface components {
       /** External Message Id */
       external_message_id?: string | null;
     };
+    /**
+     * MatchCandidate
+     * @description One canonical item the matcher proposed, with its similarity score.
+     */
+    MatchCandidate: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Name */
+      name: string;
+      /** Score */
+      score: number;
+    };
     /** MinVolumeConstraint */
     MinVolumeConstraint: {
       /** Clause Ref */
@@ -5186,6 +5250,10 @@ export interface components {
       category?: string | null;
       /** Name */
       name: string;
+      /** Pack Name */
+      pack_name?: string | null;
+      /** Units Per Pack */
+      units_per_pack?: number | string | null;
     };
     /**
      * NormalizationStatus
@@ -7195,6 +7263,7 @@ export interface components {
         | "/contracts/$id"
         | "/documents"
         | "/documents/$id/map"
+        | "/items"
         | "/items/$id"
         | "/negotiations/$id"
         | "/opportunities"
@@ -7611,6 +7680,32 @@ export interface components {
       requires: string;
       /** Tool */
       tool: string;
+    };
+    /**
+     * UnmappedCatalogItemOut
+     * @description A catalog item with no canonical item yet, and what the matcher found.
+     */
+    UnmappedCatalogItemOut: {
+      /** Candidates */
+      candidates: components["schemas"]["MatchCandidate"][];
+      /** Description */
+      description: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Review Item Id */
+      review_item_id: string | null;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name: string;
+      /** Supplier Sku */
+      supplier_sku: string | null;
     };
     /**
      * UploadRequest
@@ -8179,6 +8274,44 @@ export interface operations {
       };
     };
   };
+  list_unmapped_catalog_items_catalog_items_unmapped_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnmappedCatalogItemOut"][];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   patch_catalog_item_catalog_items__catalog_item_id__patch: {
     parameters: {
       query?: never;
@@ -8191,6 +8324,59 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["CatalogItemPatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  map_catalog_item_route_catalog_items__catalog_item_id__map_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        catalog_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CatalogItemMap"];
       };
     };
     responses: {

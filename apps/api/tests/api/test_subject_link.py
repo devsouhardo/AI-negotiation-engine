@@ -12,7 +12,7 @@ import pytest
 from app.db.tenant import with_tenant
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.document import Document
-from app.models.item import CanonicalItem, ItemPack
+from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.supplier import Supplier
@@ -120,7 +120,13 @@ async def _world(db: AsyncSession) -> _World:
             quoted_unit="each",
             currency="USD",
         )
-        db.add_all([message, constraint, matched, unmatched])
+        catalog = CatalogItem.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            supplier_sku=None,
+            description="Unmapped gloves",
+        )
+        db.add_all([message, constraint, matched, unmatched, catalog])
         await db.flush()
         await db.commit()
     world.ids = {
@@ -134,6 +140,7 @@ async def _world(db: AsyncSession) -> _World:
         "sheet": sheet.id,
         "matched": matched.id,
         "unmatched": unmatched.id,
+        "catalog": catalog.id,
     }
     return world
 
@@ -151,6 +158,7 @@ async def test_every_subject_type_links_to_a_web_route(db: AsyncSession) -> None
         ("item", ids["item"]): f"/items/{ids['item']}",
         ("canonical_item", ids["item"]): f"/items/{ids['item']}",
         ("item_pack", ids["pack"]): f"/items/{ids['item']}",
+        ("catalog_item", ids["catalog"]): f"/items?map={ids['catalog']}",
         ("contract", ids["contract"]): f"/contracts/{ids['contract']}",
         ("contract_constraint", ids["constraint"]): f"/contracts/{ids['contract']}",
         ("quote_line", ids["matched"]): f"/compare?itemId={ids['item']}",

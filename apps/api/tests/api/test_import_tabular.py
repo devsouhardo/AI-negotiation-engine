@@ -920,6 +920,44 @@ async def test_rejected_row_does_not_poison_run_cache(
         assert await _target_counts(db, tenant.id) == (1, 1, 1, 1, 1)
 
 
+@pytest.mark.gate
+@pytest.mark.asyncio
+async def test_import_enqueues_matching_for_new_catalog_items(
+    db: AsyncSession, storage: Storage
+) -> None:
+    """#672: an import leaves no catalog item without a matching job."""
+
+    tenant = await _tenant(db, "match-enqueue")
+    document = await _document(db, storage, tenant, "import_netsuite_po.csv")
+    mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    run = await _run(db, tenant, document, mapping)
+
+    async with with_tenant(db, tenant.id):
+        await run_import(db, run.id)
+        catalog_ids = {
+            str(item_id)
+            for item_id in (
+                await db.scalars(
+                    select(CatalogItem.id).where(
+                        CatalogItem.tenant_id == tenant.id,
+                        CatalogItem.canonical_item_id.is_(None),
+                    )
+                )
+            ).all()
+        }
+        jobs = list(
+            (
+                await db.scalars(
+                    select(Job).where(Job.tenant_id == tenant.id, Job.name == "match_catalog_items")
+                )
+            ).all()
+        )
+
+    assert len(catalog_ids) == 12
+    assert len(jobs) == 1
+    assert set(cast("list[str]", jobs[0].payload["catalog_item_ids"])) == catalog_ids
+
+
 COVERS = [
     "POST /documents",
     "POST /import-mappings",

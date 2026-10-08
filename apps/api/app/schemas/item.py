@@ -4,9 +4,10 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.base import NulFreeModel, Numeric18_6
+from app.schemas.review import NewCanonicalItem
 
 
 class CanonicalItemCreate(NulFreeModel):
@@ -138,3 +139,38 @@ __all__ = [
     "ItemPackOut",
     "PackConfirm",
 ]
+
+
+class MatchCandidate(BaseModel):
+    """One canonical item the matcher proposed, with its similarity score."""
+
+    canonical_item_id: UUID
+    name: str
+    score: float
+
+
+class UnmappedCatalogItemOut(BaseModel):
+    """A catalog item with no canonical item yet, and what the matcher found."""
+
+    id: UUID
+    supplier_id: UUID
+    supplier_name: str
+    supplier_sku: str | None
+    description: str
+    review_item_id: UUID | None
+    candidates: list[MatchCandidate]
+
+
+class CatalogItemMap(BaseModel):
+    """Map a catalog item: pick a canonical item or explicitly create one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_item_id: UUID | None = None
+    create_item: NewCanonicalItem | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_target(self) -> "CatalogItemMap":
+        if (self.canonical_item_id is None) == (self.create_item is None):
+            raise ValueError("choose canonical_item_id or create_item, but not both")
+        return self

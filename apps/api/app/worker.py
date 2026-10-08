@@ -18,6 +18,7 @@ import app.jobs.extract_document
 import app.jobs.fx
 import app.jobs.handlers
 import app.jobs.import_tabular
+import app.jobs.match_items
 import app.jobs.normalize
 import app.jobs.parse_document
 import app.jobs.pipeline

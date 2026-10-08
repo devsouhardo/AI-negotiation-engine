@@ -14,6 +14,7 @@ from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
+from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import Supplier
 from app.schemas.base import QueryDatetime
 from app.schemas.item import (
@@ -22,11 +23,14 @@ from app.schemas.item import (
     CanonicalItemPage,
     CanonicalItemUpdate,
     CatalogItemCreate,
+    CatalogItemMap,
     CatalogItemOut,
     CatalogItemPatch,
     ItemPackCreate,
     ItemPackOut,
+    MatchCandidate,
     PackConfirm,
+    UnmappedCatalogItemOut,
 )
 from app.schemas.price_history import PriceHistory
 from app.schemas.recommendation import ItemRecommendation
@@ -443,6 +447,83 @@ async def list_catalog_items(
     return list((await session.scalars(statement)).all())
 
 
+def _candidates(payload: dict[str, object] | None) -> list[MatchCandidate]:
+    raw = (payload or {}).get("candidates")
+    if not isinstance(raw, list):
+        return []
+    return [MatchCandidate.model_validate(candidate) for candidate in raw]
+
+
+@router.get("/catalog-items/unmapped", response_model=list[UnmappedCatalogItemOut])
+async def list_unmapped_catalog_items(
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> list[UnmappedCatalogItemOut]:
+    """Catalog items with no canonical item, each with its open match review (#672)."""
+
+    rows = (
+        await session.execute(
+            select(CatalogItem, Supplier.name)
+            .join(Supplier, Supplier.id == CatalogItem.supplier_id)
+            .where(CatalogItem.canonical_item_id.is_(None))
+            .order_by(CatalogItem.description, CatalogItem.id)
+        )
+    ).all()
+    reviews = {
+        review.subject_id: review
+        for review in (
+            await session.scalars(
+                select(ReviewItem).where(
+                    ReviewItem.kind == ReviewKind.ITEM_MATCH.value,
+                    ReviewItem.subject_type == "catalog_item",
+                    ReviewItem.status == ReviewStatus.OPEN.value,
+                )
+            )
+        ).all()
+    }
+    result: list[UnmappedCatalogItemOut] = []
+    for item, supplier_name in rows:
+        review = reviews.get(item.id)
+        result.append(
+            UnmappedCatalogItemOut(
+                id=item.id,
+                supplier_id=item.supplier_id,
+                supplier_name=supplier_name,
+                supplier_sku=item.supplier_sku,
+                description=item.description,
+                review_item_id=review.id if review is not None else None,
+                candidates=_candidates(review.payload if review is not None else None),
+            )
+        )
+    return result
+
+
+@router.post("/catalog-items/{catalog_item_id}/map", response_model=CatalogItemOut)
+async def map_catalog_item_route(
+    catalog_item_id: UUID,
+    payload: CatalogItemMap,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> CatalogItem:
+    """Link a catalog item to a picked or newly created canonical item (#672)."""
+
+    from app.services.item_mapping import map_catalog_item  # noqa: PLC0415
+
+    item = await session.scalar(select(CatalogItem).where(CatalogItem.id == catalog_item_id))
+    if item is None:
+        raise NotFound(f"Catalog item {catalog_item_id} was not found")
+    await map_catalog_item(
+        session,
+        item,
+        canonical_item_id=payload.canonical_item_id,
+        create_item=payload.create_item,
+        actor=principal,
+    )
+    await session.flush()
+    await session.refresh(item)
+    return item
+
+
 @router.patch("/catalog-items/{catalog_item_id}", response_model=CatalogItemOut)
 async def patch_catalog_item(
     catalog_item_id: UUID,
@@ -484,7 +565,11 @@ async def patch_catalog_item(
     )
     await session.flush()
     if previous_canonical_item_id != canonical_item_id or previous_item_pack_id != item_pack_id:
+        from app.services.item_matching import backfill_observations  # noqa: PLC0415
         from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+        # Existing price rows follow the new mapping, or renormalize finds none.
+        await backfill_observations(session, item)
 
         affected_items = {
             value for value in (previous_canonical_item_id, canonical_item_id) if value is not None

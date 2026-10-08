@@ -396,6 +396,87 @@ async def test_catalog_item_sku_unique_per_supplier_409(
 
 
 @pytest.mark.asyncio
+async def test_unmapped_catalog_item_is_mapped_by_creating_an_item(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """#672: the /items mapping form lists, then maps, an unmapped catalog row."""
+
+    tenant = await _tenant(db, "map-create", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await client.post("/suppliers", headers=headers, json={"name": "Apex Map"})
+    catalog = await client.post(
+        "/catalog-items",
+        headers=headers,
+        json={"supplier_id": supplier.json()["id"], "description": "Olive oil 6 x 1l"},
+    )
+
+    unmapped = await client.get("/catalog-items/unmapped", headers=headers)
+    assert unmapped.status_code == 200
+    rows = unmapped.json()
+    assert [row["id"] for row in rows] == [catalog.json()["id"]]
+    assert rows[0]["supplier_name"] == "Apex Map"
+    assert rows[0]["candidates"] == []
+
+    mapped = await client.post(
+        f"/catalog-items/{catalog.json()['id']}/map",
+        headers=headers,
+        json={
+            "create_item": {
+                "name": "Olive oil",
+                "base_unit": "l",
+                "pack_name": "case",
+                "units_per_pack": "6",
+            }
+        },
+    )
+    assert mapped.status_code == 200
+    body = mapped.json()
+    assert body["canonical_item_id"] is not None
+    assert body["match_method"] == "human"
+    packs = await client.get(f"/items/{body['canonical_item_id']}", headers=headers)
+    assert [(p["pack_name"], p["confirmed"]) for p in packs.json()["packs"]] == [("case", True)]
+    after = await client.get("/catalog-items/unmapped", headers=headers)
+    assert after.json() == []
+
+
+@pytest.mark.asyncio
+async def test_map_catalog_item_picks_an_existing_item(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "map-pick", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    item = await _item(client, headers)
+    supplier = await client.post("/suppliers", headers=headers, json={"name": "Apex Pick"})
+    catalog = await client.post(
+        "/catalog-items",
+        headers=headers,
+        json={"supplier_id": supplier.json()["id"], "description": "Gloves nitrile M"},
+    )
+
+    both = await client.post(
+        f"/catalog-items/{catalog.json()['id']}/map",
+        headers=headers,
+        json={
+            "canonical_item_id": item.json()["id"],
+            "create_item": {"name": "x", "base_unit": "each"},
+        },
+    )
+    mapped = await client.post(
+        f"/catalog-items/{catalog.json()['id']}/map",
+        headers=headers,
+        json={"canonical_item_id": item.json()["id"]},
+    )
+
+    assert both.status_code == 422
+    assert mapped.status_code == 200
+    assert mapped.json()["canonical_item_id"] == item.json()["id"]
+
+
+@pytest.mark.asyncio
 async def test_cross_tenant_pack_confirm_404(  # noqa: PLR0913, PLR0917 -- isolation fixture wiring
     client: httpx.AsyncClient,
     app: FastAPI,
@@ -442,7 +523,9 @@ async def test_cross_tenant_pack_confirm_404(  # noqa: PLR0913, PLR0917 -- isola
 
 
 COVERS = [
+    "GET /catalog-items/unmapped",
     "POST /catalog-items",
+    "POST /catalog-items/{catalog_item_id}/map",
     "POST /items",
     "POST /items/{item_id}/packs",
     "POST /packs/{pack_id}/confirm",

@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
+import { UnmappedItems } from "@/components/items/UnmappedItems";
 import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
 import { apiClient } from "@/lib/apiClient";
@@ -25,12 +26,21 @@ function missingField(title: string): ReactElement {
   return <span title={title}>{NOT_AVAILABLE}</span>;
 }
 
+type ItemsSearch = { map?: string };
+
 export const Route = createFileRoute("/items/")({
+  validateSearch: (search): ItemsSearch => {
+    const next: ItemsSearch = {};
+    if (typeof search.map === "string" && search.map !== "")
+      next.map = search.map;
+    return next;
+  },
   component: ItemsPage,
 });
 
 export function ItemsPage(): ReactElement {
   const navigate = useNavigate();
+  const { map: focusId } = Route.useSearch();
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -92,6 +102,8 @@ export function ItemsPage(): ReactElement {
         </label>
       </div>
 
+      <UnmappedItems focusId={focusId} />
+
       {itemsQuery.isPending ? (
         <p className="mt-6 text-xs text-mut">Loading items</p>
       ) : null}
@@ -105,11 +117,7 @@ export function ItemsPage(): ReactElement {
       ) : null}
 
       {items.length > 0 ? (
-        <div
-          className="mt-6 overflow-x-auto"
-          tabIndex={0}
-          aria-label="Items"
-        >
+        <div className="mt-6 overflow-x-auto" tabIndex={0} aria-label="Items">
           {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
           <table className="w-full border-collapse text-xs">
             <thead>

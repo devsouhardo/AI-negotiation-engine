@@ -378,6 +378,25 @@ async def _get_or_create_catalog_item(  # noqa: PLR0913, PLR0917 -- lookup key p
     return item.id, None, True
 
 
+async def _enqueue_matching(session: AsyncSession, tenant_id: UUID) -> None:
+    """Queue matching for every catalog item the import left unmapped (#672)."""
+
+    await session.flush()
+    unmapped = list(
+        (
+            await session.scalars(
+                select(CatalogItem.id).where(
+                    CatalogItem.tenant_id == tenant_id,
+                    CatalogItem.canonical_item_id.is_(None),
+                )
+            )
+        ).all()
+    )
+    from app.services.item_matching import enqueue_matching  # noqa: PLC0415
+
+    await enqueue_matching(session, unmapped)
+
+
 async def _next_line_no(
     session: AsyncSession,
     cache: RunCache,
@@ -772,6 +791,7 @@ async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummar
     from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
 
     await enqueue_renormalize(session)
+    await _enqueue_matching(session, run.tenant_id)
     await session.flush()
 
     return ImportSummary(

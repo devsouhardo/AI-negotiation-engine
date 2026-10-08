@@ -1,7 +1,6 @@
 """Route uncertain pipeline outcomes to, and resolve, the review queue."""
 
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
@@ -16,7 +15,7 @@ from app.db.guard import current_tenant_id
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.jobs.queue import enqueue
 from app.models.document import Document, DocumentStatus, set_status_and_audit
-from app.models.item import CanonicalItem, CatalogItem, ItemPack
+from app.models.item import CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity
 from app.models.quote import QuoteLine, SupplierQuote
@@ -334,38 +333,16 @@ async def _link_item(
     if catalog_item is None:
         raise NotFound(f"Catalog item {item.subject_id} was not found")
 
-    canonical_item: CanonicalItem | None = None
-    if action.canonical_item_id is not None:
-        canonical_item = await session.scalar(
-            select(CanonicalItem).where(CanonicalItem.id == action.canonical_item_id)
-        )
-        if canonical_item is None:
-            raise NotFound(f"Canonical item {action.canonical_item_id} was not found")
-    elif action.create_item is not None:
-        canonical_item = CanonicalItem.new(
-            tenant_id=item.tenant_id,
-            name=action.create_item.name,
-            base_unit=action.create_item.base_unit,
-            category=action.create_item.category,
-        )
-        session.add(canonical_item)
-        try:
-            await session.flush()
-        except IntegrityError as error:
-            raise Conflict(
-                "A canonical item with this name already exists",
-                type="canonical_item_exists",
-                title="Canonical item already exists",
-            ) from error
-
-    if canonical_item is None:  # pragma: no cover - schema validation guarantees a target
-        raise RuntimeError("link_item has no target")
-
     # Imported lazily because matching routes uncertainty through this module.
-    from app.services.item_matching import link  # noqa: PLC0415
+    from app.services.item_mapping import map_catalog_item  # noqa: PLC0415
 
-    catalog_item.match_confidence = Decimal("1")
-    await link(session, catalog_item, canonical_item, "human", actor)
+    await map_catalog_item(
+        session,
+        catalog_item,
+        canonical_item_id=action.canonical_item_id,
+        create_item=action.create_item,
+        actor=actor,
+    )
 
 
 async def _acknowledge_baseline_change(

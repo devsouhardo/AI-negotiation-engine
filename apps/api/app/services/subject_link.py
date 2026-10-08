@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contract import Contract, ContractConstraint
 from app.models.document import Document
-from app.models.item import CanonicalItem, ItemPack
+from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.quote import QuoteLine, SupplierQuote
 from app.schemas.subject_link import SubjectLink, SubjectRoute
@@ -76,6 +76,13 @@ async def _item_pack(session: AsyncSession, subject_id: UUID) -> SubjectLink | N
     return None if pack is None else _link("/items/$id", {"id": str(pack.canonical_item_id)})
 
 
+async def _catalog_item(session: AsyncSession, subject_id: UUID) -> SubjectLink | None:
+    # An unmapped catalog item is mapped from the /items form (#672).
+    if await session.get(CatalogItem, subject_id) is None:
+        return None
+    return _link("/items", search={"map": str(subject_id)})
+
+
 async def _contract(session: AsyncSession, subject_id: UUID) -> SubjectLink | None:
     if await session.get(Contract, subject_id) is None:
         return None
@@ -118,6 +125,7 @@ _RESOLVERS: dict[str, Callable[[AsyncSession, UUID], Awaitable[SubjectLink | Non
     "item": _item,
     "canonical_item": _item,
     "item_pack": _item_pack,
+    "catalog_item": _catalog_item,
     "contract": _contract,
     "contract_constraint": _contract_constraint,
     "quote_line": _quote_line,

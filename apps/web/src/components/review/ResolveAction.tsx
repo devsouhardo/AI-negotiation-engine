@@ -267,6 +267,17 @@ export function ResolveAction({
       );
     }
 
+    if (item.kind === "item_match") {
+      return (
+        <a
+          className="border border-line px-2 py-1 text-xs underline"
+          href={sourceHref}
+        >
+          Map this item
+        </a>
+      );
+    }
+
     if (
       item.kind === "low_confidence_extraction" &&
       item.subject_type === "negotiation_message" &&

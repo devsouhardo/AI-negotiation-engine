@@ -120,6 +120,14 @@ class NewCanonicalItem(BaseModel):
     name: str = Field(min_length=1)
     base_unit: str = Field(min_length=1)
     category: str | None = None
+    pack_name: str | None = Field(default=None, min_length=1)
+    units_per_pack: Numeric18_6 | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def units_need_a_pack(self) -> "NewCanonicalItem":
+        if self.units_per_pack is not None and self.pack_name is None:
+            raise ValueError("units_per_pack requires pack_name")
+        return self
 
 
 class LinkItemAction(BaseModel):

@@ -9,6 +9,7 @@ SubjectRoute = Literal[
     "/contracts/$id",
     "/documents",
     "/documents/$id/map",
+    "/items",
     "/items/$id",
     "/negotiations/$id",
     "/opportunities",

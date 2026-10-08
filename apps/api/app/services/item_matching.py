@@ -3,12 +3,14 @@
 import math
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
+from hashlib import sha256
 from time import monotonic
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.embeddings import Embedder, EmbeddingTask, VertexEmbedder
@@ -16,11 +18,16 @@ from app.ai.match_item import choose_candidate
 from app.ai.provider import Provider
 from app.db.guard import current_tenant_id
 from app.errors import ValidationFailed
+from app.models.invoice import InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
-from app.models.review import ReviewKind
+from app.models.price_observation import PriceObservation
+from app.models.purchase import PurchaseOrderLine
+from app.models.quote import QuoteLine
+from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.services.audit import Actor, audit, snapshot
 from app.services.review import route_to_review
 
+MATCH_JOB = "match_catalog_items"
 AUTO_LINK_THRESHOLD = 0.92
 REVIEW_CANDIDATE_THRESHOLD = 0.60
 _EMBEDDING_DIMENSIONS = 1024
@@ -267,6 +274,10 @@ async def _attach_pack_suggestion(
     catalog_item: CatalogItem,
     canonical_item: CanonicalItem,
 ) -> None:
+    if catalog_item.item_pack_id is not None:
+        current = await session.get(ItemPack, catalog_item.item_pack_id)
+        if current is not None and current.canonical_item_id == canonical_item.id:
+            return  # a person chose this pack; never replace it with a guess
     suggestion = _pack_suggestion(catalog_item.description)
     if suggestion is None:
         return
@@ -290,6 +301,115 @@ async def _attach_pack_suggestion(
     catalog_item.item_pack_id = pack.id
 
 
+async def backfill_observations(session: AsyncSession, catalog_item: CatalogItem) -> int:
+    """Copy a catalog item's mapping onto every price row sourced from it (#672).
+
+    Price observations carry no catalog id; they point at the PO or invoice
+    line they came from, and those lines carry it. Only still-unmapped
+    observations change. Quote lines carry the catalog id directly and follow
+    every mapping. Each copied row goes back to ``pending`` so normalization reruns.
+    Returns the number of rows changed.
+    """
+
+    tenant_id = _tenant_id()
+    if catalog_item.canonical_item_id is None:
+        return 0
+    source_ids = (
+        select(PurchaseOrderLine.id)
+        .where(
+            PurchaseOrderLine.tenant_id == tenant_id,
+            PurchaseOrderLine.catalog_item_id == catalog_item.id,
+        )
+        .union_all(
+            select(InvoiceLine.id).where(
+                InvoiceLine.tenant_id == tenant_id,
+                InvoiceLine.catalog_item_id == catalog_item.id,
+            )
+        )
+    )
+    values = {
+        "canonical_item_id": catalog_item.canonical_item_id,
+        "item_pack_id": catalog_item.item_pack_id,
+        "normalization_status": "pending",
+    }
+    observations = await session.execute(
+        update(PriceObservation)
+        .where(
+            PriceObservation.tenant_id == tenant_id,
+            # Observations are append-only; only a never-mapped row takes a
+            # mapping (migration 0672). A re-mapped item keeps its history.
+            PriceObservation.canonical_item_id.is_(None),
+            PriceObservation.source_id.in_(source_ids),
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    quote_lines = await session.execute(
+        update(QuoteLine)
+        .where(QuoteLine.tenant_id == tenant_id, QuoteLine.catalog_item_id == catalog_item.id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(observations, "rowcount", 0) or 0) + int(
+        getattr(quote_lines, "rowcount", 0) or 0
+    )
+
+
+async def enqueue_matching(session: AsyncSession, catalog_item_ids: list[UUID]) -> None:
+    """Queue one idempotent matching run for these catalog items."""
+
+    if not catalog_item_ids:
+        return
+    from app.jobs.queue import enqueue  # noqa: PLC0415
+
+    ids = sorted(str(item_id) for item_id in catalog_item_ids)
+    digest = sha256(",".join(ids).encode()).hexdigest()
+    await enqueue(
+        session,
+        MATCH_JOB,
+        {"catalog_item_ids": ids},
+        f"{MATCH_JOB}:{digest}",
+        tenant_id=_tenant_id(),
+    )
+
+
+async def _resolve_open_match_reviews(
+    session: AsyncSession,
+    catalog_item: CatalogItem,
+    actor: Actor | None,
+) -> None:
+    items = (
+        await session.scalars(
+            select(ReviewItem).where(
+                ReviewItem.tenant_id == _tenant_id(),
+                ReviewItem.kind == ReviewKind.ITEM_MATCH.value,
+                ReviewItem.subject_type == "catalog_item",
+                ReviewItem.subject_id == catalog_item.id,
+                ReviewItem.status == ReviewStatus.OPEN.value,
+            )
+        )
+    ).all()
+    for item in items:
+        before = snapshot(item)
+        item.status = ReviewStatus.RESOLVED.value
+        item.resolution = {
+            "action": "link_item",
+            "canonical_item_id": str(catalog_item.canonical_item_id),
+        }
+        item.resolved_by = getattr(actor, "user_id", None)
+        item.resolved_at = datetime.now(UTC)
+        await session.flush()
+        await audit(
+            session,
+            action="review.resolved",
+            entity_type="review_item",
+            entity_id=item.id,
+            before=cast("dict[str, object]", before),
+            after=cast("dict[str, object]", snapshot(item)),
+            actor=actor,
+        )
+
+
 async def link(
     session: AsyncSession,
     catalog_item: CatalogItem,
@@ -297,7 +417,11 @@ async def link(
     method: str,
     actor: Actor | None,
 ) -> None:
-    """Persist a tenant-safe catalog link and its unconfirmed pack suggestion."""
+    """Persist a tenant-safe catalog link and its unconfirmed pack suggestion.
+
+    The link also copies the mapping onto the item's existing price rows,
+    resolves any open "map this item" review for it and queues normalization.
+    """
 
     if catalog_item.tenant_id != canonical_item.tenant_id:
         raise ValidationFailed(
@@ -320,6 +444,13 @@ async def link(
         actor=actor,
     )
     await session.flush()
+    await backfill_observations(session, catalog_item)
+    await _resolve_open_match_reviews(session, catalog_item, actor)
+    await session.flush()
+    # Imported lazily: normalization imports the review module this one uses.
+    from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
+
+    await enqueue_renormalize(session, canonical_item_id=canonical_item.id)
 
 
 async def _apply_result(
@@ -401,7 +532,10 @@ async def match(
 
 __all__ = [
     "AUTO_LINK_THRESHOLD",
+    "MATCH_JOB",
     "MatchResult",
+    "backfill_observations",
+    "enqueue_matching",
     "link",
     "match",
     "refresh_embedding",
