@@ -118,7 +118,6 @@ export function SupplierDetailPage(): ReactElement {
       </a>
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <p className="font-mono text-[11px] text-mut">{supplier.id}</p>
           <h1 id="supplier-heading" className="mt-1 text-lg font-semibold">
             {supplier.name}
           </h1>
@@ -230,7 +229,7 @@ export function SupplierDetailPage(): ReactElement {
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-line text-left text-mut">
-                      <th className="py-2 pr-4 font-normal">ID</th>
+                      <th className="py-2 pr-4 font-normal">Contract</th>
                       <th className="py-2 pr-4 font-normal">Effective</th>
                       <th className="py-2 pr-4 font-normal">Expires</th>
                       <th className="py-2 pr-4 font-normal">Confidentiality</th>
@@ -241,7 +240,7 @@ export function SupplierDetailPage(): ReactElement {
                     {profile.contracts.map((contract) => (
                       <tr key={contract.id} className="border-b border-line/60">
                         <td className="py-2 pr-4 font-mono text-mut">
-                          {contract.id.slice(0, 8)}
+                          {contract.reference ?? `Effective ${contract.effective_at}`}
                         </td>
                         <td className="py-2 pr-4">{contract.effective_at}</td>
                         <td className="py-2 pr-4">

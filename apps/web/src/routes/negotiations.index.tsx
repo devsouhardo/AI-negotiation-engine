@@ -109,7 +109,6 @@ export function NegotiationsPage({
           >
             <thead>
               <tr className="border-b border-line text-left text-mut">
-                <th className="py-2 pr-4 font-normal">ID</th>
                 <th className="py-2 pr-4 font-normal">Supplier</th>
                 <th className="py-2 pr-4 font-normal">Item</th>
                 <th className="py-2 pr-4 font-normal">State</th>
@@ -128,13 +127,10 @@ export function NegotiationsPage({
                     window.location.assign(`/negotiations/${negotiation.id}`);
                   }}
                 >
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
-                    <a href={`/negotiations/${negotiation.id}`}>
-                      {negotiation.id.slice(0, 8)}
-                    </a>
-                  </td>
                   <td className="py-3 pr-4">
-                    {negotiation.supplier_name ?? "unknown supplier"}
+                    <a className="underline" href={`/negotiations/${negotiation.id}`}>
+                      {negotiation.supplier_name ?? "unknown supplier"}
+                    </a>
                   </td>
                   <td className="py-3 pr-4">
                     {negotiation.item_name ?? "unknown item"}

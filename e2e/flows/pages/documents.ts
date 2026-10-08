@@ -36,7 +36,8 @@ export class DocumentsPage {
   }
 
   rowById(documentId: string) {
-    return this.page.getByTestId("document-row").filter({ hasText: documentId.slice(0, 8) });
+    // The full id, not its 8-character prefix, which UUIDv7 rows made together share (#621).
+    return this.page.locator(`[data-testid="document-row"][data-document-id="${documentId}"]`);
   }
 
   async waitForMapRedirect(): Promise<void> {

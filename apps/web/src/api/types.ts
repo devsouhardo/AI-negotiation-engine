@@ -2566,6 +2566,8 @@ export interface components {
       decided_at: string | null;
       /** Decided By */
       decided_by: string | null;
+      /** Decided By Name */
+      decided_by_name: string | null;
       /**
        * Id
        * Format: uuid
@@ -2582,6 +2584,8 @@ export interface components {
        * Format: uuid
        */
       requested_by: string;
+      /** Requested By Name */
+      requested_by_name: string;
       risk_tier: components["schemas"]["RiskTier"];
       status: components["schemas"]["ApprovalStatus"];
       /**
@@ -2660,6 +2664,9 @@ export interface components {
       created_at: string;
       /** Entity Id */
       entity_id: string | null;
+      entity_link: components["schemas"]["SubjectLink"] | null;
+      /** Entity Name */
+      entity_name: string | null;
       /** Entity Type */
       entity_type: string;
       /**
@@ -3550,6 +3557,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Label */
+      label: string;
       /** Reference */
       reference: string | null;
       /** Renewal Notice Missed */
@@ -3561,6 +3570,8 @@ export interface components {
        * Format: uuid
        */
       supplier_id: string;
+      /** Supplier Name */
+      supplier_name: string | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -3612,6 +3623,8 @@ export interface components {
       id: string;
       /** Price Cap Pct */
       price_cap_pct: string | null;
+      /** Reference */
+      reference: string | null;
       /** Renewal Notice Missed */
       renewal_notice_missed: boolean;
       /** Renewed Until */

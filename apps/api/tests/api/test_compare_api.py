@@ -337,6 +337,10 @@ async def test_inputs_table_marks_unresolved_cells(
     assert delta_fx["value"] == "EUR @1.09 ECB 09-04"
     assert cast("dict[str, object]", fx_cells["Apex Packaging Co"])["value"] == "USD"
 
+    # The site row names the site, never its id (#621).
+    site_values = [cast("dict[str, object]", cell)["value"] for cell in by_label["site"].values()]
+    assert not any(isinstance(value, str) and len(value) == 36 for value in site_values)
+
 
 @pytest.mark.asyncio
 async def test_pending_normalization_shown_as_pending(

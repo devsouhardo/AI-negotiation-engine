@@ -22,6 +22,12 @@ from app.db.tenant import tenant_session
 from app.errors import NotFound
 from app.models.agent import AgentRun
 from app.models.audit import AuditLog
+from app.models.contract import Contract
+from app.models.document import Document
+from app.models.item import CanonicalItem
+from app.models.negotiation import Negotiation
+from app.models.opportunity import Opportunity
+from app.models.supplier import Supplier
 from app.schemas.base import QueryDatetime
 from app.schemas.subject_link import SubjectLink
 from app.services.subject_link import subject_link
@@ -78,6 +84,8 @@ class AuditOut(BaseModel):
     action: str
     entity_type: str
     entity_id: UUID | None
+    entity_name: str | None
+    entity_link: SubjectLink | None
     before: dict[str, object] | None
     after: dict[str, object] | None
     request_id: str | None
@@ -114,7 +122,43 @@ def _redact(value: object) -> object:
     return value
 
 
-def _audit_out(row: AuditLog) -> AuditOut:
+async def _entity_name(  # noqa: PLR0911 -- one branch per named entity type
+    session: AsyncSession, entity_type: str, entity_id: UUID | None
+) -> str | None:
+    """What a person calls the audited row: a name, title or reference (#621)."""
+
+    if entity_id is None:
+        return None
+    if entity_type == "supplier":
+        supplier = await session.get(Supplier, entity_id)
+        return None if supplier is None else supplier.name
+    if entity_type in {"item", "canonical_item"}:
+        item = await session.get(CanonicalItem, entity_id)
+        return None if item is None else item.name
+    if entity_type == "document":
+        document = await session.get(Document, entity_id)
+        return None if document is None else document.filename
+    if entity_type == "contract":
+        contract = await session.get(Contract, entity_id)
+        return None if contract is None else contract.reference
+    pair: Opportunity | Negotiation | None = None
+    if entity_type == "opportunity":
+        pair = await session.get(Opportunity, entity_id)
+    elif entity_type == "negotiation":
+        pair = await session.get(Negotiation, entity_id)
+    if pair is None:
+        return None
+    supplier = await session.get(Supplier, pair.supplier_id)
+    item = (
+        None
+        if pair.canonical_item_id is None
+        else await session.get(CanonicalItem, pair.canonical_item_id)
+    )
+    names = [row.name for row in (supplier, item) if row is not None]
+    return ", ".join(names) or None
+
+
+async def _audit_out(session: AsyncSession, row: AuditLog) -> AuditOut:
     return AuditOut(
         id=row.id,
         actor_type=row.actor_type,
@@ -122,6 +166,8 @@ def _audit_out(row: AuditLog) -> AuditOut:
         action=row.action,
         entity_type=row.entity_type,
         entity_id=row.entity_id,
+        entity_name=await _entity_name(session, row.entity_type, row.entity_id),
+        entity_link=await subject_link(session, row.entity_type, row.entity_id),
         before=cast("dict[str, object] | None", _redact(row.before)),
         after=cast("dict[str, object] | None", _redact(row.after)),
         request_id=row.request_id,
@@ -265,7 +311,7 @@ async def list_audit(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
         )
     ).all()
     return AuditPage(
-        items=[_audit_out(row) for row in rows],
+        items=[await _audit_out(session, row) for row in rows],
         total=total,
         limit=limit,
         offset=offset,

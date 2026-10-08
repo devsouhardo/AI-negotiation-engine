@@ -134,7 +134,7 @@ describe("uploadReducer", () => {
     );
     expect(state).toMatchObject({
       status: "done",
-      message: `Already uploaded as ${id}`,
+      message: "Already uploaded as an earlier document",
       document: { id },
     });
   });

@@ -104,6 +104,13 @@ describe("activity screen", () => {
         action: "negotiation.target_set",
         entity_type: "negotiation",
         entity_id: "neg-1",
+        entity_name: "Apex Packaging Co, Corrugated box",
+        entity_link: {
+          route: "/negotiations/$id",
+          params: { id: "neg-1" },
+          search: {},
+          href: "/negotiations/neg-1",
+        },
         before: { target_price: null },
         after: { target_price: "0.455" },
         request_id: "req-1",
@@ -116,6 +123,11 @@ describe("activity screen", () => {
     expect(screen.getByLabelText(/entity id/i)).toHaveValue("neg-1");
     expect(screen.getByTestId("audit-row-audit-1")).toHaveTextContent("negotiation.target_set");
     expect(screen.getByTestId("audit-row-audit-1")).toHaveTextContent('"target_price": "0.455"');
+    // #621: the entity reads as a linked name, not its id.
+    expect(screen.getByRole("link", { name: "Apex Packaging Co, Corrugated box" })).toHaveAttribute(
+      "href",
+      "/negotiations/neg-1",
+    );
   });
 
   it("partial entity id sends no request", () => {

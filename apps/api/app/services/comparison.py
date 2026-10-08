@@ -32,6 +32,7 @@ from app.models.item import CanonicalItem
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.rfq import Rfq
+from app.models.site import Site
 from app.models.supplier import Supplier
 from app.models.tenant_settings import TenantSettings
 from app.rules.baseline import NoBaseline
@@ -419,8 +420,16 @@ def _savings_per_year(
     return identified(baseline_price, best.normalized.landed_unit_price, annual_volume, currency)
 
 
+async def _site_names(session: AsyncSession, entries: list[_Entry]) -> dict[UUID, str]:
+    site_ids = {entry.line.site_id for entry in entries if entry.line.site_id is not None}
+    if not site_ids:
+        return {}
+    rows = await session.execute(select(Site.id, Site.name).where(Site.id.in_(site_ids)))
+    return {row.id: row.name for row in rows}
+
+
 def _input_value(  # noqa: PLR0911 -- one branch per input row
-    label: str, row: QuoteLine, base_ccy: str
+    label: str, row: QuoteLine, base_ccy: str, site_names: dict[UUID, str]
 ) -> str | None:
     if label == "tax":
         if row.tax_included is None:
@@ -444,7 +453,8 @@ def _input_value(  # noqa: PLR0911 -- one branch per input row
     if label == "payment terms":
         return row.payment_terms
     if label == "site":
-        return str(row.site_id) if row.site_id is not None else None
+        # The site's name, never its id (#621).
+        return None if row.site_id is None else site_names.get(row.site_id, "Unknown site")
     if label == "line types":
         return row.line_type
     return None
@@ -454,6 +464,7 @@ def _build_inputs(
     entries: list[_Entry],
     reasons_by_line: dict[UUID, tuple[BlockReason | str, ...]],
     base_ccy: str,
+    site_names: dict[UUID, str],
 ) -> list[CompareInputRow]:
     input_rows: list[CompareInputRow] = []
     for label, reason in _INPUT_LABELS:
@@ -463,7 +474,7 @@ def _build_inputs(
             reasons = reasons_by_line.get(row.id, ())
             resolved = reason is None or reason not in reasons
             cells[entry.supplier.name] = CompareInputCell(
-                value=_input_value(label, row, base_ccy), resolved=resolved
+                value=_input_value(label, row, base_ccy, site_names), resolved=resolved
             )
         input_rows.append(CompareInputRow(label=label, cells=cells))
     return input_rows
@@ -508,7 +519,7 @@ async def compare(
             rows=no_baseline_rows,
             best=None,
             best_reason=None,
-            inputs=_build_inputs(entries, {}, base_ccy),
+            inputs=_build_inputs(entries, {}, base_ccy, await _site_names(session, entries)),
             annual_volume=annual_volume,
             currency=base_ccy,
             savings_per_year=None,
@@ -586,7 +597,9 @@ async def compare(
         rows=rows,
         best=best,
         best_reason=best_reason,
-        inputs=_build_inputs(entries, reasons_by_line, base_ccy),
+        inputs=_build_inputs(
+            entries, reasons_by_line, base_ccy, await _site_names(session, entries)
+        ),
         annual_volume=annual_volume,
         currency=base_ccy,
         savings_per_year=savings_per_year,

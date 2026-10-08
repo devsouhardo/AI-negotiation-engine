@@ -224,7 +224,6 @@ export function ReviewTable(): ReactElement {
               <table className="w-full border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-line text-left text-mut">
-                    <th className="py-2 pr-4 font-normal">ID</th>
                     <th className="py-2 pr-4 font-normal">What</th>
                     <th className="py-2 pr-4 font-normal">Source</th>
                     <th className="py-2 pr-4 font-normal">Age</th>
@@ -239,11 +238,9 @@ export function ReviewTable(): ReactElement {
                     return (
                       <tr
                         key={item.id}
+                        data-testid={`review-row-${item.id}`}
                         className="border-b border-line/60 align-top"
                       >
-                        <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
-                          {item.id.slice(0, 8)}
-                        </td>
                         <td className="max-w-sm py-3 pr-4">
                           <p>{item.subject_summary ?? item.subject_type}</p>
                           <p className="mt-1 text-[11px] text-mut">

@@ -142,10 +142,10 @@ export function ContractsPage(): ReactElement {
                     key={contract.id}
                   >
                     <h3 className="text-xs font-semibold">
-                      {contract.reference ?? contract.id.slice(0, 8)}
+                      {contract.label}
                       <span className="ml-2 font-normal text-mut">
                         {supplierNames.get(contract.supplier_id) ??
-                          contract.supplier_id.slice(0, 8)}
+                          contract.supplier_name ?? "Unknown supplier"}
                       </span>
                     </h3>
                     <ConstraintList contract={contract} onlyUsed />

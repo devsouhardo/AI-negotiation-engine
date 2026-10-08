@@ -528,7 +528,6 @@ export function NegotiationWorkspacePage(): ReactElement {
       </a>
       <div className="mt-3 flex flex-wrap items-center gap-3 border-b border-line pb-4">
         <div>
-          <p className="font-mono text-[11px] text-mut">{negotiation.id}</p>
           <h1 id="negotiation-heading" className="mt-1 text-lg font-semibold">
             {negotiation.supplier_name ?? "unknown supplier"}
             {" · "}

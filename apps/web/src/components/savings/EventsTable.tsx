@@ -88,7 +88,6 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
         >
           <thead>
             <tr className="border-b border-line text-left text-mut">
-              <th className="whitespace-nowrap px-3 py-2 font-normal">ID</th>
               <th className="whitespace-nowrap px-3 py-2 font-normal">Item</th>
               <th className="whitespace-nowrap px-3 py-2 font-normal">
                 Supplier
@@ -129,9 +128,6 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
                 data-testid={`savings-event-row-${event.id}`}
                 className="border-b border-line/60 align-top last:border-b-0"
               >
-                <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px] text-mut">
-                  {event.id}
-                </td>
                 <td className="min-w-48 px-3 py-3">{event.item_name}</td>
                 <td className="min-w-40 px-3 py-3">{event.supplier_name}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
@@ -162,8 +158,14 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
                 <td className="min-w-56 px-3 py-3">
                   {displayReferences(event)}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px] text-mut">
-                  {event.approval_id ?? "-"}
+                <td className="whitespace-nowrap px-3 py-3 text-[11px] text-mut">
+                  {event.approval_id === null ? (
+                    "-"
+                  ) : (
+                    <a className="text-fg underline" href="/approvals">
+                      Approved
+                    </a>
+                  )}
                 </td>
               </tr>
             ))}

@@ -150,7 +150,6 @@ export function ItemDetailPage(): ReactElement {
         Back to items
       </a>
       <div className="mt-4 border-b border-line pb-4">
-        <p className="font-mono text-[11px] text-mut">{item.id}</p>
         <h1 id="item-heading" className="mt-1 text-lg font-semibold">
           {item.name}
         </h1>

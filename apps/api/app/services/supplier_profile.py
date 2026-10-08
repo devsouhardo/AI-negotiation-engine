@@ -40,6 +40,7 @@ class ContractSummary(BaseModel):
     """Contract dates and the structured constraints useful to profile consumers."""
 
     id: UUID
+    reference: str | None
     effective_at: date
     expires_at: date | None
     has_confidentiality: bool
@@ -156,6 +157,7 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         await session.execute(
             select(
                 Contract.id,
+                Contract.reference,
                 Contract.effective_at,
                 Contract.expires_at,
                 func.max(confidentiality).label("has_confidentiality"),
@@ -169,7 +171,7 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
                 ),
             )
             .where(Contract.supplier_id == supplier_id, ~dates_need_review)
-            .group_by(Contract.id, Contract.effective_at, Contract.expires_at)
+            .group_by(Contract.id, Contract.reference, Contract.effective_at, Contract.expires_at)
             .order_by(Contract.effective_at.desc(), Contract.id.desc())
         )
     ).all()
@@ -238,6 +240,7 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         contracts=[
             ContractSummary(
                 id=contract.id,
+                reference=contract.reference,
                 effective_at=contract.effective_at,
                 expires_at=contract.expires_at,
                 has_confidentiality=bool(contract.has_confidentiality),

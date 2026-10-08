@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { memberName, type MemberLike } from "@/lib/memberName";
 import { REVIEW_KIND_LABELS } from "@/lib/reviewKinds";
 import { subjectHref } from "@/lib/subjectLink";
 
@@ -23,14 +22,12 @@ export function NeedsYou({
   approvals,
   counters,
   reviews,
-  members = [],
   loading = false,
   errors = [],
 }: {
   approvals: readonly Approval[];
   counters: readonly Negotiation[];
   reviews: readonly ReviewItem[];
-  members?: readonly MemberLike[];
   loading?: boolean;
   errors?: readonly string[];
 }): ReactElement {
@@ -65,7 +62,7 @@ export function NeedsYou({
               >
                 <Badge tone={approval.risk_tier}>{capitalize(approval.risk_tier)}</Badge>
                 <span className={MAIN}>{`Approve: ${approval.subject_summary ?? approval.subject_type}`}</span>
-                <span className={SIDE}>{memberName(members, approval.requested_by)}</span>
+                <span className={SIDE}>{approval.requested_by_name}</span>
               </a>
             </li>
           ))}

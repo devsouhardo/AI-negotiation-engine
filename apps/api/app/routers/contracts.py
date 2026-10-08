@@ -32,17 +32,60 @@ from app.services.contracts import add_constraint
 router = APIRouter(prefix="/contracts", tags=["contracts"])
 
 
+async def _contract_names(
+    session: AsyncSession, contracts: list[Contract]
+) -> tuple[dict[UUID, str], dict[UUID, str]]:
+    """Supplier names and source document filenames for a batch of contracts (#621)."""
+
+    from app.models.document import Document  # noqa: PLC0415 -- avoids model import cycles
+    from app.models.supplier import Supplier  # noqa: PLC0415 -- avoids model import cycles
+
+    supplier_ids = {contract.supplier_id for contract in contracts}
+    document_ids = {contract.document_id for contract in contracts if contract.document_id}
+    suppliers: dict[UUID, str] = {}
+    filenames: dict[UUID, str] = {}
+    if supplier_ids:
+        rows = await session.execute(
+            select(Supplier.id, Supplier.name).where(Supplier.id.in_(supplier_ids))
+        )
+        suppliers = {row.id: row.name for row in rows}
+    if document_ids:
+        rows = await session.execute(
+            select(Document.id, Document.filename).where(Document.id.in_(document_ids))
+        )
+        filenames = {row.id: row.filename for row in rows if row.filename}
+    return suppliers, filenames
+
+
+def _contract_label(contract: Contract, supplier_name: str | None, filename: str | None) -> str:
+    """What a person calls this contract: reference, file name, or supplier and date."""
+
+    if contract.reference:
+        return contract.reference
+    if filename:
+        return filename
+    who = supplier_name or "unknown supplier"
+    return f"Contract with {who}, effective {contract.effective_at.isoformat()}"
+
+
 async def _contracts_out(session: AsyncSession, contracts: list[Contract]) -> list[ContractOut]:
     """Build the contract read model with clause consumers and review links."""
 
     today = datetime.now(UTC).date()
+    supplier_names, filenames = await _contract_names(session, contracts)
     outputs = [
         ContractOut(
             id=contract.id,
             tenant_id=contract.tenant_id,
             supplier_id=contract.supplier_id,
+            supplier_name=supplier_names.get(contract.supplier_id),
             document_id=contract.document_id,
             reference=contract.reference,
+            label=_contract_label(
+                contract,
+                supplier_names.get(contract.supplier_id),
+                None if contract.document_id is None else filenames.get(contract.document_id),
+            ),
             effective_at=contract.effective_at,
             expires_at=contract.expires_at,
             constraints=[

@@ -282,10 +282,9 @@ test.describe("negotiation", () => {
     expect(item.kind).toBe("firewall_blocked");
     expect(item.reason).toBe("unclaimed number");
 
-    // The queue shows ids by their first 8 characters, which UUIDv7 rows created together share, so
-    // the row is found inside its own kind's section.
+    // Rows carry their full id in a test id; the queue shows no id text (#621).
     await buyer.goto("/review");
-    const row = buyer.getByRole("region", { name: /firewall blocked/i }).getByRole("row").filter({ hasText: item.id.slice(0, 8) });
+    const row = buyer.getByRole("region", { name: /firewall blocked/i }).getByTestId(`review-row-${item.id}`);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("unclaimed number");
   });

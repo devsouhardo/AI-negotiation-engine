@@ -175,6 +175,34 @@ async def test_create_con11_with_nine_constraints(
 
 
 @pytest.mark.asyncio
+async def test_contract_carries_supplier_name_and_label(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Screens name a contract and its supplier, never an id prefix (#621)."""
+    tenant = await _tenant(db, "label")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers, "Apex Packaging Co")
+    referenced = await client.post(
+        "/contracts",
+        headers=headers,
+        json={"supplier_id": supplier["id"], "reference": "CON-11", "effective_at": "2025-10-01"},
+    )
+    unreferenced = await client.post(
+        "/contracts",
+        headers=headers,
+        json={"supplier_id": supplier["id"], "effective_at": "2026-10-06"},
+    )
+
+    assert referenced.json()["label"] == "CON-11"
+    assert referenced.json()["supplier_name"] == "Apex Packaging Co"
+    assert unreferenced.json()["label"] == "Contract with Apex Packaging Co, effective 2026-10-06"
+    listed = await client.get("/contracts", headers=headers)
+    assert {row["supplier_name"] for row in listed.json()["items"]} == {"Apex Packaging Co"}
+
+
+@pytest.mark.asyncio
 async def test_confidentiality_sets_do_not_cite_and_audits(
     client: httpx.AsyncClient,
     db: AsyncSession,

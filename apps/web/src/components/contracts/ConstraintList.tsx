@@ -38,7 +38,7 @@ export function ConstraintList({
         <li className="py-3 first:pt-0" key={constraint.id}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono text-[11px] text-mut">
-              {contract.reference ?? contract.id.slice(0, 8)}
+              {contract.label}
               {constraint.clause_ref === null
                 ? ""
                 : ` §${constraint.clause_ref}`}

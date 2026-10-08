@@ -48,7 +48,10 @@ export function withFilterValue(
 
 function diff(value: Record<string, unknown> | null): string {
   if (value === null) return "";
-  return JSON.stringify(value, null, 1).replace(/\n\s*/g, " ");
+  // Ids inside a snapshot read as "id", not a UUID a person cannot use (#621).
+  return JSON.stringify(value, null, 1)
+    .replace(/\n\s*/g, " ")
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "id");
 }
 
 export type AuditTableProps = {
@@ -115,9 +118,15 @@ export function AuditTable({
                   </td>
                   <td className="py-1.5 pr-3">{row.actor_type}</td>
                   <td className="py-1.5 pr-3 font-mono">{row.action}</td>
-                  <td className="py-1.5 pr-3 font-mono text-dim">
-                    {row.entity_type}
-                    {row.entity_id === null ? "" : ` ${row.entity_id}`}
+                  <td className="py-1.5 pr-3 text-dim">
+                    <span className="font-mono">{row.entity_type}</span>
+                    {row.entity_name === null ? null : row.entity_link === null ? (
+                      <span className="ml-1 text-fg">{row.entity_name}</span>
+                    ) : (
+                      <a className="ml-1 text-fg underline" href={row.entity_link.href}>
+                        {row.entity_name}
+                      </a>
+                    )}
                   </td>
                   <td className="py-1.5 font-mono text-dim break-all">
                     {row.before === null ? null : (

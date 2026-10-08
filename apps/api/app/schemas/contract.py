@@ -190,8 +190,10 @@ class ContractOut(BaseModel):
     id: UUID
     tenant_id: UUID
     supplier_id: UUID
+    supplier_name: str | None
     document_id: UUID | None
     reference: str | None
+    label: str
     effective_at: date
     expires_at: date | None
     constraints: list[ContractConstraintOut]

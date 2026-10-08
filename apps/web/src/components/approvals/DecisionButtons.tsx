@@ -101,7 +101,7 @@ export function DecisionButtons({
           </div>
         </div>
       ) : null}
-      <span className="sr-only">Decision controls for {approval.id}</span>
+      <span className="sr-only">Decision controls for {approval.subject_summary ?? approval.subject_type}</span>
     </div>
   );
 }

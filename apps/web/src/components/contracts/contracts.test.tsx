@@ -41,8 +41,10 @@ function contract(overrides: Partial<Contract> = {}): Contract {
     id: CONTRACT_ID,
     tenant_id: TENANT_ID,
     supplier_id: SUPPLIER_ID,
+    supplier_name: "Apex Packaging Co",
     document_id: "66666666-6666-7666-8666-666666666666",
     reference: "CON-11",
+    label: overrides.reference ?? "CON-11",
     effective_at: "2025-10-01",
     expires_at: "2026-09-30",
     constraints: [],
@@ -57,6 +59,24 @@ function contract(overrides: Partial<Contract> = {}): Contract {
 }
 
 describe("contracts", () => {
+  it("names an unreferenced contract and its supplier, never an id (#621)", () => {
+    const { container } = render(
+      <ContractsTable
+        contracts={[
+          contract({
+            reference: null,
+            label: "Contract with Apex Packaging Co, effective 2026-10-06",
+          }),
+        ]}
+        supplierNames={new Map()}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /Contract with Apex/ })).toBeInTheDocument();
+    expect(container).toHaveTextContent("Apex Packaging Co");
+    expect(container.textContent).not.toMatch(/\b[0-9a-f]{8}\b/);
+  });
+
   it("expiry and notice badges by API flags", () => {
     render(
       <ContractsTable

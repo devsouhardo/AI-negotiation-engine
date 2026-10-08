@@ -195,7 +195,16 @@ export function UploadFile({
 
       {state.status === "done" && (
         <div className="mt-3 text-xs" role="status">
-          {state.message !== undefined && <p>{state.message}</p>}
+          {state.message !== undefined && (
+            <p>
+              <a
+                className="underline"
+                href={`/documents?highlight=${encodeURIComponent(state.document.id)}`}
+              >
+                {state.message}
+              </a>
+            </p>
+          )}
           <p>{state.document.filename ?? "Document created"}</p>
         </div>
       )}

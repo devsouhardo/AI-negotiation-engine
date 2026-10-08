@@ -6,7 +6,6 @@ import type { ReactElement } from "react";
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { authClient } from "@/lib/auth";
-import type { MemberLike } from "@/lib/memberName";
 import { apiClient } from "@/lib/apiClient";
 import { formatTenantDay, tenantWeekStart, useTenantTimezone } from "@/lib/tenantTime";
 import { Kpis } from "@/components/overview/Kpis";
@@ -46,7 +45,6 @@ function SignedInOverview(): ReactElement {
       {...(organization.data?.name === undefined
         ? {}
         : { tenantName: organization.data.name })}
-      members={organization.data?.members ?? []}
     />
   );
 }
@@ -94,10 +92,8 @@ function weekLabel(timezone: string | undefined): string {
 
 export function OverviewPage({
   tenantName,
-  members = [],
 }: {
   tenantName?: string;
-  members?: readonly MemberLike[];
 } = {}): ReactElement {
   const timezone = useTenantTimezone();
   const summaryQuery = useQuery({
@@ -254,7 +250,6 @@ export function OverviewPage({
           approvals={approvalsQuery.data ?? []}
           counters={counters}
           reviews={reviewQuery.data ?? []}
-          members={members}
           loading={
             approvalsQuery.isPending ||
             negotiationsQuery.isPending ||

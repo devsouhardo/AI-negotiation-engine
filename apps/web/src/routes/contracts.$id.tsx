@@ -90,9 +90,9 @@ export function ContractDetailPage(): ReactElement {
         <>
           <header className="mt-5 border-b border-line pb-4">
             <h1 id="contract-detail-heading" className="text-lg font-semibold">
-              {contract.reference ?? contract.id.slice(0, 8)}
+              {contract.label}
             </h1>
-            <p className="mt-1 text-sm">{supplierName ?? contract.supplier_id}</p>
+            <p className="mt-1 text-sm">{supplierName ?? contract.supplier_name ?? "Unknown supplier"}</p>
             <p className="mt-1 text-xs text-mut">
               Effective {dateLabel(contract.effective_at)} / Expires{" "}
               {dateLabel(contract.expires_at)}

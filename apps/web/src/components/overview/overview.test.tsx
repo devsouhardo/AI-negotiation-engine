@@ -43,10 +43,12 @@ const approval: Approval = {
   created_at: "2026-09-05T16:20:00Z",
   decided_at: null,
   decided_by: null,
+  decided_by_name: null,
   id: "11111111-1111-7111-8111-111111111111",
   policy_result: {},
   reason: "Approval needed",
   requested_by: "22222222-2222-7222-8222-222222222222",
+  requested_by_name: "Priya Buyer",
   risk_tier: "medium",
   status: "pending",
   subject_id: "33333333-3333-7333-8333-333333333333",
@@ -319,15 +321,6 @@ describe("overview dashboard", () => {
         approvals={many(approval)}
         counters={many(counter)}
         reviews={many(review)}
-        members={[
-          {
-            user: {
-              id: approval.requested_by,
-              name: "Priya Buyer",
-              email: "priya@example.com",
-            },
-          },
-        ]}
       />,
     );
 

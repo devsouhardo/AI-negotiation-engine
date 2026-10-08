@@ -108,6 +108,25 @@ describe("opportunities", () => {
     expect(row).not.toHaveTextContent("999999.99");
   });
 
+  it("table and detail show titles, never an id prefix (#621)", () => {
+    const { container } = render(
+      <>
+        <OpportunityTable
+          opportunities={[opportunity("verified")]}
+          selectedId={null}
+          onSelect={vi.fn()}
+        />
+        <OpportunityDetail
+          opportunity={detail("verified")}
+          onDismiss={vi.fn()}
+          onStartNegotiation={vi.fn()}
+        />
+      </>,
+    );
+
+    expect(container.textContent).not.toMatch(/\b[0-9a-f]{8}\b/);
+  });
+
   it("confidence note text per level", () => {
     const { rerender } = render(
       <OpportunityDetail

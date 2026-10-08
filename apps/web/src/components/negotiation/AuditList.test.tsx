@@ -20,6 +20,8 @@ function row(id: string, action: string, at: string, before: object | null, afte
     after,
     created_at: at,
     entity_id: NEGOTIATION,
+    entity_link: null,
+    entity_name: null,
     entity_type: "negotiation",
     job_id: null,
   };

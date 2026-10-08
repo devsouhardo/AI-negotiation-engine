@@ -18,7 +18,8 @@ const VIEWPORTS = [
   { name: "phone", width: 390, height: 844 },
 ];
 
-type ContrastData = { fgColor: string; bgColor: string; contrastRatio: number };
+
+type ContrastData ={ fgColor: string; bgColor: string; contrastRatio: number };
 
 async function sweep(page: Page, vp: { width: number; height: number }): Promise<void> {
   await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -78,6 +79,10 @@ async function sweep(page: Page, vp: { width: number; height: number }): Promise
     // #620: the API rounds and the web formatter only groups, so no raw storage-scale Decimal reaches the screen.
     const raw = text.match(/\d\.\d{5,}/gu);
     if (raw) problems.push(`${r.path}: number with more than 4 fractional digits [${raw.slice(0, 3).join(", ")}]`);
+
+    // #621: a person reads names and references, not database ids.
+    const uuid = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu);
+    if (uuid) problems.push(`${r.path}: database id in rendered text [${uuid.slice(0, 3).join(", ")}]`);
 
     // A page with nothing in the tab order (the plain-text privacy policy) has no focus ring to show.
     const focusable = await page.locator('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])').count();

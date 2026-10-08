@@ -4,10 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
-import { memberName } from "@/lib/memberName";
 import { subjectHref } from "@/lib/subjectLink";
 import { apiClient } from "@/lib/apiClient";
-import { authClient } from "@/lib/auth";
 import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
 
 import { DecisionButtons, type ApprovalAction } from "./DecisionButtons";
@@ -142,16 +140,6 @@ function needsLabel(
   }
 }
 
-function requesterLabel(
-  approval: Approval,
-  organization: ReturnType<typeof authClient.useActiveOrganization>,
-): string {
-  return memberName(
-    organization.data === null ? [] : organization.data.members,
-    approval.requested_by,
-  );
-}
-
 type DecisionVariables = {
   approval: Approval;
   action: ApprovalAction;
@@ -159,7 +147,6 @@ type DecisionVariables = {
 };
 
 export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
-  const organization = authClient.useActiveOrganization();
   const timezone = useTenantTimezone();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tierFilter, setTierFilter] = useState<RiskTier | "">("");
@@ -342,7 +329,6 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
           >
             <thead>
               <tr className="border-b border-line text-left text-mut">
-                <th className="py-2 pr-4 font-normal">ID</th>
                 <th className="py-2 pr-4 font-normal">Action</th>
                 <th className="py-2 pr-4 font-normal">Risk</th>
                 <th className="py-2 pr-4 font-normal">Why this tier</th>
@@ -362,8 +348,8 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
                 const busy =
                   decisionMutation.isPending &&
                   decisionMutation.variables.approval.id === approval.id;
-                const decidedBy = approval.decided_by
-                  ? `by ${approval.decided_by}`
+                const decidedBy = approval.decided_by_name
+                  ? `by ${approval.decided_by_name}`
                   : null;
                 return (
                   <tr
@@ -371,9 +357,6 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
                     data-testid={`approval-row-${approval.id}`}
                     className="border-b border-line/60 align-top"
                   >
-                    <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
-                      {approval.id}
-                    </td>
                     <td className="max-w-sm py-3 pr-4">
                       <a className="underline" href={subjectHref(approval, "/approvals")}>
                         {approval.subject_summary ?? approval.subject_type}
@@ -394,7 +377,7 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 text-mut">
                       <span className="block">
-                        {requesterLabel(approval, organization)}
+                        {approval.requested_by_name}
                       </span>
                       <span className="block text-dim">
                         {formatTenantDate(approval.created_at, timezone)}

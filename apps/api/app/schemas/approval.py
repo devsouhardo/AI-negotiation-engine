@@ -39,7 +39,9 @@ class ApprovalOut(BaseModel):
     risk_tier: RiskTier
     status: ApprovalStatus
     requested_by: UUID
+    requested_by_name: str
     decided_by: UUID | None
+    decided_by_name: str | None
     decided_at: datetime | None
     reason: str
     policy_result: dict[str, object]

@@ -240,7 +240,7 @@ function reduceApiError(state: UploadState, error: ApiError): UploadState {
     return {
       status: "done",
       document: duplicate,
-      message: `Already uploaded as ${duplicate.id}`,
+      message: duplicateMessage(duplicate),
     };
   }
 
@@ -333,6 +333,11 @@ function duplicateDocumentId(error: ApiError): string | undefined {
   const detail = error.detail ?? "";
   const match = detail.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i);
   return match?.[0];
+}
+
+// A duplicate names the existing document, never its id (#621).
+function duplicateMessage(document: { filename: string | null }): string {
+  return `Already uploaded as ${document.filename ?? "an earlier document"}`;
 }
 
 function duplicateDocument(
@@ -457,7 +462,7 @@ export async function runUpload(
           emit({
             type: "created",
             document: normalized.document,
-            message: `Already uploaded as ${normalized.document.id}`,
+            message: duplicateMessage(normalized.document),
           });
         } else {
           emit({ type: "created", document: normalized.document });
@@ -480,7 +485,7 @@ export async function runUpload(
           emit({
             type: "created",
             document: duplicate,
-            message: `Already uploaded as ${duplicate.id}`,
+            message: duplicateMessage(duplicate),
           });
           return duplicate;
         }

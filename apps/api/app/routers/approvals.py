@@ -16,6 +16,7 @@ from app.models.approval import Approval, ApprovalStatus
 from app.models.item import CanonicalItem
 from app.models.negotiation import RiskTier
 from app.models.supplier import Supplier
+from app.models.tenant import AppUser
 from app.rules.display import price
 from app.schemas.approval import ApprovalApproveRequest, ApprovalOut, ApprovalRejectRequest
 from app.services import approvals as approvals_service
@@ -40,6 +41,16 @@ async def _subject_summary(session: AsyncSession, approval: Approval) -> str | N
     return f"{supplier_name}, {item_name}, {ask}"
 
 
+async def _user_name(session: AsyncSession, user_id: UUID | None) -> str | None:
+    """A person's display name for an app_user id: name, then email (#621)."""
+    if user_id is None:
+        return None
+    user = await session.get(AppUser, user_id)
+    if user is None:
+        return "Unknown user"
+    return user.name or str(user.email)
+
+
 async def serialize_approval(
     session: AsyncSession, approval: Approval, actor: Principal
 ) -> ApprovalOut:
@@ -52,7 +63,9 @@ async def serialize_approval(
         risk_tier=RiskTier(approval.risk_tier),
         status=ApprovalStatus(approval.status),
         requested_by=approval.requested_by,
+        requested_by_name=await _user_name(session, approval.requested_by) or "Unknown user",
         decided_by=approval.decided_by,
+        decided_by_name=await _user_name(session, approval.decided_by),
         decided_at=approval.decided_at,
         reason=approval.reason,
         policy_result=approval.policy_result,

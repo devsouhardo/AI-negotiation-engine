@@ -253,6 +253,7 @@ async def test_contract_summary_exposes_price_cap_and_confidentiality(
 
     assert response.status_code == 200
     summary = response.json()["contracts"][0]
+    assert summary["reference"] == "CON-11"
     assert summary["has_confidentiality"] is True
     assert Decimal(str(summary["price_cap_pct"])) == Decimal("0.03")
 

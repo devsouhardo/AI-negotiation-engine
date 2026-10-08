@@ -921,7 +921,38 @@ async def test_migration_backfills_negotiation_risk_tier(
     assert tier == "high"
 
 
+async def test_approval_carries_requester_and_decider_names(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """The queue shows people, not app_user ids that never match auth member ids (#621)."""
+    tenant = await _tenant(db, "approval-names")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(db, negotiation, claims=_price_claims("52"))
+
+    submitted = await _submit(client, negotiation, tenant, auth_headers)
+    assert submitted.status_code == 200
+    body = submitted.json()
+    assert body["requested_by_name"] == "Test User"
+    assert body["decided_by_name"] is None
+
+    reject = await client.post(
+        f"/approvals/{body['id']}/reject",
+        headers=auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id),
+        json={"reason": "Not this quarter"},
+    )
+    assert reject.status_code == 200
+    assert reject.json()["decided_by_name"] == "Test User"
+
+    listed = await client.get(
+        "/approvals",
+        headers=auth_headers(tenant.id, "buyer", user_id="requester", org_id=tenant.auth_org_id),
+    )
+    assert listed.json()[0]["requested_by_name"] == "Test User"
+
+
 COVERS = [
+    "GET /approvals",
     "GET /me",
     "POST /approvals/{approval_id}/approve",
     "POST /approvals/{approval_id}/reject",

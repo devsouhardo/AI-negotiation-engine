@@ -44,7 +44,7 @@ export function OpportunityDetail({
       aria-labelledby="opportunity-detail-heading"
     >
       <h2 id="opportunity-detail-heading" className="text-sm font-semibold">
-        {opportunity.id.slice(0, 8)} · {opportunity.title}
+        {opportunity.title}
       </h2>
       <div className="mt-2 flex flex-wrap gap-2">
         <ConfidenceBadge confidence={opportunity.confidence} />

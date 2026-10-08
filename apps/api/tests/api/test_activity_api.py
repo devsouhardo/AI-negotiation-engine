@@ -12,6 +12,7 @@ import httpx
 from app.db.tenant import with_tenant
 from app.models.agent import AgentAction, AgentRun
 from app.models.audit import AuditLog
+from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.tools.permissions import TOOL_MATRIX
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -201,6 +202,39 @@ async def test_audit_entity_history_ordered(
         headers=_headers(tenant, auth_headers, "admin"),
     )
     assert windowed.json()["total"] == 1
+
+
+async def test_audit_rows_name_and_link_their_entity(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """The entity column reads a name and links its screen, not a bare id (#621)."""
+    tenant = await _tenant(db, "audit-names")
+    async with with_tenant(db, tenant.id):
+        supplier = Supplier.new(
+            tenant_id=tenant.id, name="Apex Packaging Co", normalized_name="apex"
+        )
+        db.add(supplier)
+        await db.flush()
+        db.add(
+            AuditLog.new(
+                tenant.id,
+                actor_type="user",
+                action="supplier.update",
+                entity_type="supplier",
+                entity_id=supplier.id,
+            )
+        )
+        await db.flush()
+
+    response = await client.get(
+        "/activity/audit",
+        params={"entity_type": "supplier"},
+        headers=_headers(tenant, auth_headers, "admin"),
+    )
+
+    assert response.status_code == 200, response.text
+    row = response.json()["items"][0]
+    assert row["entity_name"] == "Apex Packaging Co"
 
 
 async def test_tools_matrix_matches_code(

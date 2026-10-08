@@ -123,7 +123,6 @@ export function ItemsPage(): ReactElement {
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="border-b border-line text-left text-mut">
-                <th className="py-2 pr-4 font-normal">ID</th>
                 <th className="py-2 pr-4 font-normal">Item</th>
                 <th className="py-2 pr-4 font-normal">Unit</th>
                 <th className="py-2 pr-4 font-normal">Packs</th>
@@ -160,9 +159,6 @@ export function ItemsPage(): ReactElement {
                       }
                     }}
                   >
-                    <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
-                      {item.id.slice(0, 8)}
-                    </td>
                     <td className="py-3 pr-4">
                       <a className="underline" href={`/items/${item.id}`}>
                         {item.name}

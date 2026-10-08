@@ -57,7 +57,7 @@ test.describe("email-ingestion", () => {
     await buyer.goto("/documents?source=email");
     const row = buyer.getByTestId("document-row").filter({ hasText: id });
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText(document_id.slice(0, 8));
+    await expect(row).toHaveAttribute("data-document-id", document_id);
     await expect(row).toContainText("Email");
     await expect(row).toContainText("Meridian Supplies");
     await expect(row).not.toContainText(/quarantined/i);

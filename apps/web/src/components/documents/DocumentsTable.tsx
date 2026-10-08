@@ -400,7 +400,6 @@ export function DocumentsTable({
           >
             <thead>
               <tr className="border-b border-line text-left text-mut">
-                <th className="py-2 pr-4 font-normal">ID</th>
                 <th className="py-2 pr-4 font-normal">Document</th>
                 <th className="py-2 pr-4 font-normal">Source</th>
                 <th className="py-2 pr-4 font-normal">Supplier</th>
@@ -423,14 +422,12 @@ export function DocumentsTable({
                   <tr
                     key={document.id}
                     data-testid="document-row"
+                    data-document-id={document.id}
                     aria-current={
                       document.id === highlight ? "true" : undefined
                     }
                     className={`border-b border-line/60 align-top ${document.id === highlight ? "bg-sur" : ""}`}
                   >
-                    <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
-                      {document.id.slice(0, 8)}
-                    </td>
                     <td className="max-w-xs py-3 pr-4">
                       <p
                         className="truncate"
@@ -458,7 +455,7 @@ export function DocumentsTable({
                       {document.supplier_id === null
                         ? "Unassigned"
                         : (supplierNames.get(document.supplier_id) ??
-                          document.supplier_id.slice(0, 8))}
+                          "Unknown supplier")}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 text-mut">
                       {kindLabel(document.kind)}

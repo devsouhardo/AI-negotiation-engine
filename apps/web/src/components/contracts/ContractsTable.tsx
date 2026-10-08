@@ -11,7 +11,7 @@ export type ContractsTableProps = {
 };
 
 const COLUMNS = [
-  "ID",
+  "Contract",
   "Supplier",
   "Effective",
   "Expires",
@@ -130,12 +130,12 @@ export function ContractsTable({
                     className="underline hover:text-fg"
                     href={`/contracts/${contract.id}`}
                   >
-                    {contract.reference ?? contract.id.slice(0, 8)}
+                    {contract.label}
                   </a>
                 </td>
                 <td className="py-3 pr-3">
                   {supplierNames.get(contract.supplier_id) ??
-                    contract.supplier_id.slice(0, 8)}
+                    contract.supplier_name ?? "Unknown supplier"}
                 </td>
                 <td className="whitespace-nowrap py-3 pr-3 text-mut">
                   {dateLabel(contract.effective_at)}
