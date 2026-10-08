@@ -109,6 +109,81 @@ async def test_readyz_503_when_db_down(
     assert response.json() == {"status": "degraded", "database": "unreachable"}
 
 
+class _UpEngine:
+    class _Connection:
+        async def __aenter__(self) -> "_UpEngine._Connection":
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def execute(self, statement: object) -> None:
+            return None
+
+    def connect(self) -> "_UpEngine._Connection":
+        return self._Connection()
+
+
+class _Storage:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+
+    def head(self, key: str) -> None:
+        if self.error is not None:
+            raise self.error
+
+
+def _deep_app(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    storage: _Storage,
+    jwks_status: int,
+) -> None:
+    from app.db.engine import get_engine  # noqa: PLC0415
+    from app.routers import health  # noqa: PLC0415
+
+    application = cast("FastAPI", cast("httpx.ASGITransport", client._transport).app)
+    application.dependency_overrides[get_engine] = _UpEngine
+    application.state.jwks_transport = httpx.MockTransport(
+        lambda request: httpx.Response(jwks_status, json={"keys": []})
+    )
+    monkeypatch.setattr(health, "get_storage", lambda settings: storage)
+
+
+@pytest.mark.asyncio
+async def test_readyz_deep_checks_storage_and_auth(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The external monitor asks for storage and the auth service too (#658)."""
+
+    _deep_app(client, monkeypatch, storage=_Storage(), jwks_status=200)
+
+    shallow = await client.get("/readyz")
+    deep = await client.get("/readyz?deep=1")
+
+    assert shallow.json() == {"status": "ok", "database": "ok"}
+    assert deep.status_code == 200
+    assert deep.json() == {"status": "ok", "database": "ok", "storage": "ok", "auth": "ok"}
+
+
+@pytest.mark.asyncio
+async def test_readyz_deep_503_names_what_is_down(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _deep_app(client, monkeypatch, storage=_Storage(RuntimeError("403")), jwks_status=502)
+
+    response = await client.get("/readyz?deep=1")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "degraded",
+        "database": "ok",
+        "storage": "unreachable",
+        "auth": "unreachable",
+    }
+
+
 @pytest.mark.asyncio
 async def test_probes_absent_from_openapi(client: httpx.AsyncClient) -> None:
     response = await client.get("/openapi.json")

@@ -1,12 +1,15 @@
 name = "apron-email-worker"
 main = "src/index.ts"
 compatibility_date = "2024-09-23"
-# Email-only worker: no fetch handler, so no public workers.dev URL.
+# Email and cron only: no fetch handler, so no public workers.dev URL.
 workers_dev = false
 
 # Secrets (never commit or define in vars):
 # - INBOUND_EMAIL_HMAC_SECRET: shared HMAC secret with the API
 # - API_BASE_URL: base URL for the API endpoint (e.g. https://api-staging.example.com)
+# Production alerts (src/monitor.ts, docs/runbooks/alerts.md), each from Doppler prd:
+# - WEB_BASE_URL, METRICS_TOKEN, RESEND_API_KEY: the same values the stack uses
+# - ALERT_EMAIL_TO (comma-separated), ALERT_EMAIL_FROM: who is paged, and from which verified sender
 #
 # Provisioning / rotation:
 #   doppler secrets get -p apron -c stg INBOUND_EMAIL_HMAC_SECRET --plain | wrangler secret put INBOUND_EMAIL_HMAC_SECRET --env staging
@@ -20,3 +23,11 @@ workers_dev = false
 [env.staging]
 
 [env.production]
+
+# Every five minutes: uptime and counter alerts (src/monitor.ts, #658). No id: wrangler
+# creates the namespace on the first deploy in whichever account deploys it.
+[env.production.triggers]
+crons = ["*/5 * * * *"]
+
+[[env.production.kv_namespaces]]
+binding = "MONITOR_STATE"

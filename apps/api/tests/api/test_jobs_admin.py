@@ -252,6 +252,36 @@ async def test_metrics_lite_counts_and_token_required(
     assert internal_response.status_code == 200
 
 
+async def test_metrics_lite_counts_recent_responses_and_server_errors(app: FastAPI) -> None:
+    """The 5xx-rate alert reads these: five minutes of this process's responses (#658)."""
+
+    async def crash() -> None:
+        raise RuntimeError("boom")
+
+    app.add_api_route("/test/crash", crash)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        before = (await client.get("/metrics-lite")).json()
+        assert (await client.get("/test/crash")).status_code == 500
+        await client.get("/healthz")
+        app.state.metrics_cache = None
+        after = (await client.get("/metrics-lite")).json()
+
+    assert after["server_errors_5m"] - before["server_errors_5m"] == 1
+    assert after["requests_5m"] - before["requests_5m"] >= 3
+
+
+def test_recent_responses_forget_after_five_minutes() -> None:
+    from app.middleware.responses import RecentResponses  # noqa: PLC0415
+
+    recent = RecentResponses()
+    recent.record(500, now=0)
+    recent.record(200, now=60)
+
+    assert recent.totals(now=120) == (2, 1)
+    assert recent.totals(now=330) == (1, 0)
+
+
 async def test_cleanup_deletes_only_old_done_jobs(db: AsyncSession) -> None:
     now = datetime.now(UTC)
     old_done = _job(None, name="cleanup.old-done", status="done")

@@ -1,8 +1,8 @@
 import { sign } from "./hmac.js";
+import { monitor, type MonitorEnv } from "./monitor.js";
 
-export interface Env {
+export interface Env extends MonitorEnv {
   INBOUND_EMAIL_HMAC_SECRET: string;
-  API_BASE_URL: string;
   RETRY_DELAYS_MS?: number[];
 }
 
@@ -164,5 +164,10 @@ export default {
     ctx: ExecutionContext
   ): Promise<void> {
     return handleEmail(message, env, ctx);
+  },
+
+  // The production cron (wrangler.toml): uptime and counter alerts, src/monitor.ts (#658).
+  async scheduled(_controller: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(monitor(env));
   },
 };
