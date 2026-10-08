@@ -701,3 +701,7 @@ Refs: loops/jabir02-runner/README.md (new).
 ## 2026-10-08 · nasifsafwan-runner loop created + first run · #ops
 What: new loop drains issues assigned to nasifsafwan two at a time via opus low-effort subagents with locally serialized tests; first run merged all 15 (PRs #736-#750) with CI cancelled by user instruction; e2e unproven.
 Refs: loops/nasifsafwan-runner/README.md (new).
+
+## 2026-10-08 · Production alerts: a five-minute cron in the email worker, no Sentry · #infra #ops
+What: The Cloudflare email worker gains a `scheduled` handler that polls `/readyz?deep=1`, the web root and `/metrics-lite` from off the host and emails `ALERT_EMAIL_TO` through Resend when a rule fires, every six hours while it keeps firing, and when it resolves; rule state lives in KV. `/readyz?deep=1` also checks storage and the auth JWKS, and `/metrics-lite` reports `requests_5m` and `server_errors_5m` for the 5xx-rate rule. Sentry is dropped by decision; `alerts.md` and the handover runbook carry the wiring and the swap.
+Refs: infra/email-worker/src/monitor.ts, infra/email-worker/wrangler.toml, apps/api/app/routers/{health,metrics}.py, apps/api/app/middleware/responses.py, docs/runbooks/{alerts,handover}.md, docs/integrations/doppler.md, #658.
