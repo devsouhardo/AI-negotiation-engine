@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 
+import { formatTenantValue } from "@/lib/tenantTime";
+
 import type { FirewallClaim, FirewallClaimStatus } from "./ClaimMarks";
 
 const STATUS_LABEL: Record<FirewallClaimStatus, string> = {
@@ -14,11 +16,16 @@ const STATUS_CLASS: Record<FirewallClaimStatus, string> = {
   blocked: "border-bad text-bad",
 };
 
-function sourceLabel(summary: Record<string, unknown> | null | undefined): string {
+function sourceLabel(
+  summary: Record<string, unknown> | null | undefined,
+  timezone: string | undefined,
+): string {
   if (summary === null || summary === undefined) return "not available";
   const entries = Object.entries(summary).filter(([, value]) => value !== null);
   if (entries.length === 0) return "not available";
-  return entries.map(([key, value]) => `${key}: ${String(value)}`).join(", ");
+  return entries
+    .map(([key, value]) => `${key}: ${formatTenantValue(value, timezone)}`)
+    .join(", ");
 }
 
 /**
@@ -37,8 +44,10 @@ function isOwnTarget(claim: FirewallClaim): boolean {
 /** The evidence firewall table: claim, source and recalculation, status (issue #261 mock). */
 export function FirewallTable({
   claims,
+  timezone,
 }: {
   claims: ReadonlyArray<FirewallClaim>;
+  timezone?: string | undefined;
 }): ReactElement {
   return (
     <div
@@ -63,7 +72,7 @@ export function FirewallTable({
                 <div>
                   {isOwnTarget(claim)
                     ? "your target"
-                    : sourceLabel(claim.source_summary)}
+                    : sourceLabel(claim.source_summary, timezone)}
                 </div>
                 {claim.recalculated ? <div>{claim.recalculated}</div> : null}
               </td>

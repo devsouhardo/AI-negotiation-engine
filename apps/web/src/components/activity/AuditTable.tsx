@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import type { components } from "@/api/types";
 
 import { DebouncedInput } from "./DebouncedInput";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
 type AuditRow = components["schemas"]["AuditOut"];
 
@@ -61,6 +62,7 @@ export function AuditTable({
   filter,
   onFilter,
 }: AuditTableProps): ReactElement {
+  const timezone = useTenantTimezone();
   return (
     <div>
       <div className="mb-3 flex flex-wrap gap-3 text-xs">
@@ -109,7 +111,7 @@ export function AuditTable({
                   className="border-t border-line/60 align-top"
                 >
                   <td className="py-1.5 pr-3 whitespace-nowrap text-mut">
-                    {row.created_at.replace("T", " ").slice(0, 19)}
+                    {formatTenantDateTime(row.created_at, timezone)}
                   </td>
                   <td className="py-1.5 pr-3">{row.actor_type}</td>
                   <td className="py-1.5 pr-3 font-mono">{row.action}</td>

@@ -14,6 +14,7 @@ import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 type Supplier = components["schemas"]["SupplierOut"];
 type SupplierProfile = components["schemas"]["SupplierProfile"];
@@ -28,8 +29,8 @@ function errorTitle(error: unknown): string {
   return "The supplier action could not be completed";
 }
 
-function formatDate(value: string | null): string {
-  return value === null ? NOT_AVAILABLE : value.slice(0, 10);
+function formatDate(value: string | null, timezone: string | undefined): string {
+  return value === null ? NOT_AVAILABLE : formatTenantDay(value, timezone);
 }
 
 function kindLabel(value: string | null): string {
@@ -79,6 +80,7 @@ export const Route = createFileRoute("/suppliers/")({
 });
 
 export function SuppliersPage(): ReactElement {
+  const timezone = useTenantTimezone();
   const role = useRole();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -324,7 +326,7 @@ export function SuppliersPage(): ReactElement {
                     <td className="whitespace-nowrap py-3 text-mut">
                       {profile === undefined
                         ? missingField("Supplier profile is loading")
-                        : `${formatDate(profile.last_document_at)}${profile.last_document_kind === null ? "" : ` · ${kindLabel(profile.last_document_kind)}`}`}
+                        : `${formatDate(profile.last_document_at, timezone)}${profile.last_document_kind === null ? "" : ` · ${kindLabel(profile.last_document_kind)}`}`}
                     </td>
                   </tr>
                 );

@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { apiClient } from "@/lib/apiClient";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
 type AuditRow = components["schemas"]["AuditOut"];
 
@@ -20,6 +21,7 @@ function label(row: AuditRow): string {
 
 /** The negotiation's own audit trail from `GET /activity/audit`, oldest first. */
 export function AuditList({ negotiationId }: { negotiationId: string }): ReactElement {
+  const timezone = useTenantTimezone();
   const query = useQuery({
     queryKey: ["activity-audit", "negotiation", negotiationId],
     queryFn: async () => {
@@ -57,7 +59,7 @@ export function AuditList({ negotiationId }: { negotiationId: string }): ReactEl
     <ul data-testid="audit-log" className="grid gap-1 text-xs">
       {rows.map((row) => (
         <li key={row.id} className="border-b border-line/60 py-1 text-mut">
-          <span className="mr-2 text-dim">{row.created_at.slice(0, 19).replace("T", " ")}</span>
+          <span className="mr-2 text-dim">{formatTenantDateTime(row.created_at, timezone)}</span>
           {label(row)}
         </li>
       ))}

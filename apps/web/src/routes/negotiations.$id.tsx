@@ -35,6 +35,7 @@ import {
   negotiationActions,
   type NegotiationActionId,
 } from "@/lib/negotiationActions";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
 type NegotiationDetail = components["schemas"]["NegotiationDetailOut"];
 type NegotiationMessage = components["schemas"]["NegotiationMessageOut"];
@@ -103,6 +104,7 @@ function currentInMessage(
 }
 
 export function NegotiationWorkspacePage(): ReactElement {
+  const timezone = useTenantTimezone();
   const { id } = Route.useParams();
   const role = useRole();
   const queryClient = useQueryClient();
@@ -642,7 +644,7 @@ export function NegotiationWorkspacePage(): ReactElement {
                   Evidence firewall
                 </h3>
                 <div className="mt-2">
-                  <FirewallTable claims={firewall?.claims ?? []} />
+                  <FirewallTable claims={firewall?.claims ?? []} timezone={timezone} />
                 </div>
                 <div className="mt-3">
                   <PolicyLine
@@ -677,7 +679,7 @@ export function NegotiationWorkspacePage(): ReactElement {
 
             {state === "SENT" ? (
               <p className="mt-3 text-xs text-ok">
-                Sent{outMessage.sent_at ? ` ${outMessage.sent_at}` : ""}
+                Sent{outMessage.sent_at ? ` ${formatTenantDateTime(outMessage.sent_at, timezone)}` : ""}
                 {outMessage.message_id
                   ? `, message ${outMessage.message_id}`
                   : ""}
@@ -768,7 +770,7 @@ export function NegotiationWorkspacePage(): ReactElement {
           <div>
             <p className="text-xs text-ok">
               Closed {negotiation.closed_outcome ?? ""}
-              {negotiation.closed_at ? ` at ${negotiation.closed_at}` : ""}.
+              {negotiation.closed_at ? ` at ${formatTenantDateTime(negotiation.closed_at, timezone)}` : ""}.
             </p>
             <ActionsBar
               specs={specs}

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { formatTenantDay } from "@/lib/tenantTime";
 
 type Contract = components["schemas"]["ContractOut"];
 
@@ -22,19 +23,9 @@ const COLUMNS = [
   "Confidentiality",
 ] as const;
 
-const DATE_FORMAT: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "short",
-  day: "2-digit",
-  timeZone: "UTC",
-};
-
 function dateLabel(value: string | null): string {
-  if (value === null) return "Not set";
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat("en-US", DATE_FORMAT).format(date);
+  // Contract dates are calendar days: never shifted by a timezone.
+  return value === null ? "Not set" : formatTenantDay(value, undefined);
 }
 
 function clauseText(contract: Contract, kind: string): string {

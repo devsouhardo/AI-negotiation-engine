@@ -14,6 +14,12 @@ import { NeedsYou } from "./NeedsYou";
 import { RecentActivity } from "./RecentActivity";
 import { Kpis } from "./Kpis";
 
+// Components read the tenant timezone through a query; these render them bare.
+vi.mock("@/lib/tenantTime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tenantTime")>()),
+  useTenantTimezone: () => "UTC",
+}));
+
 type Approval = components["schemas"]["ApprovalOut"];
 type Negotiation = components["schemas"]["NegotiationOut"];
 type ReviewItem = components["schemas"]["ReviewItemOut"];

@@ -8,7 +8,7 @@ import type { components } from "@/api/types";
 import { authClient } from "@/lib/auth";
 import type { MemberLike } from "@/lib/memberName";
 import { apiClient } from "@/lib/apiClient";
-import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
+import { formatTenantDay, tenantWeekStart, useTenantTimezone } from "@/lib/tenantTime";
 import { Kpis } from "@/components/overview/Kpis";
 import { NeedsYou } from "@/components/overview/NeedsYou";
 import { RecentActivity } from "@/components/overview/RecentActivity";
@@ -89,11 +89,7 @@ function errorTitle(error: unknown, fallback: string): string {
 }
 
 function weekLabel(timezone: string | undefined): string {
-  return formatTenantDate(new Date().toISOString(), timezone, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatTenantDay(tenantWeekStart(new Date(), timezone), timezone);
 }
 
 export function OverviewPage({

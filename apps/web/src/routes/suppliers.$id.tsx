@@ -11,6 +11,7 @@ import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { SupplierScore, usePolicy } from "./suppliers.index";
+import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 type Supplier = components["schemas"]["SupplierOut"];
 type SupplierProfile = components["schemas"]["SupplierProfile"];
@@ -24,8 +25,8 @@ function errorTitle(error: unknown): string {
   return "The supplier profile could not be loaded";
 }
 
-function formatDate(value: string | null): string {
-  return value === null ? NOT_AVAILABLE : value.slice(0, 10);
+function formatDate(value: string | null, timezone: string | undefined): string {
+  return value === null ? NOT_AVAILABLE : formatTenantDay(value, timezone);
 }
 
 function label(value: string): string {
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/suppliers/$id")({
 });
 
 export function SupplierDetailPage(): ReactElement {
+  const timezone = useTenantTimezone();
   const { id } = Route.useParams();
   const role = useRole();
   const queryClient = useQueryClient();
@@ -288,7 +290,7 @@ export function SupplierDetailPage(): ReactElement {
           <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 border-t border-line pt-5 text-xs sm:grid-cols-3">
             <div>
               <dt className="text-mut">Last document</dt>
-              <dd className="mt-1">{formatDate(profile.last_document_at)}</dd>
+              <dd className="mt-1">{formatDate(profile.last_document_at, timezone)}</dd>
             </div>
             <div>
               <dt className="text-mut">Document kind</dt>

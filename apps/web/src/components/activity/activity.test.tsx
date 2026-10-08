@@ -11,6 +11,12 @@ import { Pager } from "./Pager";
 import { RunsTable } from "./RunsTable";
 import { ToolsMatrix, matrixState } from "./ToolsMatrix";
 
+// Components read the tenant timezone through a query; these render them bare.
+vi.mock("@/lib/tenantTime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tenantTime")>()),
+  useTenantTimezone: () => "UTC",
+}));
+
 type Run = components["schemas"]["RunOut"];
 type ToolRule = components["schemas"]["ToolRuleOut"];
 type AuditRow = components["schemas"]["AuditOut"];

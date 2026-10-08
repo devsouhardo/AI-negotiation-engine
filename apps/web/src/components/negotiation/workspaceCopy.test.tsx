@@ -30,6 +30,31 @@ describe("negotiation workspace copy (#644)", () => {
     expect(rows[2]).toHaveTextContent("verified");
   });
 
+  it("formats history dates in the source column instead of raw ISO strings (#616)", () => {
+    render(
+      <FirewallTable
+        timezone="Pacific/Auckland"
+        claims={[
+          {
+            text: "4.86",
+            status: "ok",
+            evidence_id: "e1",
+            source_summary: {
+              quoted_price: "4.86",
+              observed_at: "2026-08-27T00:00:00",
+              received_at: "2026-10-06T11:30:00.400516+00:00",
+            },
+          },
+        ]}
+      />,
+    );
+    const row = screen.getAllByRole("row")[1];
+    expect(row).toHaveTextContent("observed_at: Aug 27, 2026");
+    expect(row).toHaveTextContent("received_at: Oct 7, 2026, 12:30 AM");
+    expect(row).toHaveTextContent("quoted_price: 4.86");
+    expect(row).not.toHaveTextContent("T00:00:00");
+  });
+
   it("renders the parsed counter as labelled fields", () => {
     render(
       <CounterFields

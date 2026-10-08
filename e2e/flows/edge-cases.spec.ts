@@ -461,6 +461,19 @@ test.describe("edge cases", () => {
       // to the same medium/short string, so a page-wide getByText can match more than one.
       await expect(buyer.getByTestId(`approval-row-${approval.id}`).getByText(expected)).toBeVisible();
 
+      // The same preset on /activity runs (#616), which used to slice the UTC string.
+      const runs = await buyerApi.json<{ items: Array<{ id: string; created_at: string }> }>("GET", "/activity/runs");
+      const run = runs.items[0];
+      if (run !== undefined) {
+        const runExpected = new Intl.DateTimeFormat(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: timezone,
+        }).format(new Date(run.created_at));
+        await buyer.goto("/activity");
+        await expect(buyer.getByTestId(`run-row-${run.id}`).getByText(runExpected)).toBeVisible();
+      }
+
       // Restore, matching the setup.spec.ts precedent of leaving shared tenant state clean.
       await adminApi.json("PUT", "/settings", { timezone: before.timezone });
     });

@@ -10,6 +10,7 @@ import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
 import { apiClient } from "@/lib/apiClient";
 import { formatPrice } from "@/lib/format";
+import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 type Item = components["schemas"]["CanonicalItemOut"];
 type ItemPack = components["schemas"]["ItemPackOut"];
@@ -23,10 +24,6 @@ function errorTitle(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "")
     return error.message;
   return "The item detail could not be loaded";
-}
-
-function date(value: string): string {
-  return value.slice(0, 10);
 }
 
 function label(value: string): string {
@@ -71,6 +68,7 @@ type ConfirmVariables = {
 };
 
 export function ItemDetailPage(): ReactElement {
+  const timezone = useTenantTimezone();
   const { id } = Route.useParams();
   const queryClient = useQueryClient();
 
@@ -242,7 +240,7 @@ export function ItemDetailPage(): ReactElement {
                     className="border-b border-line/60 align-top"
                   >
                     <td className="whitespace-nowrap py-3 pr-4">
-                      {date(observation.observed_at)}
+                      {formatTenantDay(observation.observed_at, timezone)}
                     </td>
                     <td className="py-3 pr-4">{observation.supplier.name}</td>
                     <td className="py-3 pr-4">

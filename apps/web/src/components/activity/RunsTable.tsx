@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { formatMoney } from "@/lib/format";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
 type Run = components["schemas"]["RunOut"];
 
@@ -21,6 +22,7 @@ function toolsCalled(run: Run): string {
 /** Agent runs newest first. A blocked run is the system working, not failing: it
  *  is highlighted and carries its reason in the outcome cell. */
 export function RunsTable({ runs, filtered = false }: RunsTableProps): ReactElement {
+  const timezone = useTenantTimezone();
   if (runs.length === 0)
     return (
       <p className="text-xs text-mut">
@@ -52,7 +54,7 @@ export function RunsTable({ runs, filtered = false }: RunsTableProps): ReactElem
                 className={`border-t border-line/60 align-top ${blocked ? "bg-sur" : ""}`}
               >
                 <td className="py-1.5 pr-3 whitespace-nowrap text-mut">
-                  {run.created_at.replace("T", " ").slice(0, 16)}
+                  {formatTenantDateTime(run.created_at, timezone)}
                 </td>
                 <td className="py-1.5 pr-3">{run.kind}</td>
                 <td className="py-1.5 pr-3 font-mono text-dim">
