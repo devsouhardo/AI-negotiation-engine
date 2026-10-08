@@ -148,6 +148,17 @@ async def test_in_pipeline_document_skipped_with_review_item(db: AsyncSession) -
 
 @freeze_time("2026-09-14 12:00:00+00:00")
 @pytest.mark.asyncio
+async def test_sweep_without_a_tenant_runs_every_tenant(db: AsyncSession) -> None:
+    """The cron's tenant-less sweep read the tenant ids, which opened a transaction,
+    and the first tenant's with_tenant then failed to begin its own: production's
+    first-boot sweep died this way after every deploy (2026-10-07, 2026-10-08)."""
+
+    tenant = await _tenant(db, "every-tenant")
+    await _settings(db, tenant)
+
+    await retention_job.retention_sweep(db, {"dry_run": True})
+
+
 async def test_dry_run_writes_nothing(db: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
     now = datetime.now(UTC)
     tenant = await _tenant(db, "dry-run")

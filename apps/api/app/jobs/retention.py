@@ -198,6 +198,9 @@ async def retention_sweep(session: AsyncSession, payload: dict[str, object]) -> 
         return
 
     tenant_ids = await _tenant_ids(session)
+    # That read opened a transaction; each tenant batch below opens its own in
+    # with_tenant, which cannot begin inside it.
+    await session.commit()
     remaining = _BATCH_SIZE
     for tenant_id in tenant_ids:
         if remaining == 0:

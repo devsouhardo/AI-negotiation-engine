@@ -725,3 +725,7 @@ Refs: apps/api/app/migrations/versions/20261007_0660_auth_member_read_grant.py, 
 ## 2026-10-08 · Doppler cleanup for the handover · #ops
 What: unused `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` deleted from `dev` and `prd`; `dev` holds the Nylas Sandbox keys with `NYLAS_ENABLED=false`; `ALERT_EMAIL_TO` and `ALERT_EMAIL_FROM` added to `prd` with `[SWAP AT DELIVERY]` notes. `DIGEST_FROM` stays blank in `dev` so local and CI stacks never send real digests to seeded `.test` addresses. The production alert cron is live and its test fire was delivered.
 Refs: docs/integrations/doppler.md, docs/runbooks/alerts.md, #659, #658.
+
+## 2026-10-08 · The tenant-less retention sweep no longer dies on every deploy · #api #bug
+What: `retention_sweep` read the tenant ids (autobeginning a transaction) and then each tenant's `with_tenant` could not begin its own, so the worker's first-boot sweep after every deploy went dead and nothing past `retention_days` was purged. It commits the read first. Found by the new alert cron's first run (`dead_jobs 8`). The release runbook now rehearses pending migrations as `apron_migrate` against a schema-only copy of production before tagging.
+Refs: apps/api/app/jobs/retention.py, apps/api/tests/api/test_retention.py, docs/runbooks/release.md, #756.
