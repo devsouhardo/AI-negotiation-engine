@@ -63,6 +63,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => routerMocks.navigate,
 }));
 
+import { forgetInvitationAttempts } from "@/lib/invitation";
+
 import { AcceptInvitation } from "./accept-invitation";
 
 function renderWithQuery(ui: React.ReactNode) {
@@ -80,6 +82,7 @@ function renderWithQuery(ui: React.ReactNode) {
 
 describe("AcceptInvitation", () => {
   beforeEach(() => {
+    forgetInvitationAttempts();
     vi.clearAllMocks();
     routerMocks.search.current = {};
   });

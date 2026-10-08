@@ -653,3 +653,7 @@ Refs: issue #590, branch MIMohit/issue-590.
 ## 2026-10-07 · main red after the auth batch · #ci #e2e #tests
 What: Fix denial audit database resolution in make test-api, stub member role in cross-tenant fuzz sweep, fix e2e tests (invite flow, outbox timing, active org locator, price display), and gate owner check only when tenant is not-provisioned.
 Refs: PRs #703, #704-#715.
+
+## 2026-10-08 · main still red after #716 · #ci #e2e #tests
+What: The accept page re-posted accept-invitation on each remount (400s after the first 200), now one shared attempt per invitation; contract workers no longer race creating the auth.member test stub; two-org and journey e2e specs match the tenant gate's /me probe and the display-scale prices.
+Refs: PR #716, CI run 37652651802, [invitation.ts](apps/web/src/lib/invitation.ts) (updated).

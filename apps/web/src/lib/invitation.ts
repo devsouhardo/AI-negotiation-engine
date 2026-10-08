@@ -14,9 +14,28 @@ export function validateInvitationSearch(
     : {};
 }
 
-export async function acceptAndActivate(
-  invitationId: string,
-): Promise<string | null> {
+// The accept page remounts while the session picks up the new organization, and a
+// second accept of the same invitation answers 400. Every caller shares one attempt;
+// a failed one is forgotten so the user can retry.
+const attempts = new Map<string, Promise<string | null>>();
+
+export function acceptAndActivate(invitationId: string): Promise<string | null> {
+  let attempt = attempts.get(invitationId);
+  if (attempt === undefined) {
+    attempt = acceptOnce(invitationId).then((error) => {
+      if (error !== null) attempts.delete(invitationId);
+      return error;
+    });
+    attempts.set(invitationId, attempt);
+  }
+  return attempt;
+}
+
+export function forgetInvitationAttempts(): void {
+  attempts.clear();
+}
+
+async function acceptOnce(invitationId: string): Promise<string | null> {
   try {
     const response = await authClient.organization.acceptInvitation({
       invitationId,

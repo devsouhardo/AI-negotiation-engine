@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 _STUB_STATEMENTS = [
+    # IF NOT EXISTS still races between xdist workers (pg_namespace unique violation);
+    # the lock is held until this transaction commits.
+    "SELECT pg_advisory_xact_lock(hashtext('tests.auth_schema'))",
     "CREATE SCHEMA IF NOT EXISTS auth",
     """CREATE TABLE IF NOT EXISTS auth.member (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -200,7 +200,7 @@ test.describe("full journey", () => {
       // The counter says "0.468 per unit plus tax, DAP Newark": ex tax and delivered, so it lands at
       // 0.468 with no freight added (#588), and (0.520 - 0.468) x 120,000 = 6,240.
       await savings.goto();
-      await expect(savings.row(/Meridian/i)).toContainText("0.468000");
+      await expect(savings.row(/Meridian/i)).toContainText("0.468");
       await expect(savings.row(/Meridian/i)).toContainText("6,240");
       await expect(savings.row(/Meridian/i)).toContainText("Agreed");
     });

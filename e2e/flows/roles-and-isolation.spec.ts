@@ -243,7 +243,7 @@ test.describe("roles and isolation", () => {
     const context = await browser.newContext({ baseURL: env.webUrl });
     try {
       const page = await context.newPage();
-      const watch = watchPage(page);
+      const watch = watchPage(page, [{ status: 403, path: /\/me$/ }]); // the tenant gate probes /me while each new org is unprovisioned
 
       await test.step("sign up with a fresh account", async () => {
         await page.goto("/sign-up");

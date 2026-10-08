@@ -24,6 +24,7 @@ vi.mock("@/lib/auth", () => ({
 
 import {
   acceptAndActivate,
+  forgetInvitationAttempts,
   invitationCallbackURL,
   validateInvitationSearch,
 } from "./invitation";
@@ -51,6 +52,7 @@ describe("validateInvitationSearch", () => {
 
 describe("acceptAndActivate", () => {
   beforeEach(() => {
+    forgetInvitationAttempts();
     vi.clearAllMocks();
   });
 
@@ -92,5 +94,18 @@ describe("acceptAndActivate", () => {
     const err = await acceptAndActivate("inv-1");
 
     expect(err).toBe("Network failure");
+  });
+
+  it("shares one attempt when the accept page remounts mid-accept", async () => {
+    mockedAuthClient.organization.acceptInvitation.mockResolvedValue({
+      data: { invitation: { organizationId: "org-1" } },
+      error: null,
+    });
+    mockedAuthClient.organization.setActive.mockResolvedValue({ data: {}, error: null });
+
+    expect(await Promise.all([acceptAndActivate("inv-1"), acceptAndActivate("inv-1")])).toEqual([null, null]);
+    expect(await acceptAndActivate("inv-1")).toBeNull();
+
+    expect(mockedAuthClient.organization.acceptInvitation).toHaveBeenCalledTimes(1);
   });
 });
