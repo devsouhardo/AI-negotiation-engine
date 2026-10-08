@@ -82,6 +82,16 @@ class ColumnConflict(BaseModel):
     targets: list[str]
 
 
+class MappingTarget(BaseModel):
+    """One column target a template accepts, with its display label."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    label: str
+    required: bool
+
+
 class MappingValidation(BaseModel):
     """The result of checking a mapping against its template and tax rules."""
 
@@ -92,12 +102,14 @@ class MappingValidation(BaseModel):
     unknown_columns: list[str]
     conflicts: list[ColumnConflict]
     warnings: list[str]
+    targets: list[MappingTarget]
 
 
 __all__ = [
     "ColumnConflict",
     "ImportMappingCreate",
     "ImportMappingRead",
+    "MappingTarget",
     "MappingValidateRequest",
     "MappingValidation",
 ]

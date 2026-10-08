@@ -125,3 +125,29 @@ def test_text_targets_may_share_a_column() -> None:
 
     assert validation.ok is True
     assert validation.conflicts == []
+
+
+def test_validation_lists_every_target_with_label_and_requirement() -> None:
+    validation = validate_mapping(Template.PO, {}, None, TaxConvention.INCLUSIVE)
+
+    by_key = {target.key: target for target in validation.targets}
+    assert set(by_key) == {
+        "po_number",
+        "ordered_at",
+        "supplier_name",
+        "description",
+        "quantity",
+        "unit_price",
+        "supplier_sku",
+        "currency",
+        "tax_included",
+        "tax_rate",
+        "site",
+    }
+    assert by_key["po_number"].required is True
+    assert by_key["supplier_sku"].required is False
+    assert by_key["tax_rate"].required is False
+    assert by_key["supplier_sku"].label == "Supplier SKU"
+    assert by_key["tax_rate"].label == "Tax rate"
+    required_flags = [target.required for target in validation.targets]
+    assert required_flags == sorted(required_flags, reverse=True)

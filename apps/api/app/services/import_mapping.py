@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.models.import_mapping import TaxConvention, Template
-from app.schemas.import_mapping import ColumnConflict, MappingValidation
+from app.schemas.import_mapping import ColumnConflict, MappingTarget, MappingValidation
 
 _INCLUSIVE_WARNING = (
     "inclusive prices need tax_rate to compute ex-tax; rows will normalize as unresolved"
@@ -76,6 +76,38 @@ TARGETS: dict[Template, TargetSpec] = {
         optional=frozenset({"supplier_sku", "pack_name", "units_per_pack", "base_unit"}),
     ),
 }
+
+
+TARGET_LABELS: dict[str, str] = {
+    "po_number": "PO number",
+    "invoice_number": "Invoice number",
+    "ordered_at": "Order date",
+    "issued_at": "Issue date",
+    "paid_at": "Paid date",
+    "supplier_name": "Supplier name",
+    "supplier_sku": "Supplier SKU",
+    "description": "Description",
+    "quantity": "Quantity",
+    "unit_price": "Unit price",
+    "currency": "Currency",
+    "tax_included": "Tax included",
+    "tax_rate": "Tax rate",
+    "site": "Site",
+    "pack_name": "Pack name",
+    "units_per_pack": "Units per pack",
+    "base_unit": "Base unit",
+}
+
+
+def template_targets(template: Template) -> list[MappingTarget]:
+    """Every target of a template, required first, each group sorted by key."""
+
+    spec = TARGETS[template]
+    return [
+        MappingTarget(key=key, label=TARGET_LABELS.get(key, key), required=required)
+        for required, keys in ((True, spec.required), (False, spec.optional))
+        for key in sorted(keys)
+    ]
 
 
 def validate_mapping(  # noqa: PLR0913 -- each parameter is a distinct rule input the issue names
@@ -147,7 +179,15 @@ def validate_mapping(  # noqa: PLR0913 -- each parameter is a distinct rule inpu
         unknown_columns=unknown_columns,
         conflicts=conflicts,
         warnings=warnings,
+        targets=template_targets(template),
     )
 
 
-__all__ = ["TARGETS", "VALUE_TARGETS", "TargetSpec", "validate_mapping"]
+__all__ = [
+    "TARGETS",
+    "TARGET_LABELS",
+    "VALUE_TARGETS",
+    "TargetSpec",
+    "template_targets",
+    "validate_mapping",
+]

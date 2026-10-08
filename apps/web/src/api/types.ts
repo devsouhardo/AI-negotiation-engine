@@ -4709,6 +4709,18 @@ export interface components {
      */
     MailboxProvider: "google" | "microsoft" | "imap";
     /**
+     * MappingTarget
+     * @description One column target a template accepts, with its display label.
+     */
+    MappingTarget: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Required */
+      required: boolean;
+    };
+    /**
      * MappingValidateRequest
      * @description The candidate mapping checked by ``POST /import-mappings/validate``.
      */
@@ -4735,6 +4747,8 @@ export interface components {
       missing_required: string[];
       /** Ok */
       ok: boolean;
+      /** Targets */
+      targets: components["schemas"]["MappingTarget"][];
       /** Unknown Columns */
       unknown_columns: string[];
       /** Warnings */

@@ -180,13 +180,35 @@ export function MappingScreen({
       ]),
     [templateRequiredTargets, validation?.missing_required],
   );
-  const targets = useMemo(
+  const apiTargets = validation?.targets;
+  const optionalTargets = useMemo(
     () =>
-      Array.from(new Set([...requiredTargets, ...Object.keys(columnMap)])).sort(
-        (left, right) => left.localeCompare(right),
-      ),
-    [columnMap, requiredTargets],
+      (apiTargets ?? [])
+        .filter((target) => !target.required && !requiredTargets.has(target.key))
+        .map((target) => target.key),
+    [apiTargets, requiredTargets],
   );
+  const targetLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        (apiTargets ?? []).map((target) => [target.key, target.label]),
+      ),
+    [apiTargets],
+  );
+  const targets = useMemo(() => {
+    const optional = new Set(optionalTargets);
+    return Array.from(
+      new Set([
+        ...(apiTargets ?? [])
+          .filter((target) => target.required)
+          .map((target) => target.key),
+        ...requiredTargets,
+        ...Object.keys(columnMap),
+      ]),
+    )
+      .filter((target) => !optional.has(target))
+      .sort((left, right) => left.localeCompare(right));
+  }, [apiTargets, columnMap, optionalTargets, requiredTargets]);
   const missingRequired = validation?.missing_required ?? [];
   const unknownColumns = validation?.unknown_columns ?? [];
   const conflicts = useMemo(
@@ -421,6 +443,8 @@ export function MappingScreen({
             <ColumnMapper
               columns={columns}
               targets={targets}
+              optionalTargets={optionalTargets}
+              labels={targetLabels}
               requiredTargets={requiredTargets}
               columnMap={columnMap}
               suggested={suggested}
