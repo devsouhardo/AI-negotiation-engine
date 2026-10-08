@@ -693,3 +693,7 @@ Refs: docs/runbooks/handover.md, apps/api/scripts/check_integrations.py, apps/ap
 ## 2026-10-08 · Activity and audit filters debounce, validate and page · #web #api #bug
 What: Text filters on `/activity` commit once typing pauses and replace the history entry; the audit entity id applies only as a whole UUID (inline hint otherwise, never a 422); both tables page through the API's `limit`/`offset` with the total shown; the runs kind filter is a prefix match; a filtered empty runs table reads "No runs match these filters." A run detail screen stays out of scope: the tables carry no link-shaped affordances.
 Refs: apps/web/src/routes/activity.tsx, apps/web/src/components/activity/{DebouncedInput,Pager,AuditTable,RunsTable}.tsx, apps/api/app/routers/activity.py, #615.
+
+## 2026-10-08 · jabir02-runner loop created + first run · #ops
+What: new loop drains issues assigned to jabir02 two at a time via Orca workers; first run merged all 14 (PRs #721-#734) with CI cancelled by user instruction.
+Refs: loops/jabir02-runner/README.md (new).
