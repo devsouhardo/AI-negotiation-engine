@@ -171,6 +171,7 @@ export function NegotiationWorkspacePage(): ReactElement {
     void queryClient.invalidateQueries({ queryKey: ["negotiation", id] });
     void queryClient.invalidateQueries({ queryKey: ["negotiations"] });
     void queryClient.invalidateQueries({ queryKey: ["review"] });
+    void queryClient.invalidateQueries({ queryKey: ["activity-audit", "negotiation", id] });
   }
 
   const classifyMutation = useMutation({
@@ -784,10 +785,7 @@ export function NegotiationWorkspacePage(): ReactElement {
           Audit log
         </h3>
         <div className="mt-2">
-          <AuditList
-            messages={negotiation.messages}
-            approvals={negotiation.approvals}
-          />
+          <AuditList negotiationId={negotiation.id} />
         </div>
       </div>
     </section>

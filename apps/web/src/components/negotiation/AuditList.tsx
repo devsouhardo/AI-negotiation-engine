@@ -1,61 +1,51 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { apiClient } from "@/lib/apiClient";
 
-type NegotiationMessage = components["schemas"]["NegotiationMessageOut"];
-type Approval = components["schemas"]["ApprovalOut"];
+type AuditRow = components["schemas"]["AuditOut"];
 
-type Entry = { at: string; text: string };
-
-function messageEntries(message: NegotiationMessage): Entry[] {
-  const entries: Entry[] = [];
-  const createdLabel = message.direction === "out" ? "Draft" : "Reply";
-  entries.push({
-    at: message.sent_at ?? "",
-    text: `Round ${String(message.round)}: ${createdLabel.toLowerCase()} ${message.status}`,
-  });
-  if (message.sent_at !== null) {
-    entries.push({ at: message.sent_at, text: `Round ${String(message.round)}: sent` });
-  }
-  return entries;
+function stateName(value: unknown): string {
+  return typeof value === "string" ? value.replaceAll("_", " ") : "unknown";
 }
 
-function approvalEntries(approval: Approval): Entry[] {
-  const entries: Entry[] = [
-    {
-      at: approval.created_at,
-      text: `Approval requested (${approval.risk_tier} risk)`,
+function label(row: AuditRow): string {
+  if (row.action === "negotiation.create") return "Negotiation created";
+  if (row.action === "negotiation.transition") {
+    return `State ${stateName(row.before?.["state"])} to ${stateName(row.after?.["state"])}`;
+  }
+  return row.action.replaceAll(".", " ").replaceAll("_", " ");
+}
+
+/** The negotiation's own audit trail from `GET /activity/audit`, oldest first. */
+export function AuditList({ negotiationId }: { negotiationId: string }): ReactElement {
+  const query = useQuery({
+    queryKey: ["activity-audit", "negotiation", negotiationId],
+    queryFn: async () => {
+      const { data } = await apiClient.GET("/activity/audit", {
+        params: { query: { entity_type: "negotiation", entity_id: negotiationId } },
+      });
+      if (data === undefined) throw new Error("The API returned no audit rows");
+      return data;
     },
-  ];
-  if (approval.decided_at !== null) {
-    entries.push({
-      at: approval.decided_at,
-      text: `Approval ${approval.status}${approval.reason ? `: ${approval.reason}` : ""}`,
-    });
+  });
+
+  if (query.isError) {
+    return (
+      <p role="alert" className="text-xs text-bad">
+        The audit log could not be loaded.
+      </p>
+    );
   }
-  return entries;
-}
+  if (query.isPending) {
+    return <p className="text-xs text-mut">Loading audit rows</p>;
+  }
 
-/**
- * A chronological feed built from the negotiation's own messages and
- * approvals -- the same rows the workspace already shows elsewhere, just
- * ordered as a log. `GET /activity/audit` (issue #272) will let this show
- * the full agent-run action trail once that endpoint ships; until then this
- * never calls a route the API does not yet serve.
- */
-export function AuditList({
-  messages,
-  approvals,
-}: {
-  messages: ReadonlyArray<NegotiationMessage>;
-  approvals: ReadonlyArray<Approval>;
-}): ReactElement {
-  const entries = [
-    ...messages.flatMap(messageEntries),
-    ...approvals.flatMap(approvalEntries),
-  ].sort((left, right) => left.at.localeCompare(right.at));
-
-  if (entries.length === 0) {
+  const rows = [...query.data.items].sort((left, right) =>
+    left.created_at.localeCompare(right.created_at),
+  );
+  if (rows.length === 0) {
     return (
       <p data-testid="audit-log" className="text-xs text-dim">
         No actions yet.
@@ -65,12 +55,10 @@ export function AuditList({
 
   return (
     <ul data-testid="audit-log" className="grid gap-1 text-xs">
-      {entries.map((entry, index) => (
-        <li key={index} className="border-b border-line/60 py-1 text-mut">
-          {entry.at === "" ? null : (
-            <span className="mr-2 text-dim">{entry.at.slice(0, 19).replace("T", " ")}</span>
-          )}
-          {entry.text}
+      {rows.map((row) => (
+        <li key={row.id} className="border-b border-line/60 py-1 text-mut">
+          <span className="mr-2 text-dim">{row.created_at.slice(0, 19).replace("T", " ")}</span>
+          {label(row)}
         </li>
       ))}
     </ul>
