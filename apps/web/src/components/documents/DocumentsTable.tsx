@@ -22,6 +22,48 @@ type DocumentPage = components["schemas"]["DocumentPage"];
 type ImportRun = components["schemas"]["ImportRunRead"];
 type Supplier = components["schemas"]["SupplierOut"];
 
+const IN_FLIGHT_STATUSES: ReadonlySet<string> = new Set([
+  "received",
+  "parsed",
+  "classified",
+]);
+const RUNNING_STAGE_STATUSES: ReadonlySet<string> = new Set([
+  "running",
+  "queued",
+  "pending",
+]);
+export const DOCUMENTS_POLL_MS = 3000;
+// Idle background refetch so new inbound emails appear without a reload (#602).
+export const DOCUMENTS_IDLE_POLL_MS = 30_000;
+
+function hasRunningStage(meta: Readonly<Record<string, unknown>>): boolean {
+  const pipeline = meta.pipeline;
+  if (typeof pipeline !== "object" || pipeline === null) return false;
+  const entries: unknown[] = Array.isArray(pipeline)
+    ? pipeline
+    : Object.values(pipeline);
+  return entries.some((entry) => {
+    const status =
+      typeof entry === "string"
+        ? entry
+        : typeof entry === "object" && entry !== null && "status" in entry
+          ? entry.status
+          : undefined;
+    return typeof status === "string" && RUNNING_STAGE_STATUSES.has(status);
+  });
+}
+
+/** Poll the list while any visible row is still moving through the pipeline (#602). */
+export function documentsRefetchInterval(
+  documents: readonly Document[],
+): number {
+  const inFlight = documents.some(
+    (document) =>
+      IN_FLIGHT_STATUSES.has(document.status) || hasRunningStage(document.meta),
+  );
+  return inFlight ? DOCUMENTS_POLL_MS : DOCUMENTS_IDLE_POLL_MS;
+}
+
 export type DocumentsSearch = {
   kind?: DocumentKind;
   status?: DocumentStatus;
@@ -159,6 +201,11 @@ export function DocumentsTable({
       const nextOffset = lastPage.offset + lastPage.items.length;
       return nextOffset < lastPage.total ? nextOffset : undefined;
     },
+    refetchInterval: (query) =>
+      documentsRefetchInterval(
+        query.state.data?.pages.flatMap((page) => page.items) ?? [],
+      ),
+    refetchOnWindowFocus: true,
   });
 
   const importsQuery = useQuery({

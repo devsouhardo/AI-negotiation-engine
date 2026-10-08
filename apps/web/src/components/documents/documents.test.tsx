@@ -186,4 +186,75 @@ describe("documents screen", () => {
     ).toBeInTheDocument();
     expect(within(table).queryByText("Po")).toBeNull();
   });
+  it("documents list polls while a row is in flight and slows to 30 s once rows are terminal", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let current: Document = documentFixture({ status: "received" });
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/documents") {
+        return Promise.resolve({
+          data: { items: [current], total: 1, limit: 50, offset: 0 },
+        });
+      }
+      if (path === "/imports") return Promise.resolve({ data: [] });
+      if (path === "/suppliers") {
+        return Promise.resolve({
+          data: { items: [], total: 0, limit: 200, offset: 0 },
+        });
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    const listCalls = (): number =>
+      mocks.GET.mock.calls.filter(([path]) => path === "/documents").length;
+
+    renderWithQuery(<DocumentsTable search={{}} />);
+    await screen.findByRole("table");
+    expect(listCalls()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(3100);
+    await waitFor(() => {
+      expect(listCalls()).toBe(2);
+    });
+
+    current = documentFixture({ status: "extracted" });
+    await vi.advanceTimersByTimeAsync(3100);
+    await waitFor(() => {
+      expect(listCalls()).toBe(3);
+    });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listCalls()).toBe(3);
+
+    await vi.advanceTimersByTimeAsync(20_100);
+    await waitFor(() => {
+      expect(listCalls()).toBe(4);
+    });
+  });
+
+  it("documents refetch interval follows row and stage state", async () => {
+    const { documentsRefetchInterval } = await import("./DocumentsTable");
+    expect(documentsRefetchInterval([])).toBe(30_000);
+    expect(
+      documentsRefetchInterval([documentFixture({ status: "received" })]),
+    ).toBe(3000);
+    expect(
+      documentsRefetchInterval([documentFixture({ status: "parsed" })]),
+    ).toBe(3000);
+    expect(
+      documentsRefetchInterval([documentFixture({ status: "classified" })]),
+    ).toBe(3000);
+    expect(
+      documentsRefetchInterval([documentFixture({ status: "extracted" })]),
+    ).toBe(30_000);
+    expect(
+      documentsRefetchInterval([documentFixture({ status: "quarantined" })]),
+    ).toBe(30_000);
+    expect(
+      documentsRefetchInterval([
+        documentFixture({
+          status: "review",
+          meta: { pipeline: { extract: { status: "running" } } },
+        }),
+      ]),
+    ).toBe(3000);
+  });
 });
