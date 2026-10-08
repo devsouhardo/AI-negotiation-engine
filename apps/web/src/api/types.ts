@@ -5162,6 +5162,8 @@ export interface components {
        * @enum {string}
        */
       action: "notice_sent";
+      /** Sent On */
+      sent_on?: string | null;
     };
     /**
      * OAuthCallback

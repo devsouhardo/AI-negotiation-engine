@@ -1,6 +1,7 @@
 """Review queue routing, typed resolution, and tenant isolation tests."""
 
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -8,10 +9,12 @@ import httpx
 import pytest
 from app.db.tenant import with_tenant
 from app.models.audit import AuditLog
+from app.models.contract import Contract
 from app.models.document import Document
 from app.models.item import CanonicalItem, ItemPack
 from app.models.job import Job
 from app.models.review import ReviewItem
+from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.services.review import route_to_review
 from sqlalchemy import select
@@ -130,6 +133,53 @@ async def test_admin_audience_items_are_hidden_from_buyers(
     assert await reasons("buyer") == {"for everyone"}
     buyer = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
     assert (await client.get(f"/review/{admin_only.id}", headers=buyer)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_contract_alert_summary_and_notice_sent_with_date(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "contract")
+    supplier = Supplier.new(
+        tenant_id=tenant.id, name="Apex Packaging", normalized_name="apex packaging"
+    )
+    async with with_tenant(db, tenant.id):
+        db.add(supplier)
+        await db.flush()
+        contract = Contract.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            effective_at=date(2025, 11, 5),
+            expires_at=date(2026, 11, 5),
+            reference="CON-11",
+        )
+        db.add(contract)
+        await db.flush()
+        renewal = await route_to_review(
+            db,
+            kind="contract_renewal",
+            subject_type="contract",
+            subject_id=contract.id,
+            reason="notice deadline missed",
+            audience="admin",
+        )
+    await db.commit()
+    admin = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    listed = await client.get("/review", params={"kind": "contract_renewal"}, headers=admin)
+    assert listed.status_code == 200
+    assert listed.json()[0]["subject_summary"] == "CON-11 · Apex Packaging"
+
+    resolved = await client.post(
+        f"/review/{renewal.id}/resolve",
+        json={"action": "notice_sent", "sent_on": "2026-10-01"},
+        headers=admin,
+    )
+    assert resolved.status_code == 200
+    assert resolved.json()["status"] == "resolved"
+    assert resolved.json()["resolution"] == {"action": "notice_sent", "sent_on": "2026-10-01"}
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,6 @@
 """Typed review-queue request and response schemas."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -82,6 +82,7 @@ class NoticeSentAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["notice_sent"]
+    sent_on: date | None = None
 
 
 class RemoveClaimAction(BaseModel):

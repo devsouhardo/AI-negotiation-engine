@@ -158,4 +158,29 @@ test.describe("review-queue", () => {
     await expect(buyer.getByRole("heading", { name: "Review queue" })).toBeVisible();
     await expect(buyer.getByText(missed)).toHaveCount(0);
   });
+
+  test("the admin acknowledges a renewal alert", async ({ admin, adminApi }) => {
+    const queued = await adminApi.raw("POST", "/testing/contract-alerts");
+    if (queued.status !== 204) throw new Error(`POST /testing/contract-alerts -> ${queued.status}: ${await queued.text()}`);
+    await adminApi.runJobs();
+    const open = await adminApi.json<ReviewItem[]>("GET", "/review?status=open&kind=contract_renewal");
+    const renewal = open.find((candidate) => /notice deadline .* missed/i.test(candidate.reason));
+    if (renewal === undefined) throw new Error("No open contract_renewal review item after the contract alerts job");
+    expect(renewal.subject_summary).toMatch(/CON-11 · /);
+
+    const review = new ReviewPage(admin);
+    await review.goto();
+    const row = review.row(/notice deadline .* missed/i);
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("CON-11");
+    await expect(row.getByRole("button", { name: "Notice sent" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Remove claim" })).toHaveCount(0);
+    await resolveFrom(admin, renewal.id, () => row.getByRole("button", { name: "Acknowledge" }).click());
+    await expect(row).toBeHidden();
+
+    const resolved = await adminApi.json<ReviewItem>("GET", `/review/${renewal.id}`);
+    expect(resolved.status).toBe("resolved");
+    expect(resolved.resolution).toEqual({ action: "acknowledge" });
+    expect(resolved.resolved_by).not.toBeNull();
+  });
 });

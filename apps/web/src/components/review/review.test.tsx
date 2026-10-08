@@ -104,10 +104,12 @@ describe("review queue", () => {
     expect(await screen.findByLabelText("Units per pack")).toBeInTheDocument();
     expect(screen.getByLabelText("Tax included")).toBeInTheDocument();
     expect(screen.getByLabelText("Supplier")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Acknowledge" }),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Remove claim" }),
-    ).toHaveLength(4);
+    ).toHaveLength(3);
   });
 
   it("emits the exact typed payload shape for each supported action", async () => {
@@ -168,6 +170,57 @@ describe("review queue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove claim" }));
     expect(onResolve).toHaveBeenCalledWith({ action: "discard" });
     otherView.unmount();
+  });
+
+  it("a contract renewal item renders Acknowledge and Notice sent", () => {
+    const onResolve = vi.fn();
+    const renewal = {
+      ...item("contract_renewal"),
+      subject_type: "contract",
+      audience: "admin" as const,
+    };
+    const renewalView = renderWithQuery(
+      <ResolveAction
+        item={renewal}
+        onResolve={onResolve}
+        sourceHref="/contracts/1"
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove claim" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
+    expect(onResolve).toHaveBeenCalledWith({ action: "acknowledge" });
+
+    const noticeSent = screen.getByRole("button", { name: "Notice sent" });
+    expect(noticeSent).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Notice sent on"), {
+      target: { value: "2026-10-01" },
+    });
+    fireEvent.click(noticeSent);
+    expect(onResolve).toHaveBeenCalledWith({
+      action: "notice_sent",
+      sent_on: "2026-10-01",
+    });
+    renewalView.unmount();
+
+    const expiry = { ...renewal, kind: "contract_expiry" as const };
+    renderWithQuery(
+      <ResolveAction
+        item={expiry}
+        onResolve={onResolve}
+        sourceHref="/contracts/1"
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Acknowledge" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Notice sent" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove claim" }),
+    ).not.toBeInTheDocument();
   });
 
   it("confirm pack posts units_per_pack and the item id", async () => {

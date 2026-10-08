@@ -10,6 +10,8 @@ export type ResolvePayload =
   | components["schemas"]["ConfirmPackAction"]
   | components["schemas"]["ConfirmTaxAction"]
   | components["schemas"]["AttributeSupplierAction"]
+  | components["schemas"]["AcknowledgeAction"]
+  | components["schemas"]["NoticeSentAction"]
   | components["schemas"]["DiscardAction"];
 
 export type ResolveActionProps = {
@@ -32,6 +34,9 @@ export function ResolveAction({
     "",
   );
   const [supplierId, setSupplierId] = useState("");
+  const [noticeSentOn, setNoticeSentOn] = useState("");
+  const isContractAlert =
+    item.kind === "contract_renewal" || item.kind === "contract_expiry";
   const suppliers = useQuery({
     queryKey: ["suppliers", "review-action"],
     enabled: item.kind === "sender_mismatch",
@@ -174,6 +179,56 @@ export function ResolveAction({
       );
     }
 
+    if (isContractAlert) {
+      return (
+        <div className="flex flex-wrap items-end gap-2">
+          <button
+            type="button"
+            className="border border-fg px-2 py-1 text-xs hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={disabled}
+            onClick={() => {
+              onResolve({ action: "acknowledge" });
+            }}
+          >
+            Acknowledge
+          </button>
+          {item.kind === "contract_renewal" ? (
+            <>
+              <label className="grid gap-1 text-[11px] text-mut">
+                Notice sent on
+                <input
+                  aria-label="Notice sent on"
+                  className="border border-line bg-bg px-2 py-1 text-xs text-fg"
+                  type="date"
+                  value={noticeSentOn}
+                  onChange={(event) => {
+                    setNoticeSentOn(event.target.value);
+                  }}
+                  disabled={disabled}
+                />
+              </label>
+              <button
+                type="button"
+                className="border border-fg px-2 py-1 text-xs hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={disabled || noticeSentOn === ""}
+                onClick={() => {
+                  onResolve({ action: "notice_sent", sent_on: noticeSentOn });
+                }}
+              >
+                Notice sent
+              </button>
+            </>
+          ) : null}
+          <a
+            className="border border-line px-2 py-1 text-xs underline"
+            href={sourceHref}
+          >
+            Open
+          </a>
+        </div>
+      );
+    }
+
     return (
       <a
         className="border border-line px-2 py-1 text-xs underline"
@@ -187,14 +242,16 @@ export function ResolveAction({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {renderPrimaryAction()}
-      <button
-        type="button"
-        className="px-2 py-1 text-xs text-mut underline hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
-        onClick={discard}
-        disabled={disabled}
-      >
-        Remove claim
-      </button>
+      {isContractAlert ? null : (
+        <button
+          type="button"
+          className="px-2 py-1 text-xs text-mut underline hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={discard}
+          disabled={disabled}
+        >
+          Remove claim
+        </button>
+      )}
     </div>
   );
 }

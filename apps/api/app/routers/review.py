@@ -14,10 +14,12 @@ from app.auth.principal import Principal, current_principal
 from app.db.guard import current_tenant_id
 from app.db.tenant import tenant_session
 from app.errors import NotFound
+from app.models.contract import Contract
 from app.models.document import Document, DocumentKind
 from app.models.item import CanonicalItem, ItemPack
 from app.models.quote import QuoteLine
 from app.models.review import ReviewAudience, ReviewItem, ReviewKind, ReviewStatus
+from app.models.supplier import Supplier
 from app.models.tenant import Role
 from app.rules.names import REPLY_PREFIX
 from app.schemas.review import DiscardAction, ResolveAction, ReviewItemOut
@@ -92,7 +94,19 @@ def _subject_summary() -> ColumnElement[str | None]:
         .limit(1)
         .scalar_subquery()
     )
+    contract_label = (
+        select(func.concat_ws(" · ", Contract.reference, Supplier.name))
+        .join(Supplier, Supplier.id == Contract.supplier_id)
+        .where(
+            Contract.id == ReviewItem.subject_id,
+            Contract.tenant_id == ReviewItem.tenant_id,
+            Supplier.tenant_id == ReviewItem.tenant_id,
+        )
+        .limit(1)
+        .scalar_subquery()
+    )
     return case(
+        (ReviewItem.subject_type == "contract", contract_label),
         (ReviewItem.subject_type == "document", document_filename),
         (ReviewItem.subject_type == "quote_line", quote_line_description),
         (ReviewItem.subject_type.in_(("item", "canonical_item")), item_name),
