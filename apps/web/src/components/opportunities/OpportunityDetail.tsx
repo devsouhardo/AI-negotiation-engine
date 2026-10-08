@@ -17,12 +17,14 @@ const NOTES: Record<Opportunity["confidence"], string> = {
 
 export function OpportunityDetail({
   opportunity,
+  negotiationId = null,
   onDismiss,
   onStartNegotiation,
   dismissPending = false,
   startPending = false,
 }: {
   opportunity: Opportunity;
+  negotiationId?: string | null;
   onDismiss: (reason: string) => void;
   onStartNegotiation: () => void;
   dismissPending?: boolean;
@@ -84,7 +86,11 @@ export function OpportunityDetail({
         ) : opportunity.confidence === "verified" ? (
           <a
             className="border border-ok px-3 py-1 text-ok hover:border-fg"
-            href={`/negotiations?opportunityId=${opportunity.id}`}
+            href={
+              negotiationId === null
+                ? `/negotiations?opportunityId=${opportunity.id}`
+                : `/negotiations/${negotiationId}`
+            }
           >
             Open negotiation
           </a>

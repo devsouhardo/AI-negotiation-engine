@@ -9,9 +9,20 @@ import { apiClient } from "@/lib/apiClient";
 
 type Negotiation = components["schemas"]["NegotiationOut"];
 
+type NegotiationsSearch = { opportunityId?: string };
+
 export const Route = createFileRoute("/negotiations/")({
-  component: NegotiationsPage,
+  validateSearch: (search: Record<string, unknown>): NegotiationsSearch =>
+    typeof search.opportunityId === "string" && search.opportunityId !== ""
+      ? { opportunityId: search.opportunityId }
+      : {},
+  component: NegotiationsRoute,
 });
+
+function NegotiationsRoute(): ReactElement {
+  const { opportunityId } = Route.useSearch();
+  return <NegotiationsPage opportunityId={opportunityId} />;
+}
 
 function errorTitle(error: unknown): string {
   if (isApiError(error)) return error.title;
@@ -38,7 +49,11 @@ function riskClass(risk: string | null): string {
   return "border-line text-dim";
 }
 
-export function NegotiationsPage(): ReactElement {
+export function NegotiationsPage({
+  opportunityId,
+}: {
+  opportunityId?: string | undefined;
+} = {}): ReactElement {
   const listQuery = useQuery({
     queryKey: ["negotiations"],
     queryFn: async (): Promise<Negotiation[]> => {
@@ -51,7 +66,11 @@ export function NegotiationsPage(): ReactElement {
     document.title = "Negotiations · APRON";
   }, []);
 
-  const negotiations = listQuery.data ?? [];
+  const negotiations = (listQuery.data ?? []).filter(
+    (negotiation) =>
+      opportunityId === undefined ||
+      negotiation.opportunity_id === opportunityId,
+  );
 
   return (
     <section aria-labelledby="negotiations-heading" className="max-w-[1500px]">

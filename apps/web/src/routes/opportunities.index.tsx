@@ -11,6 +11,7 @@ import { apiClient } from "@/lib/apiClient";
 
 type Opportunity = components["schemas"]["OpportunityOut"];
 type OpportunityDetailOut = components["schemas"]["OpportunityDetailOut"];
+type Negotiation = components["schemas"]["NegotiationOut"];
 type Confidence = components["schemas"]["OpportunityConfidence"];
 type Kind = components["schemas"]["OpportunityKind"];
 type Status = components["schemas"]["OpportunityStatus"];
@@ -76,6 +77,18 @@ export function OpportunitiesPage(): ReactElement {
       return data;
     },
   });
+  const negotiationsQuery = useQuery({
+    queryKey: ["negotiations"],
+    enabled: detailQuery.data !== undefined,
+    queryFn: async (): Promise<Negotiation[]> => {
+      const { data } = await apiClient.GET("/negotiations");
+      return data?.items ?? [];
+    },
+  });
+  const negotiationId =
+    negotiationsQuery.data?.find(
+      (negotiation) => negotiation.opportunity_id === id,
+    )?.id ?? null;
   const dismissMutation = useMutation({
     mutationFn: async (reason: string): Promise<Opportunity> => {
       if (id === undefined) throw new Error("Choose an opportunity");
@@ -223,6 +236,7 @@ export function OpportunitiesPage(): ReactElement {
             {detailQuery.data ? (
               <OpportunityDetail
                 opportunity={detailQuery.data}
+                negotiationId={negotiationId}
                 dismissPending={dismissMutation.isPending}
                 startPending={startMutation.isPending}
                 onDismiss={(reason) => {

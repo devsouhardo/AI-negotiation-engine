@@ -223,4 +223,33 @@ describe("opportunities", () => {
     fireEvent.click(confirm);
     expect(dismiss).toHaveBeenCalledWith("Finance declined");
   });
+
+  it("Open negotiation targets the negotiation's own route", () => {
+    const negotiationId = "88888888-8888-7888-8888-888888888888";
+    const { rerender } = render(
+      <OpportunityDetail
+        opportunity={detail("verified", { status: "negotiating" })}
+        negotiationId={negotiationId}
+        onDismiss={vi.fn()}
+        onStartNegotiation={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("link", { name: "Open negotiation" }),
+    ).toHaveAttribute("href", `/negotiations/${negotiationId}`);
+
+    rerender(
+      <OpportunityDetail
+        opportunity={detail("verified", { status: "negotiating" })}
+        onDismiss={vi.fn()}
+        onStartNegotiation={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("link", { name: "Open negotiation" }),
+    ).toHaveAttribute(
+      "href",
+      "/negotiations?opportunityId=11111111-1111-7111-8111-111111111111",
+    );
+  });
 });
