@@ -701,3 +701,7 @@ Refs: loops/jabir02-runner/README.md (new).
 ## 2026-10-08 · nasifsafwan-runner loop created + first run · #ops
 What: new loop drains issues assigned to nasifsafwan two at a time via opus low-effort subagents with locally serialized tests; first run merged all 15 (PRs #736-#750) with CI cancelled by user instruction; e2e unproven.
 Refs: loops/nasifsafwan-runner/README.md (new).
+
+## 2026-10-08 · Offboarding removes the people, not just the tenant · #api #security #bug
+What: `tenant_delete` now erases each `app_user` whose only membership was the deleted tenant, through a SECURITY DEFINER `erase_orphaned_app_users()` that sees memberships past RLS, runs only once the tenant row is gone, and keeps anyone another tenant still references. The auth service's organization delete removes the `user`, `session` and `account` rows of members with no other organization (`organizationHooks`). The offboarding runbook's step 6 says so.
+Refs: apps/api/app/migrations/versions/20261008_0581_erase_orphaned_app_users.py, apps/api/app/jobs/tenant_delete.py, apps/auth/src/offboard.ts, docs/runbooks/offboard-tenant.md, #581.

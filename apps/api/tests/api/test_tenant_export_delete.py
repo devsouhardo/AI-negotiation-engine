@@ -26,7 +26,7 @@ from app.models.import_mapping import ImportMapping
 from app.models.import_run import ImportRun
 from app.models.price_observation import PriceObservation
 from app.models.site import Site
-from app.models.tenant import Tenant
+from app.models.tenant import AppUser, Membership, Tenant
 from app.models.tenant_export import TenantDeletionLog, TenantExport
 from app.services import import_tabular
 from fastapi import FastAPI
@@ -306,6 +306,67 @@ async def test_other_tenant_unaffected_by_delete(db: AsyncSession, storage: Fake
     await tenant_delete(db, {"tenant_id": str(first.id)})
     async with with_tenant(db, second.id):
         assert await db.scalar(select(Site).where(Site.tenant_id == second.id)) is not None
+    del storage
+
+
+async def _member(db: AsyncSession, label: str, *tenants: Tenant) -> AppUser:
+    """One person with a buyer membership in each of ``tenants``."""
+
+    suffix = uuid4().hex[:8]
+    user = AppUser(
+        id=uuid4(),
+        auth_user_id=f"offboard-{label}-{suffix}",
+        email=f"{label}-{suffix}@example.test",
+    )
+    db.add(user)
+    await db.flush()
+    await db.commit()
+    for tenant in tenants:
+        async with with_tenant(db, tenant.id):
+            db.add(Membership(id=uuid4(), tenant_id=tenant.id, user_id=user.id, role="buyer"))
+            await db.flush()
+    return user
+
+
+async def _user_exists(db: AsyncSession, user: AppUser) -> bool:
+    return await db.scalar(select(func.count()).where(AppUser.id == user.id)) == 1
+
+
+async def test_delete_removes_users_with_no_other_membership(
+    db: AsyncSession, storage: FakeStorage
+) -> None:
+    """The DPA promises deletion of people too, not just the tenant's rows (#581)."""
+
+    tenant = await _tenant(db, "people")
+    user = await _member(db, "only-here", tenant)
+    await _completed_export(db, tenant)
+
+    await tenant_delete(db, {"tenant_id": str(tenant.id)})
+
+    assert not await _user_exists(db, user)
+    log = await db.scalar(
+        select(TenantDeletionLog).where(TenantDeletionLog.tenant_slug == tenant.slug)
+    )
+    assert log is not None
+    assert log.row_counts["app_user"] == 1
+    del storage
+
+
+async def test_delete_keeps_user_with_membership_in_another_tenant(
+    db: AsyncSession, storage: FakeStorage
+) -> None:
+    """Under RLS the job sees only its own tenant's memberships; the person stays (#581)."""
+
+    leaving = await _tenant(db, "leaving")
+    staying = await _tenant(db, "staying")
+    user = await _member(db, "both", leaving, staying)
+    await _completed_export(db, leaving)
+
+    await tenant_delete(db, {"tenant_id": str(leaving.id)})
+
+    async with with_tenant(db, staying.id):
+        assert await db.scalar(select(Membership).where(Membership.user_id == user.id))
+    assert await _user_exists(db, user)
     del storage
 
 
