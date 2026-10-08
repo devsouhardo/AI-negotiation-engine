@@ -413,7 +413,7 @@ test.describe("edge cases", () => {
       });
 
       await buyer.goto("/review");
-      const row = buyer.getByRole("row", { name: /apex_pack_billing_invoice\.eml/ });
+      const row = buyer.getByRole("row", { name: /Invoice from Apex Packaging/ });
       await expect(row).toBeVisible();
       await buyer.context().setOffline(true);
       await row.getByRole("button", { name: "Remove claim" }).click();

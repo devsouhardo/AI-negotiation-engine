@@ -108,7 +108,7 @@ test.describe("email-ingestion", () => {
     }
 
     // Server: one open sender_mismatch review item for this email, naming the lookalike reasons.
-    const items = await buyerApi.json<Array<{ kind: string; status: string; subject_id: string; reason: string | null }>>(
+    const items = await buyerApi.json<Array<{ id: string; kind: string; status: string; subject_id: string; reason: string | null }>>(
       "GET",
       "/review?kind=sender_mismatch&subject_type=document",
     );
@@ -124,7 +124,8 @@ test.describe("email-ingestion", () => {
     await expect(row).toContainText(/quarantined/i);
     await expect(row).toContainText("Unassigned");
     await buyer.goto("/review?subject_type=document");
-    await expect(buyer.getByRole("row", { name: new RegExp(id) })).toContainText("lookalike_domain");
+    // The row reads as the email's subject (#605), so it is found by its review item id prefix.
+    await expect(buyer.getByRole("row", { name: new RegExp(mine[0]!.id.slice(0, 8)) })).toContainText("lookalike_domain");
   });
 
   test("bad HMAC is a 401 problem details", async ({ buyerApi }) => {

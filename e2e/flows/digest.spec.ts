@@ -21,13 +21,12 @@ test.describe("digest", () => {
     const toggle = buyer.getByLabel(/opt out/i);
     await toggle.check();
     await expect(buyer.getByText("You will not receive the Monday digest.")).toBeVisible();
-    const me = await buyerApi.json<{ digest_opt_out: boolean }>("GET", "/me/digest");
-    expect(me.digest_opt_out).toBe(true);
+    // The label flips before the save lands, so poll the server.
+    await expect.poll(async () => (await buyerApi.json<{ digest_opt_out: boolean }>("GET", "/me/digest")).digest_opt_out).toBe(true);
 
     await toggle.uncheck();
     await expect(buyer.getByText("Sent Monday 07:00 to your own inbox.")).toBeVisible();
-    const restored = await buyerApi.json<{ digest_opt_out: boolean }>("GET", "/me/digest");
-    expect(restored.digest_opt_out).toBe(false);
+    await expect.poll(async () => (await buyerApi.json<{ digest_opt_out: boolean }>("GET", "/me/digest")).digest_opt_out).toBe(false);
   });
 
   test("send test is admin only and reports the outcome", async ({ admin, buyer, adminApi }) => {
