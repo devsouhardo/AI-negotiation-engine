@@ -50,6 +50,8 @@ function contract(overrides: Partial<Contract> = {}): Contract {
     updated_at: NOW,
     days_to_expiry: null,
     renewal_notice_missed: false,
+    expiry_status: "active",
+    renewed_until: null,
     ...overrides,
   };
 }
@@ -80,6 +82,39 @@ describe("contracts", () => {
     const missed = screen.getByRole("row", { name: /CON-12/ });
     expect(missed).toHaveTextContent("notice window missed");
     expect(missed.querySelector("[data-expiry-state='missed']")).not.toBeNull();
+  });
+
+  it("expired row renders its state", () => {
+    render(
+      <ContractsTable
+        contracts={[
+          contract({
+            days_to_expiry: -6,
+            renewal_notice_missed: true,
+            expiry_status: "auto_renewed",
+            renewed_until: "2027-09-30",
+          }),
+          contract({
+            id: "77777777-7777-7777-8777-777777777777",
+            reference: "CON-12",
+            days_to_expiry: -6,
+            expiry_status: "expired",
+          }),
+        ]}
+        supplierNames={new Map([[SUPPLIER_ID, "Apex Packaging Co"]])}
+      />,
+    );
+
+    const renewed = screen.getByRole("row", { name: /CON-11/ });
+    expect(renewed).toHaveTextContent("auto-renewed to Sep 30, 2027");
+    expect(renewed.querySelector("[data-expiry-state='renewed']")).not.toBeNull();
+    expect(renewed).toHaveTextContent("notice window missed");
+    expect(renewed).not.toHaveTextContent("expires in");
+
+    const expired = screen.getByRole("row", { name: /CON-12/ });
+    expect(expired).toHaveTextContent("expired 6d ago");
+    expect(expired.querySelector("[data-expiry-state='expired']")).not.toBeNull();
+    expect(expired).not.toHaveTextContent("notice window missed");
   });
 
   it("confidentiality shows do-not-cite note", () => {

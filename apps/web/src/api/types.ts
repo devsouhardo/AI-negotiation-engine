@@ -3427,6 +3427,11 @@ export interface components {
       /** Expires At */
       expires_at: string | null;
       /**
+       * Expiry Status
+       * @enum {string}
+       */
+      expiry_status: "active" | "expired" | "auto_renewed";
+      /**
        * Id
        * Format: uuid
        */
@@ -3435,6 +3440,8 @@ export interface components {
       reference: string | null;
       /** Renewal Notice Missed */
       renewal_notice_missed: boolean;
+      /** Renewed Until */
+      renewed_until: string | null;
       /**
        * Supplier Id
        * Format: uuid
@@ -3477,6 +3484,11 @@ export interface components {
       effective_at: string;
       /** Expires At */
       expires_at: string | null;
+      /**
+       * Expiry Status
+       * @enum {string}
+       */
+      expiry_status: "active" | "expired" | "auto_renewed";
       /** Has Confidentiality */
       has_confidentiality: boolean;
       /**
@@ -3486,6 +3498,10 @@ export interface components {
       id: string;
       /** Price Cap Pct */
       price_cap_pct: string | null;
+      /** Renewal Notice Missed */
+      renewal_notice_missed: boolean;
+      /** Renewed Until */
+      renewed_until: string | null;
     };
     /**
      * CronRead

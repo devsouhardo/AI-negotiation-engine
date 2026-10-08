@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.contract import ConstraintKind
+from app.rules.contract_dates import ExpiryStatus
 
 
 class _Value(BaseModel):
@@ -198,6 +199,8 @@ class ContractOut(BaseModel):
     updated_at: datetime
     days_to_expiry: int | None
     renewal_notice_missed: bool
+    expiry_status: ExpiryStatus
+    renewed_until: date | None
 
 
 class ContractPage(BaseModel):

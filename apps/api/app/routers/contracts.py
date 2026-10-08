@@ -1,6 +1,6 @@
 """Tenant-scoped contract and structured constraint endpoints."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -17,6 +17,7 @@ from app.models.contract import Contract, ContractConstraint
 from app.models.evidence import Evidence, EvidenceLink, EvidenceSourceType, EvidenceSubjectType
 from app.models.opportunity import Opportunity
 from app.models.review import ReviewItem
+from app.rules.contract_dates import expiry_state
 from app.schemas.contract import (
     ConstraintValue,
     ContractConstraintOut,
@@ -53,9 +54,12 @@ async def _contracts_out(session: AsyncSession, contracts: list[Contract]) -> li
             days_to_expiry=(
                 None if contract.expires_at is None else (contract.expires_at - today).days
             ),
-            renewal_notice_missed=_renewal_notice_missed(contract, today),
+            renewal_notice_missed=state.notice_missed,
+            expiry_status=state.status,
+            renewed_until=state.renewed_until,
         )
         for contract in contracts
+        for state in (expiry_state(contract.expires_at, contract.constraints, today),)
     ]
     constraints = [constraint for contract in contracts for constraint in contract.constraints]
     if not constraints:
@@ -153,26 +157,6 @@ def _contract_rule_name(constraint: ContractConstraint) -> str | None:
         or (constraint.kind == "dates" and value.get("expires_at") is not None)
     )
     return rule_names.get(constraint.kind) if has_rule_data else None
-
-
-def _renewal_notice_missed(contract: Contract, today: date) -> bool:
-    """Read the renewal notice status from stored dates and an accepted clause."""
-
-    if contract.expires_at is None or today > contract.expires_at:
-        return False
-    for constraint in contract.constraints:
-        if constraint.kind != "renewal" or constraint.needs_review:
-            continue
-        auto = constraint.value.get("auto")
-        notice_days = constraint.value.get("notice_days")
-        if (
-            auto is True
-            and isinstance(notice_days, int)
-            and not isinstance(notice_days, bool)
-            and notice_days >= 0
-        ):
-            return today > contract.expires_at - timedelta(days=notice_days)
-    return False
 
 
 async def _contract_or_404(session: AsyncSession, contract_id: UUID) -> Contract:

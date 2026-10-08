@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 
-from app.rules.contract_dates import alerts_for
+from app.rules.contract_dates import alerts_for, expiry_state
 
 
 @dataclass
@@ -70,3 +70,68 @@ def test_expired_contract_no_alert() -> None:
 
     assert alerts_for(contract, constraints, date(2026, 6, 1)) == []
     assert alerts_for(_Contract(expires_at=None), constraints, date(2026, 6, 1)) == []
+
+
+def test_expired_auto_renew_contract_reports_notice_missed_and_renewed_term() -> None:
+    constraints = [
+        _Constraint(kind="renewal", value={"auto": True, "term_months": 12, "notice_days": 60})
+    ]
+
+    state = expiry_state(date(2026, 9, 30), constraints, date(2026, 10, 6))
+
+    assert state.status == "auto_renewed"
+    assert state.renewed_until == date(2027, 9, 30)
+    assert state.notice_missed is True
+
+
+def test_expired_contract_without_auto_renewal_is_expired() -> None:
+    state = expiry_state(date(2026, 9, 30), [], date(2026, 10, 6))
+
+    assert state.status == "expired"
+    assert state.renewed_until is None
+    assert state.notice_missed is False
+
+
+def test_auto_renewal_without_term_is_expired_with_notice_missed() -> None:
+    constraints = [_Constraint(kind="renewal", value={"auto": True, "notice_days": 60})]
+
+    state = expiry_state(date(2026, 9, 30), constraints, date(2026, 10, 6))
+
+    assert state.status == "expired"
+    assert state.notice_missed is True
+
+
+def test_auto_renewal_rolls_over_several_terms_and_clamps_month_end() -> None:
+    constraints = [
+        _Constraint(kind="renewal", value={"auto": True, "term_months": 1, "notice_days": 10})
+    ]
+
+    state = expiry_state(date(2026, 1, 31), constraints, date(2026, 3, 15))
+
+    assert state.status == "auto_renewed"
+    assert state.renewed_until == date(2026, 3, 31)
+
+
+def test_active_contract_inside_notice_window_is_active_and_missed() -> None:
+    constraints = [_Constraint(kind="renewal", value={"auto": True, "notice_days": 60})]
+
+    state = expiry_state(date(2026, 9, 30), constraints, date(2026, 9, 9))
+
+    assert state.status == "active"
+    assert state.renewed_until is None
+    assert state.notice_missed is True
+
+
+def test_review_pending_renewal_clause_is_ignored_after_expiry() -> None:
+    constraints = [
+        _Constraint(
+            kind="renewal",
+            value={"auto": True, "term_months": 12, "notice_days": 60},
+            needs_review=True,
+        )
+    ]
+
+    state = expiry_state(date(2026, 9, 30), constraints, date(2026, 10, 6))
+
+    assert state.status == "expired"
+    assert state.notice_missed is False

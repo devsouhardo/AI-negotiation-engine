@@ -58,8 +58,15 @@ function confidentialityText(contract: Contract): {
 
 function expiryBadge(contract: Contract): ReactElement | null {
   const days = contract.days_to_expiry;
-  const expiringSoon = days !== null && days >= 0 && days <= 45;
-  if (!expiringSoon && !contract.renewal_notice_missed) return null;
+  const expiringSoon =
+    contract.expiry_status === "active" &&
+    days !== null &&
+    days >= 0 &&
+    days <= 45;
+  const expired = contract.expiry_status === "expired";
+  const renewed = contract.expiry_status === "auto_renewed";
+  if (!expiringSoon && !expired && !renewed && !contract.renewal_notice_missed)
+    return null;
   return (
     <>
       {expiringSoon ? (
@@ -68,6 +75,22 @@ function expiryBadge(contract: Contract): ReactElement | null {
           data-expiry-state="soon"
         >
           expires in {days}d
+        </span>
+      ) : null}
+      {expired ? (
+        <span
+          className="mt-1 block font-medium text-bad"
+          data-expiry-state="expired"
+        >
+          {days === null ? "expired" : `expired ${String(-days)}d ago`}
+        </span>
+      ) : null}
+      {renewed ? (
+        <span
+          className="mt-1 block font-medium text-warn"
+          data-expiry-state="renewed"
+        >
+          auto-renewed to {dateLabel(contract.renewed_until)}
         </span>
       ) : null}
       {contract.renewal_notice_missed ? (

@@ -1,6 +1,6 @@
 """Read-only supplier profile aggregates."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -17,6 +17,7 @@ from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CatalogItem
 from app.models.review import ReviewItem, ReviewStatus
 from app.models.supplier import Supplier, SupplierContact
+from app.rules.contract_dates import ExpiryStatus, expiry_state
 from app.schemas.supplier import ContactOut
 from app.services.supplier_score import supplier_score_history
 
@@ -43,6 +44,9 @@ class ContractSummary(BaseModel):
     expires_at: date | None
     has_confidentiality: bool
     price_cap_pct: Decimal | None
+    expiry_status: ExpiryStatus
+    renewed_until: date | None
+    renewal_notice_missed: bool
 
 
 class SupplierProfile(BaseModel):
@@ -170,6 +174,23 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         )
     ).all()
 
+    renewal_rows = (
+        await session.scalars(
+            select(ContractConstraint).where(
+                ContractConstraint.contract_id.in_([row.id for row in contract_rows]),
+                ContractConstraint.kind == ConstraintKind.RENEWAL.value,
+            )
+        )
+    ).all()
+    renewals: dict[UUID, list[ContractConstraint]] = {}
+    for constraint in renewal_rows:
+        renewals.setdefault(constraint.contract_id, []).append(constraint)
+    today = datetime.now(UTC).date()
+    expiry_states = {
+        row.id: expiry_state(row.expires_at, renewals.get(row.id, []), today)
+        for row in contract_rows
+    }
+
     last_document = (
         await session.execute(
             select(Document.created_at, Document.kind)
@@ -221,6 +242,9 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
                 expires_at=contract.expires_at,
                 has_confidentiality=bool(contract.has_confidentiality),
                 price_cap_pct=contract.price_cap_pct,
+                expiry_status=expiry_states[contract.id].status,
+                renewed_until=expiry_states[contract.id].renewed_until,
+                renewal_notice_missed=expiry_states[contract.id].notice_missed,
             )
             for contract in contract_rows
         ],

@@ -106,11 +106,25 @@ export function ContractDetailPage(): ReactElement {
               Effective {dateLabel(contract.effective_at)} / Expires{" "}
               {dateLabel(contract.expires_at)}
             </p>
-            {contract.days_to_expiry !== null &&
+            {contract.expiry_status === "active" &&
+            contract.days_to_expiry !== null &&
             contract.days_to_expiry >= 0 &&
             contract.days_to_expiry <= 45 ? (
               <p className="mt-2 text-xs font-medium text-warn">
                 Expires in {contract.days_to_expiry}d
+              </p>
+            ) : null}
+            {contract.expiry_status === "expired" ? (
+              <p className="mt-2 text-xs font-medium text-bad">
+                Expired
+                {contract.days_to_expiry === null
+                  ? ""
+                  : ` ${String(-contract.days_to_expiry)}d ago`}
+              </p>
+            ) : null}
+            {contract.expiry_status === "auto_renewed" ? (
+              <p className="mt-2 text-xs font-medium text-warn">
+                Auto-renewed to {dateLabel(contract.renewed_until)}
               </p>
             ) : null}
             {contract.renewal_notice_missed ? (

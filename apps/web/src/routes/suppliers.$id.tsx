@@ -244,6 +244,30 @@ export function SupplierDetailPage(): ReactElement {
                         <td className="py-2 pr-4">{contract.effective_at}</td>
                         <td className="py-2 pr-4">
                           {contract.expires_at ?? NOT_AVAILABLE}
+                          {contract.expiry_status === "expired" ? (
+                            <span
+                              className="mt-1 block font-medium text-bad"
+                              data-expiry-state="expired"
+                            >
+                              expired
+                            </span>
+                          ) : null}
+                          {contract.expiry_status === "auto_renewed" ? (
+                            <span
+                              className="mt-1 block font-medium text-warn"
+                              data-expiry-state="renewed"
+                            >
+                              auto-renewed to {contract.renewed_until}
+                            </span>
+                          ) : null}
+                          {contract.renewal_notice_missed ? (
+                            <span
+                              className="mt-1 block font-medium text-bad"
+                              data-expiry-state="missed"
+                            >
+                              notice window missed
+                            </span>
+                          ) : null}
                         </td>
                         <td className="py-2 pr-4">
                           {contract.has_confidentiality ? "yes" : "no"}
