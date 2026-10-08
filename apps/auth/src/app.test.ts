@@ -14,6 +14,8 @@ process.env.WEB_BASE_URL ??= "http://localhost:5173"
 process.env.APP_BASE_URL ??= "http://localhost:8000"
 process.env.AUTH_DATABASE_URL ??= "postgresql://x@localhost/x"
 process.env.RESEND_API_KEY = "re_test"
+// Opt in to sending outside production so the 502 path below goes through the (mocked) Resend client.
+process.env.AUTH_SEND_MAIL = "true"
 
 const { createApp } = await import("./app.js")
 const { sendMail } = await import("./email.js")
@@ -48,6 +50,7 @@ describe("app", () => {
     // A real Better Auth on the memory adapter, so the test pins how the library treats a throwing mail callback.
     const auth = betterAuth({
       database: memoryAdapter({ user: [], session: [], account: [], verification: [], organization: [], member: [], invitation: [] }),
+      advanced: { database: { generateId: "uuid" } },
       emailAndPassword: {
         enabled: true,
         sendResetPassword: ({ user, url }) => sendMail({ to: user.email, kind: "reset", url, subject: "s", text: "t" }),
@@ -92,6 +95,90 @@ describe("app", () => {
     expect((await app.request("/healthz")).status).toBe(200)
     expect(pinged).toBe(true)
   })
+
+  it("accept-invitation, get-invitation and set-active with a non-UUID id return 400, never 500", async () => {
+    const handler = vi.fn(async () => new Response("", { status: 500 }))
+    const app = createApp({ ...deps, handler, isProduction: true })
+
+    const acceptRes = await app.request("/api/auth/organization/accept-invitation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ invitationId: "accept-invitation" }),
+    })
+    expect(acceptRes.status).toBe(400)
+    const acceptBody = (await acceptRes.json()) as { code: string; message: string }
+    expect(acceptBody).toMatchObject({ code: "INVALID_ID" })
+    expect(acceptBody.message).toContain("invitationId")
+
+    const getRes = await app.request("/api/auth/organization/get-invitation?id=accept-invitation")
+    expect(getRes.status).toBe(400)
+    expect(await getRes.json()).toMatchObject({ code: "INVALID_ID" })
+
+    const setActiveRes = await app.request("/api/auth/organization/set-active", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ organizationId: "not-a-uuid" }),
+    })
+    expect(setActiveRes.status).toBe(400)
+    expect(await setActiveRes.json()).toMatchObject({ code: "INVALID_ID" })
+
+    const mixedCaseRes = await app.request("/api/auth/organization/accept-invitation", {
+      method: "POST",
+      headers: { "content-type": "Application/JSON" },
+      body: JSON.stringify({ invitationId: "accept-invitation" }),
+    })
+    expect(mixedCaseRes.status).toBe(400)
+    expect(await mixedCaseRes.json()).toMatchObject({ code: "INVALID_ID" })
+
+    const upperCharsetRes = await app.request("/api/auth/organization/set-active", {
+      method: "POST",
+      headers: { "content-type": "APPLICATION/JSON; charset=utf-8" },
+      body: JSON.stringify({ organizationId: "not-a-uuid" }),
+    })
+    expect(upperCharsetRes.status).toBe(400)
+    expect(await upperCharsetRes.json()).toMatchObject({ code: "INVALID_ID" })
+
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it("valid, null and absent ids still reach Better Auth, with the body intact", async () => {
+    const handler = vi.fn(async (req: Request) => new Response(await req.text(), { status: 200 }))
+    const app = createApp({ ...deps, handler, isProduction: true })
+
+    const validId = crypto.randomUUID()
+    const acceptPayload = JSON.stringify({ invitationId: validId })
+    const acceptRes = await app.request("/api/auth/organization/accept-invitation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: acceptPayload,
+    })
+    expect(acceptRes.status).toBe(200)
+    expect(await acceptRes.text()).toBe(acceptPayload)
+
+    const nullOrgRes = await app.request("/api/auth/organization/set-active", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ organizationId: null }),
+    })
+    expect(nullOrgRes.status).toBe(200)
+
+    const removeRes = await app.request("/api/auth/organization/remove-member", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberIdOrEmail: "a@b.test" }),
+    })
+    expect(removeRes.status).toBe(200)
+
+    const listRes = await app.request("/api/auth/organization/list")
+    expect(listRes.status).toBe(200)
+
+    const signInRes = await app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ userId: "x" }),
+    })
+    expect(signInRes.status).toBe(200)
+  })
 })
 
 describe("password reset", () => {
@@ -120,5 +207,65 @@ describe("password reset", () => {
     await auth.api.resetPassword({ body: { newPassword: "new-password-1", token: resetToken } })
 
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull()
+  })
+})
+
+describe("name validation", () => {
+  it("sign-up with a blank or oversized name is rejected (#657)", async () => {
+    const db: { user: Array<{ name: string }>; session: unknown[]; account: unknown[]; verification: unknown[] } = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+    }
+    const auth = betterAuth({
+      database: memoryAdapter(db),
+      emailAndPassword: { enabled: true },
+      hooks: appAuth.options.hooks,
+    })
+    const app = createApp({ ...deps, handler: auth.handler, isProduction: true })
+    const post = (name: string) =>
+      app.request("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "new@b.test", password: "password1234", name }),
+      })
+
+    const blankSpaces = await post("   ")
+    expect(blankSpaces.status).toBe(400)
+    expect(await blankSpaces.json()).toMatchObject({ code: "INVALID_NAME" })
+
+    const empty = await post("")
+    expect(empty.status).toBe(400)
+    expect(await empty.json()).toMatchObject({ code: "INVALID_NAME" })
+
+    const oversized = await post("x".repeat(101))
+    expect(oversized.status).toBe(400)
+    expect(await oversized.json()).toMatchObject({ code: "INVALID_NAME" })
+
+    expect(db.user).toHaveLength(0)
+  })
+
+  it("stores the trimmed name (#657)", async () => {
+    const db: { user: Array<{ name: string }>; session: unknown[]; account: unknown[]; verification: unknown[] } = {
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+    }
+    const auth = betterAuth({
+      database: memoryAdapter(db),
+      emailAndPassword: { enabled: true },
+      hooks: appAuth.options.hooks,
+    })
+    const app = createApp({ ...deps, handler: auth.handler, isProduction: true })
+
+    const res = await app.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "maya@b.test", password: "password1234", name: "  Maya  " }),
+    })
+    expect(res.status).toBe(200)
+    expect(db.user[0]?.name).toBe("Maya")
   })
 })

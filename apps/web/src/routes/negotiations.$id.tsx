@@ -3,8 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
+import { NotFoundState } from "@/components/NotFoundState";
 import { ActionsBar } from "@/components/negotiation/ActionsBar";
 import { AuditList } from "@/components/negotiation/AuditList";
 import type { FirewallClaim } from "@/components/negotiation/ClaimMarks";
@@ -367,6 +368,15 @@ export function NegotiationWorkspacePage(): ReactElement {
     return <p className="text-xs text-mut">Loading negotiation</p>;
   }
   if (negotiationQuery.isError) {
+    if (isNotFoundError(negotiationQuery.error)) {
+      return (
+        <NotFoundState
+          noun="negotiation"
+          backHref="/negotiations"
+          backLabel="Back to negotiations"
+        />
+      );
+    }
     return (
       <p role="alert" className="text-xs text-bad">
         {errorTitle(negotiationQuery.error)}

@@ -548,10 +548,29 @@ Refs: apps/api/app/services/comparison.py, apps/web/src/components/compare/TrapN
 ## 2026-10-07 · Nothing to extract is not a review item · #api #bug
 What: A classified CSV or XLSX stops after classify (ready to map), a kind without an extractor finishes the extract stage without a review item, and migration `0597_dismiss_nothing_to_extract` dismisses the open `extractor_not_implemented` items and returns their documents to classified; the tabular MIME set lives once in `app/models/document.py`.
 Refs: apps/api/app/jobs/pipeline.py, apps/api/app/jobs/extract_document.py, apps/api/app/migrations/versions/20261007_0597_dismiss_nothing_to_extract.py (new), #597.
+
 ## 2026-10-07 · sou-hardo-fleet loop created + first run · #ops
 What: A loop that splits the open bugs assigned to Sou-hardo into conflict-free clusters, one T3 worktree thread per cluster, and has the workers merge their own PRs with CI cancelled (user instruction). The first run dispatched 14 bugs across 8 threads and set up a progress check every 10 minutes.
 Refs: loops/sou-hardo-fleet/README.md (new).
 
+## 2026-10-07 · fix(web): an unprovisioned organization opens the full app, /provision re-offers its form, and gate pages have no sign-out · #web #auth
+What: Unprovisioned orgs route owners to /provision and others to a not-set-up page, /provision redirects to /setup for an existing tenant and reports created:false, and every gate page offers sign-out.
+Refs: issue #663, branch MIMohit/issue-663.
+## 2026-10-07 · fix(web): auth forms show raw validator text and set no focus · #web #auth #accessibility
+What: Auth forms map error codes to per-field sentences with the password minimum, validate inline, focus the first field and the password after Continue, use 44px tap targets and label the field Email.
+Refs: issue #667, branch MIMohit/issue-667.
+## 2026-10-07 · fix(web): sign-in always lands on the overview instead of the page that required sign-in · #web #auth
+What: Signed-out visits redirect to /sign-in?next=<path> (same-origin only) and sign-in, sign-up and verification return to that page; the gate renders nothing until the session is known.
+Refs: issue #665, branch MIMohit/issue-665.
+## 2026-10-07 · fix(web): switching organization keeps showing the previous organization's data under the new name · #web #security
+What: Switching organization drops the cached API token, clears the query cache, navigates to the overview and marks the active org, so no previous-org data renders under the new name.
+Refs: issue #661, branch MIMohit/issue-661.
+## 2026-10-07 · fix(auth): sign-in 429 returns an x-retry-after of about 179 trillion seconds · #auth #web
+What: The auth pool parses int8 as Number so the rate-limit X-Retry-After is a real number of seconds, and sign-in shows Try again in N seconds.
+Refs: issue #669, branch MIMohit/issue-669.
+## 2026-10-07 · fix(web): api errors show as a bare status line such as "404 not found" and 4xx responses are retried · #web
+What: Client errors carry the problem detail as the message, 4xx responses are no longer retried, and detail routes render a shared not-found state with a link back to their list.
+Refs: issue #601, branch MIMohit/issue-601.
 ## 2026-10-07 · Each checkout tests against its own database · #api #testing #ops
 What: Outside CI, `tests/conftest.py` sends every `DATABASE_URL*` that names `apron` or `apron_test` to `apron_test_<checkout>` (created on first use), probe roles get the checkout suffix, the security suite stops migrating the dev database, and pgbouncer passes any database name through; `apps/api/report.xml` is untracked and ignored.
 Refs: apps/api/tests/conftest.py, apps/api/tests/security/conftest.py, apps/api/tests/rls/probe.py, infra/pgbouncer/pgbouncer.ini, docs/testing.md, signals/parallel-worktrees-share-dev-postgres.md.
@@ -587,6 +606,34 @@ Refs: apps/api/app/rules/normalize.py, apps/api/app/jobs/classify_reply.py, clas
 ## 2026-10-07 · Approvals keep the price that was approved · #api #bug
 What: Each approval row stores the terms it was requested for (`subject_snapshot`: price, currency, supplier, item, message) and the queue summary renders from it, so accepting a 4.62 counter no longer rewrites an Approved 4.55 row. Migration 0633 backfills existing rows from the ask their message recorded.
 Refs: apps/api/app/services/approvals.py, apps/api/app/routers/approvals.py, apps/api/app/migrations/versions/20261007_0633_approval_subject_snapshot.py, apps/api/app/seed/harbor_fresh.py, #633.
+## 2026-10-07 · fix(auth): every local sign-up and invite answers 502 because doppler dev pairs a real resend key with auth_from=apron@localhost · #auth #infra
+What: Outside production the auth service now sends through Resend only with AUTH_SEND_MAIL=true, so local sign-up, resend and invites succeed with the outbox; onboard-tenant runbook corrected for the 502 invite behaviour.
+Refs: issue #670, branch MIMohit/issue-670.
+
+## 2026-10-07 · fix(web): used, expired or tampered auth links show the wrong message and unverified sign-in offers no resend · #web #auth
+What: Used, expired or tampered reset and verification links say the link expired or was already used and offer a new one, completed resets confirm on sign-in, and unverified sign-in offers to resend verification. Stacked on MIMohit/issue-670.
+Refs: issue #666, branch MIMohit/issue-666.
+## 2026-10-07 · feat(web): admins cannot invite, promote or remove members from the app · #web #auth #security
+What: Admins invite, resend, cancel, promote and remove members from /setup People with confirmations (never the last owner), each change writes an audit_log row from the auth service, accepted invitations no longer show as invited, and docs and the onboarding e2e use the form. Stacked on MIMohit/issue-670.
+Refs: issue #655, branch MIMohit/issue-655.
+## 2026-10-07 · fix(web): a signed-out invitee cannot get from the invitation link into the organization · #web #auth
+What: A signed-out invitee gets Sign in and Create account links that carry the invitation through sign-in, sign-up and verification and accept it on return; Organization required lists pending invitations with Accept. Stacked on MIMohit/issue-670.
+Refs: issue #664, branch MIMohit/issue-664.
+## 2026-10-07 · fix(web): sign-up accepts a blank name and the user menu then renders empty · #web #auth #accessibility
+What: Sign-up requires a trimmed 1-100 character name in the form and the auth service; the user menu falls back to the email and has an aria-label. Stacked on MIMohit/issue-670.
+Refs: issue #657, branch MIMohit/issue-657.
+## 2026-10-07 · fix(web): sign-in continues to the password step with a blank email · #web #auth
+What: Sign-in now requires a well-formed email before the password step, with an inline message and focus kept on the field.
+Refs: issue #653, branch MIMohit/issue-653.
+## 2026-10-07 · fix(web): the not-found page renders the app shell twice · #web
+What: The not-found page renders only its message inside the existing shell (one nav, one header, one main), sets the title to Page not found · APRON and links back to the Overview.
+Refs: issue #599, branch MIMohit/issue-599.
+## 2026-10-07 · fix(web): the sidebar shows no current page, reloads the app on every click and has no skip link · #web #accessibility
+What: Sidebar uses router links with aria-current and an active style, adds a skip link and heading focus after navigation; org and user menus close on Escape, outside click and choice, and mark the active org.
+Refs: issue #618, branch MIMohit/issue-618.
+## 2026-10-07 · fix(auth): organization endpoints return 500 for a malformed id instead of 400 · #auth #security
+What: Organization endpoints reject non-UUID id fields with 400 INVALID_ID before they reach the adapter, and the accept-invitation screen says the link is not valid.
+Refs: issue #656, branch MIMohit/issue-656.
 
 ## 2026-10-07 · One number format on every screen · #api #web #bug
 What: `app/rules/display.py` rounds for people (money at the minor unit, unit prices at 3 places, quantities trimmed, ratios as percent); computed prices in API responses and the calc text, approval summary, digest and comparison labels use it. `apps/web/src/lib/format.ts` is the only web formatter (groups, pads, suffixes, never rounds) and the private copies are gone. Drafted asks still print six places: their prompt lines are pinned by cassettes.
@@ -595,6 +642,21 @@ Refs: apps/api/app/rules/display.py, apps/api/app/schemas/base.py, apps/web/src/
 ## 2026-10-07 · Quote comparison picker and the trap ratio · #web #api #bug
 What: `/compare` with no parameters lists open RFQs and items with quotes instead of a red error. Each comparison row carries `naive_ratio` (baseline quoted price over the quoted number as written, whole number half-up, null when either is missing or zero or currencies differ), computed by `app/rules/compare.py:naive_ratio`; the raw-view trap note reads "looks 95x cheaper".
 Refs: #640, decision https://github.com/ledgercross-team/APRON/issues/640#issuecomment-6034489825, `apps/web/src/routes/compare.tsx`, `apps/web/src/components/compare/TrapNote.tsx`.
+
+## 2026-10-07 · fix(api): a demoted or removed member keeps their old role and tenant access until their token expires · #api #security
+What: The API checks the caller's current auth.member role on every request (read-only grant migration) and refuses a removed or demoted member with 403 instead of trusting the token's role. Ops before release: one-time GRANT and AUTH_JWT_TTL=120, see docs/runbooks/database.md.
+Refs: issue #660, branch MIMohit/issue-660.
+## 2026-10-07 · fix(api): permission and role denials are never written to audit_log · #api #security
+What: Permission, role and pre-tenant denials and negotiation policy refusals write an auth.denied or negotiation.policy_refused audit row in their own transaction (NULL tenant where none exists), deduped per actor, route and minute; the four TODO(#168) markers are gone.
+Refs: issue #590, branch MIMohit/issue-590.
+
+## 2026-10-07 · main red after the auth batch · #ci #e2e #tests
+What: Fix denial audit database resolution in make test-api, stub member role in cross-tenant fuzz sweep, fix e2e tests (invite flow, outbox timing, active org locator, price display), and gate owner check only when tenant is not-provisioned.
+Refs: PRs #703, #704-#715.
+
+## 2026-10-08 · main still red after #716 · #ci #e2e #tests
+What: The accept page re-posted accept-invitation on each remount (400s after the first 200), now one shared attempt per invitation; contract workers no longer race creating the auth.member test stub; two-org and journey e2e specs match the tenant gate's /me probe and the display-scale prices.
+Refs: PR #716, CI run 37652651802, [invitation.ts](apps/web/src/lib/invitation.ts) (updated).
 
 ## 2026-10-07 · Retention audit test compares by key · #api #testing
 What: `test_audit_row_per_purge` matches each `document.raw_purged` row to its document by id instead of zipping two unordered lists.

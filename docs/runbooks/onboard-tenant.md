@@ -78,8 +78,9 @@ curl --fail-with-body --silent --show-error \
 
 Record the returned organization id as `<auth-organization-id>`. It is an
 identifier, not a secret. The owner or an admin can later invite members from
-the setup screen; roles map to API roles as follows: Better Auth `owner` and
-`admin` are APRON `admin`, and `member` is APRON `buyer`.
+the setup screen, and change their roles or remove them there; roles map to API
+roles as follows: Better Auth `owner` and `admin` are APRON `admin`, and
+`member` is APRON `buyer`.
 
 ## 3. Provision the API tenant row
 
@@ -87,7 +88,11 @@ The API resolves a verified JWT's `org_id` against `tenant.auth_org_id`. The
 web application's `/provision` screen, shown right after `/create-organization`,
 collects the week-one decisions (base currency, region `us` or `eu`, retention
 in days, at least 30) and calls `POST /tenant/provision`. Only the
-organization's `owner` may call it; an `admin` or `member` gets 403.
+organization's `owner` may call it; an `admin` or `member` gets 403. The web app
+sends an owner whose organization has no tenant (API `403 tenant_not_provisioned`)
+to `/provision`, and shows any other member "not set up yet, ask its owner".
+`/provision` for an existing tenant redirects to `/setup` and a replayed call
+(`created: false`) changes nothing and says so.
 
 The route takes the tenant identity only from the verified JWT's `org_id`. The
 body carries the display name and the three settings and nothing else; a body
@@ -212,16 +217,21 @@ curl --fail-with-body --silent --show-error --request PATCH \
 
 ## 5. Invite the initial team
 
-From the setup screen, use Better Auth's organization invitation flow for each
-approved address. Assign `admin` only to people who need to edit settings,
-approve high-risk actions or change supplier citation controls. Assign
-`member` to buyers. Verify the membership list shows the expected role before
-sharing the web URL. Invitation email delivery requires the auth service's
-`RESEND_API_KEY`; if mail is not configured, follow the auth-service outbox
-procedure only in local or staging and never expose its links in a ticket.
-The invite call returns 200 with a `pending` invitation even when the mail
-fails (#577), so confirm with each invitee that the mail arrived; if it did
-not, look for `Failed to run background task` in the auth service log.
+On the setup screen, under People, use Invite member for each approved address:
+enter the email, pick the role (Buyer or Admin) and submit. A pending
+invitation appears with Resend and Cancel; a member row has Make admin or Make
+buyer and Remove, each with an inline confirmation. Assign Admin only to people
+who need to edit settings, approve high-risk actions or change supplier
+citation controls. Assign Buyer to buyers. Owner rows carry no actions, and the
+last owner cannot be demoted or removed. Verify the membership list shows the
+expected role before sharing the web URL. Invitation email delivery requires
+the auth service's `RESEND_API_KEY`; outside production, mail is sent only with
+`AUTH_SEND_MAIL=true`, otherwise follow the auth-service outbox procedure only
+in local or staging and never expose its links in a ticket. The invite returns
+502 `EMAIL_SEND_FAILED` when the mail fails (#580). The pending invitation is
+still written; use Resend on the pending row after fixing
+`RESEND_API_KEY`/`AUTH_FROM`. Every invite, resend, cancel, accept, role change
+and removal is recorded in Activity's audit log (`invitation.*`, `member.*`).
 
 ## 6. Complete the first import
 

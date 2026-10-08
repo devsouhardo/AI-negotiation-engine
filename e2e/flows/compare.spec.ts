@@ -1,3 +1,4 @@
+import { formatPrice } from "../../apps/web/src/lib/format";
 import { test, expect } from "../fixtures";
 
 test.describe("compare", () => {
@@ -58,7 +59,7 @@ test.describe("compare", () => {
       } | null;
     }>("GET", `/compare?rfq_id=${rfq.id}`);
     expect(comparison.best?.supplier.name).toBe("Crestline Distribution");
-    expect(comparison.best?.normalized?.landed_unit_price).toBe("0.470");
+    expect(formatPrice(comparison.best?.normalized?.landed_unit_price ?? null)).toBe("0.470");
   });
 
   test("a non-gloves item renders its own packs and base unit", async ({

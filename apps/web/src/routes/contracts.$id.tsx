@@ -3,9 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { ConstraintList } from "@/components/contracts/ConstraintList";
+import { NotFoundState } from "@/components/NotFoundState";
 import { apiClient } from "@/lib/apiClient";
 
 type Contract = components["schemas"]["ContractOut"];
@@ -63,6 +64,16 @@ export function ContractDetailPage(): ReactElement {
   useEffect(() => {
     document.title = "Contract detail · APRON";
   }, []);
+
+  if (contractQuery.isError && isNotFoundError(contractQuery.error)) {
+    return (
+      <NotFoundState
+        noun="contract"
+        backHref="/contracts"
+        backLabel="Back to contracts"
+      />
+    );
+  }
 
   const contract = contractQuery.data;
   const supplierName = suppliersQuery.data?.find(

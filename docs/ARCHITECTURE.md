@@ -79,7 +79,7 @@ Better Auth is self-hosted on the same Postgres service in the `auth` schema. An
 
 Every API tenant row has `tenant_id`, `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and a policy created beside its table migration. Tenant queries run only inside `with_tenant()`, which opens an explicit transaction and applies `SET LOCAL app.tenant_id`. This makes the context safe with transaction-pooled connections. Inbound email uses the signed local-part address, `in+<tenantkey>@ingest.<domain>`, and the Email Worker verifies the request before handing raw MIME to the API.
 
-The auth schema is owned by the auth service migrations. The public schema is owned by the API migrations and is protected by RLS. Every relevant job, external call, recommendation, approval, and result is idempotent and written to the audit trail. Cross-tenant price pooling is outside the roadmap until its legal and data model review is complete.
+The auth schema is owned by the auth service migrations. The public schema is owned by the API migrations and is protected by RLS. Every relevant job, external call, recommendation, approval, and result is idempotent and written to the audit trail. Team changes (invite, resend, cancel, accept, role change, removal) happen only in the auth service, which the API never sees, so the auth service writes their audit rows into `public.audit_log` itself, scoped to the organization's tenant. Cross-tenant price pooling is outside the roadmap until its legal and data model review is complete.
 
 ## Where the model is allowed
 

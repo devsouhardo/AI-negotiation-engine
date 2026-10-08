@@ -23,5 +23,7 @@ export const env = {
   databaseUrl: req("AUTH_DATABASE_URL"),
   jwtTtlSeconds: Number(process.env.AUTH_JWT_TTL ?? 900),
   resendApiKey: process.env.RESEND_API_KEY ?? "",
+  // Outside production mail goes only to the outbox unless this is "true"; production always sends.
+  sendMail: process.env.AUTH_SEND_MAIL === "true",
   from: process.env.AUTH_FROM ?? "APRON <apron@localhost>",
 }

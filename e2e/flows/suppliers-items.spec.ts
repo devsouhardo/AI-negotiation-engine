@@ -218,7 +218,7 @@ test.describe("suppliers-items", () => {
     const units = admin.getByLabel("Units per pack for case");
     if (casePack.units_per_pack === null) await units.fill("1000");
     await admin.getByRole("button", { name: "Confirm" }).click();
-    await expect(admin.getByText(/case = 1000/)).toBeVisible();
+    await expect(admin.getByText(/case = 1,000/)).toBeVisible();
     await expect(admin.getByText(/unresolved:/)).toHaveCount(0);
     const updated = await adminApi.json<{ packs: Pack[] }>("GET", `/items/${item.id}`);
     expect(updated.packs.find((pack) => pack.id === casePack.id)?.confirmed).toBe(true);

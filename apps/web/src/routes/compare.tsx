@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { CompareTable } from "@/components/compare/CompareTable";
 import { InputsTable } from "@/components/compare/InputsTable";
+import { NotFoundState } from "@/components/NotFoundState";
 import { TrapNote } from "@/components/compare/TrapNote";
 import { apiClient } from "@/lib/apiClient";
 import { formatPrice, formatNumber } from "@/lib/format";
@@ -211,6 +212,10 @@ export function ComparePage(): ReactElement {
     queryFn: () => loadComparison(rfqId, itemId),
   });
   const packs = scopeQuery.data?.item.packs ?? [];
+  // Ticked synchronously on click: useMutation's variables reach the render only after
+  // TanStack Query's batched notify, so a controlled checkbox reading them snaps back
+  // unchecked for a frame and the click looks like it did nothing.
+  const [confirmingPackId, setConfirmingPackId] = useState<string | null>(null);
   const confirmMutation = useMutation({
     mutationFn: async (packId: string): Promise<void> => {
       const { data } = await apiClient.POST("/packs/{pack_id}/confirm", {
@@ -225,6 +230,9 @@ export function ComparePage(): ReactElement {
         queryKey: ["comparison-scope", scopeId],
       });
     },
+    onError: () => {
+      setConfirmingPackId(null);
+    },
   });
 
   useEffect(() => {
@@ -237,6 +245,15 @@ export function ComparePage(): ReactElement {
   }
   if (scopeQuery.isError || comparisonQuery.isError) {
     const error = scopeQuery.error ?? comparisonQuery.error;
+    if (isNotFoundError(error)) {
+      return (
+        <NotFoundState
+          noun="comparison"
+          backHref="/opportunities"
+          backLabel="Back to opportunities"
+        />
+      );
+    }
     return (
       <p role="alert" className="text-xs text-bad">
         {errorTitle(error)}
@@ -287,9 +304,7 @@ export function ComparePage(): ReactElement {
             );
           }
           const label = `ItemPack: 1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${baseUnit} (confirm)`;
-          const ticked =
-            pack.confirmed ||
-            (confirmMutation.variables === pack.id && !confirmMutation.isError);
+          const ticked = pack.confirmed || confirmingPackId === pack.id;
           return (
             <label key={pack.id} className="flex items-center gap-2">
               <input
@@ -298,7 +313,10 @@ export function ComparePage(): ReactElement {
                 disabled={ticked || confirmMutation.isPending}
                 aria-label={label}
                 onChange={(event) => {
-                  if (event.target.checked) confirmMutation.mutate(pack.id);
+                  if (event.target.checked) {
+                    setConfirmingPackId(pack.id);
+                    confirmMutation.mutate(pack.id);
+                  }
                 }}
               />
               {label}

@@ -1,16 +1,24 @@
 import { betterAuth } from "better-auth"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { jwt } from "better-auth/plugins/jwt"
 import { organization } from "better-auth/plugins/organization"
-import { Pool } from "pg"
+import { Pool, TypeOverrides } from "pg"
 
+import { pgAuditWriter, teamAudit } from "./audit.js"
 import { buildClaims } from "./claims.js"
 import { sendMail } from "./email.js"
 import { env } from "./env.js"
 
+// node-postgres returns int8 as a string. Better Auth stores rateLimit.lastRequest as bigint milliseconds and
+// adds the window to it, so a string concatenates into a retry time of trillions of seconds (#669).
+// Millisecond timestamps fit a JS number exactly.
+export const pgTypes = new TypeOverrides()
+pgTypes.setTypeParser(20, Number)
+
 // One pool for Better Auth and for the two lookups the token needs. Every connection works in schema auth
 // through a startup parameter, so it is in place before the first query. This means the service must talk to
 // Postgres directly (pgbouncer rejects startup options); the compose stack and the dev URL both do.
-export const pool = new Pool({ connectionString: env.databaseUrl, options: "-c search_path=auth" })
+export const pool = new Pool({ connectionString: env.databaseUrl, options: "-c search_path=auth", types: pgTypes })
 
 type Membership = { organizationId: string; role: string }
 
@@ -31,6 +39,25 @@ async function firstOrganization(userId: string): Promise<string | null> {
   return r.rows[0]?.organizationId ?? null
 }
 
+// Every team change is audited here: the API never sees invites or removals, only the mirrored role on the next
+// request, so this service is the one place that sees the change and the real actor's session (golden rule 10).
+const audit = teamAudit(pgAuditWriter((sql, params) => pool.query(sql, params)))
+
+export const NAME_MAX = 100
+
+// A blank name leaves the user menu and every "who did this" label empty (#657). Trimmed, 1 to 100 characters,
+// checked before the route so a duplicate email and a new one answer the same.
+export const requireName = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== "/sign-up/email" && ctx.path !== "/update-user") return
+  const raw: unknown = (ctx.body as { name?: unknown } | undefined)?.name
+  if (raw === undefined && ctx.path === "/update-user") return
+  const name = typeof raw === "string" ? raw.trim() : ""
+  if (name.length < 1 || name.length > NAME_MAX) {
+    throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: `Enter a name of 1 to ${NAME_MAX} characters.` })
+  }
+  return { context: { body: { ...(ctx.body as object), name } } }
+})
+
 export const auth = betterAuth({
   appName: "APRON",
   database: pool,
@@ -44,6 +71,9 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    // apps/web/src/lib/auth.ts MIN_PASSWORD_LENGTH states this to users; change both together.
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
     // A reset answers a stolen password, so it must sign the thief out too (#662).
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
@@ -69,6 +99,10 @@ export const auth = betterAuth({
       },
     },
   },
+  hooks: {
+    before: requireName,
+    after: audit.hooks.after,
+  },
   advanced: {
     database: { generateId: "uuid" },
     useSecureCookies: env.isProduction,
@@ -93,6 +127,7 @@ export const auth = betterAuth({
   plugins: [
     organization({
       invitationExpiresIn: 60 * 60 * 24 * 7,
+      organizationHooks: audit.organizationHooks,
       sendInvitationEmail: async (data) => {
         const url = `${env.webBaseUrl}/accept-invitation?id=${data.id}`
         await sendMail({

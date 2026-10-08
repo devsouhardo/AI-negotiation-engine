@@ -1,10 +1,15 @@
+import type { Page as PlaywrightPage } from "@playwright/test";
 import { test, expect } from "../fixtures";
-import { Api } from "../helpers/api";
+import { Api, unique } from "../helpers/api";
+import { deleteUser, outboxLink, testEmail } from "../helpers/auth";
+import { env } from "../helpers/env";
+import { watchPage } from "../helpers/guard";
 import routesFile from "../routes.json" with { type: "json" };
 
 // Every user type against every boundary: buyer versus admin permissions on each screen, a second tenant's
 // admin (Nordic Test Co, provisioned empty) who must never see Harbor Fresh data through the UI or the API,
-// a platform operator, and a user with no organization. Contract for issues 019, 021, 053, 128.
+// a platform operator, a user with no organization, and an owner of two orgs who switches between them.
+// Contract for issues 019, 021, 053, 128, 661.
 
 // `pending` routes belong to screens not built yet; specs/routes.spec.ts reports them as fixme.
 type Route = { path: string; from?: string; issue: number; pending?: boolean };
@@ -17,6 +22,14 @@ type Job = { id: string; tenant_id: string | null; name: string };
 type Supplier = { id: string; name: string; do_not_cite: boolean };
 type Negotiation = { id: string; state: string; round: number };
 type Approval = { id: string; status: string };
+
+function apiFor(page: PlaywrightPage): Api {
+  return new Api(() =>
+    page.evaluate(async () =>
+      ((await (await fetch("/api/auth/token")).json()) as { token: string }).token,
+    ),
+  );
+}
 
 test.describe("roles and isolation", () => {
   test("buyer sees admin screens read-only and no admin controls elsewhere", async ({ buyer, buyerApi, allow }) => {
@@ -223,5 +236,99 @@ test.describe("roles and isolation", () => {
     expect((await adminApi.expectProblem("GET", `/jobs?tenant_id=${nordic}`, 403)).type).toBe("forbidden");
     expect((await adminApi.expectProblem("GET", `/jobs/${nordicJob}`, 404)).type).toBe("not_found");
     expect((await otherAdminApi.expectProblem("GET", `/jobs?tenant_id=${harbor}`, 403)).type).toBe("forbidden");
+  });
+
+  test("owner of two orgs switches and sees only the active org's suppliers", async ({ browser }) => {
+    const email = testEmail(unique("owner2"));
+    const context = await browser.newContext({ baseURL: env.webUrl });
+    try {
+      const page = await context.newPage();
+      const watch = watchPage(page, [{ status: 403, path: /\/me$/ }]); // the tenant gate probes /me while each new org is unprovisioned
+
+      await test.step("sign up with a fresh account", async () => {
+        await page.goto("/sign-up");
+        await page.getByLabel("Name", { exact: true }).fill("E2E Two Org Owner");
+        await page.getByLabel("Email", { exact: true }).fill(email);
+        await page.getByLabel("Password", { exact: true }).fill(`Pw-${unique("x")}-9!`);
+        await page.getByRole("button", { name: "Create account" }).click();
+        await expect(page).toHaveURL(/\/verify/);
+        await page.goto(await outboxLink(email, "verification"));
+      });
+
+      const orgNameA = unique("E2E Org A");
+      await test.step("create and provision org A", async () => {
+        await page.getByRole("link", { name: "Create organization" }).click();
+        await page.getByLabel(/organization name/i).fill(orgNameA);
+        await page.getByRole("button", { name: /create/i }).click();
+        await page.getByTestId("provision-tenant").waitFor();
+        await page.getByLabel(/base currency/i).selectOption("EUR");
+        await page.getByLabel(/region/i).selectOption("eu");
+        await page.getByLabel(/retention/i).fill("90");
+        await page.getByRole("button", { name: /provision/i }).click();
+        await expect(page.getByTestId("app-shell")).toBeVisible();
+        await expect(page.getByTestId("org-name")).toHaveText(orgNameA);
+      });
+
+      const supplierA = unique("Switch Supplier");
+      const tenantA = (await apiFor(page).json<Me>("GET", "/me")).tenant_id;
+      await apiFor(page).json("POST", "/suppliers", { name: supplierA });
+
+      const orgNameB = unique("E2E Org B");
+      await test.step("create and provision org B", async () => {
+        await page.goto("/create-organization");
+        await page.getByLabel(/organization name/i).fill(orgNameB);
+        await page.getByRole("button", { name: /create/i }).click();
+        await page.getByTestId("provision-tenant").waitFor();
+        await page.getByLabel(/base currency/i).selectOption("EUR");
+        await page.getByLabel(/region/i).selectOption("eu");
+        await page.getByLabel(/retention/i).fill("90");
+        await page.getByRole("button", { name: /provision/i }).click();
+        await expect(page.getByTestId("app-shell")).toBeVisible();
+        await expect(page.getByTestId("org-name")).toHaveText(orgNameB);
+      });
+
+      await test.step("org B has no suppliers", async () => {
+        await page.goto("/suppliers");
+        await expect(page.getByText(/no suppliers match this search/i)).toBeVisible();
+        await expect(page.getByRole("row", { name: supplierA })).toHaveCount(0);
+      });
+
+      await test.step("switch to org A lands on overview and shows supplier", async () => {
+        await page.getByTestId("org-name").click();
+        await page.getByRole("button", { name: new RegExp(`^${orgNameA}`) }).click();
+        await expect(page.getByTestId("org-name")).toHaveText(orgNameA);
+        await expect(page).toHaveURL(/\/$/);
+        await page.goto("/suppliers");
+        await expect(page.getByRole("row", { name: supplierA })).toBeVisible();
+      });
+
+      await test.step("switch to B without reload resets cache and lands on overview", async () => {
+        await page.getByTestId("org-name").click();
+        await page.getByRole("button", { name: new RegExp(`^${orgNameB}`) }).click();
+        await expect(page.getByTestId("org-name")).toHaveText(orgNameB);
+        await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByText(supplierA)).toHaveCount(0);
+        const tenantB = (await apiFor(page).json<Me>("GET", "/me")).tenant_id;
+        expect(tenantB).not.toBe(tenantA);
+
+        await page.getByTestId("org-name").click();
+        await expect(page.getByRole("button", { name: new RegExp(`^${orgNameB}\\s*Active$`) })).toHaveAttribute("aria-current", "true");
+        await page.getByTestId("org-name").click();
+      });
+
+      await test.step("switch back to A shows supplier without stale delay", async () => {
+        await page.getByTestId("org-name").click();
+        await page.getByRole("button", { name: new RegExp(`^${orgNameA}`) }).click();
+        await expect(page.getByTestId("org-name")).toHaveText(orgNameA);
+        await expect(page).toHaveURL(/\/$/);
+        await page.goto("/suppliers");
+        await expect(page.getByRole("row", { name: supplierA })).toBeVisible();
+      });
+
+      expect(watch.findings).toEqual([]);
+    } finally {
+      await context.close();
+      await deleteUser(email);
+    }
   });
 });

@@ -52,7 +52,9 @@ from app.seed.harbor_fresh import seed_tenant
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
+from tests.auth_schema import ensure_auth_member_stub
 from tests.conftest import _ensure_database, _per_checkout, migrate_as
 from tests.security.id_harvest import harvest_ids
 
@@ -109,10 +111,22 @@ def _settings_values() -> dict[str, object]:
     values["DATABASE_URL_MIGRATE"] = _env_or("DATABASE_URL_MIGRATE", superuser)
     values["DATABASE_URL_TEST_MIGRATE"] = _env_or("DATABASE_URL_TEST_MIGRATE", superuser)
     # This checkout's own database, never the shared dev or test one.
-    return {
+    resolved = {
         name: _per_checkout(str(value)) if name.startswith("DATABASE_URL") else value
         for name, value in values.items()
     }
+    # The migrate engine seeds and reads back what the runtime engine serves, so
+    # both must name one database. In a combined run (make test-api) the session
+    # `settings` fixture in tests/conftest.py has already pointed DATABASE_URL* at
+    # the test database but leaves DATABASE_URL_MIGRATE on the dev one, so without
+    # this the app wrote to one database and the suite read the other.
+    runtime_database = make_url(str(resolved["DATABASE_URL"])).database
+    resolved["DATABASE_URL_MIGRATE"] = (
+        make_url(str(resolved["DATABASE_URL_MIGRATE"]))
+        .set(database=runtime_database)
+        .render_as_string(hide_password=False)
+    )
+    return resolved
 
 
 @pytest.fixture(scope="session")
@@ -141,6 +155,7 @@ def _migrated_schema(security_settings: Settings) -> None:
 
     admin_url = str(security_settings.DATABASE_URL_MIGRATE or security_settings.DATABASE_URL)
     asyncio.run(_ensure_database(admin_url))
+    ensure_auth_member_stub(admin_url)
     config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
     with migrate_as(admin_url):
         command.upgrade(config, "head")

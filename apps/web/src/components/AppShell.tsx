@@ -1,7 +1,9 @@
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
+import { resetSessionToken } from "@/lib/apiClient";
 import { authClient, authErrorMessage } from "@/lib/auth";
 
 const NAV = [
@@ -38,8 +40,37 @@ const NAV = [
   },
 ] as const;
 
+function useDismiss<T extends HTMLElement>(
+  open: boolean,
+  close: () => void,
+  ref: RefObject<T | null>,
+  toggle: RefObject<HTMLButtonElement | null>,
+): void {
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        close();
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        close();
+        toggle.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, close, ref, toggle]);
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const session = authClient.useSession();
   const activeOrganization = authClient.useActiveOrganization();
   const organizations = authClient.useListOrganizations();
@@ -49,10 +80,63 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [organizationError, setOrganizationError] = useState<string | null>(
     null,
   );
+  const user = session.data?.user;
+  const rawName: string | null | undefined = user?.name;
+  const accountLabel = rawName?.trim() || user?.email || "Account";
+
+  const mainRef = useRef<HTMLElement>(null);
+  const organizationMenuRef = useRef<HTMLDivElement>(null);
+  const organizationToggleRef = useRef<HTMLButtonElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const userToggleRef = useRef<HTMLButtonElement>(null);
+
+  const closeOrganizationMenu = useCallback(() => {
+    setOrganizationMenuOpen(false);
+  }, []);
+  const closeUserMenu = useCallback(() => {
+    setMenuOpen(false);
+  }, []);
+
+  useDismiss(
+    organizationMenuOpen,
+    closeOrganizationMenu,
+    organizationMenuRef,
+    organizationToggleRef,
+  );
+  useDismiss(menuOpen, closeUserMenu, userMenuRef, userToggleRef);
+
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const previousPathname = useRef(pathname);
+
+  useEffect(() => {
+    if (previousPathname.current === pathname) return;
+    previousPathname.current = pathname;
+    const timer = setTimeout(() => {
+      const main = mainRef.current;
+      if (!main) return;
+      const heading = main.querySelector<HTMLElement>("h1");
+      if (heading) {
+        if (!heading.hasAttribute("tabindex")) {
+          heading.setAttribute("tabindex", "-1");
+        }
+        heading.focus();
+      } else {
+        main.focus();
+      }
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [pathname]);
 
   const activeName = activeOrganization.data?.name ?? "No organization";
+  const activeId = activeOrganization.data?.id ?? null;
 
   async function setActiveOrganization(organizationId: string): Promise<void> {
+    if (organizationId === activeId) {
+      setOrganizationMenuOpen(false);
+      return;
+    }
     setOrganizationError(null);
     try {
       const response = await authClient.organization.setActive({
@@ -62,7 +146,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         setOrganizationError(
           authErrorMessage(response.error, "Unable to switch organization"),
         );
+        return;
       }
+      resetSessionToken();
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      setOrganizationMenuOpen(false);
+      setNavOpen(false);
+      await navigate({ to: "/" });
     } catch (error) {
       setOrganizationError(
         authErrorMessage(error, "Unable to switch organization"),
@@ -80,6 +171,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       data-testid="app-shell"
       className="flex min-h-screen flex-col bg-bg text-fg md:flex-row"
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-30 focus:border focus:border-fg focus:bg-bg focus:px-3 focus:py-2 focus:text-xs focus:text-fg"
+        onClick={(event) => {
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       {/* Below md the sidebar collapses behind the header's Menu button and
           opens as a full-width panel over the page (#504). */}
       <aside
@@ -103,16 +204,25 @@ export function AppShell({ children }: { children: ReactNode }) {
               </p>
               <div className="grid gap-1">
                 {section.links.map(([label, href]) => (
-                  <a
+                  <Link
                     key={href}
-                    href={href}
-                    className="px-2 py-1 text-xs text-mut hover:text-fg focus:text-fg"
+                    to={href}
+                    activeOptions={{
+                      exact: href === "/" || href === "/setup",
+                      includeSearch: false,
+                    }}
+                    activeProps={{
+                      "aria-current": "page",
+                      className: "bg-sur2 text-fg",
+                    }}
+                    inactiveProps={{ className: "text-mut" }}
+                    className="px-2 py-1 text-xs hover:text-fg focus:text-fg"
                     onClick={() => {
                       setNavOpen(false);
                     }}
                   >
                     {label}
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>
@@ -133,14 +243,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             {navOpen ? "Close" : "Menu"}
           </button>
           <p className="font-mono text-xs md:hidden">APRON</p>
-          <div className="relative ml-auto min-w-0">
+          <div ref={organizationMenuRef} className="relative ml-auto min-w-0">
             <button
+              ref={organizationToggleRef}
               type="button"
               data-testid="org-name"
+              aria-haspopup="true"
               aria-expanded={organizationMenuOpen}
               className="max-w-full truncate text-xs text-mut hover:text-fg"
               onClick={() => {
                 setOrganizationMenuOpen((open) => !open);
+                setMenuOpen(false);
               }}
             >
               {activeName}
@@ -151,18 +264,29 @@ export function AppShell({ children }: { children: ReactNode }) {
                   Switch organization
                 </p>
                 <div className="grid gap-1">
-                  {(organizations.data ?? []).map((organization) => (
-                    <button
-                      key={organization.id}
-                      type="button"
-                      className="px-2 py-1 text-left text-xs text-fg hover:bg-line"
-                      onClick={() =>
-                        void setActiveOrganization(organization.id)
-                      }
-                    >
-                      {organization.name}
-                    </button>
-                  ))}
+                  {(organizations.data ?? []).map((organization) => {
+                    const isActive = organization.id === activeId;
+                    return (
+                      <button
+                        key={organization.id}
+                        type="button"
+                        aria-current={isActive ? "true" : undefined}
+                        className={`px-2 py-1 text-left text-xs hover:bg-line ${
+                          isActive
+                            ? "font-semibold text-fg"
+                            : "text-mut hover:text-fg"
+                        }`}
+                        onClick={() =>
+                          void setActiveOrganization(organization.id)
+                        }
+                      >
+                        {organization.name}
+                        {isActive ? (
+                          <span className="ml-2 text-dim">Active</span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
                 {organizationError ? (
                   <p className="mt-2 text-xs text-bad">{organizationError}</p>
@@ -170,17 +294,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             ) : null}
           </div>
-          <div className="relative min-w-0 shrink-0">
+          <div ref={userMenuRef} className="relative min-w-0 shrink-0">
             <button
+              ref={userToggleRef}
               type="button"
               data-testid="user-menu"
+              aria-label={`Account menu: ${accountLabel}`}
+              aria-haspopup="true"
               aria-expanded={menuOpen}
               className="max-w-full truncate text-xs text-mut hover:text-fg"
               onClick={() => {
                 setMenuOpen((open) => !open);
+                setOrganizationMenuOpen(false);
               }}
             >
-              {session.data?.user.name ?? "Account"}
+              {accountLabel}
             </button>
             {menuOpen ? (
               <div
@@ -199,7 +327,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </header>
-        <main className="min-w-0 p-4">{children}</main>
+        <main
+          key={activeId ?? "none"}
+          id="main-content"
+          ref={mainRef}
+          tabIndex={-1}
+          className="min-w-0 p-4 outline-none"
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

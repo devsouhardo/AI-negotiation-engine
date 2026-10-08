@@ -6,16 +6,20 @@ import { handleUnauthorized } from "./authRedirect";
 // One JWT per session and organization, reused until 30 s before it expires. Minting one per
 // request ran a busy screen into the auth service's rate limit (100 per 10 s); the failed mint sent
 // the request without a token, and that 401 signed the user out. Any session change (sign-in,
-// sign-out, organization switch, accepted invitation) drops the cached token.
+// sign-out, organization switch, accepted invitation) drops the cached token. An organization switch
+// also drops the token synchronously via resetSessionToken() because Better Auth flips
+// $sessionSignal only after a 10 ms timeout.
 let cached: { token: string; expiresAt: number } | null = null;
 let minting: Promise<string | null> | null = null;
 let generation = 0;
 
-authClient.$store.listen("$sessionSignal", () => {
+export function resetSessionToken(): void {
   generation += 1;
   cached = null;
   minting = null;
-});
+}
+
+authClient.$store.listen("$sessionSignal", resetSessionToken);
 
 function expiresAt(token: string): number {
   try {

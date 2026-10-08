@@ -1,6 +1,7 @@
 import { Hono } from "hono"
 
 import { lastMail, trackMail, type MailKind } from "./email.js"
+import { invalidIdField } from "./ids.js"
 
 type Deps = {
   handler: (req: Request) => Promise<Response>
@@ -10,6 +11,21 @@ type Deps = {
 }
 
 const KINDS: MailKind[] = ["verification", "reset", "invitation"]
+
+async function jsonBody(req: Request): Promise<Record<string, unknown>> {
+  if (req.method === "GET" || req.method === "HEAD") return {}
+  const contentType = (req.headers.get("content-type") ?? "").toLowerCase()
+  if (!contentType.includes("application/json")) return {}
+  try {
+    const body: unknown = await req.clone().json()
+    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
+      return body as Record<string, unknown>
+    }
+    return {}
+  } catch {
+    return {}
+  }
+}
 
 // The HTTP surface, separated from the Better Auth instance so it can be built in tests without a database.
 export function createApp({ handler, ping, deleteUser, isProduction }: Deps) {
@@ -34,6 +50,13 @@ export function createApp({ handler, ping, deleteUser, isProduction }: Deps) {
       return c.body(null, 204)
     })
   }
+
+  // A non-UUID id would reach Postgres as a uuid cast and come back as a 500 (#656).
+  app.use("/api/auth/organization/*", async (c, next) => {
+    const field = invalidIdField(c.req.path, { ...c.req.query(), ...(await jsonBody(c.req.raw)) })
+    if (field) return c.json({ code: "INVALID_ID", message: `${field} is not a valid id.` }, 400)
+    await next()
+  })
 
   app.all("/api/auth/*", async (c) => {
     const { result, failed } = await trackMail(() => handler(c.req.raw))

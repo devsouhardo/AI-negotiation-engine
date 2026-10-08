@@ -36,9 +36,8 @@ export async function paceSignIn(): Promise<void> {
   await writeFile(PACE_LOG, JSON.stringify({ count: log.count + 1, last: Date.now() }));
 }
 
-export async function signInWith(page: Page, email: string, password: string, org?: string): Promise<void> {
+export async function submitSignIn(page: Page, email: string, password: string, org?: string): Promise<void> {
   await paceSignIn();
-  await page.goto("/sign-in");
   await page.getByLabel(/email|identifier/i).fill(email);
   await page.getByRole("button", { name: /continue/i }).click();
   await page.getByLabel(/password/i).fill(password);
@@ -49,6 +48,11 @@ export async function signInWith(page: Page, email: string, password: string, or
     if (await orgChoice.isVisible({ timeout: 5_000 }).catch(() => false)) await orgChoice.click();
   }
   await page.waitForURL((u) => !/sign-in|sign-up/.test(u.pathname), { timeout: 30_000 });
+}
+
+export async function signInWith(page: Page, email: string, password: string, org?: string): Promise<void> {
+  await page.goto("/sign-in");
+  await submitSignIn(page, email, password, org);
 }
 
 export async function signIn(page: Page, role: Role): Promise<void> {

@@ -17,7 +17,7 @@ const auth = vi.hoisted(() => {
 vi.mock("./auth", () => ({ authClient: auth.client }));
 vi.mock("./authRedirect", () => ({ handleUnauthorized: vi.fn() }));
 
-import { sessionToken } from "./apiClient";
+import { resetSessionToken, sessionToken } from "./apiClient";
 
 function jwt(expiresInSeconds: number, org: string): string {
   const payload = btoa(
@@ -75,5 +75,36 @@ describe("sessionToken", () => {
     for (const listener of auth.listeners) listener();
 
     expect(await sessionToken()).toBe(nordic);
+  });
+
+  it("resetSessionToken drops the cached token synchronously, before Better Auth's delayed session signal", async () => {
+    const harbor = jwt(600, "harbor");
+    const nordic = jwt(600, "nordic");
+    auth.client.token.mockResolvedValueOnce({
+      data: { token: harbor },
+    });
+    auth.client.token.mockResolvedValueOnce({ data: { token: nordic } });
+
+    expect(await sessionToken()).toBe(harbor);
+    resetSessionToken();
+    expect(await sessionToken()).toBe(nordic);
+    expect(auth.client.token).toHaveBeenCalledTimes(2);
+
+    resetSessionToken();
+    let resolveLateHarbor!: (value: { data: { token: string } }) => void;
+    const lateHarborPromise = new Promise<{ data: { token: string } }>(
+      (resolve) => {
+        resolveLateHarbor = resolve;
+      },
+    );
+    auth.client.token.mockReturnValueOnce(lateHarborPromise);
+    const inFlight = sessionToken();
+    resetSessionToken();
+    resolveLateHarbor({ data: { token: harbor } });
+    await inFlight;
+
+    const freshNordic = jwt(600, "nordic-2");
+    auth.client.token.mockResolvedValueOnce({ data: { token: freshNordic } });
+    expect(await sessionToken()).toBe(freshNordic);
   });
 });

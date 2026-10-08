@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { OpportunityDetail } from "@/components/opportunities/OpportunityDetail";
 import { OpportunityTable } from "@/components/opportunities/OpportunityTable";
@@ -215,7 +215,9 @@ export function OpportunitiesPage(): ReactElement {
             ) : null}
             {detailQuery.isError ? (
               <p role="alert" className="text-xs text-bad">
-                {errorTitle(detailQuery.error)}
+                {isNotFoundError(detailQuery.error)
+                  ? "Not found"
+                  : errorTitle(detailQuery.error)}
               </p>
             ) : null}
             {detailQuery.data ? (

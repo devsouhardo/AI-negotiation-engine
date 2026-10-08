@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,35 +47,138 @@ def _unauthenticated() -> Unauthenticated:
     return Unauthenticated("A valid bearer token is required")
 
 
-def _role_from_claims(claims: Claims) -> Role:
-    if claims.org_role in {"owner", "admin"}:
+_ROLE_RANK = {Role.BUYER: 0, Role.ADMIN: 1}
+
+
+def _role_from_org_role(org_role: str | None) -> Role:
+    if org_role in {"owner", "admin"}:
         return Role.ADMIN
-    if claims.org_role == "member":
+    if org_role == "member":
         return Role.BUYER
     raise TokenVerificationError("JWT organization role is invalid")
 
 
-async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal:
+def _role_from_claims(claims: Claims) -> Role:
+    return _role_from_org_role(claims.org_role)
+
+
+_AUTH_MEMBER_ROLES = text(
+    'SELECT role FROM auth.member WHERE "userId" = :user_id AND "organizationId" = :org_id'
+)
+
+
+async def _auth_member_role(session: AsyncSession, claims: Claims) -> Role | None:
+    """The caller's current role in the auth service's own membership table.
+
+    Returns None when the caller is not a member of the organization.
+    """
     if claims.org_id is None:
-        # TODO(#168): audit auth.denied via audit_log write helper once it exists
-        raise Forbidden(
-            "The token has no active organization",
-            type="no_organization",
-            title="Organization required",
+        return None
+    try:
+        user_uuid = UUID(claims.sub)
+        org_uuid = UUID(claims.org_id)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+    result = await session.execute(
+        _AUTH_MEMBER_ROLES,
+        {"user_id": user_uuid, "org_id": org_uuid},
+    )
+    rows = result.scalars().all()
+    if not rows:
+        return None
+
+    strongest: Role | None = None
+    for row in rows:
+        for raw_part in row.split(","):
+            part = raw_part.strip()
+            if part in {"owner", "admin"}:
+                return Role.ADMIN
+            if part == "member":
+                strongest = Role.BUYER
+    return strongest
+
+
+async def _deny(
+    session: AsyncSession,
+    claims: Claims,
+    route: str | None,
+    problem: Forbidden,
+) -> Forbidden:
+    from app.services.denials import record_denial  # noqa: PLC0415 -- denials imports this module
+
+    await record_denial(
+        session,
+        action="auth.denied",
+        tenant_id=None,
+        actor=None,
+        entity_type="tenant",
+        entity_id=None,
+        details={
+            "auth_org_id": claims.org_id,
+            "auth_user_id": claims.sub,
+            "route": route,
+            "problem_type": problem.type,
+            "org_role": claims.org_role,
+        },
+        dedupe_key=(
+            "auth.denied",
+            claims.sub,
+            claims.org_id or "",
+            route or "",
+            problem.type,
+        ),
+    )
+    return problem
+
+
+async def _resolve_principal(
+    session: AsyncSession,
+    claims: Claims,
+    *,
+    route: str | None = None,
+) -> Principal:
+    if claims.org_id is None:
+        raise await _deny(
+            session,
+            claims,
+            route,
+            Forbidden(
+                "The token has no active organization",
+                type="no_organization",
+                title="Organization required",
+            ),
         )
-    role = _role_from_claims(claims)
+    claimed_role = _role_from_claims(claims)
     tenant = await session.scalar(select(Tenant).where(Tenant.auth_org_id == claims.org_id))
     if tenant is None:
-        # TODO(#168): audit auth.denied via audit_log write helper once it exists
-        raise Forbidden(
-            "The organization is not provisioned",
-            type="tenant_not_provisioned",
-            title="Tenant not provisioned",
+        raise await _deny(
+            session,
+            claims,
+            route,
+            Forbidden(
+                "The organization is not provisioned",
+                type="tenant_not_provisioned",
+                title="Tenant not provisioned",
+            ),
         )
     # Captured once as plain values: a race's rollback() expires every ORM
     # object in the session, and a later synchronous attribute read (tenant.id)
     # would otherwise trigger an implicit lazy-load outside any awaited context.
     tenant_id = tenant.id
+
+    stored_role = await _auth_member_role(session, claims)
+    if stored_role is None or _ROLE_RANK[stored_role] < _ROLE_RANK[claimed_role]:
+        raise await _deny(
+            session,
+            claims,
+            route,
+            Forbidden(
+                "The organization membership behind this token was removed or changed",
+                type="membership_revoked",
+                title="Membership changed",
+            ),
+        )
 
     user = await session.scalar(select(AppUser).where(AppUser.auth_user_id == claims.sub))
     if user is None:
@@ -117,9 +220,9 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
                 )
             )
             if membership is None:
-                session.add(Membership(tenant_id=tenant_id, user_id=user_id, role=role))
-            else:
-                membership.role = role
+                session.add(Membership(tenant_id=tenant_id, user_id=user_id, role=stored_role))
+            elif membership.role != stored_role:
+                membership.role = stored_role
     except IntegrityError:
         # Same race as above, for the membership row: the concurrent request
         # that won already created it, so nothing further to do here. rollback()
@@ -139,7 +242,7 @@ async def _resolve_principal(session: AsyncSession, claims: Claims) -> Principal
     bind_tenant(str(tenant_id))
     bind_user(str(user_id))
     return Principal(
-        tenant_id=tenant_id, user_id=user_id, role=role, is_operator=claims.is_operator
+        tenant_id=tenant_id, user_id=user_id, role=claimed_role, is_operator=claims.is_operator
     )
 
 
@@ -185,13 +288,16 @@ async def verified_claims(
 
 
 async def current_principal(
+    request: Request,
     claims: Annotated[Claims, Depends(verified_claims)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> Principal:
     """Authenticate the request and resolve its local tenant membership."""
 
+    from app.services.denials import route_of  # noqa: PLC0415 -- denials imports this module
+
     try:
-        return await _resolve_principal(session, claims)
+        return await _resolve_principal(session, claims, route=route_of(request))
     except TokenVerificationError as exc:
         raise _unauthenticated() from exc
 
