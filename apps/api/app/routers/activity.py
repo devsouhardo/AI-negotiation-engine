@@ -183,7 +183,7 @@ async def list_runs(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
 
     filters = [AgentRun.tenant_id == principal.tenant_id]
     if kind is not None:
-        filters.append(AgentRun.kind == kind)
+        filters.append(AgentRun.kind.startswith(kind, autoescape=True))
     if status is not None:
         filters.append(AgentRun.status == status)
     filters += _window(AgentRun.created_at, from_, to)

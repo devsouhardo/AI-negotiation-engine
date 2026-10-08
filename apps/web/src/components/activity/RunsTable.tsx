@@ -7,6 +7,8 @@ type Run = components["schemas"]["RunOut"];
 
 export type RunsTableProps = {
   runs: Run[];
+  /** Whether a kind or status filter is applied, which changes what "empty" means. */
+  filtered?: boolean;
 };
 
 function toolsCalled(run: Run): string {
@@ -18,9 +20,13 @@ function toolsCalled(run: Run): string {
 
 /** Agent runs newest first. A blocked run is the system working, not failing: it
  *  is highlighted and carries its reason in the outcome cell. */
-export function RunsTable({ runs }: RunsTableProps): ReactElement {
+export function RunsTable({ runs, filtered = false }: RunsTableProps): ReactElement {
   if (runs.length === 0)
-    return <p className="text-xs text-mut">No agent runs yet.</p>;
+    return (
+      <p className="text-xs text-mut">
+        {filtered ? "No runs match these filters." : "No agent runs yet."}
+      </p>
+    );
   return (
     // Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable).
     <div className="overflow-x-auto" tabIndex={0} aria-label="Agent runs">

@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 
+import { DebouncedInput } from "./DebouncedInput";
+
 type AuditRow = components["schemas"]["AuditOut"];
 
 export type AuditFilter = {
@@ -20,6 +22,13 @@ export function auditFilterFromSearch(
   if (typeof search.entity_id === "string" && search.entity_id !== "")
     filter.entity_id = search.entity_id;
   return filter;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The API takes only a whole entity id; a partial one is never sent. */
+export function isEntityId(value: string): boolean {
+  return UUID.test(value.trim());
 }
 
 /** Drop a key instead of writing `undefined` (exactOptionalPropertyTypes). */
@@ -55,32 +64,23 @@ export function AuditTable({
   return (
     <div>
       <div className="mb-3 flex flex-wrap gap-3 text-xs">
-        <label className="flex items-center gap-1">
-          Entity type
-          <input
-            type="text"
-            value={filter.entity_type ?? ""}
-            onChange={(event) => {
-              onFilter(
-                withFilterValue(filter, "entity_type", event.target.value),
-              );
-            }}
-            className="border border-line bg-bg px-1 py-0.5"
-          />
-        </label>
-        <label className="flex items-center gap-1">
-          Entity id
-          <input
-            type="text"
-            value={filter.entity_id ?? ""}
-            onChange={(event) => {
-              onFilter(
-                withFilterValue(filter, "entity_id", event.target.value),
-              );
-            }}
-            className="border border-line bg-bg px-1 py-0.5 font-mono"
-          />
-        </label>
+        <DebouncedInput
+          label="Entity type"
+          value={filter.entity_type ?? ""}
+          onCommit={(value) => {
+            onFilter(withFilterValue(filter, "entity_type", value.trim()));
+          }}
+        />
+        <DebouncedInput
+          label="Entity id"
+          value={filter.entity_id ?? ""}
+          accept={isEntityId}
+          hint="enter the full id"
+          onCommit={(value) => {
+            onFilter(withFilterValue(filter, "entity_id", value.trim()));
+          }}
+          className="font-mono"
+        />
       </div>
       {rows.length === 0 ? (
         <p className="text-xs text-mut">No audit rows match.</p>

@@ -1,9 +1,13 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
 
+import { auditQueryParams, runsQueryParams } from "@/routes/activity";
+
 import { AuditTable, auditFilterFromSearch } from "./AuditTable";
+import { FILTER_DEBOUNCE_MS } from "./DebouncedInput";
+import { Pager } from "./Pager";
 import { RunsTable } from "./RunsTable";
 import { ToolsMatrix, matrixState } from "./ToolsMatrix";
 
@@ -105,5 +109,74 @@ describe("activity screen", () => {
     expect(screen.getByLabelText(/entity id/i)).toHaveValue("neg-1");
     expect(screen.getByTestId("audit-row-audit-1")).toHaveTextContent("negotiation.target_set");
     expect(screen.getByTestId("audit-row-audit-1")).toHaveTextContent('"target_price": "0.455"');
+  });
+
+  it("partial entity id sends no request", () => {
+    vi.useFakeTimers();
+    try {
+      const onFilter = vi.fn();
+      render(<AuditTable rows={[]} filter={{}} onFilter={onFilter} />);
+      const input = screen.getByLabelText(/entity id/i);
+      for (const draft of ["5", "5d", "5d19f661"]) fireEvent.change(input, { target: { value: draft } });
+      act(() => {
+        vi.advanceTimersByTime(FILTER_DEBOUNCE_MS * 2);
+      });
+      expect(onFilter).not.toHaveBeenCalled();
+      expect(screen.getByText(/enter the full id/i)).toBeInTheDocument();
+      // A partial id in a URL is not sent either.
+      expect(auditQueryParams({ entity_id: "5d19f661" })).toEqual({ limit: 50, offset: 0 });
+
+      const id = "5d19f661-0000-7000-8000-000000000001";
+      fireEvent.change(input, { target: { value: id } });
+      expect(onFilter).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(FILTER_DEBOUNCE_MS);
+      });
+      expect(onFilter).toHaveBeenCalledTimes(1);
+      expect(onFilter).toHaveBeenCalledWith({ entity_id: id });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("debounces text filters to one commit", () => {
+    vi.useFakeTimers();
+    try {
+      const onFilter = vi.fn();
+      render(<AuditTable rows={[]} filter={{}} onFilter={onFilter} />);
+      const input = screen.getByLabelText(/entity type/i);
+      for (const draft of ["n", "ne", "neg"]) fireEvent.change(input, { target: { value: draft } });
+      act(() => {
+        vi.advanceTimersByTime(FILTER_DEBOUNCE_MS);
+      });
+      expect(onFilter).toHaveBeenCalledTimes(1);
+      expect(onFilter).toHaveBeenCalledWith({ entity_type: "neg" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("paging fetches offset 50", () => {
+    const onOffset = vi.fn();
+    const { rerender } = render(<Pager label="Audit" total={8609} offset={0} onOffset={onOffset} />);
+    expect(screen.getByRole("navigation", { name: /audit pages/i })).toHaveTextContent("1 to 50 of 8,609");
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(onOffset).toHaveBeenCalledWith(50);
+
+    expect(auditQueryParams({ tab: "audit", audit_offset: 50 })).toEqual({ limit: 50, offset: 50 });
+    expect(runsQueryParams({ run_kind: "dra", run_offset: 50 })).toEqual({ kind: "dra", limit: 50, offset: 50 });
+
+    rerender(<Pager label="Audit" total={8609} offset={8600} onOffset={onOffset} />);
+    expect(screen.getByRole("navigation", { name: /audit pages/i })).toHaveTextContent("8,601 to 8,609 of 8,609");
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("filtered empty state wording", () => {
+    const { rerender } = render(<RunsTable runs={[]} filtered />);
+    expect(screen.getByText("No runs match these filters.")).toBeInTheDocument();
+    expect(screen.queryByText(/yet/)).toBeNull();
+    rerender(<RunsTable runs={[]} />);
+    expect(screen.getByText("No agent runs yet.")).toBeInTheDocument();
   });
 });

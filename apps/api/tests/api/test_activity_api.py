@@ -119,6 +119,17 @@ async def test_runs_list_with_actions_and_costs(
     )
     assert [row["kind"] for row in by_kind.json()["items"]] == ["draft_ask"]
 
+    # The kind filter is a prefix match, so a partially typed kind still narrows.
+    by_prefix = await client.get(
+        "/activity/runs", params={"kind": "dra"}, headers=_headers(tenant, auth_headers)
+    )
+    assert [row["kind"] for row in by_prefix.json()["items"]] == ["draft_ask"]
+    # LIKE wildcards in the filter are literal.
+    by_wildcard = await client.get(
+        "/activity/runs", params={"kind": "%"}, headers=_headers(tenant, auth_headers)
+    )
+    assert by_wildcard.json()["items"] == []
+
 
 async def test_blocked_runs_filter(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
