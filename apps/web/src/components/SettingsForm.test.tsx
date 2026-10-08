@@ -81,6 +81,34 @@ describe("SettingsForm", () => {
     unmount();
   });
 
+  it("a utc tenant renders UTC selected and saving unchanged keeps UTC", (): void => {
+    render(<SettingsForm settings={createSettings({ timezone: "UTC" })} readOnly={false} onSave={vi.fn()} />);
+    const select = screen.getByLabelText<HTMLSelectElement>(/Timezone/);
+    expect(select.value).toBe("UTC");
+    expect(select.selectedOptions[0]?.textContent).toBe("UTC");
+    expect(select.options[0]?.value).toBe("UTC");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("can select UTC again after choosing another zone", (): void => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsForm settings={createSettings({ timezone: "Europe/Paris" })} readOnly={false} onSave={onSave} />);
+    const select = screen.getByLabelText<HTMLSelectElement>(/Timezone/);
+    fireEvent.change(select, { target: { value: "UTC" } });
+    expect(select.value).toBe("UTC");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith({ timezone: "UTC" });
+  });
+
+  it("keeps a stored zone missing from the list and uses canonical names", (): void => {
+    render(<SettingsForm settings={createSettings({ timezone: "Mars/Olympus" })} readOnly={false} onSave={vi.fn()} />);
+    const select = screen.getByLabelText<HTMLSelectElement>(/Timezone/);
+    expect(select.value).toBe("Mars/Olympus");
+    const values = Array.from(select.options).map((o) => o.value);
+    expect(values).not.toContain("Asia/Calcutta");
+    expect(values).toContain("Asia/Kolkata");
+  });
+
   it("selecting a timezone marks the form dirty and saveable", (): void => {
     const settings = createSettings();
     const onSave = vi.fn();

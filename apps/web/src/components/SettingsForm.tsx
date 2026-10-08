@@ -11,7 +11,41 @@ import {
 import { isApiError } from "@/api/client";
 import { pressedClass } from "@/lib/toggle";
 
-const TIMEZONES = Intl.supportedValuesOf("timeZone");
+// ICU still reports some legacy alias names; show the canonical IANA name.
+const LEGACY_TIMEZONES: Record<string, string> = {
+  "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
+  "America/Catamarca": "America/Argentina/Catamarca",
+  "America/Cordoba": "America/Argentina/Cordoba",
+  "America/Jujuy": "America/Argentina/Jujuy",
+  "America/Mendoza": "America/Argentina/Mendoza",
+  "America/Indianapolis": "America/Indiana/Indianapolis",
+  "America/Louisville": "America/Kentucky/Louisville",
+  "America/Godthab": "America/Nuuk",
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Pacific/Enderbury": "Pacific/Kanton",
+  "Pacific/Ponape": "Pacific/Pohnpei",
+  "Pacific/Truk": "Pacific/Chuuk",
+};
+
+const TIMEZONES: string[] = [
+  "UTC",
+  ...Array.from(
+    new Set(
+      Intl.supportedValuesOf("timeZone")
+        .map((tz) => LEGACY_TIMEZONES[tz] ?? tz)
+        .filter((tz) => tz !== "UTC"),
+    ),
+  ).sort(),
+];
+
+function timezoneOptions(stored: string): string[] {
+  return stored && !TIMEZONES.includes(stored) ? [stored, ...TIMEZONES] : TIMEZONES;
+}
 
 export type SettingsFormProps = {
   settings: Settings;
@@ -182,7 +216,7 @@ export function SettingsForm({
           aria-describedby={messages.timezone ? "timezone-error" : undefined}
           className="w-full px-2 py-1 border border-line text-xs bg-bg text-fg"
         >
-          {TIMEZONES.map((tz) => (
+          {timezoneOptions(draft.timezone).map((tz) => (
             <option key={tz} value={tz}>
               {tz}
             </option>
