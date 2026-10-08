@@ -1,10 +1,11 @@
 """The only application gateway to the Gemini structured-output API."""
 
+import asyncio
 import json
 import logging
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -26,6 +27,7 @@ from app.ai.cassette import CassetteStore, request_key
 from app.ai.errors import (
     CassetteMissing,
     ModelRefused,
+    ModelTimeout,
     ModelUnavailable,
     ProviderError,
     SchemaMismatch,
@@ -71,6 +73,8 @@ class UntrustedText:
 
 type Block = TrustedText | UntrustedText
 Tier = Literal["pro", "fast"]
+# "request": an HTTP request waits on the call; "job": a worker job does.
+CallKind = Literal["request", "job"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,8 +193,14 @@ class Provider:
         cassette_mode: str | None = None,
         tenant_id: UUID | None = None,
         request_id: str | None = None,
+        call_kind: CallKind = "job",
     ) -> None:
         self.settings = settings or get_settings()
+        self._timeout_seconds = (
+            self.settings.AI_REQUEST_TIMEOUT_SECONDS
+            if call_kind == "request"
+            else self.settings.AI_JOB_TIMEOUT_SECONDS
+        )
         self._client = client
         self._session = session
         self._tenant_id = tenant_id
@@ -417,11 +427,13 @@ class Provider:
                 ),
             )
 
-        response = await retry_async(
-            _attempt,
-            retry_on=_is_retryable,
-            session=cast("AsyncSession", self._session) if self._session is not None else None,
-            service="ai.embed_content",
+        response = await self._within_deadline(
+            retry_async(
+                _attempt,
+                retry_on=_is_retryable,
+                session=cast("AsyncSession", self._session) if self._session is not None else None,
+                service="ai.embed_content",
+            )
         )
         if self._cassettes.mode == "record":
             vectors = [list(embedding.values or []) for embedding in response.embeddings or []]
@@ -494,12 +506,23 @@ class Provider:
                 config=config,
             )
 
-        return await retry_async(
-            _attempt,
-            retry_on=_is_retryable,
-            session=cast("AsyncSession", self._session) if self._session is not None else None,
-            service="ai.generate_content",
+        return await self._within_deadline(
+            retry_async(
+                _attempt,
+                retry_on=_is_retryable,
+                session=cast("AsyncSession", self._session) if self._session is not None else None,
+                service="ai.generate_content",
+            )
         )
+
+    async def _within_deadline[T](self, call: Coroutine[object, object, T]) -> T:
+        """Bound one call and all its retries by this provider's call-kind deadline (#654)."""
+
+        try:
+            async with asyncio.timeout(self._timeout_seconds):
+                return await call
+        except TimeoutError as error:
+            raise ModelTimeout(f"model call exceeded {self._timeout_seconds:g} s") from error
 
     def _resolved_tenant(self) -> UUID | None:
         if self._tenant_id is not None:

@@ -11,6 +11,10 @@ class ModelUnavailable(ProviderError):  # noqa: N818 -- public provider error na
     """The model service could not complete the request."""
 
 
+class ModelTimeout(ProviderError):  # noqa: N818 -- public provider error name
+    """The model call, retries included, outlasted its deadline."""
+
+
 class ModelRefused(ProviderError):  # noqa: N818 -- public provider error name
     """The model refused a request for safety or policy reasons."""
 
@@ -28,6 +32,7 @@ class CassetteMissing(ProviderError):  # noqa: N818 -- public provider error nam
 __all__ = [
     "CassetteMissing",
     "ModelRefused",
+    "ModelTimeout",
     "ModelUnavailable",
     "ProviderError",
     "SchemaMismatch",

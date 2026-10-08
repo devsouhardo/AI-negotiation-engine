@@ -345,7 +345,7 @@ async def update_item(
         from app.services.item_matching import refresh_embedding  # noqa: PLC0415
 
         try:
-            await refresh_embedding(session, Provider(session=session), item)
+            await refresh_embedding(session, Provider(session=session, call_kind="request"), item)
         except ProviderError:
             # The rename still stands: the next match run embeds every canonical name
             # again, and until then no vector match uses the old name's vector.

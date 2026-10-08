@@ -273,7 +273,7 @@ async def create_rfq_from_purchase_request(
         supplier_ids=payload.supplier_ids,
         needed_by=payload.needed_by,
         notes=payload.notes,
-        provider=Provider(session=session),
+        provider=Provider(session=session, call_kind="request"),
         actor=principal,
     )
     return await _rfq_or_404(session, rfq.id)

@@ -10,7 +10,13 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from app.ai.errors import CassetteMissing, ModelRefused, ModelUnavailable, SchemaMismatch
+from app.ai.errors import (
+    CassetteMissing,
+    ModelRefused,
+    ModelTimeout,
+    ModelUnavailable,
+    SchemaMismatch,
+)
 from app.ai.prompts import load
 from app.ai.prompts.schemas import PingResponse
 from app.ai.provider import (
@@ -208,6 +214,38 @@ async def test_retries_429_then_succeeds(
 
     assert len(client.models.calls) == 2
     assert sleeps == [1.0]
+
+
+async def test_call_times_out_with_model_timeout_error(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hung call ends at the request deadline, retries included (#654)."""
+
+    class HangingModels(FakeModels):
+        async def generate_content(self, **kwargs: object) -> object:
+            self.calls.append(kwargs)
+            await asyncio.sleep(10)
+            return response({"answer": "late"})
+
+    client = FakeClient([])
+    client.models = HangingModels([])
+    client.aio = SimpleNamespace(models=client.models)
+    monkeypatch.setenv("AI_CASSETTES", "off")
+    sink = FakeSession()
+    gateway = Provider(
+        settings=settings.model_copy(update={"AI_REQUEST_TIMEOUT_SECONDS": 0.05}),
+        client=cast("genai.Client", client),
+        session=sink,
+        tenant_id=uuid.uuid4(),
+        call_kind="request",
+    )
+
+    with pytest.raises(ModelTimeout):
+        await gateway.complete_structured(
+            prompt=prompt(), schema=Answer, user_blocks=[], subject=subject()
+        )
+
+    assert sink.rows[0].status == "error"
 
 
 async def test_does_not_retry_400(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
