@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
 
+import { reasonText } from "@/lib/reasonCodes";
+
 import { AutonomySelector } from "./AutonomySelector";
 import { LimitsForm } from "./LimitsForm";
 import { PolicyScreen } from "./PolicyScreen";
@@ -93,13 +95,13 @@ describe("policy screen", () => {
       />,
     );
 
-    const three = screen.getByRole("button", { name: "3" });
+    const three = screen.getByRole("button", { name: /^Level 3/ });
     expect(three).toBeDisabled();
-    expect(three).toHaveAttribute("title", "gates_not_passed");
-    expect(screen.getByRole("button", { name: "4" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "1" })).toHaveAttribute("aria-pressed", "true");
+    expect(three).toHaveAttribute("title", reasonText("gates_not_passed"));
+    expect(screen.getByRole("button", { name: /^Level 4/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Level 1/ })).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "0" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Level 0/ }));
     expect(onSelect).toHaveBeenCalledWith(0);
   });
 
@@ -120,7 +122,58 @@ describe("policy screen", () => {
     expect(screen.getByText(/only an admin can change policy/i)).toBeInTheDocument();
     for (const control of screen.getAllByRole("slider")) expect(control).toBeDisabled();
     for (const control of screen.getAllByRole("checkbox")) expect(control).toBeDisabled();
-    expect(screen.getByRole("button", { name: "0" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Level 0/ })).toBeDisabled();
+    expect(screen.queryByText(/try:/i)).toBeNull();
+  });
+
+  it("no snake_case code appears in the rendered policy screen", () => {
+    const impact: components["schemas"]["DraftImpactOut"][] = [
+      {
+        concession_pct: null,
+        item_name: "Olive oil 5L",
+        negotiation_id: "neg-1",
+        ok: false,
+        reference_price: null,
+        state: "drafting",
+        supplier_name: "Meridian",
+        target_price: "10.00",
+        violations: [{ code: "reference_price_missing", detail: "x", actual: null, limit: null }],
+      },
+    ];
+    const { container } = render(
+      <PolicyScreen
+        policy={policy}
+        readOnly={false}
+        impact={impact}
+        onSave={vi.fn()}
+        onSelectLevel={vi.fn()}
+        onDraftChange={vi.fn()}
+        saveError={null}
+      />,
+    );
+
+    const text = container.textContent;
+    expect(text).not.toMatch(/\b[a-z0-9]+_[a-z0-9_]+\b/);
+    for (const el of container.querySelectorAll("[title]")) {
+      expect(el.getAttribute("title")).not.toMatch(/\b[a-z0-9]+_[a-z0-9_]+\b/);
+    }
+    expect(screen.getByText(/would fail/i)).toHaveTextContent(reasonText("reference_price_missing"));
+  });
+
+  it("each autonomy option has an accessible name", () => {
+    render(
+      <AutonomySelector
+        level={policy.autonomy_level}
+        options={policy.autonomy_options}
+        readOnly={false}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    for (const option of policy.autonomy_options) {
+      const button = screen.getByRole("button", { name: `Level ${String(option.level)}: ${option.label}` });
+      expect(button).toHaveAccessibleDescription();
+    }
   });
 
   it("routing form fixes high and critical rows", () => {

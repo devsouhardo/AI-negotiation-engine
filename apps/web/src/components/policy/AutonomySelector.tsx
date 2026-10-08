@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { reasonText } from "@/lib/reasonCodes";
 
 type AutonomyOption = components["schemas"]["AutonomyOptionRead"];
 
@@ -23,6 +24,8 @@ export function AutonomySelector({ level, options, readOnly, onSelect }: Autonom
         <tbody>
           {options.map((option) => {
             const current = option.level === level;
+            const reason = option.reason === null ? null : reasonText(option.reason);
+            const descriptionId = `autonomy-level-${String(option.level)}-description`;
             return (
               <tr key={option.level} className="border-b border-line/60 last:border-b-0">
                 <td className="py-2 pr-3 w-10">
@@ -30,7 +33,9 @@ export function AutonomySelector({ level, options, readOnly, onSelect }: Autonom
                     type="button"
                     aria-pressed={current}
                     disabled={readOnly || !option.enabled}
-                    title={option.reason ?? undefined}
+                    title={reason ?? undefined}
+                    aria-label={`Level ${String(option.level)}: ${option.label}`}
+                    aria-describedby={descriptionId}
                     onClick={() => {
                       onSelect(option.level);
                     }}
@@ -39,9 +44,9 @@ export function AutonomySelector({ level, options, readOnly, onSelect }: Autonom
                     {option.level}
                   </button>
                 </td>
-                <td className={`py-2 ${current ? "" : "text-mut"}`}>
+                <td id={descriptionId} className={`py-2 ${current ? "" : "text-mut"}`}>
                   {option.label}
-                  {option.reason === null ? null : <span className="text-dim"> ({option.reason})</span>}
+                  {reason === null ? null : <span className="text-dim"> {reason}</span>}
                 </td>
               </tr>
             );

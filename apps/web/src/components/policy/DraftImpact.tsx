@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { formatNumber } from "@/lib/format";
+import { reasonText } from "@/lib/reasonCodes";
 
 type Impact = components["schemas"]["DraftImpactOut"];
 
@@ -30,7 +31,7 @@ export function DraftImpact({ impact, pending }: DraftImpactProps): ReactElement
               {row.ok ? (
                 <span className="text-ok">passes</span>
               ) : (
-                <span className="text-bad">would fail {row.violations.map((v) => v.code).join(", ")}</span>
+                <span className="text-bad">would fail: {row.violations.map((v) => reasonText(v.code)).join(" ")}</span>
               )}
             </li>
           ))}

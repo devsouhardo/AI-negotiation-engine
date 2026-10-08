@@ -102,10 +102,6 @@ export function PolicyScreen({
       )}
       <div className="mt-6 border border-line p-4">
         <DraftImpact impact={impact} pending={impactPending} />
-        <p className="text-xs text-dim mt-3">
-          Try: set max concession to 5% and open the Meridian draft. A 6.8% ask fails policy and
-          cannot be submitted.
-        </p>
       </div>
     </div>
   );

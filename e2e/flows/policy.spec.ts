@@ -39,7 +39,7 @@ test.describe("policy", () => {
     const impact = admin.getByTestId(`draft-impact-${negotiation.id}`);
     // The mock rounds this ask to 6.8%; the seed's reference price puts it at 6.8x%.
     await expect(impact).toContainText(/the 6\.8\d?% ask/);
-    await expect(impact).toContainText("concession_exceeds_limit");
+    await expect(impact).toContainText("The ask exceeds the max price concession.");
 
     // Nothing was saved: the stored limit is still 12.
     const stored = await buyerApi.json<{ max_concession_pct: string }>("GET", "/policy");
@@ -48,11 +48,11 @@ test.describe("policy", () => {
 
   test("level 3 is disabled without the gates flag", async ({ admin }) => {
     await admin.goto("/policy");
-    const three = admin.getByRole("button", { name: "3", exact: true });
+    const three = admin.getByRole("button", { name: /^Level 3:/ });
     await expect(three).toBeDisabled();
-    await expect(three).toHaveAttribute("title", "gates_not_passed");
-    await expect(admin.getByRole("button", { name: "4", exact: true })).toBeDisabled();
-    await expect(admin.getByRole("button", { name: "1", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(three).toHaveAttribute("title", "Locked until the production gates pass.");
+    await expect(admin.getByRole("button", { name: /^Level 4:/ })).toBeDisabled();
+    await expect(admin.getByRole("button", { name: /^Level 1:/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("buyer sees policy read-only", async ({ buyer }) => {
