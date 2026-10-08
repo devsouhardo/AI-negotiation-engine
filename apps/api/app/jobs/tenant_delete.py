@@ -54,6 +54,9 @@ async def _delete_rows(session: AsyncSession, tenant_id: UUID) -> dict[str, int]
         result = await session.execute(delete(table).where(table.c.tenant_id == tenant_id))
         row_counts[table.name] = int(getattr(result, "rowcount", 0) or 0)
 
+    members = list(
+        await session.scalars(select(Membership.user_id).where(Membership.tenant_id == tenant_id))
+    )
     membership_result = await session.execute(
         delete(Membership).where(Membership.tenant_id == tenant_id)
     )
@@ -61,6 +64,14 @@ async def _delete_rows(session: AsyncSession, tenant_id: UUID) -> dict[str, int]
 
     tenant_result = await session.execute(delete(Tenant).where(Tenant.id == tenant_id))
     row_counts["tenant"] = int(getattr(tenant_result, "rowcount", 0) or 0)
+
+    # The people go too, unless they belong to another tenant, which only this
+    # SECURITY DEFINER function can see past RLS (0581). Their Better Auth users go
+    # with the organization delete (apps/auth/src/offboard.ts).
+    erased = await session.scalar(
+        text("SELECT erase_orphaned_app_users(:members)"), {"members": members}
+    )
+    row_counts["app_user"] = int(erased or 0)
     return row_counts
 
 

@@ -709,3 +709,7 @@ Refs: apps/api/tests/contract/test_openapi_fuzz.py, e2e/specs/auth-fuzz.spec.ts,
 ## 2026-10-08 · Model calls have a deadline: 90 s in a request, 300 s in a job · #ai #api #bug
 What: Every model call, retries included, runs under `asyncio.timeout` from `AI_REQUEST_TIMEOUT_SECONDS` (draft, reassess, RFQ drafts, item rename, search) or `AI_JOB_TIMEOUT_SECONDS` (worker jobs). Past it the provider raises `ModelTimeout`, which the API answers as a 504 `model_timeout` problem the web already shows. The draft's row lock across the model call is now bounded by that deadline; removing it is #754.
 Refs: apps/api/app/ai/{provider,errors}.py, apps/api/app/config.py, apps/api/app/handlers.py, apps/api/app/routers/{negotiations,rfqs,items}.py, apps/api/app/services/retrieval.py, #654, #754.
+
+## 2026-10-08 · Offboarding removes the people, not just the tenant · #api #security #bug
+What: `tenant_delete` now erases each `app_user` whose only membership was the deleted tenant, through a SECURITY DEFINER `erase_orphaned_app_users()` that sees memberships past RLS, runs only once the tenant row is gone, and keeps anyone another tenant still references. The auth service's organization delete removes the `user`, `session` and `account` rows of members with no other organization (`organizationHooks`). The offboarding runbook's step 6 says so.
+Refs: apps/api/app/migrations/versions/20261008_0581_erase_orphaned_app_users.py, apps/api/app/jobs/tenant_delete.py, apps/auth/src/offboard.ts, docs/runbooks/offboard-tenant.md, #581.

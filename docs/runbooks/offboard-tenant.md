@@ -200,8 +200,14 @@ The expected result is an HTTP 200 success response from the auth service. If
 the owner session has expired, sign in through the approved auth flow and
 repeat with a fresh session. Do not run direct SQL against `auth` tables.
 
-No step here removes the people: their Better Auth users and the API
-`app_user` rows remain after the organization is gone (#581).
+The people go with it (#581). The API delete job in step 4 erased each
+`app_user` whose only membership was this tenant, through
+`erase_orphaned_app_users()`; `row_counts.app_user` in the deletion log says how
+many. This delete removes the Better Auth `user`, `session` and `account` rows of
+every member with no other organization (`apps/auth/src/offboard.ts`). A person
+who still belongs to another tenant or organization keeps their account there.
+If the owner session used here has no other organization, it is signed out by
+this call; that is expected.
 
 ## 7. Notify subprocessors and close access
 
@@ -230,7 +236,7 @@ Offboarding is complete only when all of these have an observable record:
   deletion log reference is recorded.
 - Both R2 prefixes returned `key_count: 0` after the final check.
 - Better Auth organization deletion returned HTTP 200 after the API tenant was
-  removed.
+  removed, and the members with no other organization no longer sign in.
 - Subprocessor notifications, retained append-only rows and archive disposal
   are recorded without customer names or secret values.
 
