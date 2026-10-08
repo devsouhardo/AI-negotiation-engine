@@ -2697,6 +2697,50 @@ export interface components {
       name: string;
     };
     /**
+     * CanonicalItemListOut
+     * @description A canonical item as listed: its baseline and how many suppliers carry it.
+     */
+    CanonicalItemListOut: {
+      /** Base Unit */
+      base_unit: string;
+      baseline?: components["schemas"]["ItemBaselineOut"] | null;
+      /** Baseline Reason */
+      baseline_reason?: string | null;
+      /** Category */
+      category: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Declared Annual Volume */
+      declared_annual_volume: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Packs */
+      packs?: components["schemas"]["ItemPackOut"][];
+      /**
+       * Supplier Count
+       * @default 0
+       */
+      supplier_count: number;
+      /**
+       * Tenant Id
+       * Format: uuid
+       */
+      tenant_id: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
      * CanonicalItemOut
      * @description Canonical item returned by the API with packs embedded.
      */
@@ -2738,7 +2782,7 @@ export interface components {
      */
     CanonicalItemPage: {
       /** Items */
-      items: components["schemas"]["CanonicalItemOut"][];
+      items: components["schemas"]["CanonicalItemListOut"][];
       /** Limit */
       limit: number;
       /** Offset */
@@ -4532,6 +4576,32 @@ export interface components {
     InvoicePatch: {
       /** Paid At */
       paid_at?: string | null;
+    };
+    /**
+     * ItemBaselineOut
+     * @description The baseline price ``services.baseline.for_item`` selects for one item.
+     */
+    ItemBaselineOut: {
+      /** Currency */
+      currency: string;
+      /**
+       * Observed At
+       * Format: date
+       */
+      observed_at: string;
+      /** Price */
+      price: string;
+      /** Source */
+      source: string;
+      /** Source Reference */
+      source_reference: string;
+      /**
+       * Supplier Id
+       * Format: uuid
+       */
+      supplier_id: string;
+      /** Supplier Name */
+      supplier_name: string;
     };
     /**
      * ItemPackCreate

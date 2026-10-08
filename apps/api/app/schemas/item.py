@@ -1,6 +1,6 @@
 """Canonical item, pack, and catalog-item API schemas."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -79,10 +79,30 @@ class CanonicalItemOut(BaseModel):
     updated_at: datetime
 
 
+class ItemBaselineOut(BaseModel):
+    """The baseline price ``services.baseline.for_item`` selects for one item."""
+
+    price: Decimal
+    currency: str
+    source: str
+    source_reference: str
+    observed_at: date
+    supplier_id: UUID
+    supplier_name: str
+
+
+class CanonicalItemListOut(CanonicalItemOut):
+    """A canonical item as listed: its baseline and how many suppliers carry it."""
+
+    baseline: ItemBaselineOut | None = None
+    baseline_reason: str | None = None
+    supplier_count: int = 0
+
+
 class CanonicalItemPage(BaseModel):
     """Offset-paginated canonical item listing."""
 
-    items: list[CanonicalItemOut]
+    items: list[CanonicalItemListOut]
     total: int
     limit: int
     offset: int
@@ -129,12 +149,14 @@ class CatalogItemOut(BaseModel):
 
 __all__ = [
     "CanonicalItemCreate",
+    "CanonicalItemListOut",
     "CanonicalItemOut",
     "CanonicalItemPage",
     "CanonicalItemUpdate",
     "CatalogItemCreate",
     "CatalogItemOut",
     "CatalogItemPatch",
+    "ItemBaselineOut",
     "ItemPackCreate",
     "ItemPackOut",
     "PackConfirm",

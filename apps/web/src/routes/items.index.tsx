@@ -8,9 +8,10 @@ import type { components } from "@/api/types";
 import { UnmappedItems } from "@/components/items/UnmappedItems";
 import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
+import { formatNumber, formatPrice } from "@/lib/format";
 import { apiClient } from "@/lib/apiClient";
 
-type Item = components["schemas"]["CanonicalItemOut"];
+type Item = components["schemas"]["CanonicalItemListOut"];
 type PriceHistory = components["schemas"]["PriceHistory"];
 
 const NOT_AVAILABLE = "\u2003";
@@ -177,27 +178,35 @@ export function ItemsPage(): ReactElement {
                       />
                     </td>
                     <td className="py-3 pr-4 text-right">
-                      {missingField(
-                        "Volume per year does not exist yet; #236 not built",
-                      )}
+                      {item.declared_annual_volume == null
+                        ? missingField("No annual volume declared")
+                        : formatNumber(item.declared_annual_volume)}
                     </td>
-                    <td className="py-3 pr-4 text-right">
-                      {missingField(
-                        "Baseline selection does not exist yet; #236 not built",
-                      )}
+                    <td className="whitespace-nowrap py-3 pr-4 text-right">
+                      {item.baseline == null
+                        ? missingField(item.baseline_reason ?? "No baseline")
+                        : `${formatPrice(item.baseline.price)} ${item.baseline.currency}`}
                     </td>
                     <td className="py-3 pr-4">
-                      {missingField(
-                        "Baseline source does not exist yet; #236 not built",
+                      {item.baseline == null ? (
+                        missingField(item.baseline_reason ?? "No baseline")
+                      ) : (
+                        <>
+                          <div>
+                            {item.baseline.source}{" "}
+                            {item.baseline.source_reference}
+                          </div>
+                          <div className="text-mut">
+                            {item.baseline.supplier_name}
+                          </div>
+                        </>
                       )}
                     </td>
                     <td className="py-3 pr-4">
                       <Sparkline values={values} />
                     </td>
                     <td className="py-3 text-right">
-                      {missingField(
-                        "Supplier count does not exist yet; catalog aggregation is not built",
-                      )}
+                      {item.supplier_count}
                     </td>
                   </tr>
                 );

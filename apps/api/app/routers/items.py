@@ -1,10 +1,11 @@
 """Tenant-scoped canonical item, pack, and catalog-item endpoints."""
 
+from datetime import UTC, date, datetime
 from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import ColumnElement, func, select, true
+from sqlalchemy import ColumnElement, func, select, true, union
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,12 +14,16 @@ from app.auth.principal import Principal, current_principal
 from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
+from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
+from app.models.price_observation import PriceObservation
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import Supplier
+from app.rules.baseline import NoBaseline
 from app.schemas.base import QueryDatetime
 from app.schemas.item import (
     CanonicalItemCreate,
+    CanonicalItemListOut,
     CanonicalItemOut,
     CanonicalItemPage,
     CanonicalItemUpdate,
@@ -26,6 +31,7 @@ from app.schemas.item import (
     CatalogItemMap,
     CatalogItemOut,
     CatalogItemPatch,
+    ItemBaselineOut,
     ItemPackCreate,
     ItemPackOut,
     MatchCandidate,
@@ -34,6 +40,7 @@ from app.schemas.item import (
 )
 from app.schemas.price_history import PriceHistory
 from app.schemas.recommendation import ItemRecommendation
+from app.services import baseline as baseline_service
 from app.services.audit import audit, snapshot
 from app.services.items import confirm_pack
 from app.services.price_history import PriceHistoryFilters, history
@@ -208,6 +215,63 @@ def _item_filter(q: str, category: str | None) -> ColumnElement[bool]:
     return filters[0] if len(filters) == 1 else filters[0] & filters[1]
 
 
+async def _supplier_counts(session: AsyncSession, item_ids: list[UUID]) -> dict[UUID, int]:
+    """Distinct suppliers per item, across catalog lines and price observations."""
+
+    if not item_ids:
+        return {}
+    pairs = union(
+        select(CatalogItem.canonical_item_id.label("item_id"), CatalogItem.supplier_id).where(
+            CatalogItem.canonical_item_id.in_(item_ids)
+        ),
+        select(
+            PriceObservation.canonical_item_id.label("item_id"), PriceObservation.supplier_id
+        ).where(PriceObservation.canonical_item_id.in_(item_ids)),
+    ).subquery()
+    rows = (
+        await session.execute(
+            select(pairs.c.item_id, func.count(pairs.c.supplier_id)).group_by(pairs.c.item_id)
+        )
+    ).all()
+    return {item_id: int(count) for item_id, count in rows}
+
+
+async def _listed_item(
+    session: AsyncSession, item: CanonicalItem, supplier_count: int, today: date
+) -> CanonicalItemListOut:
+    """Attach the item's selected baseline (or why there is none) and supplier count."""
+
+    out = CanonicalItemListOut.model_validate(item)
+    out.supplier_count = supplier_count
+    result = await baseline_service.for_item(session, item.id, None, today)
+    if isinstance(result, NoBaseline):
+        out.baseline_reason = result.reason
+        return out
+    row = (
+        await session.execute(
+            select(PriceObservation.supplier_id, Supplier.name, Invoice.invoice_number)
+            .join(Supplier, Supplier.id == PriceObservation.supplier_id)
+            .outerjoin(InvoiceLine, InvoiceLine.id == PriceObservation.source_id)
+            .outerjoin(Invoice, Invoice.id == InvoiceLine.invoice_id)
+            .where(PriceObservation.id == result.observation_id)
+        )
+    ).first()
+    if row is None:
+        out.baseline_reason = "baseline observation not found"
+        return out
+    supplier_id, supplier_name, invoice_number = row
+    out.baseline = ItemBaselineOut(
+        price=result.price,
+        currency=result.currency,
+        source=result.source,
+        source_reference=invoice_number or result.source,
+        observed_at=result.observed_at,
+        supplier_id=supplier_id,
+        supplier_name=supplier_name,
+    )
+    return out
+
+
 @router.get("/items", response_model=CanonicalItemPage)
 async def list_items(
     _: Annotated[Principal, Depends(current_principal)],
@@ -235,8 +299,13 @@ async def list_items(
             )
         ).all()
     )
+    supplier_counts = await _supplier_counts(session, [item.id for item in items])
+    today = datetime.now(UTC).date()
+    listed = [
+        await _listed_item(session, item, supplier_counts.get(item.id, 0), today) for item in items
+    ]
     return CanonicalItemPage(
-        items=[CanonicalItemOut.model_validate(item) for item in items],
+        items=listed,
         total=total,
         limit=limit,
         offset=offset,
