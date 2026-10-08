@@ -14,6 +14,7 @@ from app.auth.principal import Principal, current_principal
 from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
+from app.logging import get_logger
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.price_observation import PriceObservation
@@ -339,10 +340,17 @@ async def update_item(
     if payload.name is not None:
         item.name = payload.name
     if name_changed:
+        from app.ai.errors import ProviderError  # noqa: PLC0415
         from app.ai.provider import Provider  # noqa: PLC0415
         from app.services.item_matching import refresh_embedding  # noqa: PLC0415
 
-        await refresh_embedding(session, Provider(session=session), item)
+        try:
+            await refresh_embedding(session, Provider(session=session), item)
+        except ProviderError:
+            # The rename still stands: the next match run embeds every canonical name
+            # again, and until then no vector match uses the old name's vector.
+            get_logger().warning("canonical item embedding refresh failed", item_id=str(item.id))
+            item.embedding = None
     await session.flush()
     await session.refresh(item)
     await audit(

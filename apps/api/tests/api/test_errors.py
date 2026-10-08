@@ -4,10 +4,18 @@ from typing import Any, cast
 import httpx
 import pytest
 import sentry_sdk
+from app.ai.errors import ModelUnavailable
 from app.config import Settings
 from app.errors import Conflict, Unauthenticated
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
+from sqlalchemy.exc import DBAPIError
+
+
+class _PostgresError(Exception):
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(f"postgres error {sqlstate}")
+        self.sqlstate = sqlstate
 
 
 class _UnitsPayload(BaseModel):
@@ -59,6 +67,14 @@ def api_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     async def crash() -> None:
         raise RuntimeError("secret sql")
 
+    @router.get("/model-down")
+    async def model_down() -> None:
+        raise ModelUnavailable("vertex said 503")
+
+    @router.get("/nul/{sqlstate}")
+    async def nul(sqlstate: str) -> None:
+        raise DBAPIError("INSERT ...", None, _PostgresError(sqlstate))
+
     application.include_router(router)
     return application
 
@@ -68,6 +84,37 @@ async def client(api_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=api_app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
         yield test_client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sqlstate", ["22021", "22P05"])
+async def test_nul_postgres_cannot_store_is_a_422(client: httpx.AsyncClient, sqlstate: str) -> None:
+    """A NUL in text or JSONB is the caller's input, whichever schema let it through (#675)."""
+
+    response = await client.get(f"/test/nul/{sqlstate}")
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "validation_error"
+
+
+@pytest.mark.asyncio
+async def test_other_database_errors_stay_500(client: httpx.AsyncClient) -> None:
+    response = await client.get("/test/nul/23505")
+
+    assert response.status_code == 500
+    assert response.json()["type"] == "internal_error"
+
+
+@pytest.mark.asyncio
+async def test_model_failure_is_a_503_problem(client: httpx.AsyncClient) -> None:
+    """A failed model call is the upstream's failure: a typed 503, never a bare 500 (#675)."""
+
+    response = await client.get("/test/model-down")
+
+    assert response.status_code == 503
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["type"] == "model_unavailable"
+    assert "vertex" not in response.text
 
 
 @pytest.mark.asyncio

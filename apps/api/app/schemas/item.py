@@ -20,7 +20,7 @@ class CanonicalItemCreate(NulFreeModel):
     category: str | None = None
 
 
-class CanonicalItemUpdate(BaseModel):
+class CanonicalItemUpdate(NulFreeModel):
     """Fields accepted when updating mutable canonical-item attributes."""
 
     model_config = ConfigDict(extra="forbid")

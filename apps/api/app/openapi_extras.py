@@ -19,7 +19,11 @@ _NON_JSON_SUCCESS_RESPONSES: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/savings/events.csv"): {
         "description": "Savings events as CSV",
         "content": {"text/csv": {"schema": {"type": "string"}}},
-    }
+    },
+    ("GET", "/imports/{import_run_id}/rejected.csv"): {
+        "description": "The import run's rejected rows as CSV",
+        "content": {"text/csv": {"schema": {"type": "string"}}},
+    },
 }
 
 

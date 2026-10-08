@@ -5,9 +5,11 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from app.ai.errors import ModelUnavailable
 from app.config import Settings
 from app.db.session import get_session
 from app.models.tenant import Tenant
+from app.services import item_matching
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -88,6 +90,31 @@ async def test_put_item_declared_volume_and_read_back(
     get_response = await client.get(f"/items/{item.json()['id']}", headers=headers)
     assert get_response.status_code == 200
     assert get_response.json()["declared_annual_volume"] == "48000.000000"
+
+
+@pytest.mark.asyncio
+async def test_rename_survives_a_failed_embedding_refresh(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model outage must not turn a rename into a 500 (found by the contract fuzz, #675)."""
+
+    async def unavailable(*args: object, **kwargs: object) -> None:
+        raise ModelUnavailable("embedding unavailable")
+
+    monkeypatch.setattr(item_matching, "refresh_embedding", unavailable)
+    tenant = await _tenant(db, "rename", TenantIds.first)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    item = await _item(client, headers)
+
+    response = await client.put(
+        f"/items/{item.json()['id']}", headers=headers, json={"name": "Shipping boxes"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Shipping boxes"
 
 
 @pytest.mark.asyncio

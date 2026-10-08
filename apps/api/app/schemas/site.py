@@ -6,8 +6,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.base import NulFreeModel
 
-class SiteCreate(BaseModel):
+
+class SiteCreate(NulFreeModel):
     """Fields accepted when creating a site."""
 
     model_config = ConfigDict(extra="forbid")
@@ -35,7 +37,7 @@ class SiteCreate(BaseModel):
         return value
 
 
-class SitePatch(BaseModel):
+class SitePatch(NulFreeModel):
     """Fields that may be changed after a site is created."""
 
     model_config = ConfigDict(extra="forbid")

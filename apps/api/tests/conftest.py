@@ -297,6 +297,12 @@ def test_keypair() -> KeyPair:
 def jwks_transport(settings: Settings, test_keypair: KeyPair) -> httpx.MockTransport:
     """Serve the session public key at the configured JWKS URL."""
 
+    return jwks_mock_transport(settings, test_keypair)
+
+
+def jwks_mock_transport(settings: Settings, test_keypair: KeyPair) -> httpx.MockTransport:
+    """The ``jwks_transport`` fixture's transport, for session-scoped fixtures that call the API."""
+
     public_key = test_keypair.public_key().public_bytes(
         encoding=serialization.Encoding.Raw,
         format=serialization.PublicFormat.Raw,

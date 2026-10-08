@@ -190,7 +190,8 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     # Measured at about 6 minutes on this runner (5m22s of fuzzing); see PR #495.
-    timeout-minutes: 10
+    # A third caller (the imported tenant) adds half again (#675).
+    timeout-minutes: 15
     env:
       DATABASE_URL: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron
       DATABASE_URL_POOLED: postgresql+asyncpg://apron_app:apron_app@localhost:5432/apron

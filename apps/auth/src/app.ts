@@ -1,7 +1,7 @@
 import { Hono } from "hono"
 
 import { lastMail, trackMail, type MailKind } from "./email.js"
-import { invalidIdField } from "./ids.js"
+import { hasNul, invalidIdField } from "./ids.js"
 
 type Deps = {
   handler: (req: Request) => Promise<Response>
@@ -50,6 +50,13 @@ export function createApp({ handler, ping, deleteUser, isProduction }: Deps) {
       return c.body(null, 204)
     })
   }
+
+  app.use("/api/auth/*", async (c, next) => {
+    if (hasNul(c.req.queries()) || hasNul(await jsonBody(c.req.raw))) {
+      return c.json({ code: "INVALID_INPUT", message: "Text fields cannot contain NUL characters." }, 400)
+    }
+    await next()
+  })
 
   // A non-UUID id would reach Postgres as a uuid cast and come back as a 500 (#656).
   app.use("/api/auth/organization/*", async (c, next) => {

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.contract import ConstraintKind
 from app.rules.contract_dates import ExpiryStatus
+from app.schemas.base import Int32, Numeric4_3
 
 
 class _Value(BaseModel):
@@ -76,8 +77,8 @@ class _ConstraintBase(BaseModel):
 
     clause_text: str = Field(min_length=1)
     clause_ref: str | None = None
-    page: int | None = Field(default=None, gt=0)
-    extraction_confidence: Decimal | None = Field(default=None, ge=0, le=1)
+    page: Int32 | None = Field(default=None, gt=0)
+    extraction_confidence: Numeric4_3 | None = Field(default=None, ge=0, le=1)
 
 
 class PricingConstraint(_ConstraintBase):

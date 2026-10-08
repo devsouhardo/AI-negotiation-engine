@@ -45,3 +45,11 @@ export function invalidIdField(path: string, fields: Record<string, unknown>): s
 
   return null
 }
+
+// Postgres text cannot hold NUL (0x00), so one anywhere in a request surfaces as a 500 from the driver (#675).
+export function hasNul(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\u0000")
+  if (Array.isArray(value)) return value.some(hasNul)
+  if (typeof value === "object" && value !== null) return Object.entries(value).some(([k, v]) => hasNul(k) || hasNul(v))
+  return false
+}

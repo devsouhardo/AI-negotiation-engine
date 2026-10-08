@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.models.enums import LineType
 from app.models.quote import Incoterm, QuoteStatus
-from app.schemas.base import Numeric7_4, Numeric18_6
+from app.schemas.base import Int32, Numeric4_3, Numeric7_4, Numeric18_6
 
 _CURRENCY_PATTERN = re.compile(r"[A-Z]{3}")
 
@@ -28,8 +28,8 @@ class EvidenceOffsets(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    start: int = Field(ge=0)
-    end: int = Field(ge=0)
+    start: Int32 = Field(ge=0)
+    end: Int32 = Field(ge=0)
 
 
 class QuoteLineCreate(BaseModel):
@@ -37,7 +37,7 @@ class QuoteLineCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    line_no: int = Field(gt=0)
+    line_no: Int32 = Field(gt=0)
     line_type: LineType
     rfq_line_id: UUID | None = None
 
@@ -72,7 +72,7 @@ class QuoteLineCreate(BaseModel):
     evidence_page: int | None = Field(default=None, gt=0)
     evidence_span: str | None = None
     evidence_offsets: EvidenceOffsets | None = None
-    extraction_confidence: Decimal | None = Field(default=None, ge=0, le=1)
+    extraction_confidence: Numeric4_3 | None = Field(default=None, ge=0, le=1)
 
     @field_validator("currency", mode="before")
     @classmethod

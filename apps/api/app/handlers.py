@@ -6,10 +6,12 @@ from typing import Any
 import sentry_sdk
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.ai.errors import ProviderError
 from app.errors import AppError, ProblemDetails, Unauthenticated, problem_response
 from app.logging import get_logger, request_id_var
 from app.schemas.problem import FieldError
@@ -24,6 +26,9 @@ def _validation_errors(exc: RequestValidationError) -> list[FieldError]:
         error_type = raw_error.get("type", "value_error")
         errors.append(FieldError(loc=loc, msg=str(message), type=str(error_type)))
     return errors
+
+
+_NUL_SQLSTATES = frozenset({"22021", "22P05"})
 
 
 def _internal_error(exc: BaseException) -> JSONResponse:
@@ -161,6 +166,35 @@ def register_handlers(app: FastAPI) -> None:
             instance=request_id_var.get(),
         )
         return problem_response(problem, headers=exc.headers)
+
+    # A model call that failed (outage, refusal, unusable output) is the upstream's
+    # failure, not the request's: a typed 503 the web can show, never a bare 500 (#675).
+    @app.exception_handler(ProviderError)
+    async def handle_provider_error(_: Request, exc: ProviderError) -> JSONResponse:
+        get_logger().warning("model call failed", error=type(exc).__name__)
+        problem = ProblemDetails(
+            type="model_unavailable",
+            title="Model unavailable",
+            status=503,
+            detail="The model did not answer. Try again in a minute.",
+            instance=request_id_var.get(),
+        )
+        return problem_response(problem, headers={"Retry-After": "60"})
+
+    # PostgreSQL refuses NUL in text (22021) and in JSONB (22P05). That is the caller's
+    # input, whichever schema let it through: a 422, never a 500 (#675).
+    @app.exception_handler(DBAPIError)
+    async def handle_database_error(_: Request, exc: DBAPIError) -> JSONResponse:
+        if getattr(exc.orig, "sqlstate", None) not in _NUL_SQLSTATES:
+            return _internal_error(exc)
+        problem = ProblemDetails(
+            type="validation_error",
+            title="Validation error",
+            status=422,
+            detail="Text fields cannot contain NUL characters.",
+            instance=request_id_var.get(),
+        )
+        return problem_response(problem)
 
     # Only errors raised by the middleware outside UnhandledErrorMiddleware land here.
     @app.exception_handler(Exception)

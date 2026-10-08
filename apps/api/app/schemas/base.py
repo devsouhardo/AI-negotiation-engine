@@ -11,17 +11,27 @@ from pydantic import AfterValidator, BaseModel, Field, PlainSerializer, field_va
 from app.rules.display import price_value
 
 
-class NulFreeModel(BaseModel):
-    """Base for input schemas whose string fields reach PostgreSQL as text.
+def _has_nul(value: object) -> bool:
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_has_nul(key) or _has_nul(item) for key, item in value.items())
+    if isinstance(value, list | tuple):
+        return any(_has_nul(item) for item in value)
+    return False
 
-    PostgreSQL text columns cannot store NUL (0x00); rejecting it here turns
-    a raw-SQL 500 into a normal 422.
+
+class NulFreeModel(BaseModel):
+    """Base for input schemas whose strings reach PostgreSQL as text or JSONB.
+
+    Neither can store NUL (0x00), in a string or in a JSON key (#675); rejecting
+    it here turns a raw-SQL 500 into a normal 422.
     """
 
     @field_validator("*", mode="before")
     @classmethod
     def reject_nul_characters(cls, value: object) -> object:
-        if isinstance(value, str) and "\x00" in value:
+        if _has_nul(value):
             raise ValueError("text fields cannot contain NUL characters")
         return value
 
@@ -52,6 +62,11 @@ Numeric18_6 = Annotated[Decimal, Field(max_digits=18, decimal_places=6)]
 Numeric18_8 = Annotated[Decimal, Field(max_digits=18, decimal_places=8)]
 Numeric7_4 = Annotated[Decimal, Field(max_digits=7, decimal_places=4)]
 Numeric5_2 = Annotated[Decimal, Field(max_digits=5, decimal_places=2)]
+Numeric4_3 = Annotated[Decimal, Field(max_digits=4, decimal_places=3)]
+
+# A request integer stored in a PostgreSQL integer column: past 2**31 - 1 the bind
+# overflowed and returned a 500 (#675). Lower bounds stay on each field.
+Int32 = Annotated[int, Field(le=2_147_483_647)]
 
 # A computed unit price (landed, reference, floor) as the screen shows it: rounded
 # to the display price scale only when it carries more places (#620). Prices a
@@ -63,7 +78,9 @@ DisplayPrice = Annotated[
 
 __all__ = [
     "DisplayPrice",
+    "Int32",
     "NulFreeModel",
+    "Numeric4_3",
     "Numeric5_2",
     "Numeric7_4",
     "Numeric18_6",

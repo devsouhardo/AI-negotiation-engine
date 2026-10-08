@@ -141,6 +141,30 @@ describe("app", () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
+  it("a NUL character anywhere in a query or JSON body is a 400, never a Postgres 500 (#675)", async () => {
+    const handler = vi.fn(async () => new Response("", { status: 500 }))
+    const app = createApp({ ...deps, handler, isProduction: true })
+
+    const revoke = await app.request("/api/auth/revoke-session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "abc\u0000def" }),
+    })
+    expect(revoke.status).toBe(400)
+    expect(await revoke.json()).toMatchObject({ code: "INVALID_INPUT" })
+
+    const nested = await app.request("/api/auth/organization/remove-member", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberIdOrEmail: "a\u0000@b.test", extra: { list: ["x\u0000"] } }),
+    })
+    expect(nested.status).toBe(400)
+
+    const query = await app.request("/api/auth/organization/list-members?organizationId=%00")
+    expect(query.status).toBe(400)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
   it("valid, null and absent ids still reach Better Auth, with the body intact", async () => {
     const handler = vi.fn(async (req: Request) => new Response(await req.text(), { status: 200 }))
     const app = createApp({ ...deps, handler, isProduction: true })
