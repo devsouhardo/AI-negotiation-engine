@@ -38,6 +38,8 @@ class NegotiationPolicyRead(BaseModel):
     updated_at: datetime
     autonomy_level: int = 1
     autonomy_options: list[AutonomyOptionRead] = []
+    # The tenant's base currency; spend_high_threshold is stored in it.
+    base_currency: str = "USD"
 
 
 class NegotiationPolicyUpdate(BaseModel):

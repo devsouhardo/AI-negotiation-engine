@@ -22,7 +22,7 @@ from app.rules.autonomy import options as autonomy_options
 from app.schemas.base import DisplayPrice
 from app.schemas.policy import AutonomyOptionRead, NegotiationPolicyRead, NegotiationPolicyUpdate
 from app.services import autonomy, platform_flags
-from app.services.policy import get_or_create_policy, update_policy
+from app.services.policy import base_currency, get_or_create_policy, update_policy
 
 router = APIRouter(tags=["policy"])
 
@@ -33,6 +33,7 @@ async def _read(session: AsyncSession, policy: NegotiationPolicy) -> Negotiation
     gates = await platform_flags.gates_passed(session)
     read = NegotiationPolicyRead.model_validate(policy)
     read.autonomy_level = await autonomy.current_level(session, policy.tenant_id)
+    read.base_currency = await base_currency(session, policy.tenant_id)
     read.autonomy_options = [
         AutonomyOptionRead(
             level=option.level,

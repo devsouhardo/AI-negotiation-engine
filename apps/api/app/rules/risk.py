@@ -5,10 +5,13 @@ the risk tier.  This module computes the tier from typed action, supplier,
 message, and tenant-policy facts without database or model access.
 """
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
+from app.rules.fx import FxUnavailable, OverrideLookup, RateLookup, convert
 from app.rules.policy import (
     PolicyLimits,
     ProposedAccept,
@@ -81,10 +84,56 @@ def _is_financial_commitment(action: RiskAction) -> tuple[str, ...]:
     return tuple(reasons)
 
 
-def _spend_over_threshold(supplier: SupplierFacts, policy: PolicyLimits) -> bool:
-    """Return whether any 12-month currency spend exceeds the policy limit."""
+@dataclass(frozen=True, slots=True)
+class SpendObservation:
+    """One recorded supplier spend amount, in the currency it was recorded in."""
 
-    return any(amount > policy.spend_high_threshold for amount in supplier.spend_12m.values())
+    amount: Decimal
+    currency: str
+    observed_on: date
+
+
+def spend_12m_in_base(
+    observations: Iterable[SpendObservation],
+    base_currency: str,
+    rates: RateLookup,
+    overrides: OverrideLookup,
+) -> dict[str, Decimal]:
+    """Total 12-month spend in ``base_currency``, FX at each observation date.
+
+    Amounts with no resolvable FX stay keyed by their own currency so the risk
+    rule refuses to compare them instead of guessing a rate.
+    """
+
+    base = base_currency.upper()
+    totals: dict[str, Decimal] = {base: _ZERO}
+    for observation in observations:
+        try:
+            converted = convert(
+                observation.amount,
+                observation.currency,
+                base,
+                observation.observed_on,
+                rates,
+                overrides,
+            ).amount
+        except FxUnavailable:
+            currency = observation.currency.upper()
+            totals[currency] = totals.get(currency, _ZERO) + observation.amount
+            continue
+        totals[base] += converted
+    return totals
+
+
+def _spend_reasons(spend_12m: Mapping[str, Decimal], policy: PolicyLimits, base: str) -> list[str]:
+    """Compare base-currency spend to the threshold; refuse unconverted amounts."""
+
+    reasons: list[str] = []
+    if spend_12m.get(base, _ZERO) > policy.spend_high_threshold:
+        reasons.append("supplier_spend_above_threshold")
+    if any(currency.upper() != base for currency in spend_12m):
+        reasons.append("supplier_spend_fx_unresolved")
+    return reasons
 
 
 def tier(
@@ -92,8 +141,15 @@ def tier(
     policy: PolicyLimits,
     supplier: SupplierFacts,
     message: MessageFacts,
+    *,
+    base_currency: str,
 ) -> RiskAssessment:
     """Assign a risk tier from deterministic facts.
+
+    ``policy.spend_high_threshold`` is in the tenant's ``base_currency``;
+    ``supplier.spend_12m`` must already be converted (``spend_12m_in_base``).
+    Spend left in any other currency is never compared raw: it raises the
+    tier with ``supplier_spend_fx_unresolved``.
 
     Critical and high triggers are all retained in the reasons tuple.  A
     model-provided ``ProposedSend.risk_tier`` is intentionally not consulted.
@@ -102,8 +158,7 @@ def tier(
     reasons = list(_is_financial_commitment(action))
     if _concession_above_limit(action, policy):
         reasons.append("concession_above_limit")
-    if _spend_over_threshold(supplier, policy):
-        reasons.append("supplier_spend_above_threshold")
+    reasons.extend(_spend_reasons(supplier.spend_12m, policy, base_currency.upper()))
     if message.cites_contract:
         reasons.append("contract_clause_cited")
     if supplier.strategic:
@@ -135,4 +190,11 @@ def tier(
     )
 
 
-__all__ = ["MessageFacts", "RiskAssessment", "RiskTier", "tier"]
+__all__ = [
+    "MessageFacts",
+    "RiskAssessment",
+    "RiskTier",
+    "SpendObservation",
+    "spend_12m_in_base",
+    "tier",
+]

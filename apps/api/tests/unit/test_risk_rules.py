@@ -25,6 +25,7 @@ def test_clarification_without_numbers_low() -> None:
         _Policy(),
         SupplierFacts(score=80),
         MessageFacts(has_numeric_claims=False, has_ask=False),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.LOW
@@ -41,6 +42,7 @@ def test_price_ask_within_limits_medium() -> None:
         _Policy(),
         SupplierFacts(score=80),
         MessageFacts(has_numeric_claims=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.MEDIUM
@@ -57,6 +59,7 @@ def test_strategic_supplier_high() -> None:
         _Policy(),
         SupplierFacts(score=80, strategic=True),
         MessageFacts(has_numeric_claims=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.HIGH
@@ -73,6 +76,7 @@ def test_contract_clause_cited_high() -> None:
         _Policy(),
         SupplierFacts(score=80),
         MessageFacts(has_numeric_claims=True, cites_contract=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.HIGH
@@ -87,6 +91,7 @@ def test_spend_over_threshold_high() -> None:
         _Policy(spend_high_threshold=Decimal("25000")),
         SupplierFacts(score=80, spend_12m={"USD": Decimal("25000.01")}),
         MessageFacts(has_numeric_claims=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.HIGH
@@ -104,6 +109,7 @@ def test_volume_commitment_critical() -> None:
         _Policy(),
         SupplierFacts(score=80),
         MessageFacts(has_numeric_claims=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.CRITICAL
@@ -121,6 +127,7 @@ def test_contract_change_critical() -> None:
         _Policy(),
         SupplierFacts(score=80),
         MessageFacts(has_numeric_claims=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.CRITICAL
@@ -143,6 +150,7 @@ def test_reasons_listed() -> None:
             spend_12m={"USD": Decimal("25000.01"), "EUR": Decimal("1")},
         ),
         MessageFacts(has_numeric_claims=True, cites_contract=True),
+        base_currency="USD",
     )
 
     assert result.tier is RiskTier.CRITICAL
@@ -151,6 +159,7 @@ def test_reasons_listed() -> None:
         "volume_commitment",
         "concession_above_limit",
         "supplier_spend_above_threshold",
+        "supplier_spend_fx_unresolved",
         "contract_clause_cited",
         "strategic_supplier",
     )

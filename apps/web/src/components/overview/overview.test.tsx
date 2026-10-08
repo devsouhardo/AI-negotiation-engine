@@ -144,6 +144,7 @@ const policy: Policy = {
   auto_send_low_risk: true,
   autonomy_level: 1,
   autonomy_options: [],
+  base_currency: "USD",
   created_at: "2026-09-01T00:00:00Z",
   id: "14141414-1414-7414-8414-141414141414",
   max_concession_pct: "12",

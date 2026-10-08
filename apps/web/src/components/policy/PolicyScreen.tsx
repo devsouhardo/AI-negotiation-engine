@@ -60,7 +60,12 @@ export function PolicyScreen({
       <div className="grid gap-6 md:grid-cols-2">
         <section className="border border-line p-4">
           <h2 className="font-semibold text-sm mb-3">Limits</h2>
-          <LimitsForm draft={values} readOnly={readOnly} onChange={onDraftChange} />
+          <LimitsForm
+            draft={values}
+            currency={policy.base_currency}
+            readOnly={readOnly}
+            onChange={onDraftChange}
+          />
         </section>
         <section className="border border-line p-4">
           <h2 className="font-semibold text-sm mb-3">Approval routing</h2>

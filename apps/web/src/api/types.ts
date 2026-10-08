@@ -5063,6 +5063,11 @@ export interface components {
        */
       autonomy_options: components["schemas"]["AutonomyOptionRead"][];
       /**
+       * Base Currency
+       * @default USD
+       */
+      base_currency: string;
+      /**
        * Created At
        * Format: date-time
        */

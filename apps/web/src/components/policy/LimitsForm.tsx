@@ -6,6 +6,8 @@ import type { DraftField, PolicyDraft } from "./policyDraft";
 
 export type LimitsFormProps = {
   draft: PolicyDraft;
+  /** The tenant's base currency; the spend threshold is stored and compared in it. */
+  currency: string;
   readOnly: boolean;
   onChange: <K extends DraftField>(field: K, value: PolicyDraft[K]) => void;
 };
@@ -16,7 +18,7 @@ type RangeRow = {
   min: number;
   max: number;
   step: number;
-  shown: (value: number) => string;
+  shown: (value: number, currency: string) => string;
 };
 
 const RANGES: RangeRow[] = [
@@ -42,7 +44,7 @@ const RANGES: RangeRow[] = [
     min: 5000,
     max: 100000,
     step: 5000,
-    shown: (value) => `${formatNumber(String(value))} USD`,
+    shown: (value, currency) => `${formatNumber(String(value))} ${currency}`,
   },
   {
     field: "payment_terms_max_days",
@@ -54,7 +56,7 @@ const RANGES: RangeRow[] = [
   },
 ];
 
-export function LimitsForm({ draft, readOnly, onChange }: LimitsFormProps): ReactElement {
+export function LimitsForm({ draft, currency, readOnly, onChange }: LimitsFormProps): ReactElement {
   return (
     <div
       className="overflow-x-auto"
@@ -83,7 +85,7 @@ export function LimitsForm({ draft, readOnly, onChange }: LimitsFormProps): Reac
                   }}
                   className="align-middle w-24 max-w-full"
                 />{" "}
-                <b>{row.shown(draft[row.field])}</b>
+                <b>{row.shown(draft[row.field], currency)}</b>
               </td>
             </tr>
           ))}

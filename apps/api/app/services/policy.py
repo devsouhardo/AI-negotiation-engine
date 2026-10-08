@@ -17,8 +17,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import Principal
 from app.models.negotiation_policy import NegotiationPolicy
+from app.models.tenant_settings import TenantSettings
 from app.schemas.policy import NegotiationPolicyUpdate
 from app.services.audit import audit, snapshot
+
+
+async def base_currency(session: AsyncSession, tenant_id: UUID) -> str:
+    """The tenant's base currency: the unit ``spend_high_threshold`` is stored in."""
+
+    currency = await session.scalar(
+        select(TenantSettings.base_currency).where(TenantSettings.tenant_id == tenant_id)
+    )
+    return str(currency or "USD")
 
 
 async def get_or_create_policy(session: AsyncSession, tenant_id: UUID) -> NegotiationPolicy:

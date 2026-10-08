@@ -31,7 +31,7 @@ from app.rules.claim_verify import ClaimKind
 from app.services.audit import audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 from app.services.negotiation_guards import raise_if_baseline_changed
-from app.services.policy import get_or_create_policy
+from app.services.policy import base_currency, get_or_create_policy
 
 Decision = Literal["approve", "reject"]
 
@@ -225,7 +225,13 @@ async def request(session: AsyncSession, message: NegotiationMessage, actor: Pri
     supplier_facts = _supplier_facts(supplier)
     policy_context = policy_rules.PolicyContext(walk_away_price=negotiation.walk_away_price)
 
-    risk_assessment = risk_rules.tier(action, policy_row, supplier_facts, message_facts)
+    risk_assessment = risk_rules.tier(
+        action,
+        policy_row,
+        supplier_facts,
+        message_facts,
+        base_currency=await base_currency(session, negotiation.tenant_id),
+    )
     policy_result = policy_rules.evaluate(action, policy_row, supplier_facts, policy_context)
 
     # Raises Conflict (409) when the firewall has not cleared this message.

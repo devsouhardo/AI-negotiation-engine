@@ -16,6 +16,7 @@ const policy: Policy = {
   allow_volume_commitments: false,
   auto_send_low_risk: false,
   autonomy_level: 1,
+  base_currency: "USD",
   autonomy_options: [
     { level: 0, label: "Copilot", enabled: true, reason: null },
     { level: 1, label: "Draft", enabled: true, reason: null },
@@ -37,7 +38,7 @@ const policy: Policy = {
 describe("policy screen", () => {
   it("range values render and post as integers", () => {
     const onChange = vi.fn();
-    render(<LimitsForm draft={toDraft(policy)} readOnly={false} onChange={onChange} />);
+    render(<LimitsForm draft={toDraft(policy)} currency="USD" readOnly={false} onChange={onChange} />);
 
     const concession = screen.getByLabelText(/max price concession ask/i);
     expect(concession).toHaveValue("12");
@@ -55,8 +56,24 @@ describe("policy screen", () => {
     expect(body.payment_terms_max_days).toBe(60);
   });
 
+  it("spend threshold label shows the tenant's base currency", () => {
+    render(
+      <PolicyScreen
+        policy={{ ...policy, base_currency: "EUR" }}
+        readOnly={false}
+        impact={[]}
+        saveError={null}
+        onDraftChange={vi.fn()}
+        onSave={vi.fn()}
+        onSelectLevel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("25,000 EUR")).toBeInTheDocument();
+    expect(screen.queryByText(/USD/)).not.toBeInTheDocument();
+  });
+
   it("contract changes always disabled", () => {
-    render(<LimitsForm draft={toDraft(policy)} readOnly={false} onChange={vi.fn()} />);
+    render(<LimitsForm draft={toDraft(policy)} currency="USD" readOnly={false} onChange={vi.fn()} />);
 
     const contract = screen.getByLabelText(/ai may propose contract changes/i);
     expect(contract).toBeDisabled();
