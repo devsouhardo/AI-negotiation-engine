@@ -48,6 +48,7 @@ class OpportunityOut(BaseModel):
     can_negotiate: bool
     negotiate_block_reason: str | None
     dismiss_reason: str | None
+    baseline_changed_at: datetime | None = None
     last_scanned_at: datetime
     created_at: datetime
     updated_at: datetime

@@ -41,6 +41,7 @@ from app.services import autonomy, drafts
 from app.services import savings as savings_service
 from app.services.audit import Actor, audit, snapshot
 from app.services.negotiation_fsm import Event, transition
+from app.services.negotiation_guards import raise_if_baseline_changed
 
 __all__ = ["SendResult", "mailto_url", "mark_sent", "send_supplier_message"]
 
@@ -208,6 +209,7 @@ async def send_supplier_message(
     decision = await autonomy.decide(session, negotiation.tenant_id, "send")
     try:
         _check_preconditions(negotiation, message, approval, decision)
+        await raise_if_baseline_changed(session, negotiation)
         await _recheck_firewall(session, message)
     except Conflict as refusal:
         await audit(

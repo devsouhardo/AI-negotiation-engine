@@ -18,6 +18,7 @@ from app.jobs.queue import enqueue
 from app.models.document import Document, DocumentStatus, set_status_and_audit
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage
+from app.models.opportunity import Opportunity
 from app.models.quote import QuoteLine, SupplierQuote
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import ContactSource, Supplier, SupplierContact
@@ -359,6 +360,28 @@ async def _link_item(
     await link(session, catalog_item, canonical_item, "human", actor)
 
 
+async def _acknowledge_baseline_change(
+    session: AsyncSession, item: ReviewItem, actor: Principal
+) -> None:
+    """The buyer saw the saving no longer holds; submit and send may proceed (#623)."""
+
+    opportunity = await session.get(Opportunity, item.subject_id)
+    if opportunity is None:
+        raise NotFound(f"Opportunity {item.subject_id} was not found")
+    before = snapshot(opportunity)
+    opportunity.baseline_changed_at = None
+    await session.flush()
+    await audit(
+        session,
+        action="opportunity.baseline_change_acknowledged",
+        entity_type="opportunity",
+        entity_id=opportunity.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(opportunity)),
+        actor=actor,
+    )
+
+
 async def resolve(
     session: AsyncSession,
     item: ReviewItem,
@@ -382,7 +405,11 @@ async def resolve(
         "classify_reply_manual": (ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,),
         "remove_claim": (ReviewKind.FIREWALL_BLOCKED.value, ReviewKind.FABRICATED_NUMBER.value),
         "link_item": (ReviewKind.ITEM_MATCH.value,),
-        "acknowledge": (ReviewKind.CONTRACT_RENEWAL.value, ReviewKind.CONTRACT_EXPIRY.value),
+        "acknowledge": (
+            ReviewKind.CONTRACT_RENEWAL.value,
+            ReviewKind.CONTRACT_EXPIRY.value,
+            ReviewKind.BASELINE_CHANGED.value,
+        ),
         "notice_sent": (ReviewKind.CONTRACT_RENEWAL.value,),
         "discard": None,
     }
@@ -405,6 +432,8 @@ async def resolve(
         await _remove_claim(session, item, action, actor)
     elif isinstance(action, LinkItemAction):
         await _link_item(session, item, action, actor)
+    elif isinstance(action, AcknowledgeAction) and item.kind == ReviewKind.BASELINE_CHANGED:
+        await _acknowledge_baseline_change(session, item, actor)
     elif isinstance(action, (AcknowledgeAction, NoticeSentAction, DiscardAction)):
         pass
 
