@@ -7,6 +7,8 @@ import {
   type Document,
   type UploadEvent,
   type UploadState,
+  UNSUPPORTED_UPLOAD_MESSAGE,
+  UPLOAD_ACCEPT,
   UploadPutError,
   runUpload,
   uploadReducer,
@@ -272,5 +274,59 @@ describe("uploadReducer", () => {
     expect(presign).toHaveBeenCalledTimes(2);
     expect(put).toHaveBeenCalledTimes(2);
     expect(state).toMatchObject({ status: "done", document });
+  });
+});
+
+describe("upload type allowlist (#607)", () => {
+  it("accept matches the api allowlist exactly", () => {
+    expect(UPLOAD_ACCEPT.split(",").sort()).toEqual(
+      [
+        ".pdf",
+        ".csv",
+        ".xlsx",
+        ".xls",
+        ".eml",
+        "application/pdf",
+        "text/csv",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "message/rfc822",
+      ].sort(),
+    );
+    expect(UPLOAD_ACCEPT).not.toContain(".msg");
+  });
+
+  it("a file with an empty type and unknown extension gets the readable message", async () => {
+    const msg = new File(["x"], "mail.msg", { type: "" });
+    const presign = vi.fn();
+    const events: UploadEvent[] = [];
+    await expect(
+      runUpload(msg, { presign, finalize: vi.fn() }, (e) => events.push(e)),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(presign).not.toHaveBeenCalled();
+    let state = uploadReducer(INITIAL_UPLOAD_STATE, { type: "select", file: msg });
+    for (const event of events) state = uploadReducer(state, event);
+    expect(state).toMatchObject({
+      status: "error",
+      kind: "unsupported_media_type",
+      message: UNSUPPORTED_UPLOAD_MESSAGE,
+    });
+  });
+
+  it("infers the type from the extension when the browser gives none", async () => {
+    const eml = new File(["x"], "Quote.EML", { type: "" });
+    const presign = vi.fn().mockRejectedValue(new Error("stop"));
+    await expect(runUpload(eml, { presign, finalize: vi.fn() })).rejects.toThrow();
+    expect(presign).toHaveBeenCalledWith(
+      expect.objectContaining({ mime: "message/rfc822" }),
+    );
+  });
+
+  it("a blank 415 from the api still reads clearly", () => {
+    const state = uploadReducer(selected(), {
+      type: "api_error",
+      error: apiError(415, "unsupported_media_type", "Unsupported upload media type: "),
+    });
+    expect(state).toMatchObject({ message: UNSUPPORTED_UPLOAD_MESSAGE });
   });
 });

@@ -40,6 +40,31 @@ export type FinalizeResult =
       status: number;
     };
 
+export const UPLOAD_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  ".pdf": "application/pdf",
+  ".csv": "text/csv",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xls": "application/vnd.ms-excel",
+  ".eml": "message/rfc822",
+};
+
+const ALLOWED_UPLOAD_MIMES = new Set(Object.values(UPLOAD_MIME_BY_EXTENSION));
+
+export const UPLOAD_ACCEPT = [
+  ...Object.keys(UPLOAD_MIME_BY_EXTENSION),
+  ...ALLOWED_UPLOAD_MIMES,
+].join(",");
+
+export const UNSUPPORTED_UPLOAD_MESSAGE =
+  "This file type is not supported. Upload PDF, CSV, XLSX or EML.";
+
+export function uploadMime(file: File): string | null {
+  if (ALLOWED_UPLOAD_MIMES.has(file.type)) return file.type;
+  const dot = file.name.lastIndexOf(".");
+  if (dot < 0) return null;
+  return UPLOAD_MIME_BY_EXTENSION[file.name.slice(dot).toLowerCase()] ?? null;
+}
+
 export type UploadProgress = (loaded: number, total: number) => void;
 
 export class UploadPutError extends Error {
@@ -252,7 +277,7 @@ function reduceApiError(state: UploadState, error: ApiError): UploadState {
     return {
       status: "error",
       kind: "unsupported_media_type",
-      message: error.detail ?? error.title,
+      message: UNSUPPORTED_UPLOAD_MESSAGE,
       retryable: false,
       ...(file === undefined ? {} : { file }),
     };
@@ -365,20 +390,33 @@ export async function runUpload(
   const emit = onEvent ?? deps.onEvent ?? deps.dispatch ?? (() => {});
   const put = deps.put ?? putToStorage;
   const sleep = deps.sleep ?? delay;
+  const mime = uploadMime(file);
+  if (mime === null) {
+    const error = new ApiError(
+      415,
+      "unsupported_media_type",
+      "Unsupported media type",
+      UNSUPPORTED_UPLOAD_MESSAGE,
+      undefined,
+      undefined,
+    );
+    emit({ type: "api_error", error });
+    throw error;
+  }
   let uploadAttempt = 1;
   for (; uploadAttempt <= 2; uploadAttempt += 1) {
     let presigned: PresignedUpload;
     try {
       presigned = await deps.presign({
         filename: file.name,
-        mime: file.type,
+        mime,
         size: file.size,
       });
       emit({
         type: "presigned",
         uploadUrl: presigned.upload_url,
         storageKey: presigned.storage_key,
-        mime: file.type,
+        mime,
       });
     } catch (error) {
       const apiError = toApiError(error);
@@ -387,7 +425,7 @@ export async function runUpload(
     }
 
     try {
-      await put(presigned.upload_url, file, file.type, (loaded, total) => {
+      await put(presigned.upload_url, file, mime, (loaded, total) => {
         emit({ type: "progress", loaded, total });
       });
       emit({ type: "put_ok" });

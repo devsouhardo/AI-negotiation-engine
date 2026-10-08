@@ -9,6 +9,7 @@ import {
   type DocumentKind,
   type UploadMetadata,
   type UploadDocument,
+  UPLOAD_ACCEPT,
   runUpload,
   uploadReducer,
 } from "@/lib/upload";
@@ -135,7 +136,7 @@ export function UploadFile({
         id="upload-file"
         className="mt-3 block w-full text-xs"
         type="file"
-        accept=".pdf,.csv,.xlsx,.xls,.eml,.msg,application/pdf,text/csv,message/rfc822"
+        accept={UPLOAD_ACCEPT}
         disabled={supplierRequired && !supplierChosen}
         onChange={onChange}
       />
