@@ -2529,6 +2529,7 @@ export interface components {
        * Format: uuid
        */
       subject_id: string;
+      subject_link: components["schemas"]["SubjectLink"] | null;
       /** Subject Summary */
       subject_summary: string | null;
       /** Subject Type */
@@ -6551,6 +6552,7 @@ export interface components {
        * Format: uuid
        */
       subject_id: string;
+      subject_link: components["schemas"]["SubjectLink"] | null;
       /** Subject Summary */
       subject_summary: string | null;
       /** Subject Type */
@@ -6835,6 +6837,7 @@ export interface components {
       status: string;
       /** Subject Id */
       subject_id: string | null;
+      subject_link: components["schemas"]["SubjectLink"] | null;
       /** Subject Type */
       subject_type: string | null;
     };
@@ -7158,6 +7161,35 @@ export interface components {
      * @enum {string}
      */
     SourceType: "invoice" | "po" | "quote" | "catalog" | "csv";
+    /**
+     * SubjectLink
+     * @description A web route, its path params and search, plus the rendered href.
+     */
+    SubjectLink: {
+      /** Href */
+      href: string;
+      /** Params */
+      params: {
+        [key: string]: string;
+      };
+      /**
+       * Route
+       * @enum {string}
+       */
+      route:
+        | "/compare"
+        | "/contracts/$id"
+        | "/documents"
+        | "/documents/$id/map"
+        | "/items/$id"
+        | "/negotiations/$id"
+        | "/opportunities"
+        | "/savings";
+      /** Search */
+      search: {
+        [key: string]: string;
+      };
+    };
     /**
      * SupplierCreate
      * @description Fields accepted when creating a supplier.

@@ -28,7 +28,7 @@ export function ClauseQuote({
         {documentId === null ? (
           <span>Document unavailable</span>
         ) : (
-          <a className="underline hover:text-fg" href={`/documents/${documentId}`}>
+          <a className="underline hover:text-fg" href={`/documents?highlight=${documentId}`}>
             Open document
           </a>
         )}

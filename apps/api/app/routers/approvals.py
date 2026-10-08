@@ -19,6 +19,7 @@ from app.models.supplier import Supplier
 from app.rules.display import price
 from app.schemas.approval import ApprovalApproveRequest, ApprovalOut, ApprovalRejectRequest
 from app.services import approvals as approvals_service
+from app.services.subject_link import subject_link
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
 
@@ -57,6 +58,7 @@ async def serialize_approval(
         policy_result=approval.policy_result,
         why_this_tier=reasons,
         subject_summary=await _subject_summary(session, approval),
+        subject_link=await subject_link(session, approval.subject_type, approval.subject_id),
         allowed_actions=approvals_service.allowed_actions(approval, actor),
         created_at=approval.created_at,
         updated_at=approval.updated_at,

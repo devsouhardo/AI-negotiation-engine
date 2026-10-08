@@ -35,6 +35,8 @@ export type DocumentsTableProps = {
   search: DocumentsSearch;
   onSearchChange?: (key: DocumentsSearchKey, value: string) => void;
   onDocumentCreated?: (document: Document) => void;
+  /** A document id to mark, from a review, approval or activity link (#589). */
+  highlight?: string | undefined;
 };
 
 const PAGE_SIZE = 50;
@@ -114,6 +116,7 @@ export function DocumentsTable({
   search,
   onSearchChange,
   onDocumentCreated,
+  highlight,
 }: DocumentsTableProps): ReactElement {
   const [uploadOpen, setUploadOpen] = useState(false);
   const timezone = useTenantTimezone();
@@ -366,7 +369,8 @@ export function DocumentsTable({
                   <tr
                     key={document.id}
                     data-testid="document-row"
-                    className="border-b border-line/60 align-top"
+                    aria-current={document.id === highlight ? "true" : undefined}
+                    className={`border-b border-line/60 align-top ${document.id === highlight ? "bg-sur" : ""}`}
                   >
                     <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
                       {document.id.slice(0, 8)}

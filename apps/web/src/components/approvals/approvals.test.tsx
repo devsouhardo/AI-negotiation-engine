@@ -21,6 +21,7 @@ const approval: Approval = {
   risk_tier: "high",
   status: "pending",
   subject_id: "subject-1",
+  subject_link: null,
   subject_summary: "Apex Packaging Co, corrugated box, 0.865 USD",
   subject_type: "negotiation_message",
   tenant_id: "tenant-1",

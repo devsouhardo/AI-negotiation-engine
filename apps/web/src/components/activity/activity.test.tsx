@@ -25,6 +25,7 @@ const run = (overrides: Partial<Run>): Run => ({
   reason: null,
   subject_type: "document",
   subject_id: "doc-1",
+  subject_link: null,
   input_tokens: 100,
   output_tokens: 50,
   cost_usd: "0.012345",

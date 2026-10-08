@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { subjectHref } from "@/lib/subjectLink";
 
 type Approval = components["schemas"]["ApprovalOut"];
 type Negotiation = components["schemas"]["NegotiationOut"];
@@ -44,7 +45,7 @@ export function NeedsYou({
           {approvals.map((approval) => (
             <li key={approval.id}>
               <a
-                href={approvalHref(approval)}
+                href={subjectHref(approval, "/approvals")}
                 data-testid={`needs-you-approval-${approval.id}`}
                 className="grid grid-cols-[4.8rem_minmax(0,1fr)_auto] items-center gap-3 py-2 text-xs hover:bg-sur"
               >
@@ -74,7 +75,7 @@ export function NeedsYou({
           {reviews.map((review) => (
             <li key={review.id}>
               <a
-                href={reviewHref(review)}
+                href={subjectHref(review, "/review")}
                 data-testid={`needs-you-review-${review.id}`}
                 className="grid grid-cols-[4.8rem_minmax(0,1fr)_auto] items-center gap-3 py-2 text-xs hover:bg-sur"
               >
@@ -88,32 +89,6 @@ export function NeedsYou({
       ) : null}
     </section>
   );
-}
-
-function approvalHref(approval: Approval): string {
-  if (approval.subject_type === "negotiation_message") {
-    return `/negotiations/${approval.subject_id}`;
-  }
-  return `/${approval.subject_type}/${approval.subject_id}`;
-}
-
-function reviewHref(review: ReviewItem): string {
-  switch (review.subject_type) {
-    case "document":
-      return `/documents/${review.subject_id}`;
-    case "item":
-    case "canonical_item":
-    case "item_pack":
-      return `/items/${review.subject_id}`;
-    case "opportunity":
-      return `/opportunities?id=${encodeURIComponent(review.subject_id)}`;
-    case "negotiation":
-      return `/negotiations/${review.subject_id}`;
-    case "contract":
-      return `/contracts/${review.subject_id}`;
-    default:
-      return `/${review.subject_type}/${review.subject_id}`;
-  }
 }
 
 function capitalize(value: string): string {

@@ -38,8 +38,30 @@ test("seed dashboard shows the mock's KPIs and needs-you items", async ({
   await expect(approvalRow).toBeVisible();
   await expect(approvalRow).toHaveAttribute(
     "href",
-    approval.subject_type === "negotiation_message"
-      ? `/negotiations/${approval.subject_id}`
-      : `/${approval.subject_type}/${approval.subject_id}`,
+    approval.subject_link?.href ?? "/approvals",
   );
+});
+
+test("every needs-you and activity link opens a real screen (#589)", async ({
+  buyer,
+}) => {
+  await buyer.goto("/");
+  const rows = buyer.locator(
+    '[data-testid^="needs-you-"][href], [data-testid^="activity-run-"][href]',
+  );
+  await expect(rows.first()).toBeVisible();
+  const hrefs = new Set<string>();
+  for (const row of await rows.all()) {
+    const href = await row.getAttribute("href");
+    if (href !== null) hrefs.add(href);
+  }
+  expect(hrefs.size).toBeGreaterThan(0);
+  for (const href of hrefs) {
+    await buyer.goto(href);
+    await buyer.waitForLoadState("networkidle");
+    await expect(
+      buyer.getByRole("heading", { name: /^(Page not found|Not found)$/ }),
+      href,
+    ).toHaveCount(0);
+  }
 });

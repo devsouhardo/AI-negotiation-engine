@@ -24,6 +24,7 @@ from app.models.tenant import Role
 from app.rules.names import REPLY_PREFIX
 from app.schemas.review import DiscardAction, DismissRequest, ResolveAction, ReviewItemOut
 from app.services import review as review_service
+from app.services.subject_link import subject_link
 
 router = APIRouter(prefix="/review", tags=["review"])
 
@@ -115,7 +116,9 @@ def _subject_summary() -> ColumnElement[str | None]:
     ).label("subject_summary")
 
 
-def _response(item: ReviewItem, age_days: int, subject_summary: str | None) -> ReviewItemOut:
+async def _response(
+    session: AsyncSession, item: ReviewItem, age_days: int, subject_summary: str | None
+) -> ReviewItemOut:
     return ReviewItemOut(
         id=item.id,
         tenant_id=item.tenant_id,
@@ -134,6 +137,7 @@ def _response(item: ReviewItem, age_days: int, subject_summary: str | None) -> R
         updated_at=item.updated_at,
         age_days=age_days,
         subject_summary=subject_summary,
+        subject_link=await subject_link(session, item.subject_type, item.subject_id),
     )
 
 
@@ -190,7 +194,8 @@ async def list_review(
         )
     ).all()
     return [
-        _response(item, int(age_days), subject_summary) for item, age_days, subject_summary in rows
+        await _response(session, item, int(age_days), subject_summary)
+        for item, age_days, subject_summary in rows
     ]
 
 
@@ -203,7 +208,7 @@ async def get_review(
     """Return one review item or a tenant-scoped 404."""
 
     item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
-    return _response(item, age_days, subject_summary)
+    return await _response(session, item, age_days, subject_summary)
 
 
 @router.post("/{item_id}/resolve", response_model=ReviewItemOut)
@@ -218,7 +223,7 @@ async def resolve_review(
     item, _, _ = await _item_or_404(session, item_id, principal)
     await review_service.resolve(session, item, payload, principal)
     item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
-    return _response(item, age_days, subject_summary)
+    return await _response(session, item, age_days, subject_summary)
 
 
 @router.post("/{item_id}/dismiss", response_model=ReviewItemOut)
@@ -235,7 +240,7 @@ async def dismiss_review(
         session, item, DiscardAction(action="discard", reason=payload.reason), principal
     )
     item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
-    return _response(item, age_days, subject_summary)
+    return await _response(session, item, age_days, subject_summary)
 
 
 __all__ = ["router"]

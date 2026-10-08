@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { subjectHref } from "@/lib/subjectLink";
 
 type Run = components["schemas"]["RunOut"];
 
@@ -34,7 +35,7 @@ export function RecentActivity({
             return (
               <li key={run.id}>
                 <a
-                  href={runHref(run)}
+                  href={subjectHref(run, "/activity")}
                   data-testid={`activity-run-${run.id}`}
                   className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-0.5 py-2 text-xs hover:bg-sur sm:grid-cols-[9rem_8rem_minmax(0,1fr)]"
                 >
@@ -57,24 +58,3 @@ export function RecentActivity({
   );
 }
 
-function runHref(run: Run): string {
-  if (run.subject_id === null || run.subject_type === null) return "/activity";
-
-  switch (run.subject_type) {
-    case "document":
-      return `/documents/${run.subject_id}`;
-    case "item":
-    case "canonical_item":
-    case "item_pack":
-      return `/items/${run.subject_id}`;
-    case "opportunity":
-      return `/opportunities?id=${encodeURIComponent(run.subject_id)}`;
-    case "negotiation":
-    case "negotiation_message":
-      return `/negotiations/${run.subject_id}`;
-    case "contract":
-      return `/contracts/${run.subject_id}`;
-    default:
-      return `/${run.subject_type}/${run.subject_id}`;
-  }
-}

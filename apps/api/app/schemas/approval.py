@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.approval import ApprovalStatus
 from app.models.negotiation import RiskTier
+from app.schemas.subject_link import SubjectLink
 
 
 class ApprovalRejectRequest(BaseModel):
@@ -44,6 +45,7 @@ class ApprovalOut(BaseModel):
     policy_result: dict[str, object]
     why_this_tier: list[str]
     subject_summary: str | None
+    subject_link: SubjectLink | None
     allowed_actions: list[Literal["approve", "reject"]]
     created_at: datetime
     updated_at: datetime

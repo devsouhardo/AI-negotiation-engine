@@ -11,6 +11,7 @@ vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
 
 import { OverviewPage } from "@/routes/index";
 import { NeedsYou } from "./NeedsYou";
+import { RecentActivity } from "./RecentActivity";
 import { Kpis } from "./Kpis";
 
 type Approval = components["schemas"]["ApprovalOut"];
@@ -43,6 +44,12 @@ const approval: Approval = {
   risk_tier: "medium",
   status: "pending",
   subject_id: "33333333-3333-7333-8333-333333333333",
+  subject_link: {
+    route: "/negotiations/$id",
+    params: { id: "66666666-6666-7666-8666-666666666666" },
+    search: {},
+    href: "/negotiations/66666666-6666-7666-8666-666666666666",
+  },
   subject_summary: "Meridian gloves negotiation",
   subject_type: "negotiation_message",
   tenant_id: "44444444-4444-7444-8444-444444444444",
@@ -88,6 +95,12 @@ const review: ReviewItem = {
   resolved_by: null,
   status: "open",
   subject_id: "bbbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbb",
+  subject_link: {
+    route: "/items/$id",
+    params: { id: "eeeeeeee-eeee-7eee-8eee-eeeeeeeeeeee" },
+    search: {},
+    href: "/items/eeeeeeee-eeee-7eee-8eee-eeeeeeeeeeee",
+  },
   subject_summary: "Nitrile gloves pack size",
   subject_type: "item_pack",
   tenant_id: "cccccccc-cccc-7ccc-8ccc-cccccccccccc",
@@ -135,6 +148,12 @@ const run: Run = {
   request_id: "13131313-1313-7313-8313-131313131313",
   status: "ok",
   subject_id: opportunity.id,
+  subject_link: {
+    route: "/opportunities",
+    params: {},
+    search: { id: opportunity.id },
+    href: `/opportunities?id=${opportunity.id}`,
+  },
   subject_type: "opportunity",
 };
 
@@ -261,13 +280,16 @@ describe("overview dashboard", () => {
 
     expect(
       screen.getByTestId(`needs-you-approval-${approval.id}`),
-    ).toHaveAttribute("href", `/negotiations/${approval.subject_id}`);
+    ).toHaveAttribute(
+      "href",
+      "/negotiations/66666666-6666-7666-8666-666666666666",
+    );
     expect(
       screen.getByTestId(`needs-you-counter-${counter.id}`),
     ).toHaveAttribute("href", `/negotiations/${counter.id}`);
     expect(screen.getByTestId(`needs-you-review-${review.id}`)).toHaveAttribute(
       "href",
-      `/items/${review.subject_id}`,
+      "/items/eeeeeeee-eeee-7eee-8eee-eeeeeeeeeeee",
     );
     expect(
       screen.getByText("Approve: Meridian gloves negotiation"),
@@ -276,6 +298,37 @@ describe("overview dashboard", () => {
       screen.getByText("Meridian Supplies countered on Nitrile gloves, medium"),
     ).toBeInTheDocument();
     expect(screen.getByText("Nitrile gloves pack size")).toBeInTheDocument();
+  });
+
+  it("subject links come from the API and fall back to their list (#589)", () => {
+    render(
+      <NeedsYou
+        approvals={[{ ...approval, subject_link: null }]}
+        counters={[]}
+        reviews={[{ ...review, subject_link: null }]}
+      />,
+    );
+    expect(
+      screen.getByTestId(`needs-you-approval-${approval.id}`),
+    ).toHaveAttribute("href", "/approvals");
+    expect(screen.getByTestId(`needs-you-review-${review.id}`)).toHaveAttribute(
+      "href",
+      "/review",
+    );
+  });
+
+  it("activity rows render the API subject link (#589)", () => {
+    render(
+      <RecentActivity runs={[run, { ...run, id: "r2", subject_link: null }]} />,
+    );
+    expect(screen.getByTestId(`activity-run-${run.id}`)).toHaveAttribute(
+      "href",
+      `/opportunities?id=${opportunity.id}`,
+    );
+    expect(screen.getByTestId("activity-run-r2")).toHaveAttribute(
+      "href",
+      "/activity",
+    );
   });
 
   it("block-level error state does not blank other blocks", async () => {

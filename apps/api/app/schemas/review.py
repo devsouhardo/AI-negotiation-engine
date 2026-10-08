@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from app.models.review import ReviewAudience, ReviewKind, ReviewStatus
 from app.schemas.base import Numeric7_4, Numeric18_6
+from app.schemas.subject_link import SubjectLink
 
 
 class ConfirmPackAction(BaseModel):
@@ -174,6 +175,7 @@ class ReviewItemOut(BaseModel):
     updated_at: datetime
     age_days: int
     subject_summary: str | None
+    subject_link: SubjectLink | None
 
 
 __all__ = [

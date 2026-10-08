@@ -23,6 +23,8 @@ from app.errors import NotFound
 from app.models.agent import AgentRun
 from app.models.audit import AuditLog
 from app.schemas.base import QueryDatetime
+from app.schemas.subject_link import SubjectLink
+from app.services.subject_link import subject_link
 from app.tools.permissions import TOOL_MATRIX
 
 router = APIRouter(prefix="/activity", tags=["activity"])
@@ -50,6 +52,7 @@ class RunOut(BaseModel):
     reason: str | None
     subject_type: str | None
     subject_id: UUID | None
+    subject_link: SubjectLink | None
     input_tokens: int
     output_tokens: int
     cost_usd: Decimal | None
@@ -127,7 +130,7 @@ def _audit_out(row: AuditLog) -> AuditOut:
     )
 
 
-def _run_out(run: AgentRun) -> RunOut:
+async def _run_out(session: AsyncSession, run: AgentRun) -> RunOut:
     return RunOut(
         id=run.id,
         kind=run.kind,
@@ -138,6 +141,7 @@ def _run_out(run: AgentRun) -> RunOut:
         reason=run.error,
         subject_type=run.subject_type,
         subject_id=run.subject_id,
+        subject_link=await subject_link(session, run.subject_type, run.subject_id),
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
         cost_usd=run.cost_usd,
@@ -201,7 +205,12 @@ async def list_runs(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
             .offset(offset)
         )
     ).all()
-    return RunPage(items=[_run_out(run) for run in runs], total=total, limit=limit, offset=offset)
+    return RunPage(
+        items=[await _run_out(session, run) for run in runs],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)
@@ -217,7 +226,7 @@ async def get_run(
     )
     if run is None:
         raise NotFound(f"Agent run {run_id} was not found")
-    return _run_out(run)
+    return await _run_out(session, run)
 
 
 @router.get("/audit", response_model=AuditPage)

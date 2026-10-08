@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
+import { subjectHref } from "@/lib/subjectLink";
 import { apiClient } from "@/lib/apiClient";
 import {
   REVIEW_KINDS,
@@ -25,25 +26,6 @@ function errorTitle(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "")
     return error.message;
   return "The review action could not be completed";
-}
-
-function sourceHref(item: ReviewItem): string {
-  switch (item.subject_type) {
-    case "document":
-      return `/documents/${item.subject_id}`;
-    case "item":
-    case "canonical_item":
-    case "item_pack":
-      return `/items/${item.subject_id}`;
-    case "opportunity":
-      return `/opportunities?id=${item.subject_id}`;
-    case "negotiation":
-      return `/negotiations/${item.subject_id}`;
-    case "contract":
-      return `/contracts/${item.subject_id}`;
-    default:
-      return `/${item.subject_type}/${item.subject_id}`;
-  }
 }
 
 function kindClass(kind: ReviewKind): string {
@@ -274,7 +256,7 @@ export function ReviewTable(): ReactElement {
                           ) : null}
                         </td>
                         <td className="whitespace-nowrap py-3 pr-4">
-                          <a className="underline" href={sourceHref(item)}>
+                          <a className="underline" href={subjectHref(item, "/review")}>
                             {item.subject_type}
                           </a>
                         </td>
@@ -284,7 +266,7 @@ export function ReviewTable(): ReactElement {
                         <td className="py-3 text-right">
                           <ResolveAction
                             item={item}
-                            sourceHref={sourceHref(item)}
+                            sourceHref={subjectHref(item, "/review")}
                             disabled={pending}
                             onResolve={(payload) => {
                               resolveMutation.mutate({ item, payload });

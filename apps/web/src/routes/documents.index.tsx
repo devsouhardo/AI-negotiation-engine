@@ -50,9 +50,13 @@ function enumValue<T extends string>(
     : undefined;
 }
 
+type DocumentsRouteSearch = DocumentsSearch & { highlight?: string };
+
 export const Route = createFileRoute("/documents/")({
-  validateSearch: (search): DocumentsSearch => {
-    const next: DocumentsSearch = {};
+  validateSearch: (search): DocumentsRouteSearch => {
+    const next: DocumentsRouteSearch = {};
+    if (typeof search.highlight === "string" && search.highlight !== "")
+      next.highlight = search.highlight;
     const kind = enumValue(search.kind, KINDS);
     const status = enumValue(search.status, STATUSES);
     const source = enumValue(search.source, SOURCES);
@@ -112,6 +116,7 @@ export function DocumentsPage(): ReactElement {
   return (
     <DocumentsTable
       search={search}
+      highlight={search.highlight}
       onSearchChange={updateSearch}
       onDocumentCreated={handleDocumentCreated}
     />

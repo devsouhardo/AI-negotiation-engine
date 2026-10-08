@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
+import { subjectHref } from "@/lib/subjectLink";
 import { apiClient } from "@/lib/apiClient";
 import { authClient } from "@/lib/auth";
 import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
@@ -149,13 +150,6 @@ function requesterLabel(
     (candidate) => candidate.user.id === approval.requested_by,
   );
   return member?.user.name || member?.user.email || approval.requested_by;
-}
-
-function subjectHref(approval: Approval): string {
-  if (approval.subject_type === "negotiation_message") {
-    return `/negotiations/${approval.subject_id}`;
-  }
-  return `/${approval.subject_type}/${approval.subject_id}`;
 }
 
 type DecisionVariables = {
@@ -381,7 +375,7 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
                       {approval.id}
                     </td>
                     <td className="max-w-sm py-3 pr-4">
-                      <a className="underline" href={subjectHref(approval)}>
+                      <a className="underline" href={subjectHref(approval, "/approvals")}>
                         {approval.subject_summary ?? approval.subject_type}
                       </a>
                     </td>

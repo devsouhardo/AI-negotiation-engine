@@ -42,6 +42,20 @@ function item(
     updated_at: "2026-09-14T00:00:00Z",
     age_days: 1,
     subject_summary: "Case of gloves",
+    subject_link:
+      kind === "sender_mismatch"
+        ? {
+            route: "/documents",
+            params: {},
+            search: { highlight: subjectId },
+            href: `/documents?highlight=${subjectId}`,
+          }
+        : {
+            route: "/items/$id",
+            params: { id: "item-parent" },
+            search: {},
+            href: "/items/item-parent",
+          },
   };
 }
 
@@ -110,6 +124,15 @@ describe("review queue", () => {
     expect(
       screen.getAllByRole("button", { name: "Dismiss" }),
     ).toHaveLength(3);
+    expect(
+      screen.getAllByRole("link", { name: "document" })[0],
+    ).toHaveAttribute(
+      "href",
+      "/documents?highlight=22222222-2222-7222-8222-222222222222",
+    );
+    expect(
+      screen.getAllByRole("link", { name: "item_pack" })[0],
+    ).toHaveAttribute("href", "/items/item-parent");
   });
 
   it("emits the exact typed payload shape for each supported action", async () => {
