@@ -165,4 +165,23 @@ test.describe("email-ingestion", () => {
       `used ${stats.manual_forward_count_this_month} times this month`,
     );
   });
+
+  test("a buyer sees the forwarding address and no admin-only connect", async ({ buyer, buyerApi, allow }) => {
+    allow(404, /\/mailboxes$/);
+    // Server: any member reads the address; /settings stays admin-only.
+    const address = await buyerApi.json<{ ingest_address: string }>("GET", "/ingest/address");
+    expect(address.ingest_address).toBe(env.ingestAddress);
+
+    await buyer.goto("/setup/email");
+    await expect(buyer.getByTestId("ingest-address")).toContainText(env.ingestAddress);
+    await expect(buyer.getByRole("button", { name: /^connect$/i })).toHaveCount(0);
+
+    await buyer.goto("/setup/mailboxes");
+    await expect(buyer.getByText(/Admin only/)).toBeVisible();
+    await expect(buyer.getByRole("button", { name: /connect a google mailbox/i })).toHaveCount(0);
+
+    await buyer.goto("/documents");
+    await buyer.getByRole("link", { name: "Email ingestion setup" }).click();
+    await expect(buyer).toHaveURL(/\/setup\/email$/);
+  });
 });

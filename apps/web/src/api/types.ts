@@ -719,6 +719,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/ingest/address": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Ingest Address
+     * @description Return the address buyers forward supplier mail to.
+     */
+    get: operations["get_ingest_address_ingest_address_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/ingest/email": {
     parameters: {
       query?: never;
@@ -4361,6 +4381,14 @@ export interface components {
       | "FOB"
       | "CFR"
       | "CIF";
+    /**
+     * IngestAddressResponse
+     * @description The tenant's forwarding address, readable by any member; no route changes it.
+     */
+    IngestAddressResponse: {
+      /** Ingest Address */
+      ingest_address?: string | null;
+    };
     /**
      * IngestEmailResponse
      * @description The document an inbound email resolved to, new or already ingested.
@@ -9845,6 +9873,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  get_ingest_address_ingest_address_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IngestAddressResponse"];
         };
       };
       /** @description Client error */

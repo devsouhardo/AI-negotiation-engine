@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, fireEvent } from "@testing-library/react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { ApiError } from "@/api/client";
@@ -30,13 +30,15 @@ vi.mock("@tanstack/react-router", () => ({
     ...options,
   }),
   useNavigate: () => vi.fn(),
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }));
 
 import { CopyField } from "./CopyField";
 import { SetupEmail } from "@/routes/setup_.email";
+import { Mailboxes } from "@/routes/setup_.mailboxes";
 
 type Mailbox = components["schemas"]["MailboxOut"];
-type SettingsRead = components["schemas"]["TenantSettingsRead"];
+type IngestAddress = components["schemas"]["IngestAddressResponse"];
 type IngestStats = components["schemas"]["IngestStatsResponse"];
 
 function mailboxFixture(overrides: Partial<Mailbox> = {}): Mailbox {
@@ -56,30 +58,8 @@ function mailboxFixture(overrides: Partial<Mailbox> = {}): Mailbox {
   };
 }
 
-function settingsFixture(overrides: Partial<SettingsRead> = {}): SettingsRead {
-  return {
-    id: "11111111-1111-7111-8111-111111111111",
-    tenant_id: "22222222-2222-7222-8222-222222222222",
-    base_currency: "USD",
-    region: "us",
-    timezone: "UTC",
-    region_locked_at: null,
-    retention_days: 365,
-    tax_default: "unknown",
-    digest_enabled: true,
-    autonomy_level: 1,
-    won_definition: "default",
-    single_site: true,
-    compare_across_sites: false,
-    checklist: {},
-    score_weights: { price: 40, accuracy: 25, responsiveness: 20, compliance: 15 },
-    ingest_key: "in+harbor_key@ingest.example.com",
-    ingest_address: "in+harbor_key@ingest.example.com",
-    region_locked: false,
-    created_at: "2026-09-14T00:00:00Z",
-    updated_at: "2026-09-14T00:00:00Z",
-    ...overrides,
-  };
+function addressFixture(): IngestAddress {
+  return { ingest_address: "in+harbor_key@ingest.example.com" };
 }
 
 function statsFixture(overrides: Partial<IngestStats> = {}): IngestStats {
@@ -119,8 +99,8 @@ describe("email setup screen", () => {
       if (path === "/mailboxes") {
         return Promise.resolve({ data: [mailboxFixture()] });
       }
-      if (path === "/settings") {
-        return Promise.resolve({ data: settingsFixture() });
+      if (path === "/ingest/address") {
+        return Promise.resolve({ data: addressFixture() });
       }
       if (path === "/ingest/stats") {
         return Promise.resolve({ data: statsFixture() });
@@ -147,8 +127,8 @@ describe("email setup screen", () => {
           new ApiError(404, "feature_disabled", "Mailbox sync is not enabled", undefined, undefined, undefined),
         );
       }
-      if (path === "/settings") {
-        return Promise.resolve({ data: settingsFixture() });
+      if (path === "/ingest/address") {
+        return Promise.resolve({ data: addressFixture() });
       }
       if (path === "/ingest/stats") {
         return Promise.resolve({ data: statsFixture({ manual_forward_count_this_month: 0 }) });
@@ -166,7 +146,7 @@ describe("email setup screen", () => {
   it("connect controls admin only", async () => {
     mocks.GET.mockImplementation((path: string) => {
       if (path === "/mailboxes") return Promise.resolve({ data: [] });
-      if (path === "/settings") return Promise.resolve({ data: settingsFixture() });
+      if (path === "/ingest/address") return Promise.resolve({ data: addressFixture() });
       if (path === "/ingest/stats") return Promise.resolve({ data: statsFixture() });
       throw new Error(`Unexpected GET ${path}`);
     });
@@ -175,7 +155,7 @@ describe("email setup screen", () => {
     const buyerView = renderWithQuery(<SetupEmail />);
     await screen.findByText("Google mailbox connector");
     expect(screen.queryByRole("button", { name: /connect/i })).toBeNull();
-    expect(mocks.GET).not.toHaveBeenCalledWith("/settings", {});
+    expect(mocks.GET).not.toHaveBeenCalledWith("/settings", expect.anything());
     buyerView.unmount();
 
     mocks.GET.mockClear();
@@ -183,7 +163,68 @@ describe("email setup screen", () => {
     renderWithQuery(<SetupEmail />);
     await screen.findByText("Google mailbox connector");
     expect(screen.getByRole("button", { name: /connect/i })).toBeInTheDocument();
-    expect(mocks.GET).toHaveBeenCalledWith("/settings", {});
+  });
+
+  it("buyer sees the forwarding address", async () => {
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/mailboxes") return Promise.resolve({ data: [] });
+      if (path === "/ingest/address") return Promise.resolve({ data: addressFixture() });
+      if (path === "/ingest/stats") return Promise.resolve({ data: statsFixture() });
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    mocks.role = "buyer";
+
+    renderWithQuery(<SetupEmail />);
+
+    expect(await screen.findByText("in+harbor_key@ingest.example.com")).toBeInTheDocument();
+    expect(screen.queryByText(/not available/i)).toBeNull();
+  });
+
+  it("no copy button without an address", async () => {
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/mailboxes") return Promise.resolve({ data: [] });
+      if (path === "/ingest/address") return Promise.resolve({ data: { ingest_address: null } });
+      if (path === "/ingest/stats") return Promise.resolve({ data: statsFixture() });
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    mocks.role = "buyer";
+
+    renderWithQuery(<SetupEmail />);
+
+    expect(await screen.findByText(/none assigned/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy/i })).toBeNull();
+  });
+
+  it("admin connect failure is shown", async () => {
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/mailboxes") return Promise.resolve({ data: [] });
+      if (path === "/ingest/address") return Promise.resolve({ data: addressFixture() });
+      if (path === "/ingest/stats") return Promise.resolve({ data: statsFixture() });
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    mocks.POST.mockRejectedValue(
+      new ApiError(404, "feature_disabled", "Mailbox sync is not enabled", undefined, undefined, undefined),
+    );
+
+    renderWithQuery(<SetupEmail />);
+    fireEvent.click(await screen.findByRole("button", { name: /connect/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/mailbox sync is off/i);
+  });
+
+  it("buyer on mailboxes sees no enabled connect button", async () => {
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/mailboxes") return Promise.resolve({ data: [mailboxFixture()] });
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    mocks.role = "buyer";
+
+    renderWithQuery(<Mailboxes />);
+
+    expect(await screen.findByText("procurement@harborfresh.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /connect/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /disconnect/i })).toBeNull();
+    expect(screen.getByText(/admin only/i)).toBeInTheDocument();
   });
 
   it("copy field falls back when clipboard unavailable", async () => {

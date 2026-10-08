@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
@@ -8,6 +8,13 @@ import type { components } from "@/api/types";
 const mocks = vi.hoisted(() => ({ GET: vi.fn() }));
 
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 import { DocumentsTable } from "./DocumentsTable";
 import { ImportProgress } from "./ImportProgress";
@@ -159,6 +166,10 @@ describe("documents screen", () => {
     expect(
       await screen.findByText("Instruction-like content"),
     ).toBeInTheDocument();
+    // The setup link opens the address and tiers screen, not the Google connector.
+    expect(
+      screen.getByRole("link", { name: "Email ingestion setup" }),
+    ).toHaveAttribute("href", "/setup/email");
   });
 
   it("type column uses the filter's kind label", async () => {

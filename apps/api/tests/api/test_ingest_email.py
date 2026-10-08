@@ -421,7 +421,46 @@ async def test_get_ingest_stats_returns_counts_for_current_tenant(
     assert body_after["total_count_this_month"] == 1
 
 
+@pytest.mark.asyncio
+async def test_buyer_reads_the_forwarding_address(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    settings: Settings,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "address-buyer")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    response = await client.get("/ingest/address", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"ingest_address": _recipient(tenant, settings)}
+
+
+@pytest.mark.asyncio
+async def test_buyer_cannot_change_the_forwarding_address(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "address-write")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    put = await client.put("/ingest/address", headers=headers, json={"ingest_address": "x@y.z"})
+    patch = await client.put("/settings", headers=headers, json={"ingest_key": "attacker"})
+
+    assert put.status_code == 405
+    assert patch.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_get_ingest_address_unauthenticated_401(client: httpx.AsyncClient) -> None:
+    response = await client.get("/ingest/address")
+    assert response.status_code == 401
+
+
 COVERS = [
+    "GET /ingest/address",
     "GET /ingest/stats",
     "POST /ingest/email",
 ]

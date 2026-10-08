@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
@@ -29,11 +29,11 @@ export function SetupEmail(): ReactElement {
   const role = useRole();
   const admin = isAdmin(role);
 
-  const settings = useQuery({
-    queryKey: ["settings"],
-    enabled: admin,
+  // Any member may read the address; /settings is admin-only.
+  const address = useQuery({
+    queryKey: ["ingest-address"],
     queryFn: async () => {
-      const { data } = await apiClient.GET("/settings", {});
+      const { data } = await apiClient.GET("/ingest/address");
       return data ?? null;
     },
     retry: false,
@@ -71,14 +71,11 @@ export function SetupEmail(): ReactElement {
     },
   });
 
-  if (settings.isPending && mailboxes.isPending && stats.isPending) {
+  if (address.isPending && mailboxes.isPending && stats.isPending) {
     return <div className="p-4 text-xs text-mut">Loading</div>;
   }
 
-  const ingestAddress =
-    settings.data?.ingest_address ??
-    settings.data?.ingest_key ??
-    (settings.isError || !admin ? "not available" : "");
+  const ingestAddress = address.data?.ingest_address ?? null;
 
   // Primary row state derivation
   let primaryStatus: TierRowStatus = "pending";
@@ -130,14 +127,16 @@ export function SetupEmail(): ReactElement {
         googleMailbox.folder_name ? ` (${googleMailbox.folder_name})` : ""
       }`;
       primaryLastSynced = googleMailbox.last_synced_at;
-      primaryAction = (
-        <a
-          href="/setup/mailboxes"
-          className="underline text-xs hover:text-fg text-mut"
-        >
-          Choose folder
-        </a>
-      );
+      if (admin) {
+        primaryAction = (
+          <Link
+            to="/setup/mailboxes"
+            className="underline text-xs hover:text-fg text-mut"
+          >
+            Choose folder
+          </Link>
+        );
+      }
     } else if (googleMailbox.status === "error") {
       primaryStatus = "error";
       primaryDetail = googleMailbox.last_error ?? "Sync error";
@@ -202,12 +201,33 @@ export function SetupEmail(): ReactElement {
       </p>
 
       <div className="mt-6 border border-line p-3">
-        <CopyField
-          label="Forwarding address"
-          value={ingestAddress}
-          testId="ingest-address"
-        />
+        {ingestAddress !== null ? (
+          <CopyField
+            label="Forwarding address"
+            value={ingestAddress}
+            testId="ingest-address"
+          />
+        ) : (
+          <p className="text-xs text-mut" data-testid="ingest-address">
+            Forwarding address:{" "}
+            {address.isPending
+              ? "loading"
+              : address.isError
+                ? "could not be loaded"
+                : "none assigned to this organization"}
+          </p>
+        )}
       </div>
+      {connect.isError && (
+        <p className="mt-2 text-xs text-mut" role="alert">
+          {isApiError(connect.error) &&
+          connect.error.type === "feature_disabled"
+            ? "Mailbox sync is off in this environment."
+            : isApiError(connect.error)
+              ? (connect.error.detail ?? connect.error.title)
+              : "The connect could not be started."}
+        </p>
+      )}
 
       {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
       <div

@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo, useState } from "react";
 
@@ -272,9 +273,9 @@ export function DocumentsTable({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a className="underline" href="/setup/mailboxes">
+          <Link className="underline" to="/setup/email">
             Email ingestion setup
-          </a>
+          </Link>
           <button
             type="button"
             className="border border-fg px-3 py-1.5 font-semibold hover:bg-fg hover:text-bg"

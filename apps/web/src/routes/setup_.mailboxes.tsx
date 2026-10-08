@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 
 import { isApiError } from "@/api/client";
 import { apiClient } from "@/lib/apiClient";
+import { isAdmin, useRole } from "@/lib/auth";
 
 import { STATE_KEY } from "./integrations.mailbox.callback";
 
@@ -21,11 +22,12 @@ function message(error: unknown, fallback: string): string {
   return error.detail ?? error.title;
 }
 
-function Mailboxes() {
+export function Mailboxes() {
   useEffect(() => {
     document.title = "Mailboxes · APRON";
   }, []);
 
+  const admin = isAdmin(useRole());
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -72,16 +74,22 @@ function Mailboxes() {
         APRON uses to read the folder.
       </p>
 
-      <button
-        type="button"
-        className="mt-4 border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg disabled:opacity-50"
-        disabled={connect.isPending}
-        onClick={() => {
-          connect.mutate();
-        }}
-      >
-        Connect a Google mailbox
-      </button>
+      {admin ? (
+        <button
+          type="button"
+          className="mt-4 border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg disabled:opacity-50"
+          disabled={connect.isPending}
+          onClick={() => {
+            connect.mutate();
+          }}
+        >
+          Connect a Google mailbox
+        </button>
+      ) : (
+        <p className="mt-4 text-xs text-mut">
+          Connecting a mailbox: Admin only
+        </p>
+      )}
       {connect.isError && (
         <p className="mt-2 text-xs text-mut">
           {message(connect.error, "The connect could not be started.")}
@@ -120,15 +128,19 @@ function Mailboxes() {
                 <tr key={mailbox.id} className="border-b border-mut/20">
                   <td className="py-2 pr-4">{mailbox.email_address}</td>
                   <td className="py-2 pr-4">
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => {
-                        setSelected(selected === mailbox.id ? null : mailbox.id);
-                      }}
-                    >
-                      {mailbox.folder_name ?? "Choose a folder"}
-                    </button>
+                    {admin ? (
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => {
+                          setSelected(selected === mailbox.id ? null : mailbox.id);
+                        }}
+                      >
+                        {mailbox.folder_name ?? "Choose a folder"}
+                      </button>
+                    ) : (
+                      (mailbox.folder_name ?? "none chosen")
+                    )}
                   </td>
                   <td className="py-2 pr-4">
                     {mailbox.status}
@@ -138,15 +150,17 @@ function Mailboxes() {
                     {mailbox.last_synced_at ?? "never"}
                   </td>
                   <td className="py-2">
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => {
-                        disconnect.mutate(mailbox.id);
-                      }}
-                    >
-                      Disconnect
-                    </button>
+                    {admin && (
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => {
+                          disconnect.mutate(mailbox.id);
+                        }}
+                      >
+                        Disconnect
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

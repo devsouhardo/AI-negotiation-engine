@@ -30,6 +30,7 @@ from app.integrations.email_inbound import (
 )
 from app.logging import get_logger
 from app.models.document import Document
+from app.models.tenant import Tenant
 
 router = APIRouter(tags=["ingest"])
 logger = get_logger()
@@ -43,6 +44,12 @@ class IngestStatsResponse(BaseModel):
     gmail_count_this_month: int = 0
     total_count_this_month: int = 0
     by_source: dict[str, int] = {}
+
+
+class IngestAddressResponse(BaseModel):
+    """The tenant's forwarding address, readable by any member; no route changes it."""
+
+    ingest_address: str | None = None
 
 
 class IngestEmailResponse(BaseModel):
@@ -146,3 +153,16 @@ async def get_ingest_stats(
 
 
 __all__ = ["router"]
+
+
+@router.get("/ingest/address", response_model=IngestAddressResponse)
+async def get_ingest_address(
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> IngestAddressResponse:
+    """Return the address buyers forward supplier mail to."""
+
+    key = await session.scalar(select(Tenant.ingest_key).where(Tenant.id == principal.tenant_id))
+    address = f"in+{key}@{settings.INBOUND_EMAIL_DOMAIN}" if key else None
+    return IngestAddressResponse(ingest_address=address)
