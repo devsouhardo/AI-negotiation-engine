@@ -6,8 +6,10 @@ import {
   validateSettings,
   settingsDiff,
   DRAFT_FIELDS,
+  WON_DEFINITION_MAX_LENGTH,
 } from "@/lib/settings";
 import { isApiError } from "@/api/client";
+import { pressedClass } from "@/lib/toggle";
 
 const TIMEZONES = Intl.supportedValuesOf("timeZone");
 
@@ -144,7 +146,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("region", "us");
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.region === "us")}`}
           >
             US
           </button>
@@ -155,7 +157,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("region", "eu");
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.region === "eu")}`}
           >
             EU
           </button>
@@ -195,7 +197,7 @@ export function SettingsForm({
 
       <label className="block">
         <span className="text-xs font-semibold">Retention days</span>
-        <p className="text-xs text-mut mb-1">min 30</p>
+        <p className="text-xs text-mut mb-1">30 to 36500</p>
         <input
           id="retention_days"
           type="number"
@@ -229,7 +231,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("tax_default", "exclusive");
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.tax_default === "exclusive")}`}
           >
             Exclusive
           </button>
@@ -240,7 +242,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("tax_default", "inclusive");
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.tax_default === "inclusive")}`}
           >
             Inclusive
           </button>
@@ -251,7 +253,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("tax_default", "unknown");
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.tax_default === "unknown")}`}
           >
             Unknown
           </button>
@@ -282,7 +284,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("autonomy_level", 0);
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.autonomy_level === 0)}`}
           >
             0 Copilot
           </button>
@@ -293,7 +295,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("autonomy_level", 1);
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.autonomy_level === 1)}`}
           >
             1 Draft
           </button>
@@ -304,7 +306,7 @@ export function SettingsForm({
             onClick={() => {
               handleFieldChange("autonomy_level", 2);
             }}
-            className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-3 py-1 border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${pressedClass(draft.autonomy_level === 2)}`}
           >
             2 Bounded execution
           </button>
@@ -324,8 +326,18 @@ export function SettingsForm({
             handleFieldChange("won_definition", e.target.value);
           }}
           disabled={readOnly}
+          maxLength={WON_DEFINITION_MAX_LENGTH}
+          aria-invalid={!!messages.won_definition}
+          aria-describedby={
+            messages.won_definition ? "won_definition-error" : undefined
+          }
           className="w-full px-2 py-1 border border-line text-xs bg-bg text-fg mt-1"
         />
+        {messages.won_definition && (
+          <p id="won_definition-error" className="mt-1 text-xs text-bad">
+            {messages.won_definition}
+          </p>
+        )}
       </label>
 
       <label className="flex items-center gap-2">

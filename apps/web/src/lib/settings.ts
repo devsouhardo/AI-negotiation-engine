@@ -16,6 +16,9 @@ export const DRAFT_FIELDS = [
 
 export type DraftField = (typeof DRAFT_FIELDS)[number];
 export type SettingsDraft = Pick<Settings, DraftField>;
+export const RETENTION_MAX_DAYS = 36_500;
+export const WON_DEFINITION_MAX_LENGTH = 2_000;
+
 export type FieldMessages = Partial<Record<DraftField, string>>;
 
 export function toDraft(settings: Settings): SettingsDraft {
@@ -37,9 +40,17 @@ export function validateSettings(draft: SettingsDraft): FieldMessages {
     messages.timezone = "Choose a timezone.";
   }
 
-  if (!Number.isInteger(draft.retention_days) || draft.retention_days < 30) {
-    messages.retention_days =
-      "Retention must be a whole number of at least 30 days.";
+  if (
+    !Number.isInteger(draft.retention_days) ||
+    draft.retention_days < 30 ||
+    draft.retention_days > RETENTION_MAX_DAYS
+  ) {
+    messages.retention_days = `Retention must be a whole number between 30 and ${String(RETENTION_MAX_DAYS)} days.`;
+  }
+
+  const won = draft.won_definition.trim();
+  if (won.length === 0 || won.length > WON_DEFINITION_MAX_LENGTH) {
+    messages.won_definition = `Won definition must be 1 to ${String(WON_DEFINITION_MAX_LENGTH)} characters.`;
   }
 
   if (

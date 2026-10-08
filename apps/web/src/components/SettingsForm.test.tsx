@@ -45,6 +45,26 @@ describe("SettingsForm", () => {
     unmount();
   });
 
+  it("styles the selected region, tax and autonomy options differently", (): void => {
+    const settings = createSettings({ region: "eu", tax_default: "inclusive", autonomy_level: 1 });
+
+    render(<SettingsForm settings={settings} readOnly={false} onSave={vi.fn()} />);
+
+    const pairs: [string, string][] = [
+      ["EU", "US"],
+      ["Inclusive", "Exclusive"],
+      ["1 Draft", "0 Copilot"],
+    ];
+    for (const [selected, other] of pairs) {
+      const on = screen.getByRole("button", { name: selected });
+      const off = screen.getByRole("button", { name: other });
+      expect(on).toHaveAttribute("aria-pressed", "true");
+      expect(on.className).toContain("border-fg");
+      expect(off.className).not.toContain("border-fg");
+      expect(on.className).not.toBe(off.className);
+    }
+  });
+
   it("buyer role renders inputs disabled and no save button", (): void => {
     const settings = createSettings();
     const onSave = vi.fn();

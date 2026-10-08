@@ -256,6 +256,48 @@ async def test_put_invalid_422(
 
 
 @pytest.mark.asyncio
+async def test_won_definition_rejects_blank_and_overlong(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Blank, whitespace and 100,000-character won definitions all saved (#651)."""
+
+    tenant = await _tenant(db, "put-won", TenantIds.first)
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    for value in ("", "   ", "x" * 100_000):
+        response = await client.put("/settings", headers=headers, json={"won_definition": value})
+        assert response.status_code == 422
+        assert response.json()["errors"][0]["loc"][-1] == "won_definition"
+
+    accepted = await client.put(
+        "/settings", headers=headers, json={"won_definition": "  Signed PO  "}
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["won_definition"] == "Signed PO"
+
+
+@pytest.mark.asyncio
+async def test_retention_out_of_range_returns_a_field_message(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "put-retention", TenantIds.first)
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    response = await client.put(
+        "/settings", headers=headers, json={"retention_days": 99_999_999_999}
+    )
+
+    assert response.status_code == 422
+    error = response.json()["errors"][0]
+    assert error["loc"][-1] == "retention_days"
+    assert error["msg"] == "Retention must be a whole number between 30 and 36500 days."
+
+
+@pytest.mark.asyncio
 async def test_base_currency_must_be_iso_4217(
     client: httpx.AsyncClient,
     db: AsyncSession,

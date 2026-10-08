@@ -8,9 +8,14 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.models.tenant_settings import DEFAULT_SCORE_WEIGHTS, DEFAULT_WON_DEFINITION
 from app.rules.currency import ISO_4217
+
+RETENTION_MIN_DAYS = 30
+RETENTION_MAX_DAYS = 36_500
+WON_DEFINITION_MAX_LENGTH = 2_000
 
 
 class Region(StrEnum):
@@ -149,7 +154,7 @@ class TenantSettingsUpdate(BaseModel):
     base_currency: str | None = None
     region: Region | None = None
     timezone: str | None = None
-    retention_days: int | None = Field(default=None, ge=30, le=2_147_483_647)
+    retention_days: int | None = None
     tax_default: TaxDefault | None = None
     digest_enabled: bool | None = None
     autonomy_level: int | None = Field(default=None, ge=0, le=3)
@@ -158,6 +163,41 @@ class TenantSettingsUpdate(BaseModel):
     compare_across_sites: bool | None = None
     checklist: dict[ChecklistItem, ChecklistStatus] | None = None
     score_weights: ScoreWeights | None = None
+
+    @field_validator("retention_days", mode="before")
+    @classmethod
+    def validate_retention(cls, value: object) -> object:
+        """Refuse out-of-range retention with a field message, not a raw bound (#651)."""
+
+        if value is None:
+            return value
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not RETENTION_MIN_DAYS <= value <= RETENTION_MAX_DAYS
+        ):
+            raise PydanticCustomError(
+                "retention_range",
+                "Retention must be a whole number between {low} and {high} days.",
+                {"low": RETENTION_MIN_DAYS, "high": RETENTION_MAX_DAYS},
+            )
+        return value
+
+    @field_validator("won_definition", mode="before")
+    @classmethod
+    def validate_won_definition(cls, value: object) -> object:
+        """Strip and bound the won definition to 1-2,000 characters (#651)."""
+
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        if not 1 <= len(stripped) <= WON_DEFINITION_MAX_LENGTH:
+            raise PydanticCustomError(
+                "won_definition_length",
+                "Won definition must be 1 to {high} characters.",
+                {"high": WON_DEFINITION_MAX_LENGTH},
+            )
+        return stripped
 
     @field_validator("base_currency", mode="before")
     @classmethod

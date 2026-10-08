@@ -9,7 +9,8 @@ import { SettingsForm } from "@/components/SettingsForm";
 import { apiClient } from "@/lib/apiClient";
 import { authClient, useRole, isAdmin } from "@/lib/auth";
 import { isApiError } from "@/api/client";
-import { checklistStatus } from "@/lib/checklist";
+import { OnboardingChecklist } from "@/components/OnboardingChecklist";
+import type { ChecklistKey, ChecklistStatus } from "@/lib/checklist";
 import type { SettingsDraft } from "@/lib/settings";
 
 export const Route = createFileRoute("/setup")({
@@ -50,6 +51,16 @@ export function Setup(): ReactElement {
     },
   });
 
+  const checklistMutation = useMutation({
+    mutationFn: async ({ key, status }: { key: ChecklistKey; status: ChecklistStatus }): Promise<void> => {
+      const { data } = await apiClient.PUT("/settings", { body: { checklist: { [key]: status } } });
+      if (!data) throw new Error("No settings returned");
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
+
   useEffect(() => {
     document.title = `Setup · ${tenantName}`;
   }, [tenantName]);
@@ -70,7 +81,6 @@ export function Setup(): ReactElement {
   const members = organization.data?.members ?? [];
   const invitations = organization.data?.invitations ?? [];
   const organizationId = organization.data?.id;
-  const checklist = checklistStatus(settings.data);
 
   // The web never writes its own audit rows (client-reported audit is not trustworthy); the auth service audits
   // every one of these calls in its hooks. The organization client refetches get-full-organization after each
@@ -125,16 +135,11 @@ export function Setup(): ReactElement {
 
         <div className="border border-line p-4">
           <h2 className="font-semibold text-sm mb-4">Onboarding checklist</h2>
-          <ul className="space-y-1 text-xs">
-            {checklist.map((row) => (
-              <li key={row.key}>
-                {row.label}:{" "}
-                <span className="text-mut">
-                  {row.status === "done" ? "done" : "pending, not blocking"}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <OnboardingChecklist
+            checklist={settings.data.checklist}
+            canEdit={!readOnly}
+            onMark={(key, status) => checklistMutation.mutateAsync({ key, status })}
+          />
         </div>
       </div>
     </div>

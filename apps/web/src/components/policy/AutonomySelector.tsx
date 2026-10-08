@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { reasonText } from "@/lib/reasonCodes";
+import { pressedClass } from "@/lib/toggle";
 
 type AutonomyOption = components["schemas"]["AutonomyOptionRead"];
 
@@ -39,7 +40,7 @@ export function AutonomySelector({ level, options, readOnly, onSelect }: Autonom
                     onClick={() => {
                       onSelect(option.level);
                     }}
-                    className={`border px-2 py-0.5 ${current ? "border-fg text-fg" : "border-line text-mut"} disabled:opacity-50`}
+                    className={`border px-2 py-0.5 ${pressedClass(current)} disabled:opacity-50`}
                   >
                     {option.level}
                   </button>

@@ -2,13 +2,12 @@ import type { Settings } from "./settings";
 
 export type ChecklistStatus = "done" | "pending";
 
+// The ten items the API stores (app/schemas/settings.py ChecklistItem), in its order.
 export const CHECKLIST_ROWS = [
   { key: "nda_dpa_signed", label: "NDA / DPA signed" },
   { key: "sample_received", label: "100-line PO sample received" },
   { key: "region_retention_decided", label: "Region + retention decided" },
-  { key: "m365_admin_consent", label: "M365 admin consent" },
-  { key: "ms_publisher_verified", label: "Microsoft publisher verification" },
-  { key: "google_oauth_verified", label: "Google OAuth verification" },
+  { key: "mailbox_connected", label: "Mailbox connected" },
   { key: "netsuite_sandbox", label: "NetSuite sandbox" },
   { key: "item_master_imported", label: "Item master imported (CSV)" },
   { key: "contracts_uploaded", label: "Contracts uploaded" },
@@ -19,31 +18,14 @@ export const CHECKLIST_ROWS = [
 
 export type ChecklistKey = (typeof CHECKLIST_ROWS)[number]["key"];
 
+/** Render the checklist from the API's stored items; anything not stored as done is pending. */
 export function checklistStatus(
-  settings: Pick<Settings, "region" | "retention_days">,
-  extras?: Partial<Record<ChecklistKey, ChecklistStatus>>,
+  checklist: Settings["checklist"],
 ): { key: ChecklistKey; label: string; status: ChecklistStatus }[] {
-  return CHECKLIST_ROWS.map((row) => {
-    let status: ChecklistStatus = "pending";
-
-    if (extras && row.key in extras) {
-      const extrasValue = extras[row.key];
-      if (extrasValue) {
-        status = extrasValue;
-      }
-    } else if (row.key === "region_retention_decided") {
-      const hasRetention =
-        Number.isInteger(settings.retention_days) &&
-        settings.retention_days > 0;
-      if (hasRetention) {
-        status = "done";
-      }
-    }
-
-    return {
-      key: row.key,
-      label: row.label,
-      status,
-    };
-  });
+  const stored = checklist as Partial<Record<string, string>>;
+  return CHECKLIST_ROWS.map((row) => ({
+    key: row.key,
+    label: row.label,
+    status: stored[row.key] === "done" ? "done" : "pending",
+  }));
 }

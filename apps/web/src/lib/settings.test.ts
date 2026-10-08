@@ -30,6 +30,16 @@ describe("settings", () => {
     expect(nonInteger).toHaveProperty("retention_days");
   });
 
+  it("validateSettings flags a blank, whitespace or overlong won definition", () => {
+    for (const value of ["", "   ", "x".repeat(100_000)]) {
+      expect(validateSettings({ ...seed, won_definition: value })).toHaveProperty("won_definition");
+    }
+  });
+
+  it("validateSettings flags retention above the bound", () => {
+    expect(validateSettings({ ...seed, retention_days: 99_999_999_999 })).toHaveProperty("retention_days");
+  });
+
   it("validateSettings accepts the seed values", () => {
     const result = validateSettings(seed);
     expect(result).toEqual({});

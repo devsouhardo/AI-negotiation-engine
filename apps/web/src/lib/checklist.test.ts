@@ -1,29 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { checklistStatus } from "./checklist";
+import { CHECKLIST_ROWS, checklistStatus } from "./checklist";
 
 describe("checklist", () => {
-  it("region and retention set marks the row done", () => {
-    const result = checklistStatus({
-      region: "us",
-      retention_days: 365,
-    });
+  it("renders the stored status, not a status derived from other settings", () => {
+    const result = checklistStatus({ region_retention_decided: "pending", nda_dpa_signed: "done" });
 
-    const row = result.find((r) => r.key === "region_retention_decided");
-    expect(row).toBeDefined();
-    expect(row?.status).toBe("done");
+    expect(result.find((r) => r.key === "region_retention_decided")?.status).toBe("pending");
+    expect(result.find((r) => r.key === "nda_dpa_signed")?.status).toBe("done");
   });
 
-  it("rows without a data source are pending not blocking", () => {
-    const result = checklistStatus({
-      region: "us",
-      retention_days: 365,
-    });
+  it("lists the API's ten items with mailbox connected and no Microsoft rows", () => {
+    const result = checklistStatus({});
 
-    expect(result).toHaveLength(12);
+    expect(result).toHaveLength(10);
+    expect(result.map((r) => r.key)).toContain("mailbox_connected");
+    expect(CHECKLIST_ROWS.some((r) => /M365|Microsoft/.test(r.label))).toBe(false);
     result.forEach((row) => {
-      if (row.key !== "region_retention_decided") {
-        expect(row.status).toBe("pending");
-      }
+      expect(row.status).toBe("pending");
     });
   });
 });
