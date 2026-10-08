@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import type { components } from "@/api/types";
+import { ClassifyReplyForm } from "@/components/negotiation/ClassifyReplyForm";
 import { apiClient } from "@/lib/apiClient";
 
 type ReviewItem = components["schemas"]["ReviewItemOut"];
@@ -12,6 +13,7 @@ export type ResolvePayload =
   | components["schemas"]["AttributeSupplierAction"]
   | components["schemas"]["AcknowledgeAction"]
   | components["schemas"]["NoticeSentAction"]
+  | components["schemas"]["ClassifyReplyManualAction"]
   | components["schemas"]["DiscardAction"];
 
 export type ResolveActionProps = {
@@ -226,6 +228,20 @@ export function ResolveAction({
             Open
           </a>
         </div>
+      );
+    }
+
+    if (
+      item.kind === "low_confidence_extraction" &&
+      item.subject_type === "negotiation_message" &&
+      item.reason === "reply_classification"
+    ) {
+      return (
+        <ClassifyReplyForm
+          idPrefix={item.id}
+          onClassify={onResolve}
+          disabled={disabled}
+        />
       );
     }
 

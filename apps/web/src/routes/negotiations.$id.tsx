@@ -18,6 +18,8 @@ import {
 } from "@/components/negotiation/Recommendation";
 import { PolicyLine } from "@/components/negotiation/PolicyLine";
 import { Stepper } from "@/components/negotiation/Stepper";
+import type { ClassifyReplyPayload } from "@/components/negotiation/ClassifyReplyForm";
+import { SupplierReplyPanel } from "@/components/negotiation/SupplierReplyPanel";
 import { DecisionButtons } from "@/components/approvals/DecisionButtons";
 import { apiClient } from "@/lib/apiClient";
 import { useRole } from "@/lib/auth";
@@ -174,10 +176,44 @@ export function NegotiationWorkspacePage(): ReactElement {
     refetchOnWindowFocus: true,
   });
 
+  const replyReviewQuery = useQuery({
+    queryKey: ["review", "open", "negotiation_message"],
+    enabled: negotiationQuery.data?.state === "SUPPLIER_RESPONSE",
+    queryFn: async () => {
+      const { data } = await apiClient.GET("/review", {
+        params: {
+          query: { status: "open", subject_type: "negotiation_message" },
+        },
+      });
+      return data ?? [];
+    },
+  });
+
   function invalidate(): void {
     void queryClient.invalidateQueries({ queryKey: ["negotiation", id] });
     void queryClient.invalidateQueries({ queryKey: ["negotiations"] });
+    void queryClient.invalidateQueries({ queryKey: ["review"] });
   }
+
+  const classifyMutation = useMutation({
+    mutationFn: async ({
+      itemId,
+      payload,
+    }: {
+      itemId: string;
+      payload: ClassifyReplyPayload;
+    }) => {
+      const { data } = await apiClient.POST("/review/{item_id}/resolve", {
+        params: { path: { item_id: itemId } },
+        body: payload,
+      });
+      if (data === undefined)
+        throw new Error("The API returned no review item");
+      return data;
+    },
+    onSuccess: invalidate,
+    onError: fail,
+  });
 
   function fail(error: unknown): void {
     setActionError(errorTitle(error));
@@ -401,6 +437,14 @@ export function NegotiationWorkspacePage(): ReactElement {
   const outMessage = currentOutMessage(negotiation);
   const inMessage = currentInMessage(negotiation);
   const firewall = parseFirewall(outMessage);
+  const replyReviewItem =
+    inMessage === null
+      ? null
+      : ((replyReviewQuery.data ?? []).find(
+          (item) =>
+            item.subject_id === inMessage.id &&
+            item.reason === "reply_classification",
+        ) ?? null);
   const relevantApproval =
     outMessage === null
       ? null
@@ -670,9 +714,16 @@ export function NegotiationWorkspacePage(): ReactElement {
         ) : null}
 
         {state === "SUPPLIER_RESPONSE" ? (
-          <p className="text-xs text-mut">
-            Supplier reply received; classification in progress.
-          </p>
+          <SupplierReplyPanel
+            message={inMessage}
+            reviewItemId={replyReviewItem?.id ?? null}
+            disabled={classifyMutation.isPending}
+            onClassify={(payload) => {
+              if (replyReviewItem === null) return;
+              setActionError(null);
+              classifyMutation.mutate({ itemId: replyReviewItem.id, payload });
+            }}
+          />
         ) : null}
 
         {state === "ACCEPT" ? (

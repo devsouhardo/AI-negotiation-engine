@@ -418,4 +418,68 @@ test.describe("negotiation", () => {
     await buyer.goto("/savings");
     await expect(buyer.getByTestId(`savings-event-row-${identified.id}`)).toContainText("Cancelled");
   });
+
+  test("a counter that fails its checks is classified by hand and reaches COUNTER", async ({
+    buyer,
+    buyerApi,
+    adminApi,
+  }) => {
+    const negotiation = new NegotiationPage(buyer);
+    // The recorded gloves ask and the recorded 0.468 reply replay only for this exact text, so the
+    // negotiation repeats test 1's Meridian gloves line.
+    const opportunity = await quoteOpportunity(buyerApi, "Meridian Supplies", GLOVES, GLOVES_LINE);
+    const id = await startNegotiation(buyer, opportunity.id);
+    await targetAndDraft(buyer);
+    await negotiation.submitForApproval();
+    await expect(negotiation.state()).toHaveText("WAITING_APPROVAL");
+    const approval = (await adminApi.json<Negotiation>("GET", `/negotiations/${id}`)).approvals.at(-1);
+    if (approval === undefined) throw new Error("Submit created no approval");
+    await adminApi.json("POST", `/approvals/${approval.id}/approve`, {});
+    await buyerApi.json("POST", `/negotiations/${id}/send`);
+    await buyerApi.json("POST", `/negotiations/${id}/mark-sent`, {});
+
+    // Meridian's newest gloves quote is in cases with no known pack, so the reply's price has no
+    // reference it can be landed against and the automated checks refuse the counter.
+    await buyerApi.json("POST", "/quotes", {
+      supplier_id: opportunity.supplier.id,
+      reference: unique("neg-quote-case"),
+      quoted_at: new Date().toISOString().slice(0, 10),
+      currency: "USD",
+      lines: [
+        {
+          line_no: 1,
+          line_type: "goods",
+          supplier_description: GLOVES,
+          canonical_item_id: opportunity.item.id,
+          currency: "USD",
+          payment_terms: "Net 30",
+          ...GLOVES_LINE,
+          quoted_unit: "case",
+        },
+      ],
+    });
+    await buyerApi.runJobs();
+
+    const raw = await readFile(path.resolve(import.meta.dirname, "..", "fixtures", "files", "reply_counter_0468.eml"));
+    const res = await ingestEmail(Buffer.from(raw.toString("utf8").replace("{{MESSAGE_ID}}", unique("reply"))));
+    expect(res.status).toBe(201);
+    await expect(async () => {
+      await buyer.reload();
+      await expect(negotiation.state()).toHaveText("SUPPLIER_RESPONSE");
+      await expect(buyer.getByRole("list", { name: /failed checks/i })).toBeVisible();
+    }).toPass({ timeout: 60_000, intervals: [2_000] });
+    await expect(buyer.getByText(/classification in progress/i)).toHaveCount(0);
+
+    const form = buyer.getByRole("form", { name: /classify reply/i });
+    await form.getByRole("radio", { name: "Counter" }).check();
+    await form.getByLabel("Counter price").fill("0.468");
+    await form.getByRole("button", { name: /classify reply/i }).click();
+    await expect(negotiation.state()).toHaveText("COUNTER");
+
+    const after = await buyerApi.json<Negotiation>("GET", `/negotiations/${id}`);
+    expect(after.state).toBe("COUNTER");
+    const open = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open&subject_type=negotiation_message");
+    expect(open.filter((item) => item.reason === "reply_classification" && after.messages.some((m) => m.id === item.subject_id))).toEqual([]);
+  });
 });
+

@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { negotiationActions } from "@/lib/negotiationActions";
 
 import { ActionsBar } from "./ActionsBar";
 import { computeMarks, type FirewallClaim } from "./ClaimMarks";
 import { Stepper } from "./Stepper";
+import { SupplierReplyPanel } from "./SupplierReplyPanel";
 
 describe("negotiation", () => {
   it("stepper marks done current and outcome colours", () => {
@@ -198,5 +199,48 @@ describe("negotiation", () => {
     expect(
       screen.queryByRole("button", { name: /fabricated number/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("SUPPLIER_RESPONSE with failed checks renders the classify form", () => {
+    const onClassify = vi.fn();
+    render(
+      <SupplierReplyPanel
+        message={{
+          id: "m1",
+          body: "We can offer 4.62 per unit, DAP Newark, Net 30",
+          claims: [],
+          classification: {
+            kind: "counter",
+            counter_price: "4.620000",
+            check_reasons: ["no_reference_quote"],
+          },
+          direction: "in",
+          firewall_result: null,
+          in_reply_to: null,
+          message_id: null,
+          round: 1,
+          sent_at: null,
+          status: "received",
+        }}
+        reviewItemId="r1"
+        onClassify={onClassify}
+      />,
+    );
+    expect(screen.queryByText(/classification in progress/i)).toBeNull();
+    expect(screen.getByRole("list", { name: /failed checks/i })).toHaveTextContent(
+      "no_reference_quote",
+    );
+    const submit = screen.getByRole("button", { name: /classify reply/i });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Counter" }));
+    fireEvent.change(screen.getByLabelText("Counter price"), {
+      target: { value: "4.62" },
+    });
+    fireEvent.click(submit);
+    expect(onClassify).toHaveBeenCalledWith({
+      action: "classify_reply_manual",
+      kind: "counter",
+      counter_price: "4.62",
+    });
   });
 });
