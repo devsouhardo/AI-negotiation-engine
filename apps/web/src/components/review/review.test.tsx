@@ -133,10 +133,15 @@ describe("review queue", () => {
       <ResolveAction item={tax} onResolve={onResolve} sourceHref="/items/1" />,
     );
     fireEvent.click(screen.getByLabelText("Tax included"));
+    expect(screen.getByRole("button", { name: "Confirm tax" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Tax rate"), {
+      target: { value: "0.1" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm tax" }));
     expect(onResolve).toHaveBeenCalledWith({
       action: "confirm_tax",
       tax_included: true,
+      tax_rate: "0.1",
     });
     taxView.unmount();
 
@@ -229,6 +234,37 @@ describe("review queue", () => {
     expect(
       screen.queryByRole("button", { name: "Dismiss" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("the tax form requires a rate when Tax included is chosen", () => {
+    const onResolve = vi.fn();
+    renderWithQuery(
+      <ResolveAction
+        item={item("tax_unresolved")}
+        onResolve={onResolve}
+        sourceHref="/items/1"
+      />,
+    );
+    expect(screen.queryByLabelText("Tax rate")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Tax included"));
+    const confirm = screen.getByRole("button", { name: "Confirm tax" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Tax rate"), {
+      target: { value: "1.5" },
+    });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Tax rate"), {
+      target: { value: "0" },
+    });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(screen.getByLabelText("Tax excluded"));
+    expect(screen.queryByLabelText("Tax rate")).toBeNull();
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    expect(onResolve).toHaveBeenCalledWith({
+      action: "confirm_tax",
+      tax_included: false,
+    });
   });
 
   it("confirm pack posts units_per_pack and the item id", async () => {

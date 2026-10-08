@@ -35,6 +35,7 @@ export function ResolveAction({
   const [taxIncluded, setTaxIncluded] = useState<"included" | "excluded" | "">(
     "",
   );
+  const [taxRate, setTaxRate] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [noticeSentOn, setNoticeSentOn] = useState("");
   const [dismissReason, setDismissReason] = useState("");
@@ -97,6 +98,16 @@ export function ResolveAction({
     }
 
     if (item.kind === "tax_unresolved") {
+      // An included-tax price needs its rate (a fraction, 0.1 for 10%) to be
+      // reduced to ex-tax; without it the line stays blocked.
+      const parsedRate = Number(taxRate);
+      const validRate =
+        taxRate.trim() !== "" &&
+        Number.isFinite(parsedRate) &&
+        parsedRate >= 0 &&
+        parsedRate <= 1;
+      const canConfirm =
+        taxIncluded === "excluded" || (taxIncluded === "included" && validRate);
       return (
         <fieldset className="flex flex-wrap items-center gap-3">
           <legend className="sr-only">Tax treatment</legend>
@@ -126,15 +137,39 @@ export function ResolveAction({
             />
             Tax excluded
           </label>
+          {taxIncluded === "included" ? (
+            <label className="grid gap-1 text-[11px] text-mut">
+              Tax rate
+              <input
+                aria-label="Tax rate"
+                className="w-24 border border-line bg-bg px-2 py-1 text-xs text-fg"
+                type="number"
+                min="0"
+                max="1"
+                step="any"
+                placeholder="0.1"
+                value={taxRate}
+                onChange={(event) => {
+                  setTaxRate(event.target.value);
+                }}
+                disabled={disabled}
+              />
+            </label>
+          ) : null}
           <button
             type="button"
             className="border border-fg px-2 py-1 text-xs hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={disabled || taxIncluded === ""}
+            disabled={disabled || !canConfirm}
             onClick={() => {
-              onResolve({
-                action: "confirm_tax",
-                tax_included: taxIncluded === "included",
-              });
+              onResolve(
+                taxIncluded === "included"
+                  ? {
+                      action: "confirm_tax",
+                      tax_included: true,
+                      tax_rate: taxRate.trim(),
+                    }
+                  : { action: "confirm_tax", tax_included: false },
+              );
             }}
           >
             Confirm tax

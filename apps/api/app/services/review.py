@@ -144,6 +144,14 @@ async def _confirm_tax(
             type="review_tax_missing",
             title="Tax treatment is incomplete",
         )
+    if action.tax_included is True and action.tax_rate is None:
+        # An included-tax price cannot be reduced to ex-tax without the rate,
+        # so the line would stay tax_unresolved with no review item left.
+        raise ValidationFailed(
+            "confirm_tax with tax_included requires tax_rate",
+            type="review_tax_rate_missing",
+            title="Tax rate is required when tax is included",
+        )
     line = await session.scalar(select(QuoteLine).where(QuoteLine.id == item.subject_id))
     if line is None:
         raise NotFound(f"Quote line {item.subject_id} was not found")
