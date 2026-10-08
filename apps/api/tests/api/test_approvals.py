@@ -26,6 +26,8 @@ from app.services import evidence as evidence_service
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tests.drafting import post_draft
+
 
 async def _tenant(db: AsyncSession, label: str) -> Tenant:
     suffix = uuid4().hex[:10]
@@ -328,7 +330,7 @@ async def test_real_drafted_ask_above_concession_limit_requires_human(
     assert policy.status_code == 200
 
     headers = auth_headers(tenant.id, "buyer", user_id="draft-buyer", org_id=tenant.auth_org_id)
-    draft = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    draft = await post_draft(client, db, negotiation.id, headers=headers)
     assert draft.status_code == 200
     assert {claim["kind"] for claim in draft.json()["claims"]} == {"present", "target"}
 
@@ -364,7 +366,7 @@ async def test_real_in_policy_price_ask_is_medium(
     )
 
     headers = auth_headers(tenant.id, "buyer", user_id="draft-buyer", org_id=tenant.auth_org_id)
-    draft = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    draft = await post_draft(client, db, negotiation.id, headers=headers)
     assert draft.status_code == 200
 
     submitted = await client.post(f"/negotiations/{negotiation.id}/submit", headers=headers)
@@ -956,7 +958,6 @@ COVERS = [
     "GET /me",
     "POST /approvals/{approval_id}/approve",
     "POST /approvals/{approval_id}/reject",
-    "POST /negotiations/{negotiation_id}/draft",
     "POST /negotiations/{negotiation_id}/submit",
     "PUT /policy",
 ]

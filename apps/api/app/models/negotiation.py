@@ -75,6 +75,12 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
     owner_user_id: Mapped[UUID] = mapped_column(ForeignKey("app_user.id"), nullable=False)
     closed_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The next ask is being drafted by the draft_ask job since this instant (#754);
+    # a failed draft leaves its reason in draft_error for the buyer.
+    draft_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    draft_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     messages: Mapped[list["NegotiationMessage"]] = relationship(
         back_populates="negotiation",

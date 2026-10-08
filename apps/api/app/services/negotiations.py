@@ -1,6 +1,7 @@
 """Create and target tenant-scoped negotiations from verified opportunities."""
 
 import dataclasses
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 from uuid import UUID
@@ -13,10 +14,11 @@ from app.ai.provider import Provider
 from app.auth.principal import Principal
 from app.db.base import uuid7
 from app.errors import Conflict, NotFound, ValidationFailed
+from app.jobs.queue import enqueue
 from app.models.approval import Approval
 from app.models.document import Document
 from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
-from app.models.negotiation import Negotiation, NegotiationMessage
+from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.price_observation import PriceObservation
 from app.models.quote import QuoteLine
@@ -33,7 +35,7 @@ from app.services import evidence as evidence_service
 from app.services import savings as savings_service
 from app.services.audit import audit, snapshot
 from app.services.denials import record_denial
-from app.services.negotiation_fsm import Event, transition
+from app.services.negotiation_fsm import TRANSITIONS, Event, transition
 from app.services.policy import get_or_create_policy
 
 
@@ -291,6 +293,93 @@ async def set_target(
     return await transition(session, locked, Event.SET_TARGET, actor)
 
 
+DRAFT_JOB = "draft_ask"
+# A buyer is waiting on it, so it runs ahead of imports and extraction.
+DRAFT_JOB_PRIORITY = 20
+# A draft whose job never reported back (worker down, job dead) stops blocking a new one.
+DRAFT_STALE_AFTER = timedelta(minutes=10)
+
+
+def is_drafting(negotiation: Negotiation, now: datetime | None = None) -> bool:
+    """Whether the draft_ask job is still expected to write this negotiation's next ask."""
+
+    requested = negotiation.draft_requested_at
+    return requested is not None and (now or datetime.now(UTC)) - requested < DRAFT_STALE_AFTER
+
+
+async def _require_draftable(session: AsyncSession, negotiation: Negotiation) -> None:
+    """Refuse a draft the way the synchronous endpoint did: target, autonomy, then state."""
+
+    if negotiation.target_price is None:
+        raise Conflict(
+            "Negotiation has no target price",
+            type="negotiation_target_missing",
+            title="Negotiation target is required",
+        )
+    await autonomy.require(session, negotiation.tenant_id, "draft", what="drafting an ask")
+    state = NegotiationState(negotiation.state)
+    if (state, Event.DRAFT) not in TRANSITIONS:
+        raise Conflict(f"{state} + {Event.DRAFT}", type="illegal_transition")
+
+
+async def request_draft(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    actor: Principal,
+    *,
+    buyer_name: str,
+    tenant_name: str,
+) -> Negotiation:
+    """Queue the next ask's draft; the model call runs in the draft_ask job (#754).
+
+    Refuses now what the job would refuse, so the buyer hears it at once, and
+    refuses a second request while one is in flight.
+    """
+
+    locked = await session.scalar(
+        select(Negotiation)
+        .where(Negotiation.id == negotiation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise NotFound(f"Negotiation {negotiation.id} was not found")
+    await _require_draftable(session, locked)
+    now = datetime.now(UTC)
+    if is_drafting(locked, now):
+        raise Conflict(
+            "The next ask is already being drafted",
+            type="draft_in_progress",
+            title="Draft in progress",
+        )
+    locked.draft_requested_at = now
+    locked.draft_error = None
+    await session.flush()
+    await enqueue(
+        session,
+        DRAFT_JOB,
+        {
+            "negotiation_id": str(locked.id),
+            "requested_at": now.isoformat(),
+            "actor": actor.model_dump(mode="json"),
+            "buyer_name": buyer_name,
+            "tenant_name": tenant_name,
+        },
+        idempotency_key=f"{DRAFT_JOB}:{locked.id}:{now.isoformat()}",
+        tenant_id=locked.tenant_id,
+        priority=DRAFT_JOB_PRIORITY,
+    )
+    await audit(
+        session,
+        action="negotiation.draft_requested",
+        entity_type="negotiation",
+        entity_id=locked.id,
+        after={"draft_requested_at": now.isoformat()},
+        actor=actor,
+    )
+    return locked
+
+
 async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-request field
     session: AsyncSession,
     negotiation: Negotiation,
@@ -307,7 +396,29 @@ async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-reque
     model. ``draft_checks`` then verifies the model's own output -- every
     number in ``body`` covered by a claim, every claim citing a listed id --
     before the message is ever marked ``draft`` instead of ``blocked``.
+
+    No row lock is held across the model call (#754): the negotiation is read,
+    the model drafts, and only then is the row locked and checked unchanged
+    before anything is written. Every refusal here comes before any write.
     """
+
+    await _require_draftable(session, negotiation)
+    seen = (negotiation.state, negotiation.round, negotiation.target_price)
+    target_price = cast("Decimal", negotiation.target_price)  # _require_draftable checked it
+    evidence = await evidence_service.build_for_message(session, negotiation)
+    message_id = uuid7()
+    result = await draft_ask_ai.draft(
+        provider,
+        negotiation,
+        evidence,
+        target_price,
+        negotiation.round,
+        buyer_name,
+        tenant_name,
+        subject_id=message_id,
+        case=str(message_id),
+    )
+    drafted = result.value
 
     locked = await session.scalar(
         select(Negotiation)
@@ -317,28 +428,12 @@ async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-reque
     )
     if locked is None:
         raise NotFound(f"Negotiation {negotiation.id} was not found")
-    if locked.target_price is None:
+    if (locked.state, locked.round, locked.target_price) != seen:
         raise Conflict(
-            "Negotiation has no target price",
-            type="negotiation_target_missing",
-            title="Negotiation target is required",
+            "The negotiation changed while its ask was drafted",
+            type="negotiation_changed",
+            title="Negotiation changed",
         )
-    await autonomy.require(session, locked.tenant_id, "draft", what="drafting an ask")
-
-    evidence = await evidence_service.build_for_message(session, locked)
-    message_id = uuid7()
-    result = await draft_ask_ai.draft(
-        provider,
-        locked,
-        evidence,
-        locked.target_price,
-        locked.round,
-        buyer_name,
-        tenant_name,
-        subject_id=message_id,
-        case=str(message_id),
-    )
-    drafted = result.value
 
     outside = numbers_outside_claims(drafted.body, drafted.claims)
     disallowed_ids = {
@@ -393,6 +488,8 @@ async def draft_ask(  # noqa: PLR0913 -- every keyword is a distinct draft-reque
         }
     await session.flush()
 
+    locked.draft_requested_at = None
+    locked.draft_error = None
     updated = await transition(session, locked, Event.DRAFT, actor, message=message)
 
     await audit(

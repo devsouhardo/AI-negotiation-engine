@@ -64,6 +64,7 @@ def _import_job_modules() -> None:
     import app.jobs.classify_reply  # noqa: PLC0415 -- imported lazily so a prod boot never pays for it
     import app.jobs.cleanup  # noqa: PLC0415
     import app.jobs.contract_alerts  # noqa: PLC0415
+    import app.jobs.draft_ask  # noqa: PLC0415
     import app.jobs.embed_document  # noqa: PLC0415
     import app.jobs.extract_contract  # noqa: PLC0415
     import app.jobs.extract_document  # noqa: PLC0415

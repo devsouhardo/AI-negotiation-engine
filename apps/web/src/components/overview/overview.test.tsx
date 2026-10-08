@@ -87,6 +87,7 @@ const counter: Negotiation = {
   tenant_id: "99999999-9999-7999-8999-999999999999",
   updated_at: "2026-09-05T16:20:00Z",
   walk_away_price: "0.475",
+  drafting: false,
 };
 
 const review: ReviewItem = {

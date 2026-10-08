@@ -9,7 +9,7 @@ import httpx
 import pytest
 from app.db.tenant import with_tenant
 from app.models.audit import AuditLog
-from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
+from app.models.negotiation import Negotiation
 from app.models.platform_flag import GATES_PASSED, PlatformFlag
 from app.models.tenant import Tenant
 from app.models.tenant_settings import TenantSettings
@@ -127,21 +127,13 @@ async def test_reassess_auto_drafts_next_round_only_at_level_3(
 ) -> None:
     drafted: list[Negotiation] = []
 
-    async def fake_draft_ask(
+    async def fake_request_draft(
         session: AsyncSession, negotiation: Negotiation, *args: object, **kwargs: object
-    ) -> tuple[Negotiation, NegotiationMessage]:
+    ) -> Negotiation:
         drafted.append(negotiation)
-        negotiation.state = NegotiationState.ASK_DRAFTED.value
-        return negotiation, NegotiationMessage.new(
-            tenant_id=negotiation.tenant_id,
-            negotiation_id=negotiation.id,
-            round=negotiation.round,
-            direction="out",
-            status="draft",
-            body="",
-        )
+        return negotiation
 
-    monkeypatch.setattr(negotiations_service, "draft_ask", fake_draft_ask)
+    monkeypatch.setattr(negotiations_service, "request_draft", fake_request_draft)
 
     tenant, negotiation, _ = await counter_fixture(db, "level1")
     async with with_tenant(db, tenant.id):
@@ -165,7 +157,6 @@ async def test_reassess_auto_drafts_next_round_only_at_level_3(
     response = await client.post(f"/negotiations/{negotiation.id}/reassess", headers=buyer)
     assert response.status_code == 200, response.text
     assert response.json()["auto_drafted"] is True
-    assert response.json()["state"] == NegotiationState.ASK_DRAFTED.value
     assert [row.id for row in drafted] == [negotiation.id]
 
 

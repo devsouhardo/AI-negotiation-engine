@@ -427,7 +427,7 @@ def test_default_cassette_dir_is_the_repo_cassette_store(
 ) -> None:
     """The default cassette root is really apps/api/tests/golden/cassettes.
 
-    Every real call site (app.routers.negotiations.get_provider and every
+    Every real call site (app.jobs.draft_ask._provider and every
     other production dependency) builds ``Provider(session=session)`` with
     no ``cassette_dir`` at all, so a wrong default here silently looks for
     (or writes) cassettes in the wrong directory on every real request --

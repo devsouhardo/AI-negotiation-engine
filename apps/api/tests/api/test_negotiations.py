@@ -8,13 +8,13 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 import httpx
+import pytest
 from app.ai.provider import Provider
 from app.config import get_settings
-from app.db.tenant import tenant_session, with_tenant
+from app.db.tenant import with_tenant
+from app.jobs import draft_ask as draft_ask_job
 from app.models.negotiation import NegotiationState
 from app.models.opportunity import Opportunity
-from app.routers.negotiations import get_provider
-from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.api.test_approvals import (
@@ -25,6 +25,7 @@ from tests.api.test_approvals import (
     _tenant,
 )
 from tests.api.test_draft_endpoint import _headers, _setup
+from tests.drafting import post_draft
 
 if TYPE_CHECKING:
     from google import genai
@@ -55,13 +56,14 @@ async def test_submit_blocked_after_baseline_change(
     assert response.json()["type"] == "baseline_changed"
 
 
-async def test_draft_ask_timeout_returns_problem(
-    app: FastAPI,
+async def test_draft_ask_timeout_leaves_a_draft_error(
     client: httpx.AsyncClient,
     db: AsyncSession,
     auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A hung model call ends at the request deadline as a 504 problem (#654)."""
+    """A hung model call ends at the deadline (#654), and the buyer reads why on the
+    negotiation instead of waiting on a request (#754)."""
 
     async def hang(**kwargs: object) -> object:
         await asyncio.sleep(10)
@@ -69,9 +71,8 @@ async def test_draft_ask_timeout_returns_problem(
 
     hanging = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=hang)))
     short = get_settings().model_copy(update={"AI_REQUEST_TIMEOUT_SECONDS": 0.05})
-    session_dep = Depends(tenant_session)
 
-    def hanging_provider(session: AsyncSession = session_dep) -> Provider:
+    def hanging_provider(session: AsyncSession) -> Provider:
         return Provider(
             short,
             client=cast("genai.Client", hanging),
@@ -80,17 +81,17 @@ async def test_draft_ask_timeout_returns_problem(
             call_kind="request",
         )
 
-    app.dependency_overrides[get_provider] = hanging_provider
+    monkeypatch.setattr(draft_ask_job, "_provider", hanging_provider)
     tenant, negotiation, _ = await _setup(db, "timeout")
+    headers = _headers(tenant, auth_headers, user_id="draft-timeout")
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-timeout"),
-    )
+    response = await post_draft(client, db, negotiation.id, headers=headers)
 
-    assert response.status_code == 504
-    assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["type"] == "model_timeout"
+    assert response.status_code == 409
+    assert "took too long" in response.json()["detail"]
+    detail = (await client.get(f"/negotiations/{negotiation.id}", headers=headers)).json()
+    assert detail["drafting"] is False
+    assert detail["state"] == NegotiationState.TARGET_SET.value
 
 
 COVERS = ["POST /negotiations/{negotiation_id}/submit"]
