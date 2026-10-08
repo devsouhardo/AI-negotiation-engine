@@ -14,11 +14,12 @@ from app.auth.principal import Principal, current_principal
 from app.db.guard import current_tenant_id
 from app.db.tenant import tenant_session
 from app.errors import NotFound
-from app.models.document import Document
+from app.models.document import Document, DocumentKind
 from app.models.item import CanonicalItem, ItemPack
 from app.models.quote import QuoteLine
 from app.models.review import ReviewAudience, ReviewItem, ReviewKind, ReviewStatus
 from app.models.tenant import Role
+from app.rules.names import REPLY_PREFIX
 from app.schemas.review import DiscardAction, ResolveAction, ReviewItemOut
 from app.services import review as review_service
 
@@ -33,8 +34,28 @@ def _age_days() -> ColumnElement[int]:
 
 
 def _subject_summary() -> ColumnElement[str | None]:
+    # An email reads as its subject, like DocumentRead.display_name (#605).
+    email_subject = func.nullif(
+        func.btrim(
+            func.regexp_replace(
+                func.regexp_replace(Document.meta["subject"].astext, r"\s+", " ", "g"),
+                REPLY_PREFIX,
+                "",
+                "i",
+            )
+        ),
+        "",
+    )
     document_filename = (
-        select(Document.filename)
+        select(
+            case(
+                (
+                    Document.kind == DocumentKind.EMAIL.value,
+                    func.coalesce(func.left(email_subject, 120), Document.filename),
+                ),
+                else_=Document.filename,
+            )
+        )
         .where(
             Document.id == ReviewItem.subject_id,
             Document.tenant_id == ReviewItem.tenant_id,

@@ -74,13 +74,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # GITHUB_TOKEN pushes only under the repository's owner, and GHCR names are lowercase.
+      # Dokploy pulls ghcr.io/${GHCR_OWNER}, so a moved repository needs GHCR_OWNER set to match
+      # (docs/runbooks/handover.md).
+      - name: image name
+        id: image
+        run: echo "name=ghcr.io/$(printf %s "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/apron-api" >> "$GITHUB_OUTPUT"
       - name: build and push immutable API image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: infra/Dockerfile
           push: true
-          tags: ghcr.io/ledgercross-team/apron-api:${{ github.sha }}
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
           build-args: |
             GIT_SHA=${{ github.sha }}
 

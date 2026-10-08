@@ -4,11 +4,21 @@
 # Dokploy: project apron, service type Compose, compose path
 # infra/dokploy/compose.yml.
 # Every ${VAR} comes from Dokploy's environment, imported from the matching
-# Doppler config (docs/integrations/doppler.md, "Dokploy").
+# Doppler config (docs/integrations/doppler.md, "Dokploy"). GHCR_OWNER is the lowercase GitHub
+# owner deploy.yml pushes the image under; its default keeps a config without the name deploying
+# (docs/runbooks/handover.md).
 # Service names carry the apron- prefix on purpose: every service here joins the
 # shared dokploy-network, where a compose service name becomes a DNS alias that
 # every other project on the host can resolve. A bare `api` shadowed another
 # project's `api` container once; a unique name cannot.
+
+# Per-service log rotation: the shared host has no daemon-wide default, and an unrotated
+# json-file log grows without bound (#674).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
 
 x-api-environment: &api-environment
   DATABASE_URL: ${DATABASE_URL}
@@ -54,15 +64,16 @@ services:
   # Postgres is not reachable from outside dokploy-network, which is why this
   # runs here and not in the GitHub workflow. See docs/runbooks/database.md.
   apron-migrate:
-    image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    image: ghcr.io/${GHCR_OWNER:-ledgercross-team}/apron-api:${IMAGE_TAG}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     environment: *api-environment
+    logging: *logging
     networks:
       - dokploy-network
 
   apron-api:
-    image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    image: ghcr.io/${GHCR_OWNER:-ledgercross-team}/apron-api:${IMAGE_TAG}
     depends_on:
       apron-migrate:
         condition: service_completed_successfully
@@ -77,6 +88,7 @@ services:
       - --forwarded-allow-ips=*
     restart: unless-stopped
     environment: *api-environment
+    logging: *logging
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/readyz"]
       interval: 10s
@@ -92,13 +104,14 @@ services:
       - traefik.http.services.apron-api.loadbalancer.server.port=8000
 
   apron-worker:
-    image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    image: ghcr.io/${GHCR_OWNER:-ledgercross-team}/apron-api:${IMAGE_TAG}
     depends_on:
       apron-migrate:
         condition: service_completed_successfully
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     environment: *api-environment
+    logging: *logging
     networks:
       - dokploy-network
 

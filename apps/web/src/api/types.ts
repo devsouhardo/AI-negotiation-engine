@@ -3609,6 +3609,11 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /**
+       * Display Name
+       * @description An email's subject, else the filename; the filename itself is unchanged (#605).
+       */
+      readonly display_name: string | null;
       /** Filename */
       filename: string | null;
       /**
@@ -3699,6 +3704,11 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /**
+       * Display Name
+       * @description An email's subject, else the filename; the filename itself is unchanged (#605).
+       */
+      readonly display_name: string | null;
       /** Filename */
       filename: string | null;
       /**

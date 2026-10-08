@@ -124,7 +124,9 @@ test.describe("email-ingestion", () => {
     await expect(row).toContainText(/quarantined/i);
     await expect(row).toContainText("Unassigned");
     await buyer.goto("/review?subject_type=document");
-    await expect(buyer.getByRole("row", { name: new RegExp(id) })).toContainText("lookalike_domain");
+    // The row reads as the email's subject (#605), so it is found by its link to this document.
+    const reviewRow = buyer.getByRole("row").filter({ has: buyer.locator(`a[href="/documents/${document_id}"]`) });
+    await expect(reviewRow).toContainText("lookalike_domain");
   });
 
   test("bad HMAC is a 401 problem details", async ({ buyerApi }) => {

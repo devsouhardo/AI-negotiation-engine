@@ -376,8 +376,15 @@ export function DocumentsTable({
                         className="truncate"
                         title={document.filename ?? undefined}
                       >
-                        {document.filename ?? "Unnamed document"}
+                        {document.display_name ?? "Unnamed document"}
                       </p>
+                      {/* An email reads as its subject (#605); its file name stays visible. */}
+                      {document.filename !== null &&
+                      document.display_name !== document.filename ? (
+                        <p className="truncate font-mono text-[10px] text-mut">
+                          {document.filename}
+                        </p>
+                      ) : null}
                       {flagged ? (
                         <span className="mt-1 inline-block border border-warn px-1 py-0.5 text-[10px] text-warn">
                           Instruction-like content

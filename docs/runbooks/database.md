@@ -176,7 +176,7 @@ compose file, gated by `depends_on: condition: service_completed_successfully`:
 
 ```yaml
   apron-migrate:
-    image: ghcr.io/ledgercross-team/apron-api:${IMAGE_TAG}
+    image: ghcr.io/${GHCR_OWNER:-ledgercross-team}/apron-api:${IMAGE_TAG}
     command: ["uv", "run", "alembic", "upgrade", "head"]
     restart: "no"
     environment:

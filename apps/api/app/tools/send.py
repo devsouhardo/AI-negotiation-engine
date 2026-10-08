@@ -37,7 +37,7 @@ from app.models.savings import SavingsEvent, SavingsStage
 from app.models.send_attempt import SendAttempt
 from app.models.supplier import Supplier
 from app.rules.autonomy import Allowed, Denied
-from app.services import autonomy
+from app.services import autonomy, drafts
 from app.services import savings as savings_service
 from app.services.audit import Actor, audit, snapshot
 from app.services.negotiation_fsm import Event, transition
@@ -125,19 +125,13 @@ def _check_preconditions(
     approval: Approval | None,
     autonomy_decision: Allowed | Denied,
 ) -> None:
-    """Every precondition, each its own distinct 409 type (issue #256)."""
+    """Every precondition but the firewall, each its own distinct 409 type (issue #256)."""
 
     if negotiation.state != NegotiationState.WAITING_APPROVAL.value:
         raise Conflict(
             f"Negotiation {negotiation.id} is not ready to send from {negotiation.state}",
             type="state_not_sendable",
             title="Negotiation is not ready to send",
-        )
-    if message.firewall_result is None or message.firewall_result.get("ok") is not True:
-        raise Conflict(
-            f"Message {message.id} has not cleared the evidence firewall",
-            type="firewall_not_ok",
-            title="Message has not cleared the firewall",
         )
     if approval is None or approval.status not in _DECIDED_APPROVAL_STATUSES:
         raise Conflict(
@@ -148,6 +142,34 @@ def _check_preconditions(
     autonomy.raise_if_denied(autonomy_decision, what=f"sending negotiation {negotiation.id}")
 
 
+async def _recheck_firewall(session: AsyncSession, message: NegotiationMessage) -> None:
+    """Rerun the evidence firewall on the approved body; 409 unless it still passes.
+
+    The stored verdict dates from drafting or submit, so a supplier made
+    do-not-cite since, or evidence that changed, would otherwise ride through
+    on it (#643). Send only checks: the recheck runs in a savepoint, rolled back
+    when it fails, and the message keeps its approved status either way rather
+    than becoming an editable draft whose new body nobody approved.
+    """
+
+    message_id, status = message.id, message.status
+    savepoint = await session.begin_nested()
+    verdict = (await drafts.recheck(session, message)).firewall_result or {}
+    if verdict.get("ok") is True:
+        message.status = status
+        await savepoint.commit()
+        return
+    await savepoint.rollback()
+    claims = cast("list[dict[str, object]]", verdict.get("claims", []))
+    blocked = [f"{c['reason']}: {c['text']}" for c in claims if c.get("status") != "ok"]
+    raise Conflict(
+        f"Message {message_id} no longer clears the evidence firewall ({'; '.join(blocked)})",
+        type="firewall_not_ok",
+        title="Message has not cleared the firewall",
+        extensions={"claims": claims},
+    )
+
+
 async def send_supplier_message(
     session: AsyncSession, message_id: UUID, actor: Actor
 ) -> SendResult:
@@ -156,6 +178,9 @@ async def send_supplier_message(
     Idempotent on ``send:<negotiation_id>:<round>``: a repeat call for the
     same round returns the first result without a second effect, even if a
     precondition that held the first time no longer does.
+
+    A refusal is a 409 whose only write is its own ``send_refused`` audit row,
+    so the router can answer it without rolling that row back.
     """
 
     message = await _message_or_404(session, message_id)
@@ -181,7 +206,19 @@ async def send_supplier_message(
     # Level 1 is the ceiling with today's mailto handoff; ``auto_send`` (level
     # 2) exists in the rules but has no transport to act on yet.
     decision = await autonomy.decide(session, negotiation.tenant_id, "send")
-    _check_preconditions(negotiation, message, approval, decision)
+    try:
+        _check_preconditions(negotiation, message, approval, decision)
+        await _recheck_firewall(session, message)
+    except Conflict as refusal:
+        await audit(
+            session,
+            action="negotiation_message.send_refused",
+            entity_type="negotiation_message",
+            entity_id=message_id,
+            after={"type": refusal.type, "detail": refusal.detail},
+            actor=actor,
+        )
+        raise
 
     to = await _to_address(session, negotiation)
     mailto = mailto_url(to=to, subject=_subject(negotiation), body=message.body)

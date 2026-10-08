@@ -10,13 +10,12 @@ database-backed recalculation of a claim's own number (#254,
 links; this module only checks what the model's own output already contains.
 """
 
-import re
 from collections.abc import Collection, Sequence
 from typing import Protocol
 
-__all__ = ["claims_reference_allowed_evidence", "numbers_outside_claims"]
+from app.rules.claim_verify import find_orphan_numbers
 
-_NUMBER_TOKEN = re.compile(r"[-+]?\$?\d[\d,]*(?:\.\d+)?%?")
+__all__ = ["claims_reference_allowed_evidence", "numbers_outside_claims"]
 
 
 class DraftClaim(Protocol):
@@ -36,13 +35,10 @@ def numbers_outside_claims(body: str, claims: Sequence[DraftClaim]) -> list[str]
 
     A number is covered only when its exact token appears inside at least one
     claim's ``text``; a claim covering a different number does not cover it.
+    The same tokens as the firewall's, number words included.
     """
 
-    return [
-        match.group()
-        for match in _NUMBER_TOKEN.finditer(body)
-        if not any(match.group() in claim.text for claim in claims)
-    ]
+    return find_orphan_numbers(body, [claim.text for claim in claims])
 
 
 def claims_reference_allowed_evidence(

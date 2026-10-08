@@ -110,13 +110,14 @@ doppler secrets set -p apron -c prd STORAGE_BUCKET="apron-production"
 
 ### Step 5: Apply CORS Policy
 
-Apply the committed CORS configuration from `infra/r2-cors.json` to both buckets. The policy allows browser presigned `PUT`, `GET`, and `HEAD` from the production origin (`https://apron.tuiber.com`) and staging origin (`https://staging.apron.tuiber.com`) configured in issue #284.
+`infra/r2-cors.json` is a template: its one allowed origin is `${WEB_BASE_URL}`, filled from the config's web origin, so the file names no domain. The policy allows browser presigned `PUT`, `GET`, and `HEAD` from that origin.
 
-Run:
+Run once per config (`envsubst` is GNU gettext; `brew install gettext` on macOS):
 ```sh
-wrangler r2 bucket cors set apron-staging --file infra/r2-cors.json
-wrangler r2 bucket cors set apron-production --file infra/r2-cors.json
+doppler run -p apron -c prd -- sh -c 'envsubst "\$WEB_BASE_URL" < infra/r2-cors.json > /tmp/r2-cors.json && wrangler r2 bucket cors set "$STORAGE_BUCKET" --file /tmp/r2-cors.json'
 ```
+
+`make check-integrations` sends the browser's CORS preflight for a presigned `PUT` and fails when the bucket does not allow `WEB_BASE_URL`; it works with an object-scoped key that cannot read the bucket's CORS.
 
 *(Note: Wrangler CLI uses the `cors set` subcommand; some S3 REST guides refer to this as `cors put`)*.
 

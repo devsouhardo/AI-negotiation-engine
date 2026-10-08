@@ -27,6 +27,7 @@ function documentFixture(overrides: Partial<Document> = {}): Document {
     tenant_id: tenantId,
     storage_key: "tenant/documents/quote.csv",
     filename: "quote.csv",
+    display_name: "quote.csv",
     mime: "text/csv",
     size: 120,
     sha256: "a".repeat(64),

@@ -510,10 +510,11 @@ async def seeded_tenant(
                     await session.execute(
                         delete(SavingsEvent).where(SavingsEvent.tenant_id == tenant.id)
                     )
+                    await _reset_seeded(session, tenant.id)
+                    # Only now: the seeded Bluepeak ask's negotiation pointed at one.
                     await session.execute(
                         delete(Opportunity).where(Opportunity.tenant_id == tenant.id)
                     )
-                    await _reset_seeded(session, tenant.id)
                     await session.execute(
                         delete(SupplierContact).where(SupplierContact.tenant_id == tenant.id)
                     )

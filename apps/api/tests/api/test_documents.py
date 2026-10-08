@@ -17,7 +17,9 @@ from app.models.document import (
     set_status,
     set_status_and_audit,
 )
+from app.models.review import ReviewKind
 from app.models.tenant import Tenant
+from app.services.review import route_to_review
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -284,3 +286,38 @@ COVERS = [
     "DELETE /documents/{document_id}",
     "GET /documents",
 ]
+
+
+@pytest.mark.asyncio
+async def test_email_document_is_named_by_its_subject(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The list and the review queue read an email by its subject, not its Message-ID (#605)."""
+
+    tenant = await _tenant(db, "display-name")
+    email = _document(tenant.id, source=DocumentSource.EMAIL, kind=DocumentKind.EMAIL)
+    email.filename = "<fwd-1@harborfresh.example.com>.eml"
+    email.meta = {"subject": "Fwd: RE:  Quote for gloves"}
+    async with with_tenant(db, tenant.id):
+        db.add(email)
+        await db.flush()
+        await route_to_review(
+            db,
+            kind=ReviewKind.SENDER_MISMATCH.value,
+            subject_type="document",
+            subject_id=email.id,
+            reason="sender_mismatch",
+        )
+        await db.flush()
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    [listed] = (await client.get("/documents", headers=headers)).json()["items"]
+    [review] = (await client.get("/review?status=open", headers=headers)).json()
+
+    assert (listed["display_name"], listed["filename"]) == (
+        "Quote for gloves",
+        "<fwd-1@harborfresh.example.com>.eml",
+    )
+    assert review["subject_summary"] == "Quote for gloves"

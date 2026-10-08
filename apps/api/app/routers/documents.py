@@ -5,7 +5,7 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -24,6 +24,7 @@ from app.models.document import (
     DocumentSource,
     DocumentStatus,
 )
+from app.rules.names import email_display_name
 from app.schemas.document_columns import DocumentColumnsRead
 from app.services.audit import audit, snapshot
 
@@ -52,6 +53,15 @@ class DocumentRead(BaseModel):
     meta: dict[str, object]
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def display_name(self) -> str | None:
+        """An email's subject, else the filename; the filename itself is unchanged (#605)."""
+
+        subject = self.meta.get("subject") if self.kind == DocumentKind.EMAIL else None
+        name = email_display_name(subject) if isinstance(subject, str) else None
+        return name or self.filename
 
 
 class DocumentDetail(DocumentRead):

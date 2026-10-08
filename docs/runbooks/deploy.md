@@ -47,8 +47,9 @@ repository CI job.
 1. Provision the US Dokploy host. Restrict SSH to keys, allow only ports 22, 80
    and 443 at the host firewall, enable automatic security updates, protect the
    Dokploy UI with its own authentication and, in production, Cloudflare Access
-   or an IP allowlist. Configure Docker log rotation with `max-size: 50m` and
-   `max-file: 5`.
+   or an IP allowlist. Leave the Docker daemon's log config alone on a shared
+   host: every service in both compose files rotates its own `json-file` log
+   (`x-logging`: `max-size: 20m`, `max-file: 5`).
 
 2. In Dokploy, create project `apron`, environments `staging` and `production`,
    and one Compose service named `apron` in each environment. Point both at
@@ -133,9 +134,9 @@ push, `IMAGE_TAG` update, migration ordering, and smoke test are future work in
 break-glass sequence from an authenticated environment, keeping tokens out of
 shell history and logs:
 
-1. Build and push `ghcr.io/ledgercross-team/apron-api:<git-sha>` using a
-   short-lived CI identity with package write permission. Never use a floating
-   tag.
+1. Build and push `ghcr.io/<owner>/apron-api:<git-sha>` (`<owner>` is `GHCR_OWNER`,
+   default `ledgercross-team`) using a short-lived CI identity with package write
+   permission. Never use a floating tag.
 2. Update `IMAGE_TAG` in the target Dokploy Compose service to that exact SHA.
 3. Trigger the Dokploy compose deploy for the target compose id.
 4. Watch the API healthcheck and worker logs. Verify the API's `/readyz` and

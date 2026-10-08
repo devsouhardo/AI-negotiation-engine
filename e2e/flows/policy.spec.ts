@@ -1,8 +1,8 @@
 import { test, expect } from "../fixtures";
 
-// Flow: limits and autonomy (issue 263). The seeded stack has no open ask with a reference
-// price, so the first test opens one from the Meridian opportunity through the real API
-// (0.455 against a 0.488 reference is the mock's 6.8% ask) before lowering the limit.
+// Flow: limits and autonomy (issue 263). The mock's 6.8% ask is Meridian's (0.455 against a 0.488
+// reference), not the seeded Bluepeak one, so the first test opens it from the Meridian opportunity
+// through the real API before lowering the limit.
 type Opportunity = { id: string; supplier: { name: string }; status: string };
 type Negotiation = { id: string; supplier_name: string | null; state: string };
 

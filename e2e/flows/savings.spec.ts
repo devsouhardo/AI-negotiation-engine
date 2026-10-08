@@ -24,10 +24,10 @@ const STAGES = [
 
 // Flow: savings (catalog row "Savings"). Tests run in order on one seeded tenant.
 test.describe("savings", () => {
-  // The seed has one realized event (SE-77, stretch film, 1,632/yr) and the opportunity scan's
-  // identified gloves event; it does not carry the mock's quarter (48,200 / 31,400 / 12,900 / 6,150),
-  // so the figures asserted are the API's for Q3 2026, picked through the URL: the screen
-  // defaults to the current quarter (#611).
+  // The seed has one realized event (SE-77, stretch film, 1,632/yr), the opportunity scan's
+  // identified gloves event and the pending Bluepeak ask's asked event (October, outside Q3); it does
+  // not carry the mock's quarter (48,200 / 31,400 / 12,900 / 6,150), so the figures asserted are the
+  // API's for Q3 2026, picked through the URL: the screen defaults to the current quarter (#611).
   test("seed shows the four stage figures, no total, and SE-77 realized", async ({
     buyer,
     buyerApi,

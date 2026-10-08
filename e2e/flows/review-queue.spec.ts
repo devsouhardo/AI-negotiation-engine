@@ -110,12 +110,12 @@ test.describe("review-queue", () => {
   // issue). This proves the rest: the dismissal, its typed record and its audit row.
   test("dismiss an item from the queue records the dismissal and its audit row", async ({ buyer, buyerApi }) => {
     const open = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open&kind=sender_mismatch");
-    const mismatch = open.find((candidate) => candidate.subject_summary === "apex_pack_billing_invoice.eml");
+    const mismatch = open.find((candidate) => candidate.subject_summary === "Invoice from Apex Packaging");
     if (mismatch === undefined) throw new Error("Seed sender-mismatch review item was not found");
 
     const review = new ReviewPage(buyer);
     await review.goto();
-    const row = review.row(/apex_pack_billing_invoice\.eml/);
+    const row = review.row(/Invoice from Apex Packaging/);
     await expect(row).toBeVisible();
     await resolveFrom(buyer, mismatch.id, () => row.getByRole("button", { name: "Remove claim" }).click());
     await expect(row).toBeHidden();

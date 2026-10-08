@@ -3,8 +3,7 @@
     {
       "allowed": {
         "origins": [
-          "https://apron.tuiber.com",
-          "https://staging.apron.tuiber.com"
+          "${WEB_BASE_URL}"
         ],
         "methods": [
           "PUT",

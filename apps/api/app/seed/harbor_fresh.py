@@ -49,6 +49,12 @@ from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState, RiskTier
 from app.models.negotiation_policy import NegotiationPolicy
+from app.models.opportunity import (
+    Opportunity,
+    OpportunityConfidence,
+    OpportunityKind,
+    OpportunityStatus,
+)
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, QuoteStatus, SupplierQuote
 from app.models.review import ReviewItem
@@ -58,6 +64,8 @@ from app.models.site import Site
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
+from app.rules import savings as savings_rules
+from app.rules.claim_verify import ClaimKind
 from app.rules.types import NormalizedPrice
 from app.services import approvals as approvals_service
 from app.services import savings as savings_service
@@ -1516,20 +1524,30 @@ async def _get_or_add_negotiation(  # noqa: PLR0913, PLR0917 -- persistence shap
 
 
 _PENDING_APPROVAL_MOCK_ID = "NEG-0140"
+_PENDING_APPROVAL_ASKED_AT = _dt("2026-10-01")
 
 
-async def _get_or_add_pending_medium_approval(
+async def _get_or_add_pending_medium_approval(  # noqa: PLR0913, PLR0917 -- one ask over two observations
     session: AsyncSession,
     tenant_id: UUID,
     supplier: Supplier,
     item: CanonicalItem,
     owner: AppUser,
+    baseline: PriceObservation,
+    latest: PriceObservation,
+    annual_volume: Decimal,
 ) -> bool:
     """A live PENDING/medium approval so the approvals screen has a real row.
 
     #262's e2e spec ("admin approves the seeded medium item") and #255's own
     web consumers need at least one approval actually waiting on a human
     decision; `DATASET.negotiation` is deliberately CLOSED and carries none.
+
+    The ask can also be walked to CLOSED (#643): it comes from a verified
+    anomaly opportunity (the item's price rose from ``baseline`` to
+    ``latest``), snapshots both prices as ``create_from_opportunity`` would,
+    drafts a target claim that passes the firewall send reruns, and owns the
+    asked savings event that close agrees or cancels.
     """
 
     negotiation_id = _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}")
@@ -1542,31 +1560,76 @@ async def _get_or_add_pending_medium_approval(
     if negotiation is not None:
         return False
 
+    reference_price, baseline_price = latest.normalized_unit_price, baseline.normalized_unit_price
+    if reference_price is None or baseline_price is None:
+        raise RuntimeError("the pending ask's observations must be normalized")
+    target = _d("4.55")
+    identified_savings = savings_rules.identified(
+        reference_price, baseline_price, annual_volume, "USD"
+    )
+
+    opportunity = Opportunity.new(
+        tenant_id=tenant_id,
+        kind=OpportunityKind.ANOMALY,
+        canonical_item_id=item.id,
+        supplier_id=supplier.id,
+        baseline_observation_id=baseline.id,
+        alternative_type="price_observation",
+        alternative_id=latest.id,
+        confidence=OpportunityConfidence.VERIFIED,
+        identified_savings=identified_savings,
+        currency="USD",
+        annual_volume=annual_volume,
+        status=OpportunityStatus.NEGOTIATING,
+        # The anomaly detector's own key, so a rescan updates this row in place.
+        dedupe_key=f"anomaly:{item.id}:{supplier.id}:price_observation:{latest.id}",
+        last_scanned_at=_PENDING_APPROVAL_ASKED_AT,
+    )
+    opportunity.id = _seed_id(tenant_id, f"opportunity:{_PENDING_APPROVAL_MOCK_ID}")
+    session.add(opportunity)
+    await session.flush()
+
     negotiation = Negotiation.new(
         tenant_id=tenant_id,
         supplier_id=supplier.id,
         canonical_item_id=item.id,
         owner_user_id=owner.id,
         currency="USD",
+        opportunity_id=opportunity.id,
         state=NegotiationState.WAITING_APPROVAL,
         round=1,
-        target_price=_d("4.55"),
+        target_price=target,
         walk_away_price=_d("4.70"),
+        reference_price=reference_price,
+        baseline_price=baseline_price,
         risk_tier=RiskTier.MEDIUM,
     )
     negotiation.id = negotiation_id
     session.add(negotiation)
     await session.flush()
 
+    claim_text = f"{target}/unit"
     message = NegotiationMessage.new(
         tenant_id=tenant_id,
         negotiation_id=negotiation.id,
         round=1,
         direction="out",
         status="draft",
-        body="Requesting 4.55/unit, in line with the last three renewals.",
-        claims=[{"type": "price_ask", "reference_price": "4.55", "payment_terms_days": 30}],
-        firewall_result={"ok": True},
+        body=f"Requesting {claim_text}, in line with recent renewals.",
+        # A target claim, verified against the negotiation's own target_price.
+        claims=[
+            {
+                "id": str(_seed_id(tenant_id, f"claim:{_PENDING_APPROVAL_MOCK_ID}:target")),
+                "text": claim_text,
+                "number": str(target),
+                "evidence_id": None,
+                "kind": ClaimKind.TARGET.value,
+            }
+        ],
+        firewall_result={
+            "ok": True,
+            "claims": [{"text": claim_text, "evidence_id": None, "status": "ok", "reason": None}],
+        },
     )
     message.id = _seed_id(tenant_id, f"negotiation-message:{_PENDING_APPROVAL_MOCK_ID}:0")
     session.add(message)
@@ -1586,7 +1649,37 @@ async def _get_or_add_pending_medium_approval(
     )
     approval.id = _seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")
     session.add(approval)
+
+    savings_event = SavingsEvent.new(
+        tenant_id=tenant_id,
+        canonical_item_id=item.id,
+        supplier_id=supplier.id,
+        negotiation_id=negotiation.id,
+        opportunity_id=opportunity.id,
+        baseline_price=baseline_price,
+        baseline_source=baseline.source_type,
+        baseline_observation_id=baseline.id,
+        baseline_date=baseline.observed_at.date(),
+        target_price=target,
+        quantity=annual_volume,
+        currency="USD",
+        identified_savings=identified_savings,
+        identified_at=_PENDING_APPROVAL_ASKED_AT,
+        asked_at=_PENDING_APPROVAL_ASKED_AT,
+        status=SavingsStage.ASKED,
+    )
+    savings_event.id = _seed_id(tenant_id, f"savings:{_PENDING_APPROVAL_MOCK_ID}")
+    session.add(savings_event)
     await session.flush()
+    # The baseline citation savings_service.mark_identified writes for a live event (#610).
+    await savings_service.cite(
+        session,
+        savings_event,
+        role=EvidenceRole.BASELINE,
+        source_type=EvidenceSourceType.PRICE_OBSERVATION,
+        source_id=baseline.id,
+        quoted_text=savings_service.observation_quote(baseline),
+    )
     return True
 
 
@@ -1827,6 +1920,7 @@ async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
                 _seed_id(tenant_id, f"negotiation:{_PENDING_APPROVAL_MOCK_ID}"),
             ],
         ),
+        (Opportunity, [_seed_id(tenant_id, f"opportunity:{_PENDING_APPROVAL_MOCK_ID}")]),
         (Approval, [_seed_id(tenant_id, f"approval:{_PENDING_APPROVAL_MOCK_ID}")]),
         (Contract, [_seed_id(tenant_id, f"contract:{spec.mock_id}") for spec in DATASET.contracts]),
         (
@@ -2279,6 +2373,9 @@ async def _seed_in_scope(  # noqa: PLR0915 -- one transaction covers the complet
         suppliers[DATASET.negotiation.supplier],
         items[DATASET.negotiation.item_id],
         owner,
+        observations[f"hist:{DATASET.negotiation.item_id}:3"],
+        observations["invoice:INV-8790"],
+        next(spec.volume for spec in DATASET.items if spec.mock_id == DATASET.negotiation.item_id),
     )
     changed |= pending_approval_created
     baseline = observations["invoice:INV-8790"]

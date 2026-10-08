@@ -16,15 +16,18 @@ from enum import StrEnum
 from typing import cast
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.evidence import EvidenceRole, EvidenceSubjectType
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.review import ReviewKind
+from app.models.supplier import Supplier
 from app.rules.claim_verify import (
     Claim,
     ClaimKind,
     FirewallContext,
+    find_named_suppliers,
     find_orphan_numbers,
     matches_recalculated,
     number_in_source,
@@ -236,15 +239,17 @@ async def check(
     """Verify every claim in a drafted message; block it to review on any failure.
 
     ``ok`` is true only when every claim is ``ok``: an excluded claim, a
-    policy violation, an orphan number in ``message_text``, or any per-claim
-    ``blocked`` all make the message not ok.
+    policy violation, an orphan number (digits or words) in ``message_text``,
+    a do-not-cite supplier other than the recipient named in it, or any
+    per-claim ``blocked`` all make the message not ok.
     """
 
     message = await session.get(NegotiationMessage, context.negotiation_message_id)
-    if message is not None and context.target_price is None:
-        negotiation = await session.get(Negotiation, message.negotiation_id)
-        if negotiation is not None:
-            context = dataclasses.replace(context, target_price=negotiation.target_price)
+    negotiation = (
+        None if message is None else await session.get(Negotiation, message.negotiation_id)
+    )
+    if negotiation is not None and context.target_price is None:
+        context = dataclasses.replace(context, target_price=negotiation.target_price)
 
     checked = [await _check_claim(session, claim, context) for claim in claims]
 
@@ -254,6 +259,24 @@ async def check(
         )
         for token in find_orphan_numbers(message_text, [claim.text for claim in claims])
     )
+
+    if negotiation is not None:
+        do_not_cite = await session.scalars(
+            select(Supplier.name).where(
+                Supplier.tenant_id == negotiation.tenant_id,
+                Supplier.do_not_cite.is_(True),
+                Supplier.id != negotiation.supplier_id,
+            )
+        )
+        checked.extend(
+            CheckedClaim(
+                text=name,
+                evidence_id=None,
+                status=ClaimStatus.BLOCKED,
+                reason="do-not-cite supplier",
+            )
+            for name in find_named_suppliers(message_text, do_not_cite)
+        )
 
     ok = all(item.status is ClaimStatus.OK for item in checked)
 
