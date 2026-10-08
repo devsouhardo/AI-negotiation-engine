@@ -1,14 +1,18 @@
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
+import { DocumentsPage } from "../flows/pages/documents";
 import routesFile from "../routes.json" with { type: "json" };
 
 // "E2e pass means full polish": every route, for both roles, at desktop and phone widths, has no serious or
 // critical accessibility violations, no horizontal overflow, labelled form controls, a visible focus ring on
 // keyboard navigation, a page title, the true-black theme, no em dashes in rendered copy, and no raw six-place Decimal. Routes whose
 // screen is not built yet (`pending`) are fixme in specs/routes.spec.ts and skipped here.
-type Route = { path: string; from?: string; issue: number; pending?: boolean };
-const routes = (routesFile.routes as Route[]).filter((r) => !r.path.includes("{id}") && !r.pending);
+// `upload` routes (#613: the document map screen) get their id from a fixture uploaded through the real screen.
+type Route = { path: string; from?: string; upload?: string; issue: number; pending?: boolean };
+const routes = (routesFile.routes as Route[]).filter((r) => (!r.path.includes("{id}") || r.upload) && !r.pending);
+const FIXTURES = path.resolve(import.meta.dirname, "..", "flows", "fixtures");
 const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900 },
   { name: "phone", width: 390, height: 844 },
@@ -20,7 +24,13 @@ async function sweep(page: Page, vp: { width: number; height: number }): Promise
   await page.setViewportSize({ width: vp.width, height: vp.height });
   const problems: string[] = [];
   for (const r of routes) {
-    await page.goto(r.path);
+    if (r.upload) {
+      const documents = new DocumentsPage(page);
+      await documents.goto();
+      await page.goto(r.path.replace("{id}", await documents.upload(path.join(FIXTURES, r.upload))));
+    } else {
+      await page.goto(r.path);
+    }
     await page.waitForLoadState("networkidle");
 
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();

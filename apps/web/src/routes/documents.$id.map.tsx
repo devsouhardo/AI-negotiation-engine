@@ -453,8 +453,8 @@ export function MappingScreen({
       ) : null}
 
       <form onSubmit={(event) => void handleStart(event)}>
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(24rem,1fr)]">
-          <section>
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(24rem,1fr)]">
+          <section className="min-w-0">
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <h2 className="text-xs font-semibold">Detected columns</h2>
               <span className="text-[10px] text-mut">
@@ -464,7 +464,7 @@ export function MappingScreen({
             <SamplePreview columns={columns} sample={sample} />
           </section>
 
-          <section>
+          <section className="min-w-0">
             <ColumnMapper
               columns={columns}
               targets={targets}
