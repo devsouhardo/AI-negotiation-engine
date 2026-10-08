@@ -26,7 +26,7 @@ from fastapi import FastAPI
 from sqlalchemy import event, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
-from tests.api.drafting import post_draft, run_draft_job
+from tests.drafting import post_draft, run_draft_job
 
 if TYPE_CHECKING:
     from google import genai

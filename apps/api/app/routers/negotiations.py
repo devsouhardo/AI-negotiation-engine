@@ -400,9 +400,7 @@ async def _draft_names(
     return buyer_name, tenant.name if tenant is not None else ""
 
 
-@router.post(
-    "/negotiations/{negotiation_id}/draft", response_model=NegotiationOut, status_code=202
-)
+@router.post("/negotiations/{negotiation_id}/draft", response_model=NegotiationOut, status_code=202)
 async def draft_negotiation_ask(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],

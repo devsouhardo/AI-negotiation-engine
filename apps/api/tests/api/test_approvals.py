@@ -26,7 +26,7 @@ from app.services import evidence as evidence_service
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.api.drafting import post_draft
+from tests.drafting import post_draft
 
 
 async def _tenant(db: AsyncSession, label: str) -> Tenant:
@@ -958,7 +958,6 @@ COVERS = [
     "GET /me",
     "POST /approvals/{approval_id}/approve",
     "POST /approvals/{approval_id}/reject",
-    "POST /negotiations/{negotiation_id}/draft",
     "POST /negotiations/{negotiation_id}/submit",
     "PUT /policy",
 ]

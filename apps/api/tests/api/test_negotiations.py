@@ -17,7 +17,6 @@ from app.models.negotiation import NegotiationState
 from app.models.opportunity import Opportunity
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.api.drafting import post_draft
 from tests.api.test_approvals import (
     _draft_message,
     _owner_user_id,
@@ -26,6 +25,7 @@ from tests.api.test_approvals import (
     _tenant,
 )
 from tests.api.test_draft_endpoint import _headers, _setup
+from tests.drafting import post_draft
 
 if TYPE_CHECKING:
     from google import genai
