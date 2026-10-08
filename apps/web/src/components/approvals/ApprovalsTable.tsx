@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
+import { memberName } from "@/lib/memberName";
 import { subjectHref } from "@/lib/subjectLink";
 import { apiClient } from "@/lib/apiClient";
 import { authClient } from "@/lib/auth";
@@ -145,11 +146,10 @@ function requesterLabel(
   approval: Approval,
   organization: ReturnType<typeof authClient.useActiveOrganization>,
 ): string {
-  const members = organization.data === null ? [] : organization.data.members;
-  const member = members.find(
-    (candidate) => candidate.user.id === approval.requested_by,
+  return memberName(
+    organization.data === null ? [] : organization.data.members,
+    approval.requested_by,
   );
-  return member?.user.name || member?.user.email || approval.requested_by;
 }
 
 type DecisionVariables = {

@@ -297,7 +297,54 @@ describe("overview dashboard", () => {
     expect(
       screen.getByText("Meridian Supplies countered on Nitrile gloves, medium"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Nitrile gloves pack size")).toBeInTheDocument();
+    expect(
+      screen.getByTestId(`needs-you-review-${review.id}`),
+    ).toHaveTextContent("Nitrile gloves pack size");
+  });
+
+  it("needs-you caps each group, names the requester and shows the review reason (#612)", () => {
+    const many = <T extends { id: string }>(row: T): T[] =>
+      Array.from({ length: 7 }, (_, index) => ({
+        ...row,
+        id: `${row.id.slice(0, -1)}${String(index)}`,
+      }));
+    render(
+      <NeedsYou
+        approvals={many(approval)}
+        counters={many(counter)}
+        reviews={many(review)}
+        members={[
+          {
+            user: {
+              id: approval.requested_by,
+              name: "Priya Buyer",
+              email: "priya@example.com",
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByTestId(/^needs-you-approval-/)).toHaveLength(5);
+    expect(screen.getAllByTestId(/^needs-you-counter-/)).toHaveLength(5);
+    expect(screen.getAllByTestId(/^needs-you-review-/)).toHaveLength(5);
+    expect(screen.getByText("View all 7 approvals")).toHaveAttribute(
+      "href",
+      "/approvals",
+    );
+    expect(screen.getByText("View all 7 counters")).toHaveAttribute(
+      "href",
+      "/negotiations",
+    );
+    expect(screen.getByText("View all 7 review items")).toHaveAttribute(
+      "href",
+      "/review",
+    );
+    expect(screen.getAllByText("Priya Buyer")).toHaveLength(5);
+    expect(screen.queryByText(approval.requested_by)).not.toBeInTheDocument();
+    const reviewRow = screen.getAllByTestId(/^needs-you-review-/)[0];
+    expect(reviewRow).toHaveTextContent("Pack unresolved");
+    expect(reviewRow).toHaveTextContent("Confirm the pack size");
   });
 
   it("subject links come from the API and fall back to their list (#589)", () => {
