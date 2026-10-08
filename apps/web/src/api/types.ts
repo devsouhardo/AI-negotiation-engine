@@ -5191,6 +5191,8 @@ export interface components {
       alternative_type: string;
       /** Annual Volume */
       annual_volume: string;
+      /** Baseline Changed At */
+      baseline_changed_at?: string | null;
       /** Baseline Observation Id */
       baseline_observation_id: string | null;
       /** Can Negotiate */
@@ -5266,6 +5268,8 @@ export interface components {
     OpportunityOut: {
       /** Annual Volume */
       annual_volume: string;
+      /** Baseline Changed At */
+      baseline_changed_at?: string | null;
       /** Can Negotiate */
       can_negotiate: boolean;
       confidence: components["schemas"]["OpportunityConfidence"];
@@ -6546,6 +6550,7 @@ export interface components {
       | "contract_renewal"
       | "contract_expiry"
       | "assumption"
+      | "baseline_changed"
       | "other";
     /**
      * ReviewStatus
