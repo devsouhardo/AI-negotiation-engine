@@ -28,6 +28,9 @@ const STATE_KEY = "alert-state";
 const MINUTE_MS = 60_000;
 const REMIND_MS = 6 * 60 * MINUTE_MS;
 const REQUEST_TIMEOUT_MS = 10_000;
+// Cron runs start a few milliseconds early or late, so a 15-minute hold would otherwise
+// miss its fourth sighting by a hair and page five minutes late.
+const SCHEDULE_SLACK_MS = 30_000;
 
 async function get(fetcher: Fetcher, url: string, headers: Record<string, string> = {}): Promise<Response | string> {
   try {
@@ -77,7 +80,7 @@ export function step(previous: State, findings: Finding[], now: number): { state
       continue;
     }
     const current = { since: prior?.since ?? now, alertedAt: prior?.alertedAt };
-    const held = now - current.since >= (finding.holdMinutes ?? 0) * MINUTE_MS;
+    const held = now - current.since + SCHEDULE_SLACK_MS >= (finding.holdMinutes ?? 0) * MINUTE_MS;
     if (held && (current.alertedAt === undefined || now - current.alertedAt >= REMIND_MS)) {
       firing.push(finding);
       current.alertedAt = now;

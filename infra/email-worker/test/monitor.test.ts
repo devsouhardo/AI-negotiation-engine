@@ -70,7 +70,8 @@ describe("monitor", () => {
     await run(0);
     await run(10 * MINUTE);
     expect(sent).toEqual([]);
-    await run(15 * MINUTE);
+    // Cron runs drift by milliseconds: the fourth sighting, a hair under 15 minutes after the first, pages.
+    await run(15 * MINUTE - 120);
     expect(sent.map((m) => m.subject)).toEqual(["APRON alert: Dead jobs present"]);
   });
 
