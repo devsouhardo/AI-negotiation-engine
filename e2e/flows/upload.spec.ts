@@ -25,7 +25,7 @@ test.describe("document upload", () => {
       `/documents/${body.id}`,
     );
     expect(stored.id).toBe(body.id);
-    await expect(buyer.getByText("quote.pdf")).toBeVisible();
+    await expect(buyer.getByText("quote.pdf", { exact: true })).toBeVisible();
   });
 
   test("uploading the same file again shows Already uploaded", async ({
@@ -33,7 +33,7 @@ test.describe("document upload", () => {
   }) => {
     await buyer.goto("/documents/upload");
     await buyer.getByLabel("Upload file").setInputFiles(fixturePath);
-    await expect(buyer.getByText("quote.pdf")).toBeVisible();
+    await expect(buyer.getByText("quote.pdf", { exact: true })).toBeVisible();
 
     await buyer.getByLabel("Upload file").setInputFiles(fixturePath);
     await expect(buyer.getByText(/Already uploaded as/)).toBeVisible();

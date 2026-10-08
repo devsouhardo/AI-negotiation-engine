@@ -4,7 +4,7 @@ test.describe("setup", () => {
   test("admin edits retention to 180 and sees Saved and the value after reload", async ({ admin, adminApi }) => {
     await admin.goto("/setup");
 
-    const retentionInput = admin.getByLabel(/retention/i);
+    const retentionInput = admin.getByRole("spinbutton", { name: /retention days/i });
     await retentionInput.fill("180");
 
     await admin.getByRole("button", { name: "Save" }).click();
@@ -13,7 +13,7 @@ test.describe("setup", () => {
 
     await admin.reload();
 
-    const reloadedInput = admin.getByLabel(/retention/i);
+    const reloadedInput = admin.getByRole("spinbutton", { name: /retention days/i });
     await expect(reloadedInput).toHaveValue("180");
 
     // Restore to original value

@@ -147,7 +147,7 @@ test.describe("contracts", () => {
     await expect(adjustment).toContainText(/page \d+/i);
     await expect(
       adjustment.getByRole("link", { name: "Open document" }),
-    ).toHaveAttribute("href", `/documents/${upload.documentId}`);
+    ).toHaveAttribute("href", `/documents?highlight=${upload.documentId}`);
 
     const paymentTerms = buyer
       .locator("li")

@@ -292,7 +292,7 @@ test.describe("edge cases", () => {
 
   test.describe("uploads and ingestion limits", () => {
     test("wrong file type and oversize file are rejected with a message before any upload", async ({ buyer, allow }, testInfo) => {
-      // Deliberate: the presign request is refused for the type and the size, so no bytes are sent.
+      // Deliberate: the type is refused in the browser and the size by the presign request, so no bytes are sent.
       allow(415, /^\/uploads$/);
       allow(413, /^\/uploads$/);
       const puts: string[] = [];
@@ -307,7 +307,7 @@ test.describe("edge cases", () => {
       await buyer.getByRole("button", { name: /upload document/i }).click();
       const input = buyer.getByLabel("Upload file");
       await input.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
-      await expect(buyer.getByRole("alert")).toHaveText("Unsupported upload media type: text/plain");
+      await expect(buyer.getByRole("alert")).toHaveText("This file type is not supported. Upload PDF, CSV, XLSX or EML.");
       await input.setInputFiles(big);
       await expect(buyer.getByRole("alert")).toHaveText("The upload exceeds the 50 MiB limit");
       expect(puts).toEqual([]);

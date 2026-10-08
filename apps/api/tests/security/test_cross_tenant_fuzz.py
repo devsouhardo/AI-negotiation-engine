@@ -85,6 +85,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/items/{item_id}/recommendation", "item_id"): "canonical_item",
     ("/packs/{pack_id}/confirm", "pack_id"): "item_pack",
     ("/catalog-items/{catalog_item_id}", "catalog_item_id"): "catalog_item",
+    ("/catalog-items/{catalog_item_id}/map", "catalog_item_id"): "catalog_item",
     ("/price-observations/{observation_id}", "observation_id"): "price_observation",
     ("/review/{item_id}", "item_id"): "review_item",
     ("/review/{item_id}/resolve", "item_id"): "review_item",
@@ -233,6 +234,8 @@ def _valid_write_body(op: APIOperation[Any, Any, Any, Any], generated: Any) -> A
             "value": {"basis": "quote_based"},
             "clause_text": "fuzz probe",
         }
+    elif route == ("POST", "/catalog-items/{catalog_item_id}/map"):
+        generated = {"canonical_item_id": str(uuid.uuid4())}
     elif route == ("POST", "/rfqs/{rfq_id}/lines"):
         generated = {
             "line_no": 1,

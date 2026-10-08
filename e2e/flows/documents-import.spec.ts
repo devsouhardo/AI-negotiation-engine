@@ -151,7 +151,7 @@ test.describe("documents-import", () => {
     const sources = await reasonRows
       .getByRole("link", { name: "document" })
       .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-    expect(sources).toContain(`/documents/${spoof.id}`);
+    expect(sources).toContain(`/documents?highlight=${spoof.id}`);
   });
 
   test("rejected rows download as a CSV of the original columns plus a reason", async ({ buyer, buyerApi }) => {

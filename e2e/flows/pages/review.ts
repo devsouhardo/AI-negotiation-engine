@@ -18,7 +18,11 @@ export class ReviewPage {
   // finds nothing left to confirm -- the resolved fact itself still stands. Waits
   // out the queue's own load first so "not found yet" is never mistaken for "gone".
   async resolvePack(rowPattern: RegExp, unitsPerPack: string): Promise<void> {
-    const row = this.page.getByRole("row", { name: rowPattern }).first();
+    // Only pack rows carry the field: item-match rows can also mention "case" (#738).
+    const row = this.page
+      .getByRole("row", { name: rowPattern })
+      .filter({ has: this.page.getByLabel("Units per pack") })
+      .first();
     const appeared = await row
       .waitFor({ state: "visible", timeout: 10_000 })
       .then(() => true)
