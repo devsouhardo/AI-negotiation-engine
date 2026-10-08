@@ -20,6 +20,12 @@ import { PolicyLine } from "@/components/negotiation/PolicyLine";
 import { Stepper } from "@/components/negotiation/Stepper";
 import type { ClassifyReplyPayload } from "@/components/negotiation/ClassifyReplyForm";
 import { SupplierReplyPanel } from "@/components/negotiation/SupplierReplyPanel";
+import { CounterFields, acceptedCopy } from "@/components/negotiation/ReplySummary";
+import {
+  TargetForm,
+  targetFieldErrors,
+} from "@/components/negotiation/TargetForm";
+import { decisionAccess } from "@/components/approvals/ApprovalsTable";
 import { DecisionButtons } from "@/components/approvals/DecisionButtons";
 import { apiClient } from "@/lib/apiClient";
 import { useRole } from "@/lib/auth";
@@ -33,6 +39,8 @@ import {
 type NegotiationDetail = components["schemas"]["NegotiationDetailOut"];
 type NegotiationMessage = components["schemas"]["NegotiationMessageOut"];
 type Approval = components["schemas"]["ApprovalOut"];
+type Permission = components["schemas"]["Permission"];
+type Principal = components["schemas"]["Principal"];
 
 const FABRICATED_SENTENCE =
   " Also, you charged us 0.61 in March, so this is also a correction.";
@@ -94,58 +102,6 @@ function currentInMessage(
   return candidates.at(-1) ?? null;
 }
 
-function TargetForm({
-  disabled,
-  onSubmit,
-}: {
-  disabled: boolean;
-  onSubmit: (target: string, walkAway: string) => void;
-}): ReactElement {
-  const [target, setTarget] = useState("");
-  const [walkAway, setWalkAway] = useState("");
-  return (
-    <form
-      className="mt-3 flex flex-wrap items-end gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit(target, walkAway);
-      }}
-    >
-      <label className="grid gap-1 text-[11px] text-mut">
-        Target price
-        <input
-          aria-label="Target price"
-          className="w-32 border border-line bg-bg px-2 py-1 text-xs text-fg"
-          value={target}
-          onChange={(event) => {
-            setTarget(event.target.value);
-          }}
-          disabled={disabled}
-        />
-      </label>
-      <label className="grid gap-1 text-[11px] text-mut">
-        Walk-away price
-        <input
-          aria-label="Walk-away price"
-          className="w-32 border border-line bg-bg px-2 py-1 text-xs text-fg"
-          value={walkAway}
-          onChange={(event) => {
-            setWalkAway(event.target.value);
-          }}
-          disabled={disabled}
-        />
-      </label>
-      <button
-        type="submit"
-        className="border border-fg bg-fg px-2 py-1 text-xs text-bg disabled:cursor-not-allowed disabled:opacity-40"
-        disabled={disabled || target.trim() === "" || walkAway.trim() === ""}
-      >
-        Set target
-      </button>
-    </form>
-  );
-}
-
 export function NegotiationWorkspacePage(): ReactElement {
   const { id } = Route.useParams();
   const role = useRole();
@@ -187,6 +143,28 @@ export function NegotiationWorkspacePage(): ReactElement {
       });
       return data ?? [];
     },
+  });
+
+  // Same queries as /approvals, so a disabled decision gives the same reason there and here.
+  const actorQuery = useQuery({
+    queryKey: ["approval-principal"],
+    queryFn: async (): Promise<Principal> => {
+      const { data } = await apiClient.GET("/me");
+      if (data === undefined) throw new Error("The API returned no principal");
+      return data;
+    },
+    staleTime: 0,
+  });
+
+  const permissionsQuery = useQuery({
+    queryKey: ["approval-permissions"],
+    queryFn: async (): Promise<Permission[]> => {
+      const { data } = await apiClient.GET("/me/permissions");
+      if (data === undefined)
+        throw new Error("The API returned no permissions");
+      return data.permissions;
+    },
+    staleTime: 0,
   });
 
   function invalidate(): void {
@@ -457,6 +435,15 @@ export function NegotiationWorkspacePage(): ReactElement {
     .filter((reason): reason is string => Boolean(reason));
   const simulationEnabled = import.meta.env.DEV;
 
+  function decisionReason(approval: Approval): { disabledReason?: string } {
+    const { reason } = decisionAccess(
+      approval,
+      actorQuery.data,
+      permissionsQuery.data ?? [],
+    );
+    return reason === undefined ? {} : { disabledReason: reason };
+  }
+
   const specs = negotiationActions({
     state,
     role: role ?? "buyer",
@@ -578,6 +565,7 @@ export function NegotiationWorkspacePage(): ReactElement {
             </p>
             <TargetForm
               disabled={targetMutation.isPending}
+              errors={targetFieldErrors(targetMutation.error)}
               onSubmit={(target, walkAway) => {
                 setActionError(null);
                 targetMutation.mutate({ target, walkAway });
@@ -671,6 +659,7 @@ export function NegotiationWorkspacePage(): ReactElement {
                 <DecisionButtons
                   approval={relevantApproval}
                   allowedActions={relevantApproval.allowed_actions}
+                  {...decisionReason(relevantApproval)}
                   busy={decisionMutation.isPending}
                   onDecision={(action, note) => {
                     setActionError(null);
@@ -729,7 +718,7 @@ export function NegotiationWorkspacePage(): ReactElement {
         {state === "ACCEPT" ? (
           <div>
             <p className="text-xs text-ok">
-              Supplier accepted {formatPrice(negotiation.target_price)} in writing.
+              {acceptedCopy(inMessage?.classification, negotiation.target_price)}
             </p>
             <ActionsBar
               specs={specs}
@@ -742,17 +731,10 @@ export function NegotiationWorkspacePage(): ReactElement {
 
         {state === "COUNTER" ? (
           <div>
-            <p className="text-xs text-warn">
-              Parsed counter
-              {inMessage?.classification
-                ? `: ${Object.entries(inMessage.classification)
-                    .map(
-                      ([key, value]) =>
-                        `${key} ${key.endsWith("price") && typeof value === "string" ? formatPrice(value) : String(value)}`,
-                    )
-                    .join(", ")}`
-                : ""}
-              . Target {formatPrice(negotiation.target_price)}, walk-away{" "}
+            <p className="text-xs text-warn">Supplier countered.</p>
+            <CounterFields classification={inMessage?.classification} />
+            <p className="mt-2 text-xs text-mut">
+              Your target {formatPrice(negotiation.target_price)}, walk-away{" "}
               {formatPrice(negotiation.walk_away_price)}.
             </p>
             <ActionsBar

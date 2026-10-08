@@ -21,6 +21,19 @@ function sourceLabel(summary: Record<string, unknown> | null | undefined): strin
   return entries.map(([key, value]) => `${key}: ${String(value)}`).join(", ");
 }
 
+/**
+ * The buyer's own target: the firewall checks it against the stored
+ * negotiation target, so it passes with no evidence row and no source.
+ */
+function isOwnTarget(claim: FirewallClaim): boolean {
+  return (
+    claim.status === "ok" &&
+    (claim.evidence_id ?? null) === null &&
+    (claim.source_summary ?? null) === null &&
+    !claim.recalculated
+  );
+}
+
 /** The evidence firewall table: claim, source and recalculation, status (issue #261 mock). */
 export function FirewallTable({
   claims,
@@ -47,14 +60,18 @@ export function FirewallTable({
             <tr key={index} className="border-b border-line/60 align-top">
               <td className="max-w-xs py-2 pr-4">{claim.text}</td>
               <td className="max-w-xs py-2 pr-4 text-mut">
-                <div>{sourceLabel(claim.source_summary)}</div>
+                <div>
+                  {isOwnTarget(claim)
+                    ? "your target"
+                    : sourceLabel(claim.source_summary)}
+                </div>
                 {claim.recalculated ? <div>{claim.recalculated}</div> : null}
               </td>
               <td className="whitespace-nowrap py-2">
                 <span
-                  className={`inline-block border px-1.5 py-0.5 text-[11px] uppercase ${STATUS_CLASS[claim.status]}`}
+                  className={`inline-block border px-1.5 py-0.5 text-[11px] uppercase ${isOwnTarget(claim) ? "border-line text-fg" : STATUS_CLASS[claim.status]}`}
                 >
-                  {STATUS_LABEL[claim.status]}
+                  {isOwnTarget(claim) ? "your target" : STATUS_LABEL[claim.status]}
                 </span>
                 {claim.reason ? (
                   <div className="mt-1 text-dim">{claim.reason}</div>
