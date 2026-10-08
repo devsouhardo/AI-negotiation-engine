@@ -71,6 +71,8 @@ export type NegotiationActionsInput = {
   simulationEnabled: boolean;
   /** True once Copy mailto has prepared the round's send attempt; mark-sent 409s before that. */
   sendPrepared?: boolean;
+  /** True while the draft_ask job writes the next ask; a second request would 409. */
+  drafting?: boolean;
 };
 
 /**
@@ -92,6 +94,7 @@ export function negotiationActions(
     approvalStatus,
     simulationEnabled,
     sendPrepared = false,
+    drafting = false,
   } = input;
   const specs: NegotiationActionSpec[] = [];
 
@@ -100,7 +103,11 @@ export function negotiationActions(
       specs.push({ id: "set_target", disabled: false });
       break;
     case "TARGET_SET":
-      specs.push({ id: "draft", disabled: false });
+      specs.push(
+        drafting
+          ? { id: "draft", disabled: true, reason: "The ask is being drafted" }
+          : { id: "draft", disabled: false },
+      );
       break;
     case "ASK_DRAFTED": {
       const ok = firewallOk === true;

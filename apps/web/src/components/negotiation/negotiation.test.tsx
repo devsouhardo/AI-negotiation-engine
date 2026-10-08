@@ -94,6 +94,21 @@ describe("negotiation", () => {
     expect(blocked?.reason).toBe("unclaimed number");
   });
 
+  it("draft disabled while the ask is being drafted (#754)", () => {
+    const base = {
+      state: "TARGET_SET",
+      role: "buyer",
+      allowedActions: [],
+      firewallOk: null,
+      approvalStatus: null,
+      simulationEnabled: false,
+    } as const;
+    expect(negotiationActions({ ...base, drafting: true })).toEqual([
+      { id: "draft", disabled: true, reason: "The ask is being drafted" },
+    ]);
+    expect(negotiationActions(base)).toEqual([{ id: "draft", disabled: false }]);
+  });
+
   it("submit disabled while firewall not ok with reasons", () => {
     const disabledSpecs = negotiationActions({
       state: "ASK_DRAFTED",

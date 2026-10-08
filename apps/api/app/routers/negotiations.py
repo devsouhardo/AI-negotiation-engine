@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.provider import Provider
 from app.auth.deps import require
 from app.auth.permissions import Permission
 from app.auth.principal import Principal, current_principal
@@ -113,6 +112,10 @@ class NegotiationOut(BaseModel):
     closed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    # The draft_ask job is writing the next ask (#754); poll until false.
+    drafting: bool = False
+    # Why the last requested draft could not be written, until the next request.
+    draft_error: str | None = None
 
 
 class ReassessmentOut(BaseModel):
@@ -217,12 +220,6 @@ async def _negotiation_or_404(session: AsyncSession, negotiation_id: UUID) -> Ne
     return negotiation
 
 
-def get_provider(session: Annotated[AsyncSession, Depends(tenant_session)]) -> Provider:
-    """Build the provider used by AI-backed negotiation endpoints; a test seam."""
-
-    return Provider(session=session, call_kind="request")
-
-
 async def _opportunity_or_404(session: AsyncSession, opportunity_id: UUID) -> Opportunity:
     opportunity = await session.scalar(
         select(Opportunity).where(
@@ -311,6 +308,8 @@ def _row_out(
         closed_at=negotiation.closed_at,
         created_at=negotiation.created_at,
         updated_at=negotiation.updated_at,
+        drafting=negotiations_service.is_drafting(negotiation),
+        draft_error=negotiation.draft_error,
     )
 
 
@@ -401,26 +400,34 @@ async def _draft_names(
     return buyer_name, tenant.name if tenant is not None else ""
 
 
-@router.post("/negotiations/{negotiation_id}/draft", response_model=NegotiationMessageOut)
+@router.post(
+    "/negotiations/{negotiation_id}/draft", response_model=NegotiationOut, status_code=202
+)
 async def draft_negotiation_ask(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    provider: Annotated[Provider, Depends(get_provider)],
-) -> NegotiationMessageOut:
-    """Draft the next ask; a blocked draft still transitions and awaits a redraft."""
+) -> NegotiationOut:
+    """Queue the next ask's draft and answer at once (#754).
+
+    The draft_ask job writes it; poll ``GET /negotiations/{id}`` until ``drafting``
+    is false, then read the new message or ``draft_error``. A blocked draft still
+    transitions and awaits a redraft.
+    """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
     buyer_name, tenant_name = await _draft_names(session, principal, negotiation)
-    _, message = await negotiations_service.draft_ask(
+    updated = await negotiations_service.request_draft(
         session,
         negotiation,
-        provider,
         principal,
         buyer_name=buyer_name,
         tenant_name=tenant_name,
     )
-    return _message_out(message)
+    supplier = await session.get(Supplier, updated.supplier_id)
+    item = await session.get(CanonicalItem, updated.canonical_item_id)
+    owner = await session.get(AppUser, updated.owner_user_id)
+    return _row_out(updated, supplier, item, owner)
 
 
 @router.put("/negotiations/{negotiation_id}/draft", response_model=NegotiationMessageOut)
@@ -459,12 +466,11 @@ async def reassess_negotiation(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-    provider: Annotated[Provider, Depends(get_provider)],
 ) -> ReassessmentOut:
     """Recommend the next action after a counter; only a new ask starts a round.
 
-    At autonomy level 3 (gates passed) an ask-again also drafts that next
-    round's ask straight away; below it the buyer drafts it themselves.
+    At autonomy level 3 (gates passed) an ask-again also queues that next
+    round's draft straight away; below it the buyer drafts it themselves.
     """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
@@ -476,10 +482,9 @@ async def reassess_negotiation(
         session, updated.tenant_id, "auto_draft_next_round"
     ):
         buyer_name, tenant_name = await _draft_names(session, principal, updated)
-        updated, _ = await negotiations_service.draft_ask(
+        updated = await negotiations_service.request_draft(
             session,
             updated,
-            provider,
             principal,
             buyer_name=buyer_name,
             tenant_name=tenant_name,

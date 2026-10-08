@@ -44,7 +44,7 @@ The model can assist with extraction or classification, but it cannot create an 
 
 ## Negotiation path: draft to send
 
-Negotiation begins from a verified opportunity. The control plane supplies the model only the evidence and facts permitted for the draft, checks every proposed claim through the evidence firewall, and recalculates numerical claims. Policy and risk determine whether approval is required. The only supplier message path is the typed send tool, which produces a `mailto:` draft for the buyer's own mail client. APRON has no supplier send transport.
+Negotiation begins from a verified opportunity. The control plane supplies the model only the evidence and facts permitted for the draft, checks every proposed claim through the evidence firewall, and recalculates numerical claims. Policy and risk determine whether approval is required. The only supplier message path is the typed send tool, which produces a `mailto:` draft for the buyer's own mail client. APRON has no supplier send transport. The draft itself is written by the `draft_ask` job, not inside the request: `POST /negotiations/{id}/draft` queues it and answers 202, the job locks the negotiation only after the model answers, and the workspace polls until `drafting` is false (#754).
 
 ```mermaid
 sequenceDiagram

@@ -1,6 +1,6 @@
 """POST /negotiations/{id}/draft: draft, post-check and transition."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -12,7 +12,8 @@ import pytest
 from app.ai.prompts.schemas import Claim as DraftClaim
 from app.ai.prompts.schemas import Draft
 from app.ai.provider import Provider
-from app.db.tenant import tenant_session, with_tenant
+from app.db.tenant import with_tenant
+from app.jobs import draft_ask as draft_ask_job
 from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
 from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
@@ -20,11 +21,12 @@ from app.models.opportunity import Opportunity, OpportunityConfidence, Opportuni
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
-from app.routers.negotiations import get_provider
 from app.services import evidence as evidence_service
-from fastapi import Depends, FastAPI
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import FastAPI
+from sqlalchemy import event, select, update
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
+
+from tests.api.drafting import post_draft, run_draft_job
 
 if TYPE_CHECKING:
     from google import genai
@@ -63,16 +65,23 @@ def _rendered_text(call: dict[str, object]) -> str:
     return "\n".join([*texts, str(system)])
 
 
+@pytest.fixture(autouse=True)
+def _restore_draft_provider() -> Iterator[None]:
+    original = draft_ask_job._provider
+    yield
+    draft_ask_job._provider = original
+
+
 def _install_fake_provider(app: FastAPI, draft: Draft) -> _FakeModels:
-    """Override the router's provider dependency with a fake model client."""
+    """Point the draft_ask job's provider at a fake model client."""
 
+    del app
     client = _FakeClient(draft)
-    session_dep = Depends(tenant_session)
 
-    def _fake_get_provider(session: AsyncSession = session_dep) -> Provider:
+    def fake_provider(session: AsyncSession) -> Provider:
         return Provider(client=cast("genai.Client", client), session=session, cassette_mode="off")
 
-    app.dependency_overrides[get_provider] = _fake_get_provider
+    draft_ask_job._provider = fake_provider
     return client.models
 
 
@@ -345,9 +354,8 @@ async def test_normalized_quote_draft_uses_raw_price_for_present_claim(
     )
     models = _install_fake_provider(app, _raw_quote_draft(quote_evidence_id, Decimal("0.455")))
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -395,9 +403,8 @@ async def test_normalized_baseline_draft_converts_to_verified_derived_claim(
         app, _derived_draft(baseline_evidence_id, "0.49", Decimal("0.455"))
     )
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -454,9 +461,8 @@ async def test_landed_quote_draft_converts_to_rules_derivation_and_verifies(
         app, _derived_draft(quote_evidence_id, "0.49", Decimal("0.455"))
     )
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -487,9 +493,8 @@ async def test_derived_claim_without_normalized_evidence_stays_blocked(
     tenant, negotiation, quote_evidence_id = await _setup(db, "malformed-derived")
     _install_fake_provider(app, _derived_draft(quote_evidence_id, "0.468", Decimal("0.455")))
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -549,9 +554,8 @@ async def test_normalized_number_cannot_be_fabricated_as_present_claim(
     )
     _install_fake_provider(app, fabricated)
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -571,9 +575,8 @@ async def test_draft_creates_message_and_transitions(
     tenant, negotiation, quote_evidence_id = await _setup(db, "create")
     _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -605,7 +608,7 @@ async def test_draft_then_submit_rechecks_converted_claims(
     _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
     headers = _headers(tenant, auth_headers, user_id="draft-buyer")
 
-    draft = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    draft = await post_draft(client, db, negotiation.id, headers=headers)
     assert draft.status_code == 200
     assert draft.json()["firewall_result"]["ok"] is True
 
@@ -650,9 +653,8 @@ async def test_apex_baseline_absent_when_do_not_cite(
     )
     models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -672,9 +674,8 @@ async def test_walk_away_never_in_prompt(
     tenant, negotiation, quote_evidence_id = await _setup(db, "walk-away")
     models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -705,9 +706,8 @@ async def test_model_added_number_blocks_draft(
     )
     _install_fake_provider(app, bad_draft)
 
-    response = await client.post(
-        f"/negotiations/{negotiation.id}/draft",
-        headers=_headers(tenant, auth_headers, user_id="draft-buyer"),
+    response = await post_draft(
+        client, db, negotiation.id, headers=_headers(tenant, auth_headers, user_id="draft-buyer")
     )
 
     assert response.status_code == 200
@@ -732,11 +732,11 @@ async def test_redraft_allowed_from_ask_drafted(
     tenant, negotiation, quote_evidence_id = await _setup(db, "redraft")
     headers = _headers(tenant, auth_headers, user_id="draft-buyer")
     _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
-    first = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    first = await post_draft(client, db, negotiation.id, headers=headers)
     assert first.status_code == 200
 
     _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
-    second = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    second = await post_draft(client, db, negotiation.id, headers=headers)
 
     assert second.status_code == 200
     assert second.json()["status"] == "draft"
@@ -758,6 +758,136 @@ async def test_redraft_allowed_from_ask_drafted(
 
 
 __all__: list[str] = []
+
+
+@pytest.mark.asyncio
+async def test_draft_request_answers_before_the_model_runs(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The request only queues the draft: no model call holds it open (#754)."""
+
+    tenant, negotiation, quote_evidence_id = await _setup(db, "queued")
+    models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+    headers = _headers(tenant, auth_headers, user_id="draft-buyer")
+
+    response = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+
+    assert response.status_code == 202
+    assert response.json()["drafting"] is True
+    assert response.json()["state"] == NegotiationState.TARGET_SET.value
+    assert models.calls == []
+
+    await run_draft_job(db, tenant.id, negotiation.id)
+    detail = (await client.get(f"/negotiations/{negotiation.id}", headers=headers)).json()
+    assert detail["drafting"] is False
+    assert detail["state"] == NegotiationState.ASK_DRAFTED.value
+    assert len(models.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_second_request_while_drafting_is_409(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Two drafts of one round never race: the second request waits for the first."""
+
+    tenant, negotiation, quote_evidence_id = await _setup(db, "twice")
+    _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+    headers = _headers(tenant, auth_headers, user_id="draft-buyer")
+
+    first = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    second = await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+
+    assert first.status_code == 202
+    assert second.status_code == 409
+    assert second.json()["type"] == "draft_in_progress"
+
+
+@pytest.mark.asyncio
+async def test_no_row_lock_held_during_model_call(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The job locks the negotiation only after the model answers (#754)."""
+
+    tenant, negotiation, quote_evidence_id = await _setup(db, "unlocked")
+    models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+    headers = _headers(tenant, auth_headers, user_id="draft-buyer")
+    assert (
+        await client.post(f"/negotiations/{negotiation.id}/draft", headers=headers)
+    ).status_code == 202
+
+    statements: list[str] = []
+    locked_during_call: list[bool] = []
+    # The test session is bound to one connection; asking it for one would open a transaction.
+    connection = cast("AsyncConnection", db.bind).sync_connection
+    assert connection is not None
+
+    def record(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    generate = models.generate_content
+
+    async def spying_generate(**kwargs: object) -> object:
+        locked_during_call.append(any("FOR UPDATE" in sql for sql in statements))
+        return await generate(**kwargs)
+
+    models.generate_content = spying_generate  # type: ignore[method-assign]
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        await run_draft_job(db, tenant.id, negotiation.id)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    assert locked_during_call == [False]
+    assert any("FOR UPDATE" in sql for sql in statements)
+
+
+@pytest.mark.asyncio
+async def test_negotiation_changed_while_drafting_leaves_an_error(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """A draft written against a negotiation that moved meanwhile is refused, not saved."""
+
+    tenant, negotiation, quote_evidence_id = await _setup(db, "moved")
+    models = _install_fake_provider(app, _ok_draft(quote_evidence_id, Decimal("0.455")))
+    headers = _headers(tenant, auth_headers, user_id="draft-buyer")
+    generate = models.generate_content
+
+    async def target_moves_meanwhile(**kwargs: object) -> object:
+        await db.execute(
+            update(Negotiation)
+            .where(Negotiation.id == negotiation.id)
+            .values(target_price=Decimal("0.450"))
+        )
+        return await generate(**kwargs)
+
+    models.generate_content = target_moves_meanwhile  # type: ignore[method-assign]
+
+    response = await post_draft(client, db, negotiation.id, headers=headers)
+
+    assert response.status_code == 409
+    assert "changed" in response.json()["detail"]
+    async with with_tenant(db, tenant.id):
+        messages = (
+            await db.scalars(
+                select(NegotiationMessage).where(
+                    NegotiationMessage.negotiation_id == negotiation.id
+                )
+            )
+        ).all()
+    assert messages == []
+
 
 COVERS = [
     "POST /negotiations/{negotiation_id}/draft",

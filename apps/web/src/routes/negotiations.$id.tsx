@@ -132,6 +132,8 @@ export function NegotiationWorkspacePage(): ReactElement {
     },
     staleTime: 0,
     refetchOnWindowFocus: true,
+    // The draft_ask job writes the ask after POST /draft answers (#754).
+    refetchInterval: (query) => (query.state.data?.drafting ? 2000 : false),
   });
 
   const replyReviewQuery = useQuery({
@@ -233,7 +235,7 @@ export function NegotiationWorkspacePage(): ReactElement {
           params: { path: { negotiation_id: id } },
         },
       );
-      if (data === undefined) throw new Error("The API returned no draft");
+      if (data === undefined) throw new Error("The API returned no negotiation");
       return data;
     },
     onSuccess: invalidate,
@@ -456,6 +458,7 @@ export function NegotiationWorkspacePage(): ReactElement {
     approvalStatus: relevantApproval?.status ?? null,
     simulationEnabled,
     sendPrepared: mailto !== null,
+    drafting: negotiation.drafting,
   });
 
   function runAction(actionId: NegotiationActionId): void {
@@ -554,6 +557,16 @@ export function NegotiationWorkspacePage(): ReactElement {
       {actionError ? (
         <p role="alert" className="mt-3 text-xs text-bad">
           {actionError}
+        </p>
+      ) : null}
+      {negotiation.drafting ? (
+        <p role="status" data-testid="drafting" className="mt-3 text-xs text-mut">
+          Drafting the ask. It appears here when the model answers.
+        </p>
+      ) : null}
+      {negotiation.draft_error ? (
+        <p role="alert" data-testid="draft-error" className="mt-3 text-xs text-bad">
+          {negotiation.draft_error}
         </p>
       ) : null}
 

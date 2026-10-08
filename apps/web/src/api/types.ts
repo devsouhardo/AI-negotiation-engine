@@ -1279,7 +1279,11 @@ export interface paths {
     put: operations["edit_negotiation_draft_negotiations__negotiation_id__draft_put"];
     /**
      * Draft Negotiation Ask
-     * @description Draft the next ask; a blocked draft still transitions and awaits a redraft.
+     * @description Queue the next ask's draft and answer at once (#754).
+     *
+     *     The draft_ask job writes it; poll ``GET /negotiations/{id}`` until ``drafting``
+     *     is false, then read the new message or ``draft_error``. A blocked draft still
+     *     transitions and awaits a redraft.
      */
     post: operations["draft_negotiation_ask_negotiations__negotiation_id__draft_post"];
     delete?: never;
@@ -1341,8 +1345,8 @@ export interface paths {
      * Reassess Negotiation
      * @description Recommend the next action after a counter; only a new ask starts a round.
      *
-     *     At autonomy level 3 (gates passed) an ask-again also drafts that next
-     *     round's ask straight away; below it the buyer drafts it themselves.
+     *     At autonomy level 3 (gates passed) an ask-again also queues that next
+     *     round's draft straight away; below it the buyer drafts it themselves.
      */
     post: operations["reassess_negotiation_negotiations__negotiation_id__reassess_post"];
     delete?: never;
@@ -2461,6 +2465,13 @@ export interface components {
       created_at: string;
       /** Currency */
       currency: string;
+      /** Draft Error */
+      draft_error?: string | null;
+      /**
+       * Drafting
+       * @default false
+       */
+      drafting: boolean;
       /**
        * Id
        * Format: uuid
@@ -2983,6 +2994,13 @@ export interface components {
       created_at: string;
       /** Currency */
       currency: string;
+      /** Draft Error */
+      draft_error?: string | null;
+      /**
+       * Drafting
+       * @default false
+       */
+      drafting: boolean;
       /** Evidence Ids */
       evidence_ids: string[];
       /**
@@ -4953,6 +4971,13 @@ export interface components {
       created_at: string;
       /** Currency */
       currency: string;
+      /** Draft Error */
+      draft_error?: string | null;
+      /**
+       * Drafting
+       * @default false
+       */
+      drafting: boolean;
       /**
        * Id
        * Format: uuid
@@ -5085,6 +5110,13 @@ export interface components {
       created_at: string;
       /** Currency */
       currency: string;
+      /** Draft Error */
+      draft_error?: string | null;
+      /**
+       * Drafting
+       * @default false
+       */
+      drafting: boolean;
       /** Evidence Exclusions Count */
       evidence_exclusions_count: number;
       /**
@@ -5196,6 +5228,13 @@ export interface components {
       created_at: string;
       /** Currency */
       currency: string;
+      /** Draft Error */
+      draft_error?: string | null;
+      /**
+       * Drafting
+       * @default false
+       */
+      drafting: boolean;
       /**
        * Id
        * Format: uuid
@@ -11502,12 +11541,12 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Successful Response */
-      200: {
+      202: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["NegotiationMessageOut"];
+          "application/json": components["schemas"]["NegotiationOut"];
         };
       };
       /** @description Validation Error */
