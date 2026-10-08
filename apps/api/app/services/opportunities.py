@@ -25,6 +25,7 @@ from app.models.item import CanonicalItem
 from app.models.opportunity import Opportunity, OpportunityStatus
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
+from app.models.review import ReviewKind
 from app.models.supplier import Supplier
 from app.models.tenant_settings import TenantSettings
 from app.rules import detect_anomaly, detect_cheaper
@@ -37,6 +38,7 @@ from app.services import baseline as baseline_service
 from app.services import evidence as evidence_service
 from app.services import savings as savings_service
 from app.services.audit import Actor, audit, snapshot
+from app.services.review import route_to_review
 
 __all__ = ["Detected", "reconcile", "run_detectors", "scan_item", "title_for", "upsert"]
 
@@ -624,6 +626,32 @@ async def upsert(
     return opportunity
 
 
+async def _flag_baseline_changed(
+    session: AsyncSession, opportunity: Opportunity, now: datetime, *, actor: Actor | None
+) -> None:
+    before = snapshot(opportunity)
+    opportunity.baseline_changed_at = now
+    opportunity.last_scanned_at = now
+    await session.flush()
+    await session.refresh(opportunity)
+    await audit(
+        session,
+        action="opportunity.baseline_changed",
+        entity_type="opportunity",
+        entity_id=opportunity.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(opportunity)),
+        actor=actor,
+    )
+    await route_to_review(
+        session,
+        kind=ReviewKind.BASELINE_CHANGED.value,
+        subject_type="opportunity",
+        subject_id=opportunity.id,
+        reason="Baseline changed: the saving this negotiation was opened on no longer holds",
+    )
+
+
 async def reconcile(
     session: AsyncSession,
     item: CanonicalItem,
@@ -631,7 +659,11 @@ async def reconcile(
     *,
     actor: Actor | None = None,
 ) -> list[Opportunity]:
-    """Upsert every freshly detected opportunity, then dismiss stale open ones."""
+    """Upsert every freshly detected opportunity, then dismiss stale open ones.
+
+    A stale negotiating one is never dismissed: it is flagged baseline-changed
+    for the buyer to acknowledge, since its saving no longer holds (#623).
+    """
 
     tenant_id = current_tenant_id.get()
     if tenant_id is None:
@@ -646,12 +678,18 @@ async def reconcile(
             select(Opportunity).where(
                 Opportunity.tenant_id == tenant_id,
                 Opportunity.canonical_item_id == item.id,
-                Opportunity.status == OpportunityStatus.OPEN.value,
+                Opportunity.status.in_(
+                    (OpportunityStatus.OPEN.value, OpportunityStatus.NEGOTIATING.value)
+                ),
+                Opportunity.baseline_changed_at.is_(None),
                 Opportunity.dedupe_key.not_in(fresh_keys),
             )
         )
     ).all()
     for opportunity in stale:
+        if opportunity.status == OpportunityStatus.NEGOTIATING.value:
+            await _flag_baseline_changed(session, opportunity, now, actor=actor)
+            continue
         before = snapshot(opportunity)
         opportunity.status = OpportunityStatus.DISMISSED.value
         opportunity.dismiss_reason = "no_longer_applicable"

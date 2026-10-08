@@ -89,6 +89,7 @@ def _to_out(
         can_negotiate=can_negotiate,
         negotiate_block_reason=negotiate_block_reason,
         dismiss_reason=opportunity.dismiss_reason,
+        baseline_changed_at=opportunity.baseline_changed_at,
         last_scanned_at=opportunity.last_scanned_at,
         created_at=opportunity.created_at,
         updated_at=opportunity.updated_at,

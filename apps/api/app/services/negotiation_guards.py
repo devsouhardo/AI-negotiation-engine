@@ -12,8 +12,10 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.errors import Conflict
 from app.models.approval import Approval, ApprovalStatus
-from app.models.negotiation import NegotiationMessage
+from app.models.negotiation import Negotiation, NegotiationMessage
+from app.models.opportunity import Opportunity
 
 _DECIDED_STATUSES = (ApprovalStatus.APPROVED.value, ApprovalStatus.AUTO.value)
 
@@ -51,4 +53,20 @@ class DefaultGuards:
         return message.status == "sent" and message.sent_at is not None
 
 
-__all__ = ["DefaultGuards", "Guards"]
+async def raise_if_baseline_changed(session: AsyncSession, negotiation: Negotiation) -> None:
+    """409 while the source opportunity's baseline change is unacknowledged (#623)."""
+
+    if negotiation.opportunity_id is None:
+        return
+    changed_at = await session.scalar(
+        select(Opportunity.baseline_changed_at).where(Opportunity.id == negotiation.opportunity_id)
+    )
+    if changed_at is not None:
+        raise Conflict(
+            f"Negotiation {negotiation.id}: the baseline changed and the saving no longer holds",
+            type="baseline_changed",
+            title="Baseline changed",
+        )
+
+
+__all__ = ["DefaultGuards", "Guards", "raise_if_baseline_changed"]

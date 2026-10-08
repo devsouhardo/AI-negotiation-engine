@@ -20,6 +20,7 @@ from app.models.negotiation_policy import NegotiationPolicy
 from app.models.opportunity import Opportunity
 from app.models.price_observation import NormalizationStatus, PriceObservation, SourceType
 from app.models.quote import QuoteLine, SupplierQuote
+from app.models.review import ReviewItem
 from app.models.savings import SavingsEvent
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import Tenant
@@ -592,3 +593,40 @@ COVERS = [
     "GET /opportunities/{opportunity_id}",
     "POST /opportunities/{opportunity_id}/dismiss",
 ]
+
+
+@pytest.mark.asyncio
+async def test_negotiating_opportunity_flagged_when_baseline_changes(db: AsyncSession) -> None:
+    tenant, _, alt_supplier, item, baseline_observation, quote_line = await _fixture(
+        db, "baseline-changed"
+    )
+    detected = _detected(item, alt_supplier, baseline_observation, quote_line)
+
+    async with with_tenant(db, tenant.id):
+        [opportunity] = await opportunities_service.reconcile(db, item, [detected])
+        opportunity.status = "negotiating"
+        await db.flush()
+
+        await opportunities_service.reconcile(db, item, [])
+        await db.refresh(opportunity)
+        audits = (
+            await db.scalars(
+                select(AuditLog.action).where(
+                    AuditLog.entity_type == "opportunity", AuditLog.entity_id == opportunity.id
+                )
+            )
+        ).all()
+        reviews = (
+            await db.scalars(
+                select(ReviewItem).where(
+                    ReviewItem.subject_type == "opportunity",
+                    ReviewItem.subject_id == opportunity.id,
+                )
+            )
+        ).all()
+
+    # Never silently dismissed: still negotiating, but flagged for the buyer.
+    assert opportunity.status == "negotiating"
+    assert opportunity.baseline_changed_at is not None
+    assert "opportunity.baseline_changed" in audits
+    assert [review.kind for review in reviews] == ["baseline_changed"]

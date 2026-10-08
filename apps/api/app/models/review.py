@@ -25,6 +25,7 @@ class ReviewKind(StrEnum):
     CONTRACT_RENEWAL = "contract_renewal"
     CONTRACT_EXPIRY = "contract_expiry"
     ASSUMPTION = "assumption"
+    BASELINE_CHANGED = "baseline_changed"
     OTHER = "other"
 
 

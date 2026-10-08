@@ -79,6 +79,11 @@ class Opportunity(TenantMixin, TimestampMixin, Base):
     )
     last_scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     dismiss_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Set when a rescan no longer finds the saving a negotiating opportunity
+    # was opened on (#623); submit and send refuse until the buyer acknowledges.
+    baseline_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
         CheckConstraint(

@@ -30,6 +30,7 @@ from app.rules import risk as risk_rules
 from app.rules.claim_verify import ClaimKind
 from app.services.audit import audit, snapshot
 from app.services.negotiation_fsm import Event, transition
+from app.services.negotiation_guards import raise_if_baseline_changed
 from app.services.policy import get_or_create_policy
 
 Decision = Literal["approve", "reject"]
@@ -214,6 +215,7 @@ async def request(session: AsyncSession, message: NegotiationMessage, actor: Pri
     negotiation = await session.get(Negotiation, message.negotiation_id)
     if negotiation is None:
         raise NotFound(f"Negotiation {message.negotiation_id} was not found")
+    await raise_if_baseline_changed(session, negotiation)
     supplier = await session.get(Supplier, negotiation.supplier_id)
     if supplier is None:
         raise NotFound(f"Supplier {negotiation.supplier_id} was not found")
