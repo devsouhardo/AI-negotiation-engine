@@ -3559,7 +3559,7 @@ export interface components {
     };
     /**
      * DiscardAction
-     * @description Dismiss a review item without applying a domain change.
+     * @description Dismiss a review item without applying a domain change, stating why.
      */
     DiscardAction: {
       /**
@@ -3567,6 +3567,16 @@ export interface components {
        * @enum {string}
        */
       action: "discard";
+      /** Reason */
+      reason: string;
+    };
+    /**
+     * DismissRequest
+     * @description Body of the dismiss shortcut: the same required reason as the discard action.
+     */
+    DismissRequest: {
+      /** Reason */
+      reason: string;
     };
     /**
      * DocumentColumnsRead
@@ -12758,7 +12768,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DismissRequest"];
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {

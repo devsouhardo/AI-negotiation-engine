@@ -416,7 +416,8 @@ test.describe("edge cases", () => {
       const row = buyer.getByRole("row", { name: /Invoice from Apex Packaging/ });
       await expect(row).toBeVisible();
       await buyer.context().setOffline(true);
-      await row.getByRole("button", { name: "Remove claim" }).click();
+      await row.getByLabel("Dismiss reason").fill("Offline dismissal");
+      await row.getByRole("button", { name: "Dismiss" }).click();
       // The query client pauses a mutation while the browser is offline: the row leaves optimistically and
       // nothing is sent until the network is back.
       await expect(row).toBeHidden();

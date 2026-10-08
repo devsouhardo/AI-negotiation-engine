@@ -108,7 +108,7 @@ describe("review queue", () => {
       screen.getByRole("button", { name: "Acknowledge" }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Remove claim" }),
+      screen.getAllByRole("button", { name: "Dismiss" }),
     ).toHaveLength(3);
   });
 
@@ -167,8 +167,16 @@ describe("review queue", () => {
         sourceHref="/other/1"
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Remove claim" }));
-    expect(onResolve).toHaveBeenCalledWith({ action: "discard" });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    expect(dismiss).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Dismiss reason"), {
+      target: { value: "  Duplicate invoice  " },
+    });
+    fireEvent.click(dismiss);
+    expect(onResolve).toHaveBeenCalledWith({
+      action: "discard",
+      reason: "Duplicate invoice",
+    });
     otherView.unmount();
   });
 
@@ -187,7 +195,7 @@ describe("review queue", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: "Remove claim" }),
+      screen.queryByRole("button", { name: "Dismiss" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
     expect(onResolve).toHaveBeenCalledWith({ action: "acknowledge" });
@@ -219,7 +227,7 @@ describe("review queue", () => {
       screen.queryByRole("button", { name: "Notice sent" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Remove claim" }),
+      screen.queryByRole("button", { name: "Dismiss" }),
     ).not.toBeInTheDocument();
   });
 

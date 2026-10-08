@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.models.review import ReviewAudience, ReviewKind, ReviewStatus
 from app.schemas.base import Numeric7_4, Numeric18_6
@@ -47,12 +47,24 @@ class MarkSenderTrustedAction(BaseModel):
     supplier_id: UUID
 
 
+DismissReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class DiscardAction(BaseModel):
-    """Dismiss a review item without applying a domain change."""
+    """Dismiss a review item without applying a domain change, stating why."""
 
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["discard"]
+    reason: DismissReason
+
+
+class DismissRequest(BaseModel):
+    """Body of the dismiss shortcut: the same required reason as the discard action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: DismissReason
 
 
 class ClassifyReplyManualAction(BaseModel):
@@ -171,6 +183,7 @@ __all__ = [
     "ConfirmPackAction",
     "ConfirmTaxAction",
     "DiscardAction",
+    "DismissRequest",
     "LinkItemAction",
     "MarkSenderTrustedAction",
     "NewCanonicalItem",

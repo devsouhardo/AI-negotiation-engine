@@ -37,6 +37,7 @@ export function ResolveAction({
   );
   const [supplierId, setSupplierId] = useState("");
   const [noticeSentOn, setNoticeSentOn] = useState("");
+  const [dismissReason, setDismissReason] = useState("");
   const isContractAlert =
     item.kind === "contract_renewal" || item.kind === "contract_expiry";
   const suppliers = useQuery({
@@ -54,7 +55,7 @@ export function ResolveAction({
   });
 
   function discard(): void {
-    onResolve({ action: "discard" });
+    onResolve({ action: "discard", reason: dismissReason.trim() });
   }
 
   function renderPrimaryAction(): ReactElement {
@@ -259,14 +260,26 @@ export function ResolveAction({
     <div className="flex flex-wrap items-center justify-end gap-2">
       {renderPrimaryAction()}
       {isContractAlert ? null : (
-        <button
-          type="button"
-          className="px-2 py-1 text-xs text-mut underline hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={discard}
-          disabled={disabled}
-        >
-          Remove claim
-        </button>
+        <>
+          <input
+            aria-label="Dismiss reason"
+            className="w-40 border border-line bg-bg px-2 py-1 text-xs text-fg"
+            placeholder="Reason"
+            value={dismissReason}
+            onChange={(event) => {
+              setDismissReason(event.target.value);
+            }}
+            disabled={disabled}
+          />
+          <button
+            type="button"
+            className="px-2 py-1 text-xs text-mut underline hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={discard}
+            disabled={disabled || dismissReason.trim() === ""}
+          >
+            Dismiss
+          </button>
+        </>
       )}
     </div>
   );

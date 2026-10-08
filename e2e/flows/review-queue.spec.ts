@@ -105,10 +105,7 @@ test.describe("review-queue", () => {
     expect(formatPrice(comparison.best?.normalized?.landed_unit_price ?? null)).toBe("0.470");
   });
 
-  // The catalog asks for a required dismissal reason. The API's DiscardAction carries none and issue 061
-  // forbids a free-text resolution field, so no reason can be entered or recorded yet (reported, no owning
-  // issue). This proves the rest: the dismissal, its typed record and its audit row.
-  test("dismiss an item from the queue records the dismissal and its audit row", async ({ buyer, buyerApi }) => {
+  test("dismiss an item with a reason records the dismissal, its reason and its audit row", async ({ buyer, buyerApi }) => {
     const open = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open&kind=sender_mismatch");
     const mismatch = open.find((candidate) => candidate.subject_summary === "Invoice from Apex Packaging");
     if (mismatch === undefined) throw new Error("Seed sender-mismatch review item was not found");
@@ -117,12 +114,14 @@ test.describe("review-queue", () => {
     await review.goto();
     const row = review.row(/Invoice from Apex Packaging/);
     await expect(row).toBeVisible();
-    await resolveFrom(buyer, mismatch.id, () => row.getByRole("button", { name: "Remove claim" }).click());
+    await expect(row.getByRole("button", { name: "Dismiss" })).toBeDisabled();
+    await row.getByLabel("Dismiss reason").fill("Duplicate of a billed invoice");
+    await resolveFrom(buyer, mismatch.id, () => row.getByRole("button", { name: "Dismiss" }).click());
     await expect(row).toBeHidden();
 
     const dismissed = await buyerApi.json<ReviewItem>("GET", `/review/${mismatch.id}`);
     expect(dismissed.status).toBe("dismissed");
-    expect(dismissed.resolution).toEqual({ action: "discard" });
+    expect(dismissed.resolution).toEqual({ action: "discard", reason: "Duplicate of a billed invoice" });
     expect(dismissed.resolved_by).not.toBeNull();
     expect(dismissed.resolved_at).not.toBeNull();
 
@@ -136,6 +135,7 @@ test.describe("review-queue", () => {
     const entry = audit.items.find((candidate) => candidate.action === "review.resolved");
     if (entry === undefined) throw new Error("No review.resolved audit row for the dismissed item");
     expect(entry.after?.status).toBe("dismissed");
+    expect(entry.after?.resolution).toEqual({ action: "discard", reason: "Duplicate of a billed invoice" });
     await buyer.goto(`/activity?tab=audit&entity_type=review_item&entity_id=${mismatch.id}`);
     await expect(buyer.getByTestId(`audit-row-${entry.id}`)).toContainText("review.resolved");
   });
@@ -174,7 +174,7 @@ test.describe("review-queue", () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText("CON-11");
     await expect(row.getByRole("button", { name: "Notice sent" })).toBeVisible();
-    await expect(row.getByRole("button", { name: "Remove claim" })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
     await resolveFrom(admin, renewal.id, () => row.getByRole("button", { name: "Acknowledge" }).click());
     await expect(row).toBeHidden();
 

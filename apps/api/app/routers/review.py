@@ -22,7 +22,7 @@ from app.models.review import ReviewAudience, ReviewItem, ReviewKind, ReviewStat
 from app.models.supplier import Supplier
 from app.models.tenant import Role
 from app.rules.names import REPLY_PREFIX
-from app.schemas.review import DiscardAction, ResolveAction, ReviewItemOut
+from app.schemas.review import DiscardAction, DismissRequest, ResolveAction, ReviewItemOut
 from app.services import review as review_service
 
 router = APIRouter(prefix="/review", tags=["review"])
@@ -224,13 +224,16 @@ async def resolve_review(
 @router.post("/{item_id}/dismiss", response_model=ReviewItemOut)
 async def dismiss_review(
     item_id: UUID,
+    payload: DismissRequest,
     principal: Annotated[Principal, Depends(require(Permission.REVIEW_RESOLVE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> ReviewItemOut:
     """Dismiss an open review item through the typed discard action."""
 
     item, _, _ = await _item_or_404(session, item_id, principal)
-    await review_service.resolve(session, item, DiscardAction(action="discard"), principal)
+    await review_service.resolve(
+        session, item, DiscardAction(action="discard", reason=payload.reason), principal
+    )
     item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
     return _response(item, age_days, subject_summary)
 

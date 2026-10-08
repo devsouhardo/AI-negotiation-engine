@@ -254,7 +254,9 @@ def _valid_write_body(op: APIOperation[Any, Any, Any, Any], generated: Any) -> A
     elif route == ("PATCH", "/sites/{site_id}"):
         generated = {"name": "Fuzz Site", "country": "US"}
     elif route == ("POST", "/review/{item_id}/resolve"):
-        generated = {"action": "discard"}
+        generated = {"action": "discard", "reason": "Fuzz"}
+    elif route == ("POST", "/review/{item_id}/dismiss"):
+        generated = {"reason": "Fuzz"}
     return generated
 
 

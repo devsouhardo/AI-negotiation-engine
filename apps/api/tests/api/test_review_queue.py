@@ -254,11 +254,11 @@ async def test_resolve_writes_audit_and_resolution(
     response = await client.post(
         f"/review/{review.id}/resolve",
         headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
-        json={"action": "discard"},
+        json={"action": "discard", "reason": "Not actionable"},
     )
 
     assert response.status_code == 200
-    assert response.json()["resolution"] == {"action": "discard"}
+    assert response.json()["resolution"] == {"action": "discard", "reason": "Not actionable"}
     async with with_tenant(db, tenant.id):
         audit = await db.scalar(
             select(AuditLog).where(
@@ -280,6 +280,7 @@ async def test_dismiss_sets_status(
     response = await client.post(
         f"/review/{review.id}/dismiss",
         headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+        json={"reason": "Not actionable"},
     )
 
     assert response.status_code == 200
@@ -299,10 +300,12 @@ async def test_buyer_can_resolve_admin_can_resolve(
     buyer = await client.post(
         f"/review/{buyer_review.id}/dismiss",
         headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+        json={"reason": "Not actionable"},
     )
     admin = await client.post(
         f"/review/{admin_review.id}/dismiss",
         headers=auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id),
+        json={"reason": "Not actionable"},
     )
 
     assert buyer.status_code == 200
