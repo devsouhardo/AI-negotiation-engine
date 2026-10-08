@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     AI_EMBED_DIMS: int = 1024
     AI_EMBED_BATCH: int = 100
     AI_PRICING_JSON: str | None = None
+    # Deadline for one model call, retries included (#654): a call a request waits on
+    # stays under the edge's 100 s proxy timeout; jobs may run long extractions.
+    AI_REQUEST_TIMEOUT_SECONDS: float = 90
+    AI_JOB_TIMEOUT_SECONDS: float = 300
 
     RESEND_API_KEY: SecretStr | None = None
     DIGEST_FROM: str | None = None

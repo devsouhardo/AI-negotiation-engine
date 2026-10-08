@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.ai.errors import ProviderError
+from app.ai.errors import ModelTimeout, ProviderError
 from app.errors import AppError, ProblemDetails, Unauthenticated, problem_response
 from app.logging import get_logger, request_id_var
 from app.schemas.problem import FieldError
@@ -169,9 +169,19 @@ def register_handlers(app: FastAPI) -> None:
 
     # A model call that failed (outage, refusal, unusable output) is the upstream's
     # failure, not the request's: a typed 503 the web can show, never a bare 500 (#675).
+    # One that outlasted its deadline is a 504 (#654).
     @app.exception_handler(ProviderError)
     async def handle_provider_error(_: Request, exc: ProviderError) -> JSONResponse:
         get_logger().warning("model call failed", error=type(exc).__name__)
+        if isinstance(exc, ModelTimeout):
+            problem = ProblemDetails(
+                type="model_timeout",
+                title="Model timed out",
+                status=504,
+                detail="The model took too long to answer. Try again.",
+                instance=request_id_var.get(),
+            )
+            return problem_response(problem)
         problem = ProblemDetails(
             type="model_unavailable",
             title="Model unavailable",

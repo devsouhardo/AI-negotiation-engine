@@ -5,6 +5,7 @@ import { organization } from "better-auth/plugins/organization"
 import { Pool, TypeOverrides } from "pg"
 
 import { pgAuditWriter, teamAudit } from "./audit.js"
+import { offboardHooks } from "./offboard.js"
 import { buildClaims } from "./claims.js"
 import { sendMail } from "./email.js"
 import { env } from "./env.js"
@@ -127,7 +128,7 @@ export const auth = betterAuth({
   plugins: [
     organization({
       invitationExpiresIn: 60 * 60 * 24 * 7,
-      organizationHooks: audit.organizationHooks,
+      organizationHooks: { ...audit.organizationHooks, ...offboardHooks() },
       sendInvitationEmail: async (data) => {
         const url = `${env.webBaseUrl}/accept-invitation?id=${data.id}`
         await sendMail({

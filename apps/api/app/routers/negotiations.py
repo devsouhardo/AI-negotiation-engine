@@ -220,7 +220,7 @@ async def _negotiation_or_404(session: AsyncSession, negotiation_id: UUID) -> Ne
 def get_provider(session: Annotated[AsyncSession, Depends(tenant_session)]) -> Provider:
     """Build the provider used by AI-backed negotiation endpoints; a test seam."""
 
-    return Provider(session=session)
+    return Provider(session=session, call_kind="request")
 
 
 async def _opportunity_or_404(session: AsyncSession, opportunity_id: UUID) -> Opportunity:

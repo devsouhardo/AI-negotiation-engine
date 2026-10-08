@@ -5,7 +5,7 @@ import { statePath } from "../helpers/session";
 // The auth service is not in the API's OpenAPI, so the contract fuzz never reached it, and a malformed
 // invitation id was a 500 from Postgres (#656). This sends malformed ids to every organization and session
 // endpoint that takes one, as the signed-in admin, against the real service and database (#675).
-// Endpoints that act without an id (delete, leave, invite, sign-out) are left out: this runs on the
+// Endpoints that act without an id (delete, leave, invite, sign-out) are left out, and update carries no data: this runs on the
 // shared admin session, and only a malformed id is ever sent, so nothing can match a real row.
 
 type Endpoint = { method: "GET" | "POST"; path: string; field: string; rest?: Record<string, unknown> };
@@ -17,7 +17,7 @@ const ENDPOINTS: Endpoint[] = [
   { method: "POST", path: "/organization/cancel-invitation", field: "invitationId" },
   { method: "POST", path: "/organization/remove-member", field: "memberIdOrEmail" },
   { method: "POST", path: "/organization/update-member-role", field: "memberId", rest: { role: "member" } },
-  { method: "POST", path: "/organization/update", field: "organizationId", rest: { data: { name: "fuzz" } } },
+  { method: "POST", path: "/organization/update", field: "organizationId", rest: { data: {} } },
   { method: "GET", path: "/organization/get-invitation", field: "id" },
   { method: "GET", path: "/organization/get-full-organization", field: "organizationId" },
   { method: "GET", path: "/organization/list-invitations", field: "organizationId" },

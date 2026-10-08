@@ -22,7 +22,7 @@ Until the project is handed over, every third-party key in `dev` and `prd` point
 | `[REGENERATE AT DELIVERY]` | a secret we generated: regenerate it so nothing we held stays valid |
 | `[UNUSED, PENDING REMOVAL]` | no code reads it; delete once confirmed |
 
-The swap itself, in order and per service, is `docs/runbooks/handover.md`; `doppler run --project apron --config <dev|prd> -- make check-integrations` checks every service a config points at, before and after. Known gaps as of 2026-10-06 (#659): `NYLAS_*` exist only in `prd`; `DIGEST_FROM` is blank in `dev`, so the digest cannot send locally; `SENTRY_DSN` is blank everywhere (#658); `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` are unused. Nothing outside Doppler names our accounts any more: the email worker names no domain, `infra/r2-cors.json` takes `WEB_BASE_URL`, and two optional names default in the compose files, `GHCR_OWNER` (image owner, default `ledgercross-team`) and `VITE_IT_GUIDE_URL` (the IT guide link on `/setup/email`, default this repository).
+The swap itself, in order and per service, is `docs/runbooks/handover.md`; `doppler run --project apron --config <dev|prd> -- make check-integrations` checks every service a config points at, before and after. Known gaps as of 2026-10-06 (#659): `NYLAS_*` exist only in `prd`; `DIGEST_FROM` is blank in `dev`, so the digest cannot send locally; `SENTRY_DSN` is blank everywhere by decision (alerts are the email worker's cron, #658); `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` are unused. Nothing outside Doppler names our accounts any more: the email worker names no domain, `infra/r2-cors.json` takes `WEB_BASE_URL`, and two optional names default in the compose files, `GHCR_OWNER` (image owner, default `ledgercross-team`) and `VITE_IT_GUIDE_URL` (the IT guide link on `/setup/email`, default this repository).
 
 ## Filling values
 
@@ -36,7 +36,7 @@ The swap itself, in order and per service, is `docs/runbooks/handover.md`; `dopp
 | `AI_MODEL`, `AI_MODEL_FAST`, `AI_EMBED_MODEL` | model ids chosen by the AI lane, set only in Doppler | 202, 205 |
 | `NYLAS_CLIENT_ID`, `NYLAS_API_KEY` | Nylas application and API key, see `docs/integrations/nylas.md` | 342 |
 | `RESEND_API_KEY`, `DIGEST_FROM` | Resend | 120 |
-| `SENTRY_DSN` | Sentry projects | 139 |
+| `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM` (prd) | who the production alerts page, and the verified Resend sender they come from; copied into the email worker's secrets (`docs/runbooks/alerts.md`). `SENTRY_DSN` stays blank: no Sentry, by decision (2026-10-08) | 658 |
 | `INBOUND_EMAIL_DOMAIN`, `APP_BASE_URL`, `WEB_BASE_URL`, optional `WEB_STAGING_BASE_URL`, `VITE_API_BASE_URL`, `E2E_*_URL` (stg, prd) | domains once the Dokploy hosts exist (web: `apron.tuiber.com`) | 133, 136 |
 | `DOKPLOY_URL`, `DOKPLOY_TOKEN`, `DOKPLOY_COMPOSE_ID`, `DOKPLOY_WEB_COMPOSE_ID` (stg, prd) | Dokploy project and the deploy pipeline; the deploy workflow reads them from Doppler | 133, 137 |
 | `AI_PRICING_JSON` | price table per model id, updated when models change | 054 |

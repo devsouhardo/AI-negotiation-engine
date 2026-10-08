@@ -13,6 +13,7 @@ from app.handlers import UnhandledErrorMiddleware
 from app.handlers import register_handlers as install_handlers
 from app.logging import configure_logging
 from app.middleware import BodySizeLimitMiddleware, RateLimitMiddleware, RequestIdMiddleware
+from app.middleware.responses import RecentResponses, ResponseCountMiddleware
 from app.observability.sentry import init_sentry
 from app.routers.activity import router as activity_router
 from app.routers.approvals import router as approvals_router
@@ -78,6 +79,9 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
     )
+    # Added last, so outermost: it sees every status, the limiter's 429s included.
+    app.state.recent_responses = RecentResponses()
+    app.add_middleware(ResponseCountMiddleware, recent=app.state.recent_responses)
 
 
 def register_handlers(app: FastAPI) -> None:

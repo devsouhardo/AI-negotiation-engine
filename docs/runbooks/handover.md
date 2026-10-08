@@ -24,11 +24,11 @@ One line per service, `PASS`, `FAIL` or `SKIP` (`SKIP` when the keys it needs ar
 | `mx` | the MX of `INBOUND_EMAIL_DOMAIN` takes STARTTLS and the worker rejects an unknown key with `Unknown ingest key` (SKIP under `ENV=local`) | `INBOUND_EMAIL_DOMAIN` |
 | `metrics` | `/metrics-lite` accepts `METRICS_TOKEN`; FAIL when the worker is silent over 120 s | `APP_BASE_URL` |
 
-Sentry has no line yet (#658).
+There is no Sentry: alerts are the email worker's cron (step 8, `alerts.md`).
 
 ## Before
 
-- [ ] The client has: a GitHub owner for the repository, a host (their Dokploy, or a decision to stay on ours), a Cloudflare account with the zones, a GCP billing account, Resend, Nylas (annual Pro with the Shared Google App add-on), Sentry.
+- [ ] The client has: a GitHub owner for the repository, a host (their Dokploy, or a decision to stay on ours), a Cloudflare account with the zones, a GCP billing account, Resend, Nylas (annual Pro with the Shared Google App add-on), and an address that receives alerts.
 - [ ] Baseline check output saved (above).
 - [ ] A window agreed with every tenant admin: sign-out (step 9), forwarding address change if the ingest domain moves (step 6).
 
@@ -103,12 +103,12 @@ Keys: `NYLAS_CLIENT_ID`, `NYLAS_API_KEY`, `NYLAS_API_URI`, `NYLAS_ENABLED`.
 - [ ] `NYLAS_ENABLED=true` last, after one test mailbox connects (Handover 4).
 - Check: `nylas` shows `application production`.
 
-## 8. Error reporting and alerts (Sentry, #658)
+## 8. Alerts (#658)
 
-Keys: `SENTRY_DSN` (API and worker). The web DSN and uptime-monitor keys arrive with #658; add them here when they do.
+Keys: `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM` in `prd`; worker secrets `WEB_BASE_URL`, `METRICS_TOKEN`, `RESEND_API_KEY`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM` on `apron-email-worker-production`. There is no Sentry (`SENTRY_DSN` stays blank by decision, 2026-10-08).
 
-- [ ] Sentry organization and project(s); `SENTRY_DSN` in `prd`; uptime checks on `/readyz` and the web root; the rules in `alerts.md`.
-- Check: #658's verify (a deliberate error appears in Sentry within a minute).
+- [ ] After step 6's deploy (it creates the worker's `MONITOR_STATE` KV namespace in the client's account) and step 5's Resend, set the five worker secrets from `prd` (`alerts.md`, "Wiring").
+- Check: the test-fire in `alerts.md` reaches `ALERT_EMAIL_TO`; the worker's log shows a `monitor` line every five minutes.
 
 ## 9. Regenerate what we generated (`[REGENERATE AT DELIVERY]`)
 
@@ -116,7 +116,7 @@ Names: `BETTER_AUTH_SECRET`, `INBOUND_EMAIL_HMAC_SECRET`, `METRICS_TOKEN`, `POST
 
 - [ ] Follow `rotate-secrets.md`: `openssl rand -hex 32` piped into `doppler secrets set`, never on a command line; database roles with `ALTER ROLE` first (step 3); the HMAC with the worker secret in one window (step 4).
 - [ ] `BETTER_AUTH_SECRET` signs everyone out, and Better Auth encrypts its JWKS private key with it: in the same window run `DELETE FROM auth.jwks;` so the next sign-in mints a new key pair, then sign in once.
-- [ ] `METRICS_TOKEN`: update every external poller.
+- [ ] `METRICS_TOKEN`: update the worker secret (`alerts.md`, "Wiring") in the same window.
 - [ ] Doppler: new service tokens for the Dokploy vault provider and `DOPPLER_TOKEN_PRODUCTION` (`doppler.md`); our people leave the workplace if the client owns it.
 - Check: every line of the check.
 

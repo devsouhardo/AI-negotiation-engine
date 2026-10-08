@@ -56,7 +56,7 @@ class _FusedCandidate:
 def _embedder(session: AsyncSession) -> Embedder:
     """Build the production query embedder behind a test seam."""
 
-    return VertexEmbedder(provider=Provider(session=session))
+    return VertexEmbedder(provider=Provider(session=session, call_kind="request"))
 
 
 def _filters(

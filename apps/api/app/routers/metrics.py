@@ -34,12 +34,14 @@ _NO_HEARTBEAT_SECONDS = 999_999
 
 
 class MetricsLite(BaseModel):
-    """The four counters the Dokploy uptime check polls."""
+    """The counters the alert rules poll (docs/runbooks/alerts.md)."""
 
     dead_jobs: int
     queued_jobs: int
     oldest_queued_seconds: int
     worker_last_seen_seconds: int
+    requests_5m: int = 0
+    server_errors_5m: int = 0
 
 
 class _MetricsCache:
@@ -114,7 +116,7 @@ async def metrics_lite(
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MetricsLite:
-    """Report dead/queued job counts and staleness, cached for 10 seconds."""
+    """Report job counts, worker staleness and recent 5xx, cached for 10 seconds."""
 
     if not _authorized(request, settings):
         raise Forbidden("metrics-lite requires the Docker network or a valid X-Metrics-Token")
@@ -124,7 +126,10 @@ async def metrics_lite(
     if cache.body is not None and cache.expires_at > now:
         return cache.body
 
-    result = await _compute(session)
+    requests_5m, server_errors_5m = request.app.state.recent_responses.totals()
+    result = (await _compute(session)).model_copy(
+        update={"requests_5m": requests_5m, "server_errors_5m": server_errors_5m}
+    )
     cache.body = result
     cache.expires_at = now + _CACHE_SECONDS
     return result

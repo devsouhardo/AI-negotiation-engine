@@ -1,13 +1,20 @@
 """Negotiation guards tied to the opportunity it came from (#623)."""
 
+import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import httpx
-from app.db.tenant import with_tenant
+from app.ai.provider import Provider
+from app.config import get_settings
+from app.db.tenant import tenant_session, with_tenant
 from app.models.negotiation import NegotiationState
 from app.models.opportunity import Opportunity
+from app.routers.negotiations import get_provider
+from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.api.test_approvals import (
@@ -17,6 +24,10 @@ from tests.api.test_approvals import (
     _real_pipeline_negotiation,
     _tenant,
 )
+from tests.api.test_draft_endpoint import _headers, _setup
+
+if TYPE_CHECKING:
+    from google import genai
 
 
 async def test_submit_blocked_after_baseline_change(
@@ -42,6 +53,44 @@ async def test_submit_blocked_after_baseline_change(
 
     assert response.status_code == 409
     assert response.json()["type"] == "baseline_changed"
+
+
+async def test_draft_ask_timeout_returns_problem(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """A hung model call ends at the request deadline as a 504 problem (#654)."""
+
+    async def hang(**kwargs: object) -> object:
+        await asyncio.sleep(10)
+        return None
+
+    hanging = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=hang)))
+    short = get_settings().model_copy(update={"AI_REQUEST_TIMEOUT_SECONDS": 0.05})
+    session_dep = Depends(tenant_session)
+
+    def hanging_provider(session: AsyncSession = session_dep) -> Provider:
+        return Provider(
+            short,
+            client=cast("genai.Client", hanging),
+            session=session,
+            cassette_mode="off",
+            call_kind="request",
+        )
+
+    app.dependency_overrides[get_provider] = hanging_provider
+    tenant, negotiation, _ = await _setup(db, "timeout")
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/draft",
+        headers=_headers(tenant, auth_headers, user_id="draft-timeout"),
+    )
+
+    assert response.status_code == 504
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["type"] == "model_timeout"
 
 
 COVERS = ["POST /negotiations/{negotiation_id}/submit"]
