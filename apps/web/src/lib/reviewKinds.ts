@@ -14,6 +14,7 @@ export const REVIEW_KIND_LABELS: Record<ReviewKind, string> = {
   contract_renewal: "Contract renewal",
   contract_expiry: "Contract expiry",
   assumption: "Assumption",
+  baseline_changed: "Baseline changed",
   other: "Other",
 };
 
