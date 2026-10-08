@@ -40,7 +40,7 @@ test.describe("roles and isolation", () => {
     await expect(buyer.getByRole("button", { name: /save/i })).toHaveCount(0);
     await expect(buyer.getByLabel(/max price concession ask/i)).toBeDisabled();
     await expect(buyer.getByLabel(/low risk auto-send/i)).toBeDisabled();
-    await expect(buyer.getByRole("button", { name: "2", exact: true })).toBeDisabled();
+    await expect(buyer.getByRole("button", { name: /^Level 2:/ })).toBeDisabled();
     const policy = await buyerApi.expectProblem("PUT", "/policy", 403, { max_concession_pct: "5" });
     expect(policy.type).toBe("forbidden");
 
