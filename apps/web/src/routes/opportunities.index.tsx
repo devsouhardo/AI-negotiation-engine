@@ -215,13 +215,15 @@ export function OpportunitiesPage(): ReactElement {
           No opportunities match these filters.
         </p>
       ) : null}
-      {opportunities.length > 0 ? (
+      {opportunities.length > 0 || id !== undefined ? (
         <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(26rem,0.8fr)]">
-          <OpportunityTable
-            opportunities={opportunities}
-            selectedId={id ?? null}
-            onSelect={select}
-          />
+          {opportunities.length > 0 ? (
+            <OpportunityTable
+              opportunities={opportunities}
+              selectedId={id ?? null}
+              onSelect={select}
+            />
+          ) : null}
           <div>
             {detailQuery.isPending ? (
               <p className="text-xs text-mut">Loading opportunity detail</p>
