@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -159,5 +159,31 @@ describe("documents screen", () => {
     expect(
       await screen.findByText("Instruction-like content"),
     ).toBeInTheDocument();
+  });
+
+  it("type column uses the filter's kind label", async () => {
+    const document = documentFixture({ kind: "po" });
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/documents") {
+        return Promise.resolve({
+          data: { items: [document], total: 1, limit: 50, offset: 0 },
+        });
+      }
+      if (path === "/imports") return Promise.resolve({ data: [] });
+      if (path === "/suppliers") {
+        return Promise.resolve({
+          data: { items: [], total: 0, limit: 200, offset: 0 },
+        });
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    });
+
+    renderWithQuery(<DocumentsTable search={{}} />);
+
+    const table = await screen.findByRole("table");
+    expect(
+      await within(table).findByText("Purchase order"),
+    ).toBeInTheDocument();
+    expect(within(table).queryByText("Po")).toBeNull();
   });
 });

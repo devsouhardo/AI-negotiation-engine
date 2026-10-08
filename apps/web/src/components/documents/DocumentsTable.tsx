@@ -72,6 +72,12 @@ function displayLabel(value: string): string {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
+function kindLabel(kind: string): string {
+  return (
+    KINDS.find((entry) => entry.value === kind)?.label ?? displayLabel(kind)
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -369,7 +375,9 @@ export function DocumentsTable({
                   <tr
                     key={document.id}
                     data-testid="document-row"
-                    aria-current={document.id === highlight ? "true" : undefined}
+                    aria-current={
+                      document.id === highlight ? "true" : undefined
+                    }
                     className={`border-b border-line/60 align-top ${document.id === highlight ? "bg-sur" : ""}`}
                   >
                     <td className="whitespace-nowrap py-3 pr-4 font-mono text-[11px] text-mut">
@@ -405,7 +413,7 @@ export function DocumentsTable({
                           document.supplier_id.slice(0, 8))}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 text-mut">
-                      {displayLabel(document.kind)}
+                      {kindLabel(document.kind)}
                     </td>
                     <td className="py-3 pr-4">
                       <StatusBadge status={document.status} />

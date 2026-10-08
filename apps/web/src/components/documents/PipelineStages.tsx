@@ -31,12 +31,28 @@ function stageList(value: unknown): Stage[] {
   }
 
   if (!isRecord(value)) return [];
-  return Object.entries(value).flatMap(([name, details]): Stage[] => {
-    if (typeof details === "string") return [{ name, status: details }];
-    if (!isRecord(details)) return [{ name, status: undefined }];
-    return [{ name, status: stringValue(details.status) }];
+  // JSONB orders object keys by length then bytes, so the stored key order
+  // says nothing about the pipeline: render a fixed order instead (#604).
+  const known = new Set<string>(PIPELINE_ORDER);
+  const names = [
+    ...PIPELINE_ORDER.filter((name) => name in value),
+    ...Object.keys(value).filter((name) => !known.has(name)),
+  ];
+  return names.map((name): Stage => {
+    const details = value[name];
+    if (typeof details === "string") return { name, status: details };
+    if (!isRecord(details)) return { name, status: undefined };
+    return { name, status: stringValue(details.status) };
   });
 }
+
+const PIPELINE_ORDER: readonly string[] = [
+  "parse",
+  "sender_check",
+  "classify",
+  "embed",
+  "extract",
+];
 
 function label(value: string): string {
   return value
@@ -49,7 +65,12 @@ function statusClass(status: string | undefined): string {
   if (status === "done" || status === "completed" || status === "success") {
     return "text-ok";
   }
-  if (status === "running" || status === "queued" || status === "pending") {
+  if (
+    status === "running" ||
+    status === "queued" ||
+    status === "pending" ||
+    status === "review"
+  ) {
     return "text-warn";
   }
   if (status === "failed" || status === "dead" || status === "error") {
