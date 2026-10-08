@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "0623_baseline_changed"
-down_revision: str | None = "0660_auth_member_read_grant"
+down_revision: str | None = "0634_negotiation_risk_tier"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
