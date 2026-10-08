@@ -717,3 +717,15 @@ Refs: apps/api/app/migrations/versions/20261008_0581_erase_orphaned_app_users.py
 ## 2026-10-08 · Production alerts: a five-minute cron in the email worker, no Sentry · #infra #ops
 What: The Cloudflare email worker gains a `scheduled` handler that polls `/readyz?deep=1`, the web root and `/metrics-lite` from off the host and emails `ALERT_EMAIL_TO` through Resend when a rule fires, every six hours while it keeps firing, and when it resolves; rule state lives in KV. `/readyz?deep=1` also checks storage and the auth JWKS, and `/metrics-lite` reports `requests_5m` and `server_errors_5m` for the 5xx-rate rule. Sentry is dropped by decision; `alerts.md` and the handover runbook carry the wiring and the swap.
 Refs: infra/email-worker/src/monitor.ts, infra/email-worker/wrangler.toml, apps/api/app/routers/{health,metrics}.py, apps/api/app/middleware/responses.py, docs/runbooks/{alerts,handover}.md, docs/integrations/doppler.md, #658.
+
+## 2026-10-08 · v0.1.10's migrate step failed on production; rolled back, 0660 fixed · #infra #api #incident
+What: `alembic upgrade head` as `apron_migrate` failed in 0660 (#715): `to_regclass('auth.member')` raises "permission denied for schema auth" for a role without USAGE on `auth`, so the API and worker containers were created but never started (about 2 minutes of API 404, 11:27:30 to 11:29:30 UTC; web stayed up). The run was one transaction, so the database stayed at 0576. Rolled back by setting `IMAGE_TAG` to v0.1.9's image and redeploying. 0660 now checks schema access through the catalog before naming the table, and a test runs its SQL as a role that cannot see `auth`, the way production migrates.
+Refs: apps/api/app/migrations/versions/20261007_0660_auth_member_read_grant.py, apps/api/tests/api/test_migrations.py, deploy run 37770007911.
+
+## 2026-10-08 · Doppler cleanup for the handover · #ops
+What: unused `GOOGLE_OAUTH_*`, `MS_GRAPH_*`, `GMAIL_ENABLED` and `TOKEN_ENCRYPTION_KEY` deleted from `dev` and `prd`; `dev` holds the Nylas Sandbox keys with `NYLAS_ENABLED=false`; `ALERT_EMAIL_TO` and `ALERT_EMAIL_FROM` added to `prd` with `[SWAP AT DELIVERY]` notes. `DIGEST_FROM` stays blank in `dev` so local and CI stacks never send real digests to seeded `.test` addresses. The production alert cron is live and its test fire was delivered.
+Refs: docs/integrations/doppler.md, docs/runbooks/alerts.md, #659, #658.
+
+## 2026-10-08 · The tenant-less retention sweep no longer dies on every deploy · #api #bug
+What: `retention_sweep` read the tenant ids (autobeginning a transaction) and then each tenant's `with_tenant` could not begin its own, so the worker's first-boot sweep after every deploy went dead and nothing past `retention_days` was purged. It commits the read first. Found by the new alert cron's first run (`dead_jobs 8`). The release runbook now rehearses pending migrations as `apron_migrate` against a schema-only copy of production before tagging.
+Refs: apps/api/app/jobs/retention.py, apps/api/tests/api/test_retention.py, docs/runbooks/release.md, #756.

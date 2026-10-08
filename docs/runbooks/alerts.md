@@ -66,3 +66,4 @@ doppler run -p apron -c prd -- node infra/email-worker/scripts/test-fire.ts
 
 | Date | Operator | Result |
 |---|---|---|
+| 2026-10-08 11:27 UTC | release of v0.1.10 | Delivered to `ALERT_EMAIL_TO` through Resend: "APRON alert: API not ready, Metrics unreadable" (both `fetch failed`, as intended). The cron and its KV namespace went live with the same deploy. |

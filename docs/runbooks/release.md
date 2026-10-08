@@ -53,7 +53,21 @@ compose metadata, deploys it, and runs the four available smoke probes.
 
 ### Production from a tag
 
-Create and push an annotated tag at the commit that was qualified in staging:
+Rehearse the pending migrations first, as production runs them: as `apron_migrate`,
+which owns the public tables but cannot see schema `auth`. Tests migrate as a superuser
+and miss what that role may not do; v0.1.10's migrate step failed on 0660 this way and
+the API stayed down until a rollback. With a local stack up (`scripts/dev-local.sh infra`):
+
+```sh
+ssh tuiber 'docker exec $(docker ps -q -f name=apron-postgres-f6ghfl) pg_dump -U apron -d apron --schema-only' > /tmp/prod-schema.sql
+psql "$LOCAL_SUPERUSER_URL" -c 'CREATE DATABASE prod_rehearsal'  # roles apron, apron_migrate, apron_app must exist
+psql "$LOCAL_SUPERUSER_URL/prod_rehearsal" -f /tmp/prod-schema.sql
+psql "$LOCAL_SUPERUSER_URL/prod_rehearsal" -c "insert into alembic_version values ('<production revision>')"
+cd apps/api && DATABASE_URL_MIGRATE=postgresql+asyncpg://apron_migrate:<local password>@localhost:<port>/prod_rehearsal uv run alembic upgrade head
+```
+
+The dump is schema only: no customer rows leave the server. Then create and push an
+annotated tag at the commit that was qualified in staging:
 
 ```sh
 git fetch origin main --tags
