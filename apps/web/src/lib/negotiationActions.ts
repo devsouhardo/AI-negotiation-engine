@@ -69,6 +69,8 @@ export type NegotiationActionsInput = {
   approvalStatus: ApprovalStatus | null;
   /** True only outside production (dev-only demo affordances, never shipped to buyers in prod). */
   simulationEnabled: boolean;
+  /** True once Copy mailto has prepared the round's send attempt; mark-sent 409s before that. */
+  sendPrepared?: boolean;
 };
 
 /**
@@ -89,6 +91,7 @@ export function negotiationActions(
     firewallReasons = [],
     approvalStatus,
     simulationEnabled,
+    sendPrepared = false,
   } = input;
   const specs: NegotiationActionSpec[] = [];
 
@@ -122,7 +125,15 @@ export function negotiationActions(
       const decided = approvalStatus === "approved" || approvalStatus === "auto";
       if (decided) {
         specs.push({ id: "copy_mailto", disabled: false });
-        specs.push({ id: "mark_sent", disabled: false });
+        specs.push(
+          sendPrepared
+            ? { id: "mark_sent", disabled: false }
+            : {
+                id: "mark_sent",
+                disabled: true,
+                reason: "Copy the mailto draft first",
+              },
+        );
       } else {
         if (allowedActions.includes("approve")) {
           specs.push({ id: "approve", disabled: false });

@@ -452,6 +452,7 @@ export function NegotiationWorkspacePage(): ReactElement {
     firewallReasons,
     approvalStatus: relevantApproval?.status ?? null,
     simulationEnabled,
+    sendPrepared: mailto !== null,
   });
 
   function runAction(actionId: NegotiationActionId): void {

@@ -168,6 +168,29 @@ describe("negotiation", () => {
     ]);
   });
 
+  it("mark sent is disabled until a prepared send exists", () => {
+    const base = {
+      state: "WAITING_APPROVAL" as const,
+      role: "buyer" as const,
+      allowedActions: [],
+      firewallOk: true,
+      approvalStatus: "approved" as const,
+      simulationEnabled: false,
+    };
+    const unprepared = negotiationActions({ ...base, sendPrepared: false });
+    const markUnprepared = unprepared.find((spec) => spec.id === "mark_sent");
+    expect(markUnprepared?.disabled).toBe(true);
+    expect(markUnprepared?.reason).toBe("Copy the mailto draft first");
+    expect(
+      unprepared.find((spec) => spec.id === "copy_mailto")?.disabled,
+    ).toBe(false);
+
+    const prepared = negotiationActions({ ...base, sendPrepared: true });
+    expect(prepared.find((spec) => spec.id === "mark_sent")?.disabled).toBe(
+      false,
+    );
+  });
+
   it("simulation buttons hidden in production", () => {
     const production = negotiationActions({
       state: "ASK_DRAFTED",
