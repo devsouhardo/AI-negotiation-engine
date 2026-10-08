@@ -11,6 +11,11 @@ import { AuditList } from "@/components/negotiation/AuditList";
 import type { FirewallClaim } from "@/components/negotiation/ClaimMarks";
 import { DraftEditor } from "@/components/negotiation/DraftEditor";
 import { FirewallTable } from "@/components/negotiation/FirewallTable";
+import {
+  Recommendation,
+  preselectedAction,
+  type ReassessResult,
+} from "@/components/negotiation/Recommendation";
 import { PolicyLine } from "@/components/negotiation/PolicyLine";
 import { Stepper } from "@/components/negotiation/Stepper";
 import { DecisionButtons } from "@/components/approvals/DecisionButtons";
@@ -146,6 +151,8 @@ export function NegotiationWorkspacePage(): ReactElement {
   const [mailto, setMailto] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<NegotiationActionId | null>(null);
+  const [recommendation, setRecommendation] =
+    useState<ReassessResult | null>(null);
   // `busy` disables the buttons only after a re-render; a double click lands before it.
   const inFlight = useRef(false);
 
@@ -329,7 +336,10 @@ export function NegotiationWorkspacePage(): ReactElement {
         throw new Error("The API returned no recommendation");
       return data;
     },
-    onSuccess: invalidate,
+    onSuccess: (data) => {
+      setRecommendation(data);
+      invalidate();
+    },
     onError: fail,
   });
 
@@ -556,8 +566,12 @@ export function NegotiationWorkspacePage(): ReactElement {
               specs={specs}
               role={role ?? "buyer"}
               busy={busy}
+              preselected={preselectedAction(recommendation)}
               onAction={runAction}
             />
+            {recommendation !== null ? (
+              <Recommendation result={recommendation} />
+            ) : null}
           </div>
         ) : null}
 
@@ -694,8 +708,12 @@ export function NegotiationWorkspacePage(): ReactElement {
               specs={specs}
               role={role ?? "buyer"}
               busy={busy}
+              preselected={preselectedAction(recommendation)}
               onAction={runAction}
             />
+            {recommendation !== null ? (
+              <Recommendation result={recommendation} />
+            ) : null}
           </div>
         ) : null}
 

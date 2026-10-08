@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { ReactElement } from "react";
 
 import type {
@@ -38,6 +39,8 @@ export type ActionsBarProps = {
   specs: ReadonlyArray<NegotiationActionSpec>;
   role: Role;
   busy?: NegotiationActionId | null;
+  /** The action a reassess recommendation points at: marked and focused. */
+  preselected?: NegotiationActionId | null;
   onAction: (id: NegotiationActionId) => void;
 };
 
@@ -49,19 +52,28 @@ export function ActionsBar({
   specs,
   role,
   busy = null,
+  preselected = null,
   onAction,
 }: ActionsBarProps): ReactElement | null {
+  const preselectedRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (preselected !== null) preselectedRef.current?.focus();
+  }, [preselected]);
   if (specs.length === 0) return null;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
       {specs.map((spec) => {
         const label =
           spec.id === "approve" ? `Approve as ${role}` : LABEL[spec.id];
-        const emphasized = EMPHASIZED.has(spec.id);
+        const isPreselected = spec.id === preselected;
+        const emphasized =
+          preselected === null ? EMPHASIZED.has(spec.id) : isPreselected;
         return (
           <button
             key={spec.id}
+            ref={isPreselected ? preselectedRef : undefined}
             type="button"
+            data-preselected={isPreselected ? "true" : undefined}
             className={
               emphasized
                 ? "border border-fg bg-fg px-2 py-1 text-xs text-bg disabled:cursor-not-allowed disabled:opacity-40"
