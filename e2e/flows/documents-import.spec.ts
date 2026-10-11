@@ -177,11 +177,12 @@ test.describe("documents-import", () => {
       expect(Object.keys(report.by_reason)).toContain(reason);
     }
 
-    // The screen: the link on the document row downloads that same file.
+    // The screen: the link in the document's detail pane downloads that same file.
     const documents = new DocumentsPage(buyer);
     await documents.goto();
     const download = buyer.waitForEvent("download", { timeout: 10_000 });
-    await documents.rowById(csvId).getByText("Download rejected rows").click();
+    await documents.rowById(csvId).getByRole("button").first().click();
+    await buyer.getByTestId("document-detail").getByText("Download rejected rows").click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.csv$/);
     const filePath = await file.path();
@@ -210,7 +211,8 @@ test.describe("documents-import", () => {
     await buyer.getByLabel("Saved mapping").selectOption({ label: mappingName });
     await expect(buyer.getByText("Suggested mapping shown.", { exact: false })).toBeVisible();
     await expect(start).toBeDisabled();
-    await buyer.getByRole("radio", { name: /exclusive/i }).check();
+    // The radio is a visually hidden input inside its chip ("Exclusive: Without tax").
+    await buyer.getByRole("radio", { name: /exclusive/i }).check({ force: true });
 
     const started = buyer.waitForResponse(
       (response) => new URL(response.url()).pathname === "/imports" && response.request().method() === "POST",
