@@ -2,21 +2,24 @@
 
 from collections.abc import Sequence
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from app.ai.extract_contract import ContractExtraction
+from app.ai.extract_contract import ContractExtraction, _IncomingExtraction
 from app.db.base import uuid7
 from app.db.tenant import with_tenant
+from app.jobs.extract_contract import extract_contract_job
 from app.models.audit import AuditLog
 from app.models.contract import ConstraintKind, ContractConstraint
-from app.models.document import Document, DocumentKind, DocumentStatus
+from app.models.document import Document, DocumentChunk, DocumentKind, DocumentStatus
 from app.models.evidence import Evidence, EvidenceSourceType
 from app.models.review import ReviewItem, ReviewKind
 from app.models.supplier import Supplier
 from app.models.tenant import Tenant
 from app.services.contract_ingest import persist_extraction
 from app.services.opportunities import _price_cap
+from pytest import MonkeyPatch
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -385,6 +388,63 @@ async def test_evidence_rows_created_per_constraint(db: AsyncSession) -> None:
     )
 
 
-__all__: list[str] = []
-
 COVERS: list[str] = []
+
+
+class _CountingProvider:
+    def __init__(self, constraints: list[dict[str, object]]) -> None:
+        self._constraints = constraints
+        self.calls = 0
+
+    async def complete_structured(self, **kwargs: object) -> object:
+        del kwargs
+        self.calls += 1
+        value = _IncomingExtraction.model_validate({"constraints": self._constraints})
+        return SimpleNamespace(value=value)
+
+
+@pytest.mark.asyncio
+async def test_failed_contract_check_routes_to_review_without_retry(
+    db: AsyncSession, monkeypatch: MonkeyPatch
+) -> None:
+    tenant, _supplier, document = await _document(db)
+    exclusivity = "Exclusivity. None. Buyer may source the same items from other suppliers."
+    page_text = f"Effective Date: 2025-10-01.\n{exclusivity}"
+    provider = _CountingProvider(
+        [
+            {
+                "kind": "exclusivity",
+                "value": {"exclusive": False, "scope": None},
+                "clause_text": exclusivity,
+                "page": 1,
+                "confidence": "0.95",
+            }
+        ]
+    )
+    monkeypatch.setattr("app.jobs.extract_contract._provider", lambda session: provider)
+
+    async with with_tenant(db, tenant.id):
+        db.add(
+            DocumentChunk(
+                tenant_id=tenant.id,
+                document_id=document.id,
+                page=1,
+                ordinal=0,
+                char_start=0,
+                char_end=len(page_text),
+                text=page_text,
+            )
+        )
+        await db.flush()
+        await extract_contract_job(db, {"document_id": str(document.id)})
+        reviews = list(
+            (await db.scalars(select(ReviewItem).where(ReviewItem.subject_id == document.id))).all()
+        )
+
+    assert provider.calls == 1
+    assert document.status == DocumentStatus.REVIEW.value
+    assert str(document.meta["status_reason"]).startswith("contract_validation_failed:")
+    assert any(item.reason.startswith("contract_validation_failed:") for item in reviews)
+
+
+__all__: list[str] = []

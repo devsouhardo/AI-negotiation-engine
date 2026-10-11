@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.ai.prompts import load as load_prompt
 from app.ai.provider import Block, Provider, TrustedText, UntrustedText
 from app.integrations.pdf import Page
-from app.rules.contract_checks import validate_extraction
 
 _PAGES_PER_REQUEST = 10
 # Matches app/ai/extract_quote.py's MAX_OUTPUT_TOKENS: the 4096 default leaves too
@@ -321,9 +320,7 @@ async def extract(
                     char_end=char_end,
                 )
             )
-    extraction = ContractExtraction(constraints=constraints)
-    validate_extraction(extraction, page_texts)
-    return extraction
+    return ContractExtraction(constraints=constraints)
 
 
 __all__ = [
