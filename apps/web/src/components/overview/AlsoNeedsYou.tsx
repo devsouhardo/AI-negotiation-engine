@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import type { components } from "@/api/types";
 import { buttonClass } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status";
-import { reviewKindLabel } from "@/lib/reviewKinds";
+import { describeReview } from "@/lib/reviewKinds";
 import type { ReviewKind } from "@/lib/reviewKinds";
 import { subjectHref } from "@/lib/subjectLink";
 
@@ -61,8 +61,9 @@ export function AlsoNeedsYou({
       id: review.id,
       testId: `needs-you-review-${review.id}`,
       tag: tag(review.kind),
-      kind: reviewKindLabel(review.kind),
-      text: review.subject_summary ?? review.reason,
+      // The same plain question Check asks, so Home and Check read alike.
+      kind: "",
+      text: describeReview(review).question,
       href: `/review?id=${encodeURIComponent(review.id)}`,
       action: "Review",
     })),
@@ -85,7 +86,7 @@ export function AlsoNeedsYou({
             >
               <StatusDot tone={row.tag.tone}>{row.tag.label}</StatusDot>
               <span className="min-w-0 break-words">
-                <span className="text-mut">{`${row.kind}: `}</span>
+                {row.kind === "" ? null : <span className="text-mut">{`${row.kind}: `}</span>}
                 {row.text}
               </span>
               <a href={row.href} data-testid={row.testId} className={buttonClass("secondary", "sm")}>
