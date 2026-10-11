@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { resetSessionToken } from "@/lib/apiClient";
 import { authClient, authErrorMessage } from "@/lib/auth";
-import { readBoot } from "@/lib/bootCache";
+import { holdUntilTenantConfirmed, readBoot } from "@/lib/bootCache";
 
 import { JourneyNav, PhoneBar } from "./JourneyNav";
 
@@ -120,6 +120,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         return;
       }
       resetSessionToken();
+      // Hold every query until the gate confirms the new tenant: an unprovisioned one answers 403.
+      holdUntilTenantConfirmed();
       await queryClient.cancelQueries();
       queryClient.clear();
       setOrganizationMenuOpen(false);

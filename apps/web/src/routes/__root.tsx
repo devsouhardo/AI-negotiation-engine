@@ -182,13 +182,19 @@ function OrganizationGate({
       ? organization.data?.name
       : undefined;
   const resolvedOrgId = organization.isPending ? undefined : (organization.data?.id ?? null);
+  const tenantKnown = !shouldProbe || tenantQuery.data !== undefined || tenantQuery.isError;
+  const provisioned = !shouldProbe || tenantQuery.data === "provisioned";
   useEffect(() => {
     if (resolvedOrgId === undefined) return;
-    // Membership is known: release a booted tab's held queries, dropping them when the user
-    // lost the organization or another one is active now.
+    // Release a held tab (boot or organization switch) once the tenant is known. Held work is
+    // dropped when the user has no organization, the tenant is not provisioned (it would only
+    // answer 403) or another organization than the boot one is active.
+    if (resolvedOrgId !== null && !tenantKnown) return;
     const bootOrg = readBoot()?.orgId;
-    void releaseTenantHold(queryClient, resolvedOrgId === null || (bootOrg !== undefined && bootOrg !== resolvedOrgId));
-  }, [resolvedOrgId]);
+    const stale =
+      resolvedOrgId === null || !provisioned || (bootOrg !== undefined && bootOrg !== resolvedOrgId);
+    void releaseTenantHold(queryClient, stale);
+  }, [resolvedOrgId, tenantKnown, provisioned]);
 
   useEffect(() => {
     if (orgId !== null && confirmedName !== undefined) {

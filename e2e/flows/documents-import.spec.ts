@@ -147,7 +147,7 @@ test.describe("documents-import", () => {
     await expect(row).toContainText("Held for safety");
     await row.getByRole("link", { name: "Review sender" }).click();
     await buyer.waitForURL(/\/review\?id=/);
-    await expect(buyer.getByRole("heading", { name: "Check" })).toBeVisible();
+    await expect(buyer.getByRole("heading", { name: "Check", level: 1 })).toBeVisible();
 
     // Check opens its review item, and the item's detail links back to this document.
     if (item === undefined) throw new Error("The spoof email has no sender_mismatch review item");

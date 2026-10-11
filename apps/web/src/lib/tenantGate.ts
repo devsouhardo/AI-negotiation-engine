@@ -66,6 +66,8 @@ export function useTenantStatus(organizationId: string | null) {
     enabled: organizationId !== null,
     retry: false,
     staleTime: Infinity,
+    // Runs while a booted or switching tab holds every other query: its answer ends the hold.
+    networkMode: "always",
     queryFn: async (): Promise<TenantStatus> => {
       try {
         await apiClient.GET("/me");

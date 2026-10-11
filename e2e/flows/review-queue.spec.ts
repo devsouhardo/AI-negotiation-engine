@@ -159,7 +159,7 @@ test.describe("review-queue", () => {
     await admin.goto("/review");
     await expect(admin.getByTestId(/^review-row-/).filter({ hasText: asked }).first()).toBeVisible();
     await buyer.goto("/review");
-    await expect(buyer.getByRole("heading", { name: "Check" })).toBeVisible();
+    await expect(buyer.getByRole("heading", { name: "Check", level: 1 })).toBeVisible();
     await expect(buyer.getByTestId(/^review-row-/).filter({ hasText: asked })).toHaveCount(0);
   });
 

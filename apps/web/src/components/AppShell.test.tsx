@@ -74,6 +74,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     await importOriginal<typeof import("@tanstack/react-router")>();
   return { ...actual, useNavigate: () => mocked.navigate };
 });
+// The gate (not rendered here) releases the switch's hold; these tests only check it is taken.
+const hold = vi.hoisted(() => ({ holdUntilTenantConfirmed: vi.fn() }));
+vi.mock("@/lib/bootCache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/bootCache")>()),
+  holdUntilTenantConfirmed: hold.holdUntilTenantConfirmed,
+}));
 vi.mock("@/lib/apiClient", () => ({
   resetSessionToken: mocked.resetSessionToken,
   // The journey sidebar's live sentences; empty answers leave them as placeholders.
@@ -407,9 +413,13 @@ describe("organization switch", () => {
     await waitFor(() => {
       expect(screen.queryByText("Apex Packaging")).toBeNull();
     });
-    expect(fetchSuppliers).toHaveBeenCalledTimes(2);
+    // The cleared cache empties the page first; the new org's refetch follows a tick later.
+    await waitFor(() => {
+      expect(fetchSuppliers).toHaveBeenCalledTimes(2);
+    });
     expect(mocked.navigate).toHaveBeenCalledWith({ to: "/" });
     expect(mocked.resetSessionToken).toHaveBeenCalledTimes(1);
+    expect(hold.holdUntilTenantConfirmed).toHaveBeenCalled();
 
     const resetOrder = mocked.resetSessionToken.mock.invocationCallOrder[0];
     const secondFetchOrder = fetchSuppliers.mock.invocationCallOrder[1];

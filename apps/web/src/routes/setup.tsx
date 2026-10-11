@@ -165,6 +165,9 @@ export function Setup(): ReactElement {
         <div className="border border-line p-4">
           <h2 className="font-semibold text-sm mb-4">Workspace</h2>
           <SettingsForm
+            // Re-seed the form when the server's values change, e.g. fresh data replacing a
+            // cached copy restored on reload.
+            key={JSON.stringify(settings.data)}
             settings={settings.data}
             readOnly={readOnly}
             onSave={(patch) => mutation.mutateAsync(patch)}
