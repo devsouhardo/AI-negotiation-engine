@@ -322,6 +322,14 @@ describe("upload type allowlist (#607)", () => {
     );
   });
 
+  it("a kind the file does not fit is a non retryable kind_mismatch", () => {
+    const state = uploadReducer(
+      { status: "finalizing", file, storageKey: "k", finalizeAttempt: 1 },
+      { type: "api_error", error: apiError(422, "kind_mime_mismatch", "A quote cannot be uploaded as text/csv") },
+    );
+    expect(state).toMatchObject({ status: "error", kind: "kind_mismatch", retryable: false, file });
+  });
+
   it("a blank 415 from the api still reads clearly", () => {
     const state = uploadReducer(selected(), {
       type: "api_error",
