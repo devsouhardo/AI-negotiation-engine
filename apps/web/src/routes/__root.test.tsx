@@ -38,10 +38,15 @@ vi.mock("better-auth/react", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: vi.fn(() => ({})),
   Outlet: () => null,
-  useLocation: () => ({
-    pathname: routerMocks.pathname.current,
-    href: routerMocks.href.current,
-  }),
+  useLocation: (options?: {
+    select?: (location: { pathname: string; href: string }) => unknown;
+  }) => {
+    const location = {
+      pathname: routerMocks.pathname.current,
+      href: routerMocks.href.current,
+    };
+    return options?.select ? options.select(location) : location;
+  },
   useNavigate: () => routerMocks.navigate,
   useRouterState: ({
     select,
@@ -313,7 +318,7 @@ describe("RootNotFound", () => {
     expect(
       await screen.findByRole("heading", { name: "Page not found" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(screen.getAllByRole("navigation", { name: "Primary navigation" })).toHaveLength(1);
     expect(container.querySelectorAll("header")).toHaveLength(1);
   });
 
