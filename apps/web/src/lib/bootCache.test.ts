@@ -1,7 +1,14 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearBoot, persistQueries, readBoot, writeBoot } from "./bootCache";
+import {
+  clearBoot,
+  holdUntilTenantConfirmed,
+  persistQueries,
+  readBoot,
+  releaseTenantHold,
+  writeBoot,
+} from "./bootCache";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -59,5 +66,41 @@ describe("persistQueries", () => {
     client.setQueryData(["documents"], { total: 1 });
     vi.advanceTimersByTime(1000);
     expect(sessionStorage.getItem("apron:queries")).toBeNull();
+  });
+});
+
+describe("tenant hold", () => {
+  it("holds queries until membership is known, then lets them run", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["documents"], { total: 3 });
+    writeBoot({ orgId: "o1", orgName: "Harbor" });
+
+    holdUntilTenantConfirmed();
+    expect(onlineManager.isOnline()).toBe(false);
+    await releaseTenantHold(client, false);
+
+    expect(onlineManager.isOnline()).toBe(true);
+    expect(client.getQueryData(["documents"])).toEqual({ total: 3 });
+    expect(readBoot()).not.toBeNull();
+  });
+
+  it("drops the held work and the cache when the user lost the tenant", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["documents"], { total: 3 });
+    writeBoot({ orgId: "o1", orgName: "Harbor" });
+
+    holdUntilTenantConfirmed();
+    await releaseTenantHold(client, true);
+
+    expect(onlineManager.isOnline()).toBe(true);
+    expect(client.getQueryData(["documents"])).toBeUndefined();
+    expect(readBoot()).toBeNull();
+  });
+
+  it("does nothing when no hold was taken", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["documents"], { total: 3 });
+    await releaseTenantHold(client, true);
+    expect(client.getQueryData(["documents"])).toEqual({ total: 3 });
   });
 });

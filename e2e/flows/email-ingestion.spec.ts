@@ -60,7 +60,7 @@ test.describe("email-ingestion", () => {
     await expect(row).toHaveAttribute("data-document-id", document_id);
     await expect(row).toContainText("Email");
     await expect(row).toContainText("Meridian Supplies");
-    await expect(row).not.toContainText(/quarantined/i);
+    await expect(row).not.toContainText("Held for safety");
   });
 
   test("duplicate message id is accepted as a no-op", async ({ buyer, buyerApi }) => {
@@ -121,8 +121,10 @@ test.describe("email-ingestion", () => {
     await buyer.goto("/documents?status=quarantined");
     const row = buyer.getByTestId("document-row").filter({ hasText: id });
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText(/quarantined/i);
-    await expect(row).toContainText("Unassigned");
+    await expect(row).toContainText("Held for safety");
+    // Unmatched: the row names no supplier and the detail pane says so.
+    await row.getByRole("button").first().click();
+    await expect(buyer.getByText("Not matched yet")).toBeVisible();
     await buyer.goto("/review?subject_type=document");
     // The row reads as the email's subject (#605), so it is found by its link to this document.
     const reviewRow = buyer.getByRole("row").filter({ has: buyer.locator(`a[href="/documents?highlight=${document_id}"]`) });
@@ -180,8 +182,8 @@ test.describe("email-ingestion", () => {
     await expect(buyer.getByText(/Admin only/)).toBeVisible();
     await expect(buyer.getByRole("button", { name: /connect a google mailbox/i })).toHaveCount(0);
 
+    // The documents inbox shows the same forwarding address in its header.
     await buyer.goto("/documents");
-    await buyer.getByRole("link", { name: "Email ingestion setup" }).click();
-    await expect(buyer).toHaveURL(/\/setup\/email$/);
+    await expect(buyer.getByTestId("documents-ingest-address")).toContainText(env.ingestAddress);
   });
 });

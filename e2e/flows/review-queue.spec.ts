@@ -78,11 +78,12 @@ test.describe("review-queue", () => {
 
     // Units per pack is in the item's base unit: 1 case = 10 boxes = 1,000 each.
     const review = new ReviewPage(buyer);
-    await review.goto();
-    const row = review.row(/Nitrile gloves, medium.*pack_unconfirmed/);
+    await buyer.goto(`/review?id=${packItem.id}`);
+    const row = buyer.getByTestId(`review-row-${packItem.id}`);
+    const detail = review.detail();
     await expect(row).toBeVisible();
-    await row.getByLabel("Units per pack").fill("1000");
-    await resolveFrom(buyer, packItem.id, () => row.getByRole("button", { name: "Confirm pack" }).click());
+    await detail.getByLabel("Units per pack").fill("1000");
+    await resolveFrom(buyer, packItem.id, () => detail.getByRole("button", { name: /^Confirm pack/ }).click());
     await expect(row).toBeHidden();
 
     const resolved = await buyerApi.json<ReviewItem>("GET", `/review/${packItem.id}`);
@@ -111,12 +112,13 @@ test.describe("review-queue", () => {
     if (mismatch === undefined) throw new Error("Seed sender-mismatch review item was not found");
 
     const review = new ReviewPage(buyer);
-    await review.goto();
-    const row = review.row(/Invoice from Apex Packaging/);
+    await buyer.goto(`/review?id=${mismatch.id}`);
+    const row = buyer.getByTestId(`review-row-${mismatch.id}`);
+    const detail = review.detail();
     await expect(row).toBeVisible();
-    await expect(row.getByRole("button", { name: "Dismiss" })).toBeDisabled();
-    await row.getByLabel("Dismiss reason").fill("Duplicate of a billed invoice");
-    await resolveFrom(buyer, mismatch.id, () => row.getByRole("button", { name: "Dismiss" }).click());
+    await expect(detail.getByRole("button", { name: /^Dismiss/ })).toBeDisabled();
+    await detail.getByLabel("Dismiss reason").fill("Duplicate of a billed invoice");
+    await resolveFrom(buyer, mismatch.id, () => detail.getByRole("button", { name: /^Dismiss/ }).click());
     await expect(row).toBeHidden();
 
     const dismissed = await buyerApi.json<ReviewItem>("GET", `/review/${mismatch.id}`);
@@ -152,11 +154,13 @@ test.describe("review-queue", () => {
     const buyerItems = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open");
     expect(buyerItems.some((candidate) => missed.test(candidate.reason))).toBe(false);
 
+    // Check asks it as a question ("Notice deadline passed"); only an admin sees it.
+    const asked = /Notice deadline passed/;
     await admin.goto("/review");
-    await expect(admin.getByText(missed)).toBeVisible();
+    await expect(admin.getByTestId(/^review-row-/).filter({ hasText: asked }).first()).toBeVisible();
     await buyer.goto("/review");
-    await expect(buyer.getByRole("heading", { name: "Review queue" })).toBeVisible();
-    await expect(buyer.getByText(missed)).toHaveCount(0);
+    await expect(buyer.getByRole("heading", { name: "Check" })).toBeVisible();
+    await expect(buyer.getByTestId(/^review-row-/).filter({ hasText: asked })).toHaveCount(0);
   });
 
   test("the admin acknowledges a renewal alert", async ({ admin, adminApi }) => {
@@ -169,13 +173,14 @@ test.describe("review-queue", () => {
     expect(renewal.subject_summary).toMatch(/CON-11 · /);
 
     const review = new ReviewPage(admin);
-    await review.goto();
-    const row = review.row(/notice deadline .* missed/i);
+    await admin.goto(`/review?id=${renewal.id}`);
+    const row = admin.getByTestId(`review-row-${renewal.id}`);
+    const detail = review.detail();
     await expect(row).toBeVisible();
     await expect(row).toContainText("CON-11");
-    await expect(row.getByRole("button", { name: "Notice sent" })).toBeVisible();
-    await expect(row.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
-    await resolveFrom(admin, renewal.id, () => row.getByRole("button", { name: "Acknowledge" }).click());
+    await expect(detail.getByRole("button", { name: /^Notice sent/ })).toBeVisible();
+    await expect(detail.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
+    await resolveFrom(admin, renewal.id, () => detail.getByRole("button", { name: /^Acknowledge/ }).click());
     await expect(row).toBeHidden();
 
     const resolved = await adminApi.json<ReviewItem>("GET", `/review/${renewal.id}`);

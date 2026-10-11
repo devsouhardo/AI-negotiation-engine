@@ -134,26 +134,25 @@ test.describe("documents-import", () => {
     await documents.goto();
     await expect(buyer.getByRole("heading", { name: "Documents" })).toBeVisible();
     await expect(buyer.getByTestId("documents-table")).toBeVisible();
+    await buyer.locator("summary", { hasText: /^Filter/ }).click();
     await buyer.getByLabel("Status filter").selectOption("quarantined");
     await expect(buyer).toHaveURL(/status=quarantined/);
 
     const row = documents.rowById(spoof.id);
     await expect(row).toContainText("apex_pack_billing_invoice.eml");
-    await expect(row).toContainText(/quarantined/i);
-    await row.getByRole("link", { name: "Review queue" }).click();
-    await buyer.waitForURL(/\/review\?subject_type=document/);
-    await expect(buyer.getByRole("heading", { name: "Review queue" })).toBeVisible();
+    await expect(row).toContainText("Held for safety");
+    await row.getByRole("link", { name: "Review sender" }).click();
+    await buyer.waitForURL(/\/review\?id=/);
+    await expect(buyer.getByRole("heading", { name: "Check" })).toBeVisible();
 
-    // Its review item is on the queue, pointing back at this document.
+    // Check opens its review item, and the item's detail links back to this document.
     if (item === undefined) throw new Error("The spoof email has no sender_mismatch review item");
-    // Rows carry no per-item handle (uuid7 id prefixes collide within a minute), so match the reason and
-    // check that one of those rows' source links is this document.
-    const reasonRows = buyer.getByRole("row").filter({ hasText: item.reason ?? "" });
-    await expect(reasonRows.first()).toBeVisible();
-    const sources = await reasonRows
-      .getByRole("link", { name: "document" })
-      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-    expect(sources).toContain(`/documents?highlight=${spoof.id}`);
+    const detail = buyer.getByTestId("review-detail");
+    await expect(detail).toBeVisible();
+    await expect(detail.getByRole("link", { name: /^Open the document/ })).toHaveAttribute(
+      "href",
+      new RegExp(spoof.id),
+    );
   });
 
   test("rejected rows download as a CSV of the original columns plus a reason", async ({ buyer, buyerApi }) => {

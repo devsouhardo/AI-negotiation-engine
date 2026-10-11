@@ -1,4 +1,10 @@
-import { dehydrate, hydrate, type DehydratedState, type QueryClient } from "@tanstack/react-query";
+import {
+  dehydrate,
+  hydrate,
+  onlineManager,
+  type DehydratedState,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 /**
  * What this tab last rendered, so a reload paints the app shell and the last data at
@@ -90,4 +96,31 @@ export function persistQueries(client: QueryClient): () => void {
     unsubscribe();
     if (timer !== null) clearTimeout(timer);
   };
+}
+
+let holding = false;
+
+/**
+ * Holds every query and mutation while a booted tab waits to learn whether its user still
+ * belongs to the boot tenant: cached data renders, but no tenant request leaves before
+ * membership is confirmed (a removed member must not fire a burst of 403s).
+ */
+export function holdUntilTenantConfirmed(): void {
+  holding = true;
+  onlineManager.setOnline(false);
+}
+
+/**
+ * Ends the hold. `stale` means the held work belongs to no one now (signed out, no longer a
+ * member, or another organization is active): cancel it and forget the cache first.
+ */
+export async function releaseTenantHold(client: QueryClient, stale: boolean): Promise<void> {
+  if (!holding) return;
+  holding = false;
+  if (stale) {
+    clearBoot();
+    await client.cancelQueries();
+    client.clear();
+  }
+  onlineManager.setOnline(navigator.onLine);
 }

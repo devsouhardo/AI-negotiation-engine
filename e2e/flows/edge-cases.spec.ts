@@ -45,8 +45,8 @@ test.describe("edge cases", () => {
       for (const [route, text] of [
         ["/opportunities", /no opportunities match these filters/i],
         ["/negotiations", /no negotiations yet/i],
-        ["/documents", /no documents match these filters/i],
-        ["/review", /no review items match these filters/i],
+        ["/documents", /no documents yet/i],
+        ["/review", /nothing to check/i],
         ["/savings", /no savings events yet/i],
       ] as const) {
         await otherAdmin.goto(route);
@@ -228,11 +228,12 @@ test.describe("edge cases", () => {
       const quarantined = await buyerApi.json<{ items: Array<{ id: string }> }>("GET", "/documents?status=quarantined");
       expect(quarantined.items.length).toBeGreaterThan(0);
       await buyer.goto("/documents");
+      await buyer.locator("summary", { hasText: /^Filter/ }).click();
       await buyer.getByLabel("Status filter").selectOption("quarantined");
       await expect(buyer).toHaveURL(/status=quarantined/);
       const rows = buyer.getByTestId("document-row");
       await expect(rows).toHaveCount(quarantined.items.length);
-      await rows.first().getByRole("link", { name: "Review queue" }).click();
+      await rows.first().getByRole("link", { name: "Review sender" }).click();
       await buyer.waitForURL(/\/review/);
       await buyer.goBack();
       await expect(buyer).toHaveURL(/\/documents\?status=quarantined/);
@@ -332,15 +333,23 @@ test.describe("edge cases", () => {
     test("scanned PDF, encrypted PDF and a 201-page PDF each land in review with the right reason", async ({ buyer, buyerApi }) => {
       const documents = new DocumentsPage(buyer);
       const uploaded: Array<{ id: string; file: string; reason: string }> = [];
-      for (const [file, reason] of [["edge-scanned.pdf", "no_text_layer"], ["edge-encrypted.pdf", "encrypted"], ["edge-201-pages.pdf", "too_many_pages"]] as const) {
+      // Check states each reason as a plain question (lib/reviewKinds.ts), never the code.
+      for (const [file, reason] of [
+        ["edge-scanned.pdf", "This file is a scan with no text APRON can read"],
+        ["edge-encrypted.pdf", "This file is password protected"],
+        ["edge-201-pages.pdf", "This file has too many pages to read"],
+      ] as const) {
         await documents.goto();
         uploaded.push({ id: await documents.upload(path.join(FIXTURES, file)), file, reason });
       }
       await buyerApi.runJobs();
-      await buyer.goto("/review");
+      const open = await buyerApi.json<Array<{ id: string; subject_id: string }>>("GET", "/review?status=open");
       for (const { id, file, reason } of uploaded) {
         expect((await buyerApi.json<{ status: string }>("GET", `/documents/${id}`)).status).toBe("review");
-        await expect(buyer.getByRole("row", { name: new RegExp(file) })).toContainText(reason);
+        const item = open.find((i) => i.subject_id === id);
+        if (item === undefined) throw new Error(`${file} has no open review item`);
+        await buyer.goto(`/review?id=${item.id}`);
+        await expect(buyer.getByTestId("review-detail")).toContainText(reason);
       }
     });
 
@@ -412,12 +421,13 @@ test.describe("edge cases", () => {
         if (request.method() === "POST" && isApi(new URL(request.url()), /^\/review\/[^/]+\/resolve$/)) resolves.push(request.url());
       });
 
-      await buyer.goto("/review");
-      const row = buyer.getByRole("row", { name: /Invoice from Apex Packaging/ });
+      await buyer.goto(`/review?id=${item.id}`);
+      const row = buyer.getByTestId(`review-row-${item.id}`);
+      const detail = buyer.getByTestId("review-detail");
       await expect(row).toBeVisible();
       await buyer.context().setOffline(true);
-      await row.getByLabel("Dismiss reason").fill("Offline dismissal");
-      await row.getByRole("button", { name: "Dismiss" }).click();
+      await detail.getByLabel("Dismiss reason").fill("Offline dismissal");
+      await detail.getByRole("button", { name: /^Dismiss/ }).click();
       // The query client pauses a mutation while the browser is offline: the row leaves optimistically and
       // nothing is sent until the network is back.
       await expect(row).toBeHidden();

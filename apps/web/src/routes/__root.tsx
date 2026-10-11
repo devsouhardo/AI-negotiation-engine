@@ -15,7 +15,7 @@ import { SignOutButton } from "@/components/SignOutButton";
 import { Skeleton } from "@/components/ui/states";
 import { authClient, guardState } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
-import { readBoot, writeBoot } from "@/lib/bootCache";
+import { readBoot, releaseTenantHold, writeBoot } from "@/lib/bootCache";
 import { acceptAndActivate } from "@/lib/invitation";
 import { queryClient } from "@/lib/query";
 import {
@@ -100,6 +100,11 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const next = safeNext(location.href);
 
   useEffect(() => {
+    // Signed out: whatever a booted tab held belongs to no one.
+    if (!session.isPending && session.data === null) void releaseTenantHold(queryClient, true);
+  }, [session.data, session.isPending]);
+
+  useEffect(() => {
     if (!session.isPending && session.data === null && !isPublic) {
       void navigate({
         to: "/sign-in",
@@ -173,6 +178,15 @@ function OrganizationGate({
     guard === "ready" && tenantQuery.data === "provisioned"
       ? organization.data?.name
       : undefined;
+  const resolvedOrgId = organization.isPending ? undefined : (organization.data?.id ?? null);
+  useEffect(() => {
+    if (resolvedOrgId === undefined) return;
+    // Membership is known: release a booted tab's held queries, dropping them when the user
+    // lost the organization or another one is active now.
+    const bootOrg = readBoot()?.orgId;
+    void releaseTenantHold(queryClient, resolvedOrgId === null || (bootOrg !== undefined && bootOrg !== resolvedOrgId));
+  }, [resolvedOrgId]);
+
   useEffect(() => {
     if (orgId !== null && confirmedName !== undefined) {
       writeBoot({ orgId, orgName: confirmedName });

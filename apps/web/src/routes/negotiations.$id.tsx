@@ -122,7 +122,8 @@ export function NegotiationWorkspacePage(): ReactElement {
   }, []);
 
   const negotiationResult = useQuery(negotiationQuery(id));
-  const auditQuery = useQuery(negotiationAuditQuery(id));
+  // Only once the negotiation exists: a missing or malformed id would 422 the audit read.
+  const auditQuery = useQuery({ ...negotiationAuditQuery(id), enabled: negotiationResult.data !== undefined });
 
   const replyReviewQuery = useQuery({
     queryKey: ["review", "open", "negotiation_message"],
