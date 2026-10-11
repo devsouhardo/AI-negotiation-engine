@@ -16,6 +16,9 @@ from app.models.document import Document
 from app.schemas.quote_extraction import InvoiceExtraction, PageText, QuoteExtraction
 
 MAX_OUTPUT_TOKENS = 16384
+# Uncapped, the pro tier spent ~15.7k of the 16,384 output tokens thinking and
+# truncated the answer (#760); 2048 leaves the JSON room to finish.
+THINKING_BUDGET = 2048
 
 
 def page_blocks(document: Document, pages: list[PageText]) -> list[Block]:
@@ -46,6 +49,7 @@ async def _extract[T: BaseModel](
         user_blocks=page_blocks(document, pages),
         subject=("document", document.id),
         max_output_tokens=MAX_OUTPUT_TOKENS,
+        thinking_budget=THINKING_BUDGET,
         case=case,
     )
     return result.value
@@ -67,4 +71,10 @@ async def extract_invoice(
     return await _extract(provider, document, pages, schema=InvoiceExtraction, case=case)
 
 
-__all__ = ["MAX_OUTPUT_TOKENS", "extract_invoice", "extract_quote", "page_blocks"]
+__all__ = [
+    "MAX_OUTPUT_TOKENS",
+    "THINKING_BUDGET",
+    "extract_invoice",
+    "extract_quote",
+    "page_blocks",
+]

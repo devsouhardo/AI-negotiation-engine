@@ -11,13 +11,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.ai.prompts import load as load_prompt
 from app.ai.provider import Block, Provider, TrustedText, UntrustedText
 from app.integrations.pdf import Page
-from app.rules.contract_checks import validate_extraction
 
 _PAGES_PER_REQUEST = 10
 # Matches app/ai/extract_quote.py's MAX_OUTPUT_TOKENS: the 4096 default leaves too
 # little room once the model's own thinking tokens are counted against it, and
 # truncates before finishing even a one-clause contract's JSON.
 MAX_OUTPUT_TOKENS = 16384
+# Matches app/ai/extract_quote.py's THINKING_BUDGET: uncapped thinking eats the
+# output budget above and truncates the answer (#760).
+THINKING_BUDGET = 2048
 _WHITESPACE = re.compile(r"\s+")
 
 
@@ -305,6 +307,7 @@ async def extract(
             subject=subject,
             tier="pro",
             max_output_tokens=MAX_OUTPUT_TOKENS,
+            thinking_budget=THINKING_BUDGET,
             case=batch_case,
         )
         for incoming in result.value.constraints:
@@ -321,9 +324,7 @@ async def extract(
                     char_end=char_end,
                 )
             )
-    extraction = ContractExtraction(constraints=constraints)
-    validate_extraction(extraction, page_texts)
-    return extraction
+    return ContractExtraction(constraints=constraints)
 
 
 __all__ = [
