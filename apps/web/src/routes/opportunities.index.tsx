@@ -7,11 +7,18 @@ import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { OpportunityDetail } from "@/components/opportunities/OpportunityDetail";
 import { OpportunityTable } from "@/components/opportunities/OpportunityTable";
+import { buttonClass } from "@/components/ui/button";
+import {
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  SkeletonRows,
+} from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
+import { negotiationsQuery } from "@/lib/journeyQueries";
 
 type Opportunity = components["schemas"]["OpportunityOut"];
 type OpportunityDetailOut = components["schemas"]["OpportunityDetailOut"];
-type Negotiation = components["schemas"]["NegotiationOut"];
 type Confidence = components["schemas"]["OpportunityConfidence"];
 type Kind = components["schemas"]["OpportunityKind"];
 type Status = components["schemas"]["OpportunityStatus"];
@@ -34,6 +41,20 @@ function errorTitle(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "")
     return error.message;
   return "The opportunities could not be loaded";
+}
+
+const SELECT = "rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg";
+
+function DetailSkeleton(): ReactElement {
+  return (
+    <div role="status" aria-label="Loading opportunity" className="grid gap-2">
+      <Skeleton className="h-3.5 w-3/4" />
+      <Skeleton className="h-2 w-1/2" />
+      <Skeleton className="mt-3 h-2.5 w-2/3" />
+      <Skeleton className="mt-4 h-10 w-full" />
+      <Skeleton className="h-16 w-full" />
+    </div>
+  );
 }
 
 export function OpportunitiesPage(): ReactElement {
@@ -77,18 +98,13 @@ export function OpportunitiesPage(): ReactElement {
       return data;
     },
   });
-  const negotiationsQuery = useQuery({
-    queryKey: ["negotiations"],
+  const negotiations = useQuery({
+    ...negotiationsQuery,
     enabled: detailQuery.data !== undefined,
-    queryFn: async (): Promise<Negotiation[]> => {
-      const { data } = await apiClient.GET("/negotiations");
-      return data?.items ?? [];
-    },
   });
   const negotiationId =
-    negotiationsQuery.data?.find(
-      (negotiation) => negotiation.opportunity_id === id,
-    )?.id ?? null;
+    negotiations.data?.find((negotiation) => negotiation.opportunity_id === id)
+      ?.id ?? null;
   const dismissMutation = useMutation({
     mutationFn: async (reason: string): Promise<Opportunity> => {
       if (id === undefined) throw new Error("Choose an opportunity");
@@ -133,24 +149,24 @@ export function OpportunitiesPage(): ReactElement {
   }
 
   const opportunities = listQuery.data ?? [];
+  const filtered = confidence !== "" || kind !== "" || status !== "open";
   return (
-    <section aria-labelledby="opportunities-heading" className="max-w-[1600px]">
+    <section aria-labelledby="opportunities-heading" className="max-w-[1400px]">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 id="opportunities-heading" className="text-lg font-semibold">
             Opportunities
           </h1>
-          <p className="mt-1 text-xs text-mut">
-            Only Verified and Probable rows show a number. Unverified rows never
-            display savings.
+          <p className="mt-0.5 text-xs text-mut">
+            Savings APRON found. A number shows only when the evidence holds.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3 text-xs">
-          <label className="grid gap-1 text-[11px] text-mut">
+        <div className="flex flex-wrap gap-3">
+          <label className="grid gap-1 text-[11px] text-dim">
             Confidence
             <select
               aria-label="Confidence filter"
-              className="border border-line bg-bg px-2 py-1 text-fg"
+              className={SELECT}
               value={confidence}
               onChange={(event) => {
                 setConfidence(event.target.value as Confidence | "");
@@ -162,11 +178,11 @@ export function OpportunitiesPage(): ReactElement {
               <option value="unverified">Unverified</option>
             </select>
           </label>
-          <label className="grid gap-1 text-[11px] text-mut">
+          <label className="grid gap-1 text-[11px] text-dim">
             Kind
             <select
               aria-label="Kind filter"
-              className="border border-line bg-bg px-2 py-1 text-fg"
+              className={SELECT}
               value={kind}
               onChange={(event) => {
                 setKind(event.target.value as Kind | "");
@@ -175,16 +191,16 @@ export function OpportunitiesPage(): ReactElement {
               <option value="">All kinds</option>
               <option value="cheaper_quote">Cheaper quote</option>
               <option value="contract_breach">Contract breach</option>
-              <option value="anomaly">Anomaly</option>
+              <option value="anomaly">Price anomaly</option>
               <option value="consolidation">Consolidation</option>
-              <option value="terms">Terms</option>
+              <option value="terms">Better terms</option>
             </select>
           </label>
-          <label className="grid gap-1 text-[11px] text-mut">
+          <label className="grid gap-1 text-[11px] text-dim">
             Status
             <select
               aria-label="Status filter"
-              className="border border-line bg-bg px-2 py-1 text-fg"
+              className={SELECT}
               value={status}
               onChange={(event) => {
                 setStatus(event.target.value as Status | "");
@@ -200,23 +216,56 @@ export function OpportunitiesPage(): ReactElement {
           </label>
         </div>
       </div>
-      {listQuery.isPending ? (
-        <p className="mt-6 text-xs text-mut">Loading opportunities</p>
-      ) : null}
       {listQuery.isError ? (
-        <p role="alert" className="mt-6 text-xs text-bad">
-          {errorTitle(listQuery.error)}
-        </p>
+        // The retry sits beside the alert, not in it: the alert reads as the API's title alone.
+        <div className="flex flex-wrap items-end gap-2">
+          <ErrorState
+            message={errorTitle(listQuery.error)}
+            stale={listQuery.data !== undefined}
+          />
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm")}
+            onClick={() => void listQuery.refetch()}
+          >
+            Try again
+          </button>
+        </div>
       ) : null}
-      {!listQuery.isPending &&
-      !listQuery.isError &&
-      opportunities.length === 0 ? (
-        <p className="mt-6 text-xs text-mut">
-          No opportunities match these filters.
-        </p>
+      {listQuery.isPending ? (
+        <SkeletonRows rows={5} columns={3} label="Loading opportunities" />
+      ) : null}
+      {listQuery.isSuccess && opportunities.length === 0 ? (
+        <EmptyState
+          title="No opportunities match these filters."
+          reason={
+            filtered
+              ? "Other filters may show some."
+              : "APRON opens one when a verified quote lands below what you pay now."
+          }
+          actions={
+            filtered ? (
+              <button
+                type="button"
+                className={buttonClass("secondary")}
+                onClick={() => {
+                  setConfidence("");
+                  setKind("");
+                  setStatus("open");
+                }}
+              >
+                Clear filters
+              </button>
+            ) : (
+              <a className={buttonClass("secondary")} href="/compare">
+                Compare quotes
+              </a>
+            )
+          }
+        />
       ) : null}
       {opportunities.length > 0 || id !== undefined ? (
-        <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(26rem,0.8fr)]">
+        <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(24rem,0.8fr)]">
           {opportunities.length > 0 ? (
             <OpportunityTable
               opportunities={opportunities}
@@ -224,17 +273,23 @@ export function OpportunitiesPage(): ReactElement {
               onSelect={select}
             />
           ) : null}
-          <div>
+          <div className="lg:border-l lg:border-line lg:pl-6">
             {/* isLoading, not isPending: with no row selected the query is disabled, which v5 reports as pending. */}
-            {detailQuery.isLoading ? (
-              <p className="text-xs text-mut">Loading opportunity detail</p>
-            ) : null}
+            {detailQuery.isLoading ? <DetailSkeleton /> : null}
             {detailQuery.isError ? (
-              <p role="alert" className="text-xs text-bad">
-                {isNotFoundError(detailQuery.error)
-                  ? "Not found"
-                  : errorTitle(detailQuery.error)}
-              </p>
+              isNotFoundError(detailQuery.error) ? (
+                <>
+                  <ErrorState message="Not found" />
+                  <p className="mt-1 text-xs text-mut">
+                    This opportunity does not exist or is not in your workspace.
+                  </p>
+                </>
+              ) : (
+                <ErrorState
+                  message={errorTitle(detailQuery.error)}
+                  onRetry={() => void detailQuery.refetch()}
+                />
+              )
             ) : null}
             {detailQuery.data ? (
               <OpportunityDetail
@@ -250,19 +305,15 @@ export function OpportunitiesPage(): ReactElement {
                 }}
               />
             ) : id === undefined ? (
-              <p className="border border-line p-4 text-xs text-mut">
-                Select an opportunity to see its evidence chain.
+              <p className="py-2 text-xs text-idle">
+                Select an opportunity to see why APRON trusts the number.
               </p>
             ) : null}
             {dismissMutation.isError ? (
-              <p role="alert" className="mt-2 text-xs text-bad">
-                {errorTitle(dismissMutation.error)}
-              </p>
+              <ErrorState message={errorTitle(dismissMutation.error)} />
             ) : null}
             {startMutation.isError ? (
-              <p role="alert" className="mt-2 text-xs text-bad">
-                {errorTitle(startMutation.error)}
-              </p>
+              <ErrorState message={errorTitle(startMutation.error)} />
             ) : null}
           </div>
         </div>

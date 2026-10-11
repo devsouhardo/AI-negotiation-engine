@@ -1,15 +1,24 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { components } from "@/api/types";
 
 import { CompareTable } from "./CompareTable";
 import { InputsTable } from "./InputsTable";
-import { TrapNote, deltaWords } from "./TrapNote";
+import { TrapNote } from "./TrapNote";
+import {
+  checkHref,
+  deltaWords,
+  noBestWords,
+  normalizationSteps,
+  rowStatus,
+} from "./words";
 
 type Comparison = components["schemas"]["Comparison"];
 type CompareRow = components["schemas"]["CompareRow"];
+type ReviewItem = components["schemas"]["ReviewItemOut"];
 
+const ITEM = "55555555-5555-7555-8555-555555555555";
 const IDS = {
   apex: "11111111-1111-7111-8111-111111111111",
   meridian: "22222222-2222-7222-8222-222222222222",
@@ -17,18 +26,13 @@ const IDS = {
   delta: "44444444-4444-7444-8444-444444444444",
 };
 
-function supplier(id: string, name: string): CompareRow["supplier"] {
-  return { id, name };
-}
-
 function rawQuote(
   quotedPrice: string,
-  quotedUnit: string,
   overrides: Partial<CompareRow["raw"]> = {},
 ): CompareRow["raw"] {
   return {
     quoted_price: quotedPrice,
-    quoted_unit: quotedUnit,
+    quoted_unit: "each",
     currency: "USD",
     pack_name: null,
     pack_qty_claimed: null,
@@ -42,91 +46,80 @@ function rawQuote(
   };
 }
 
-function row(
-  values: Pick<
-    CompareRow,
-    "supplier" | "naive_number" | "naive_saving" | "status"
-  > &
-    Partial<Pick<CompareRow, "blocked_reasons" | "delta_pct" | "normalized">>,
-): CompareRow {
+function normalized(
+  landed: string,
+  overrides: Partial<NonNullable<CompareRow["normalized"]>> = {},
+): CompareRow["normalized"] {
   return {
-    supplier: values.supplier,
-    quote_reference: "SQ-2031-A",
-    raw: rawQuote(values.naive_number, "each"),
-    naive_number: values.naive_number,
-    naive_saving: values.naive_saving,
-    normalized:
-      values.normalized === undefined
-        ? {
-            unit_price_ex_tax: "0.480",
-            freight_per_unit: "0.000",
-            discount_per_unit: null,
-            landed_unit_price: "0.480",
-            currency: "USD",
-            fx_rate: "1",
-            fx_rate_date: "2026-09-15",
-          }
-        : values.normalized,
-    blocked_reasons: values.blocked_reasons ?? [],
-    confidence: values.status === "comparable" ? "verified" : null,
-    assumptions: [],
-    delta_pct: values.delta_pct ?? "-7.7",
-    status: values.status,
+    unit_price_ex_tax: landed,
+    freight_per_unit: "0.000",
+    discount_per_unit: null,
+    landed_unit_price: landed,
+    currency: "USD",
+    fx_rate: "1",
+    fx_rate_date: "2026-09-15",
+    ...overrides,
   };
 }
 
-const apex = row({
-  supplier: supplier(IDS.apex, "Apex Packaging Co"),
+function row(
+  id: string,
+  name: string,
+  reference: string,
+  values: Partial<CompareRow>,
+): CompareRow {
+  return {
+    supplier: { id, name },
+    quote_reference: reference,
+    raw: rawQuote("1.00"),
+    naive_number: "1.00",
+    naive_saving: "0",
+    normalized: null,
+    blocked_reasons: [],
+    confidence: "verified",
+    assumptions: [],
+    delta_pct: null,
+    status: "comparable",
+    ...values,
+  };
+}
+
+const apex = row(IDS.apex, "Apex Packaging Co", "SQ-2031-A", {
+  raw: rawQuote("48.00", { quoted_unit: "box", pack_qty_claimed: "100" }),
   naive_number: "48.00",
-  naive_saving: "0",
-  status: "comparable",
+  normalized: normalized("0.480000"),
   delta_pct: "-7.7",
-  normalized: {
-    unit_price_ex_tax: "0.480",
-    freight_per_unit: "0.000",
-    discount_per_unit: null,
-    landed_unit_price: "0.480",
-    currency: "USD",
-    fx_rate: "1",
-    fx_rate_date: "2026-09-15",
-  },
 });
 
-const meridian = row({
-  supplier: supplier(IDS.meridian, "Meridian Supplies"),
+const meridian = row(IDS.meridian, "Meridian Supplies", "SQ-2031-B", {
+  raw: rawQuote("0.55", {
+    tax_included: true,
+    tax_rate: "0.20",
+    incoterm: "EXW",
+  }),
   naive_number: "0.55",
   naive_saving: "47450",
-  status: "comparable",
+  normalized: normalized("0.488", {
+    unit_price_ex_tax: "0.458",
+    freight_per_unit: "0.030",
+  }),
   delta_pct: "-6.2",
-  normalized: {
-    unit_price_ex_tax: null,
-    freight_per_unit: null,
-    discount_per_unit: null,
-    landed_unit_price: "0.488",
-    currency: "USD",
-    fx_rate: "1",
-    fx_rate_date: "2026-09-15",
-  },
 });
 
-const crestline = row({
-  supplier: supplier(IDS.crestline, "Crestline Distribution"),
+const crestline = row(IDS.crestline, "Crestline Distribution", "SQ-2031-C", {
+  raw: rawQuote("470.00", { quoted_unit: "case", pack_name: "case" }),
   naive_number: "470.00",
-  naive_saving: "0",
   status: "blocked",
   blocked_reasons: ["pack_unresolved"],
-  normalized: null,
-  delta_pct: null,
+  confidence: "unverified",
 });
 
-const delta = row({
-  supplier: supplier(IDS.delta, "Delta Gloves GmbH"),
+const delta = row(IDS.delta, "Delta Gloves GmbH", "SQ-2031-D", {
+  raw: rawQuote("42.50", { min_quantity: "50000", currency: "EUR" }),
   naive_number: "42.50",
-  naive_saving: "0",
   status: "blocked",
   blocked_reasons: ["tier_incompatible"],
-  normalized: null,
-  delta_pct: null,
+  confidence: "unverified",
 });
 
 const comparison: Comparison = {
@@ -138,29 +131,18 @@ const comparison: Comparison = {
     source_reference: "INV-8812",
     supplier: apex.supplier,
     observed_at: "2026-07-14",
-    quantity: "120000",
+    quantity: "1000",
   },
   baseline_reason: null,
-  rows: [apex, meridian, crestline, delta],
-  best: meridian,
+  rows: [meridian, apex, crestline, delta],
+  best: { ...meridian },
   best_reason: null,
   inputs: [
     {
       label: "unit / pack",
       cells: {
         "Apex Packaging Co": { value: "box", resolved: true },
-        "Meridian Supplies": { value: "each", resolved: true },
         "Crestline Distribution": { value: "case", resolved: false },
-        "Delta Gloves GmbH": { value: "box", resolved: true },
-      },
-    },
-    {
-      label: "quantity tier",
-      cells: {
-        "Apex Packaging Co": { value: "1000+", resolved: true },
-        "Meridian Supplies": { value: "1000+", resolved: true },
-        "Crestline Distribution": { value: "1000+", resolved: true },
-        "Delta Gloves GmbH": { value: "50000+", resolved: false },
       },
     },
   ],
@@ -169,90 +151,216 @@ const comparison: Comparison = {
   savings_per_year: "3840",
 };
 
-describe("quote comparison", () => {
-  it("raw view shows naive number and naive saving in red", () => {
-    render(
-      <CompareTable
-        baseUnit="each"
-        comparison={comparison}
-        normalized={false}
-      />,
+function review(kind: ReviewItem["kind"], itemId: string): ReviewItem {
+  return {
+    id: `review-${kind}`,
+    kind,
+    status: "open",
+    reason: "Normalization requires review",
+    subject_type: "item_pack",
+    subject_id: "pack",
+    subject_summary: null,
+    subject_link: {
+      href: `/items/${itemId}`,
+      route: "/items/$id",
+      params: { id: itemId },
+      search: {},
+    },
+    audience: "buyer",
+    payload: null,
+    resolution: null,
+    resolved_at: null,
+    resolved_by: null,
+    dedupe_key: "k",
+    age_days: 0,
+    tenant_id: "t",
+    created_at: "2026-09-15T00:00:00Z",
+    updated_at: "2026-09-15T00:00:00Z",
+  };
+}
+
+function renderTable(normalizedView = true): void {
+  render(
+    <CompareTable
+      baseUnit="each"
+      comparison={comparison}
+      normalized={normalizedView}
+      checkHref={(kind) => `/review?kind=${kind}`}
+    />,
+  );
+}
+
+describe("row status", () => {
+  it("the API's best row is the best switch", () => {
+    expect(rowStatus(meridian, comparison)).toMatchObject({
+      key: "best",
+      tone: "ok",
+      label: "Best switch",
+    });
+  });
+
+  it("the current supplier is labelled, never a missed saving", () => {
+    expect(rowStatus(apex, comparison)).toMatchObject({
+      key: "current",
+      tone: "idle",
+      label: "Current supplier",
+      note: "Not a switch. Use it to ask Apex Packaging Co to hold 0.480.",
+    });
+  });
+
+  it("a pack the buyer can confirm is amber with its Check question", () => {
+    expect(rowStatus(crestline, comparison)).toEqual({
+      key: "fixable",
+      tone: "need",
+      label: "Can't compare yet",
+      note: 'Pack size of "case" is not confirmed.',
+      check: "pack_unresolved",
+    });
+  });
+
+  it("a tier mismatch is not comparable, worded with both order sizes", () => {
+    expect(rowStatus(delta, comparison)).toEqual({
+      key: "blocked",
+      tone: "idle",
+      label: "Not comparable",
+      note: "Price needs orders of 50,000+; yours are 1,000.",
+      check: null,
+    });
+  });
+
+  it("a pack question next to a tier mismatch is not offered as the fix", () => {
+    const both = {
+      ...crestline,
+      blocked_reasons: ["pack_unresolved", "tier_incompatible"],
+    };
+    expect(rowStatus(both, comparison)).toMatchObject({
+      key: "blocked",
+      check: null,
+    });
+  });
+
+  it("an unknown code reads as a sentence, never the code", () => {
+    const odd = { ...delta, blocked_reasons: ["brand_new_code"] };
+    expect(rowStatus(odd, comparison).note).toBe(
+      "One of this quote's inputs could not be verified.",
     );
+  });
+});
+
+describe("comparison words", () => {
+  it("words the best delta by its sign", () => {
+    expect(deltaWords("-6.2")).toBe("6.2% below baseline");
+    expect(deltaWords("1.7")).toBe("1.7% above baseline");
+  });
+
+  it("says why there is no best switch", () => {
+    expect(
+      noBestWords(
+        {
+          ...comparison,
+          best: null,
+          best_reason: "no_cheaper_comparable_quote",
+        },
+        "each",
+      ),
+    ).toBe(
+      "No switch saves money: every comparable quote from another supplier lands at or above your baseline of 0.520/each.",
+    );
+    expect(
+      noBestWords(
+        {
+          ...comparison,
+          baseline: null,
+          baseline_reason: "outside_window",
+          best: null,
+        },
+        "each",
+      ),
+    ).toMatch(/too old to use as a baseline/);
+  });
+
+  it("chains the normalization steps from API values only", () => {
+    expect(normalizationSteps(meridian, "USD", "each")).toEqual([
+      "0.550 / each incl 20% tax",
+      "0.458 / each ex tax",
+      "+0.030 freight (EXW)",
+    ]);
+    const plain = row(IDS.meridian, "Plain", "Q", {
+      normalized: normalized("0.500"),
+      raw: rawQuote("0.50"),
+    });
+    expect(normalizationSteps(plain, "USD", "each")).toEqual([
+      "0.500 / each ex tax",
+    ]);
+  });
+
+  it("links the open Check question for this item, else the queue", () => {
+    const reviews = [
+      review("item_match", ITEM),
+      review("pack_unresolved", ITEM),
+    ];
+    expect(checkHref(reviews, "pack_unresolved", ITEM)).toBe(
+      "/review?id=review-pack_unresolved",
+    );
+    expect(checkHref(reviews, "pack_unresolved", "another-item")).toBe(
+      "/review",
+    );
+  });
+});
+
+describe("quote comparison table", () => {
+  it("normalized view: one row per quote with the API's landed price and delta", () => {
+    renderTable();
+
+    const best = screen.getByTestId("best-row");
+    expect(best).toHaveTextContent("Meridian Supplies");
+    expect(within(best).getByTestId("best-landed-price")).toHaveTextContent(
+      /^0\.488$/,
+    );
+    expect(
+      within(best).getByTestId("delta-Meridian Supplies"),
+    ).toHaveTextContent("-6.2%");
+    expect(
+      within(best).getByRole("list", { name: /normalized/ }),
+    ).toHaveTextContent(
+      "0.550 / each incl 20% tax→0.458 / each ex tax→+0.030 freight (EXW)",
+    );
+    expect(screen.getByTestId("landed-Apex Packaging Co")).toHaveTextContent(
+      /^0\.480$/,
+    );
+    expect(screen.getByTestId("status-Apex Packaging Co")).toHaveTextContent(
+      "Current supplier",
+    );
+  });
+
+  it("blocked rows say why in words and link the question that unblocks them", () => {
+    renderTable();
+
+    const crest = screen.getByTestId("blocked-row-Crestline Distribution");
+    expect(crest).toHaveTextContent("Can't compare yet");
+    expect(
+      within(crest).getByRole("link", { name: "Answer in Check" }),
+    ).toHaveAttribute("href", "/review?kind=pack_unresolved");
+    const deltaRow = screen.getByTestId("blocked-row-Delta Gloves GmbH");
+    expect(deltaRow).toHaveTextContent("Not comparable");
+    expect(within(deltaRow).queryByRole("link")).toBeNull();
+    expect(screen.getByTestId("compare-table")).not.toHaveTextContent(
+      /pack_unresolved|tier_incompatible/,
+    );
+  });
+
+  it("raw view shows the naive number and the naive saving in red", () => {
+    renderTable(false);
 
     expect(
       screen.getByTestId("naive-number-Meridian Supplies"),
-    ).toHaveTextContent("0.55");
+    ).toHaveTextContent("0.550");
     expect(
       screen.getByTestId("naive-saving-Meridian Supplies"),
     ).toHaveTextContent("47,450");
     expect(screen.getByTestId("naive-saving-Meridian Supplies")).toHaveClass(
       "text-bad",
     );
-  });
-
-  it("normalized view shows landed and delta and highlights best", () => {
-    render(<CompareTable baseUnit="each" comparison={comparison} normalized />);
-
-    expect(screen.getByTestId("best-row")).toHaveTextContent(
-      "Meridian Supplies",
-    );
-    expect(screen.getByTestId("best-landed-price")).toHaveTextContent("0.488");
-    expect(screen.getByTestId("best-landed-price")).toHaveClass("text-ok");
-    expect(screen.getByTestId("delta-Meridian Supplies")).toHaveTextContent(
-      "-6.2%",
-    );
-  });
-
-  it("words the best delta by its sign", () => {
-    expect(deltaWords("-6.2")).toBe("6.2% below baseline");
-    expect(deltaWords("1.7")).toBe("1.7% above baseline");
-  });
-
-  it("says so when no comparable quote beats the baseline", () => {
-    render(
-      <TrapNote
-        baseUnit="each"
-        comparison={{
-          ...comparison,
-          best: null,
-          best_reason: "no_cheaper_comparable_quote",
-          savings_per_year: null,
-        }}
-        normalized
-      />,
-    );
-
-    expect(screen.getByTestId("trap-note")).toHaveTextContent(
-      "No comparable quote lands below the baseline",
-    );
-  });
-
-  it("blocked rows span numeric columns with reasons", () => {
-    const { rerender } = render(
-      <CompareTable baseUnit="each" comparison={comparison} normalized />,
-    );
-
-    const numericCell = screen
-      .getByTestId("blocked-row-Crestline Distribution")
-      .querySelector("[data-testid=blocked-numeric-cell]");
-    expect(numericCell).toHaveAttribute("colspan", "4");
-    expect(numericCell).toHaveTextContent("not comparable");
-    expect(
-      screen.getByTestId("status-Crestline Distribution"),
-    ).toHaveTextContent("pack_unresolved");
-
-    rerender(
-      <CompareTable
-        baseUnit="each"
-        comparison={comparison}
-        normalized={false}
-      />,
-    );
-    expect(
-      screen
-        .getByTestId("blocked-row-Crestline Distribution")
-        .querySelector("[data-testid=blocked-numeric-cell]"),
-    ).toHaveAttribute("colspan", "2");
   });
 
   it("inputs table cells green when resolved red when not", () => {
@@ -265,24 +373,16 @@ describe("quote comparison", () => {
       screen.getByTestId("input-cell-Crestline Distribution-unit / pack"),
     ).toHaveClass("text-bad");
   });
+});
 
-  it("renders API numbers without recomputation", () => {
-    render(<CompareTable baseUnit="each" comparison={comparison} normalized />);
-
-    expect(screen.getByTestId("best-landed-price")).toHaveTextContent(
-      /^0\.488$/,
-    );
-  });
-
-  it("raw trap note states the API's ratio", () => {
+describe("raw trap note", () => {
+  it("states the API's ratio", () => {
     render(
       <TrapNote
-        baseUnit="each"
         comparison={{
           ...comparison,
           rows: [apex, { ...meridian, naive_ratio: "87" }, crestline, delta],
         }}
-        normalized={false}
       />,
     );
 
@@ -291,15 +391,13 @@ describe("quote comparison", () => {
     );
   });
 
-  it("raw trap note keeps its wording when the API has no ratio", () => {
+  it("keeps its wording when the API has no ratio", () => {
     render(
       <TrapNote
-        baseUnit="each"
         comparison={{
           ...comparison,
           rows: [apex, { ...meridian, naive_ratio: null }, crestline, delta],
         }}
-        normalized={false}
       />,
     );
 
