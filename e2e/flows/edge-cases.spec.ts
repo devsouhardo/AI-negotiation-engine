@@ -50,7 +50,7 @@ test.describe("edge cases", () => {
         ["/savings", /no savings events yet/i],
       ] as const) {
         await otherAdmin.goto(route);
-        await expect(otherAdmin.getByText(text)).toBeVisible();
+        await expect(otherAdmin.getByRole("main").getByText(text)).toBeVisible();
       }
     });
 
@@ -230,6 +230,7 @@ test.describe("edge cases", () => {
       await buyer.goto("/documents");
       await buyer.locator("summary", { hasText: /^Filter/ }).click();
       await buyer.getByLabel("Status filter").selectOption("quarantined");
+      await buyer.keyboard.press("Escape");
       await expect(buyer).toHaveURL(/status=quarantined/);
       const rows = buyer.getByTestId("document-row");
       await expect(rows).toHaveCount(quarantined.items.length);

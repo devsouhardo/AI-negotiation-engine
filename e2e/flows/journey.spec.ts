@@ -113,7 +113,7 @@ test.describe("full journey", () => {
       // Parsed: the document's detail pane shows its reading step done.
       await documents.rowById(quoteId).first().getByRole("button").first().click();
       await expect(
-        buyer.getByRole("list", { name: "Steps" }).locator('li[data-state="done"]', { hasText: /^Read / }),
+        buyer.getByRole("list", { name: "Steps" }).locator('li[data-state="done"]', { hasText: /\bRead / }),
       ).toBeVisible();
       const uploaded = await buyerApi.json<{ status: string }>("GET", `/documents/${quoteId}`);
       expect(uploaded.status).toBe("parsed");

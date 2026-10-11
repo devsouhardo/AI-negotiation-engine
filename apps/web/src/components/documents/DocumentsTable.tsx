@@ -1,6 +1,6 @@
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
@@ -456,8 +456,25 @@ function Filters({
     (value) => value !== undefined,
   ).length;
   const selectClass = "rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg";
+  // The panel floats over the list, so a click elsewhere or Escape closes it.
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function close(event: Event): void {
+      const details = panel.current;
+      if (details === null || !details.open) return;
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !details.contains(event.target as Node)) {
+        details.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
   return (
-    <details className="ml-auto">
+    <details ref={panel} className="ml-auto">
       <summary className="cursor-pointer list-none rounded-md px-2.5 py-1 text-[11.5px] text-mut hover:text-fg [&::-webkit-details-marker]:hidden">
         Filter{active > 0 ? ` · ${active.toString()}` : ""} ▾
       </summary>

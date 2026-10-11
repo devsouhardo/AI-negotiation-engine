@@ -283,10 +283,10 @@ test.describe("negotiation", () => {
     expect(item.reason).toBe("unclaimed number");
 
     // Rows carry their full id in a test id; the queue shows no id text (#621).
-    await buyer.goto("/review");
-    const row = buyer.getByRole("region", { name: /firewall blocked/i }).getByTestId(`review-row-${item.id}`);
+    await buyer.goto(`/review?id=${item.id}`);
+    const row = buyer.getByRole("region", { name: /Blocks a negotiation/i }).getByTestId(`review-row-${item.id}`);
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText("unclaimed number");
+    await expect(buyer.getByTestId("review-detail")).toContainText(/unclaimed number/i);
   });
 
   test("do-not-cite off makes the Apex baseline claim allowed", async ({ buyer, admin, buyerApi, adminApi }) => {

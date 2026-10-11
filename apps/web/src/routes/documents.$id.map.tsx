@@ -601,7 +601,7 @@ function MappingForm({
             <SkeletonRows
               rows={8}
               columns={3}
-              label="Loading the template's fields"
+              label="Loading fields"
             />
           )}
           {selectedSavedMapping !== undefined ? (

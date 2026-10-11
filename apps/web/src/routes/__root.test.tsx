@@ -258,7 +258,7 @@ describe("SessionGate reload with a boot record (#770)", () => {
     mockedApiClient.GET.mockReset();
   });
 
-  it("renders the shell and the page while the session is still pending", () => {
+  it("shows the shell around a skeleton while the session is still pending", () => {
     routerMocks.pathname.current = "/suppliers";
     mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: true });
     mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: true });
@@ -269,11 +269,12 @@ describe("SessionGate reload with a boot record (#770)", () => {
       </SessionGate>,
     );
 
-    expect(screen.getByText("suppliers body")).toBeInTheDocument();
     expect(screen.getAllByText("Harbor Fresh Foods Ltd").length).toBeGreaterThan(0);
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(screen.queryByText("suppliers body")).not.toBeInTheDocument();
   });
 
-  it("probes the tenant in parallel while the organization is still loading", () => {
+  it("keeps the page back until membership is confirmed, then renders it", () => {
     routerMocks.pathname.current = "/suppliers";
     mockedAuthClient.useSession.mockReturnValue({
       data: { user: { id: "u-1" }, session: { activeOrganizationId: "o1" } },
@@ -282,12 +283,27 @@ describe("SessionGate reload with a boot record (#770)", () => {
     mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: true });
     mockedApiClient.GET.mockReturnValue(new Promise(() => undefined));
 
-    renderWithClient(
+    const view = renderWithClient(
       <SessionGate>
         <p>suppliers body</p>
       </SessionGate>,
     );
+    // The page may read role and tenant data, so it waits for the organization.
+    expect(screen.queryByText("suppliers body")).not.toBeInTheDocument();
+    expect(mockedApiClient.GET).not.toHaveBeenCalledWith("/me");
 
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "o1", name: "Harbor Fresh Foods Ltd" },
+      isPending: false,
+    });
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionGate>
+          <p>suppliers body</p>
+        </SessionGate>
+      </QueryClientProvider>,
+    );
+    // Membership known: the page renders at once while the tenant probe runs.
     expect(screen.getByText("suppliers body")).toBeInTheDocument();
     expect(mockedApiClient.GET).toHaveBeenCalledWith("/me");
   });

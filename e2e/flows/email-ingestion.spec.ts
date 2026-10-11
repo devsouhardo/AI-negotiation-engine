@@ -125,10 +125,12 @@ test.describe("email-ingestion", () => {
     // Unmatched: the row names no supplier and the detail pane says so.
     await row.getByRole("button").first().click();
     await expect(buyer.getByText("Not matched yet")).toBeVisible();
-    await buyer.goto("/review?subject_type=document");
-    // The row reads as the email's subject (#605), so it is found by its link to this document.
-    const reviewRow = buyer.getByRole("row").filter({ has: buyer.locator(`a[href="/documents?highlight=${document_id}"]`) });
-    await expect(reviewRow).toContainText("lookalike_domain");
+    // Check opens its sender-mismatch question and says why in words, not the lookalike_domain code.
+    const open = await buyerApi.json<Array<{ id: string; subject_id: string; kind: string }>>("GET", "/review?status=open");
+    const mismatch = open.find((item) => item.subject_id === document_id && item.kind === "sender_mismatch");
+    if (mismatch === undefined) throw new Error("The lookalike email has no sender_mismatch review item");
+    await buyer.goto(`/review?id=${mismatch.id}`);
+    await expect(buyer.getByTestId("review-detail")).toContainText(/domain looks like one of your suppliers/);
   });
 
   test("bad HMAC is a 401 problem details", async ({ buyerApi }) => {

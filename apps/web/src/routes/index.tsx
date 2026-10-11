@@ -32,9 +32,7 @@ export const Route = createFileRoute("/")({
 function IndexRoute(): ReactElement {
   const session = authClient.useSession();
 
-  // A reload of a signed-in tab renders the overview while the session revalidates (#770).
-  const booting = session.isPending && readBoot() !== null;
-  if (session.data === null && !booting) return <Index />;
+  if (session.data === null) return <Index />;
   return <SignedInOverview />;
 }
 

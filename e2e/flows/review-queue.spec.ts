@@ -178,7 +178,7 @@ test.describe("review-queue", () => {
     const detail = review.detail();
     await expect(row).toBeVisible();
     await expect(row).toContainText("CON-11");
-    await expect(detail.getByRole("button", { name: /^Notice sent/ })).toBeVisible();
+    await expect(detail.getByRole("button", { name: /notice sent/i })).toBeVisible();
     await expect(detail.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
     await resolveFrom(admin, renewal.id, () => detail.getByRole("button", { name: /^Acknowledge/ }).click());
     await expect(row).toBeHidden();

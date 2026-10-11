@@ -166,7 +166,7 @@ export function DocumentDetail({
   const removable = document.status === "quarantined" || document.status === "failed";
 
   return (
-    <div key={documentId} className="animate-fade p-5 text-xs">
+    <div key={documentId} data-testid="document-detail" className="animate-fade p-5 text-xs">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold">{name}</h2>

@@ -116,7 +116,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   if (session.isPending) {
     return canBootShell(location.pathname, undefined) ? (
-      <AppShell>{children}</AppShell>
+      <AppShell>
+        <PageSkeleton />
+      </AppShell>
     ) : (
       <Loading />
     );
@@ -143,12 +145,13 @@ function OrganizationGate({
     { data: sessionData, isPending: false },
     organization,
   );
-  // The session names its active organization before get-full-organization answers, so
-  // a tab that showed this organization last time renders the shell and probes the
-  // tenant in parallel instead of waiting (#770).
-  const orgId = organization.data?.id ?? activeOrganizationId(sessionData);
-  const booted = guard === "loading" && orgId !== null && canBootShell(location.pathname, orgId);
-  const state = booted ? "ready" : guard;
+  // A tab that showed this organization last time keeps its shell up while the organization
+  // loads (#770). The page itself waits for membership: it may read role and tenant data.
+  const sessionOrgId = activeOrganizationId(sessionData);
+  const booted =
+    guard === "loading" && sessionOrgId !== null && canBootShell(location.pathname, sessionOrgId);
+  const orgId = organization.data?.id ?? null;
+  const state = guard;
 
   const shouldProbe =
     state === "ready" &&
@@ -199,6 +202,14 @@ function OrganizationGate({
       void navigate({ to: redirectTo, replace: true });
     }
   }, [navigate, redirectTo]);
+
+  if (booted) {
+    return (
+      <AppShell>
+        <PageSkeleton />
+      </AppShell>
+    );
+  }
 
   if (shouldProbe && tenantStatus === "not-provisioned") {
     return (
@@ -257,6 +268,20 @@ function OwnerGate({
   if (decision.kind === "not-set-up")
     return <NotSetUp organizationName={organizationName} />;
   return <Loading />;
+}
+
+/** The page area while a booted tab confirms its membership: the real shell around a skeleton. */
+function PageSkeleton() {
+  return (
+    <div role="status" aria-label="Loading">
+      <span className="sr-only">Loading</span>
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="mt-2 h-2.5 w-72" />
+      {Array.from({ length: 6 }, (_, index) => (
+        <Skeleton key={index} className="mt-6 h-2.5 w-full max-w-3xl" />
+      ))}
+    </div>
+  );
 }
 
 function activeOrganizationId(sessionData: object): string | null {

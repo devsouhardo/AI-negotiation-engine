@@ -7,7 +7,7 @@
   --color-line: #262626;
   --color-fg: #fff;
   --color-mut: #9a9a9a;
-  --color-dim: #7a7a7a;
+  --color-dim: #858585;
   --color-acc: #7dd3fc;
   --color-ok: #4ade80;
   --color-warn: #fbbf24;
@@ -16,7 +16,7 @@
      not started, need = a person must act (always next to its button), bad = held or
      failed, ok = done. Never paint running work with need. */
   --color-work: #38bdf8;
-  --color-idle: #737373;
+  --color-idle: #8a8a8a;
   --color-need: #fbbf24;
   --font-sans: ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;

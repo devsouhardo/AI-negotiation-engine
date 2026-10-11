@@ -111,10 +111,13 @@ test.describe("documents-import", () => {
     await documents.goto();
     const row = documents.rowById(csvId);
     await expect(row).toContainText(`${fmt(firstRun.inserted + firstRun.updated)} rows imported`);
-    await expect(row).toContainText(
+    // The breakdown and the rejected rows live in the document's detail pane.
+    await row.getByRole("button").first().click();
+    const detail = admin.getByTestId("document-detail");
+    await expect(detail).toContainText(
       `${fmt(firstRun.inserted)} new · ${fmt(firstRun.updated)} updated · ${fmt(firstRun.skipped)} skipped · ${fmt(REJECTED)} rejected`,
     );
-    await expect(row.getByText("Download rejected rows")).toBeVisible();
+    await expect(detail.getByText("Download rejected rows")).toBeVisible();
   });
 
   test("quarantined email row links to its review item", async ({ buyer, buyerApi }) => {
@@ -136,6 +139,7 @@ test.describe("documents-import", () => {
     await expect(buyer.getByTestId("documents-table")).toBeVisible();
     await buyer.locator("summary", { hasText: /^Filter/ }).click();
     await buyer.getByLabel("Status filter").selectOption("quarantined");
+    await buyer.keyboard.press("Escape");
     await expect(buyer).toHaveURL(/status=quarantined/);
 
     const row = documents.rowById(spoof.id);
@@ -240,7 +244,10 @@ test.describe("documents-import", () => {
 
     await documents.goto();
     const row = documents.rowById(csvId);
-    await expect(row).toContainText(`Nothing new · ${fmt(ACCEPTED)} rows already imported`);
-    await expect(row).toContainText(`0 new · 0 updated · ${fmt(ACCEPTED)} skipped · ${fmt(REJECTED)} rejected`);
+    await expect(row).toContainText("Nothing new");
+    await row.getByRole("button").first().click();
+    const detail = buyer.getByTestId("document-detail");
+    await expect(detail).toContainText(`Nothing new · ${fmt(ACCEPTED)} rows already imported`);
+    await expect(detail).toContainText(`0 new · 0 updated · ${fmt(ACCEPTED)} skipped · ${fmt(REJECTED)} rejected`);
   });
 });

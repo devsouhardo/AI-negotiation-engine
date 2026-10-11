@@ -325,7 +325,7 @@ describe("rowStatus", () => {
     });
     expect(rowStatus({ document: csv(), run: run("done"), supplierName: undefined, now: T0 })).toMatchObject({
       tone: "ok",
-      text: "1,243 rows imported",
+      text: "1,240 rows imported",
     });
     expect(rowStatus({ document: csv(), run: run("running"), supplierName: undefined, now: T0 })).toMatchObject({
       tone: "work",

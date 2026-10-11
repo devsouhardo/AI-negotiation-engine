@@ -616,8 +616,13 @@ export function rowStatus(input: StepsInput & { now: number }): RowStatus {
         action: "review",
       };
     case "done": {
-      if (run !== undefined)
-        return { tone: "ok", text: `${plural(run.rows_total, "row")} imported`, detail, track: null, action: null };
+      if (run !== undefined) {
+        // Rows that reached the ledger; rejected and already-imported rows are not "imported".
+        const imported = run.inserted + run.updated;
+        const text =
+          imported === 0 && run.skipped > 0 ? "Nothing new" : `${plural(imported, "row")} imported`;
+        return { tone: "ok", text, detail, track: null, action: null };
+      }
       const lines = extractedLines(document);
       const unit = READS[document.kind]?.unit;
       return {
