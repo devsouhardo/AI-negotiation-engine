@@ -7,6 +7,7 @@ import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { ApprovalsTable } from "@/components/approvals/ApprovalsTable";
 import { RiskTierTable } from "@/components/approvals/RiskTierTable";
+import { SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 
 type Policy = components["schemas"]["NegotiationPolicyRead"];
@@ -46,15 +47,13 @@ export function ApprovalsPage(): ReactElement {
           ? {}
           : { policy: policyQuery.data })}
       />
-      {policyQuery.isPending ? (
-        <p className="mt-8 text-xs text-mut">Loading risk tier policy</p>
-      ) : null}
-      {policyQuery.isError ? (
-        <p role="alert" className="mt-8 text-xs text-bad">
-          {errorTitle(policyQuery.error)}
-        </p>
-      ) : null}
-      {policyQuery.data ? <RiskTierTable policy={policyQuery.data} /> : null}
+      {/* Reference, not work: collapsed below the decisions. */}
+      <details className="mt-8 max-w-3xl text-xs">
+        <summary className="cursor-pointer text-mut hover:text-fg">Risk tier policy: who approves what</summary>
+        {policyQuery.data ? <RiskTierTable policy={policyQuery.data} /> : null}
+        {policyQuery.isPending ? <SkeletonRows label="Loading the policy" rows={4} columns={3} /> : null}
+        {policyQuery.isError ? <p className="mt-2 text-bad">{errorTitle(policyQuery.error)}</p> : null}
+      </details>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
-// /negotiations/:id (issue 261): the state stepper, draft with claim highlighting,
-// firewall panel, and every state-transition action.
+// /negotiations/:id (issues 261, 777): the six-step strip, the draft as an email with claim marks,
+// its sources and policy checks, the approval in place, and every state-transition action.
 export class NegotiationPage {
   constructor(private readonly page: Page) {}
 
@@ -44,23 +44,23 @@ export class NegotiationPage {
   }
 
   async copyMailto(): Promise<void> {
-    await this.page.getByRole("button", { name: /copy mailto/i }).click();
+    await this.page.getByRole("button", { name: /^open in mail app$/i }).click();
   }
 
   async markSent(): Promise<void> {
-    await this.page.getByRole("button", { name: /mark sent/i }).click();
+    await this.page.getByRole("button", { name: /^i sent it$/i }).click();
   }
 
   async reassess(): Promise<void> {
-    await this.page.getByRole("button", { name: /^reassess$/i }).click();
+    await this.page.getByRole("button", { name: /^ask again$/i }).click();
   }
 
   async acceptCounter(): Promise<void> {
-    await this.page.getByRole("button", { name: /accept counter/i }).click();
+    await this.page.getByRole("button", { name: /^accept /i }).click();
   }
 
   async closeAndRecord(): Promise<void> {
-    await this.page.getByRole("button", { name: /close and record/i }).click();
+    await this.page.getByRole("button", { name: /^close as won$/i }).click();
   }
 
   // The workspace's own error line: an action the server refused (a policy violation, say).
@@ -79,6 +79,6 @@ export class NegotiationPage {
   }
 
   async closeWithoutAgreement(): Promise<void> {
-    await this.page.getByRole("button", { name: /close without agreement/i }).click();
+    await this.page.getByRole("button", { name: /^close as lost$/i }).click();
   }
 }

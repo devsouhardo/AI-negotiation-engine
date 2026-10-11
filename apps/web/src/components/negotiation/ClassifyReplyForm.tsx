@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
 
 export type ClassifyReplyPayload =
   components["schemas"]["ClassifyReplyManualAction"];
@@ -74,7 +75,7 @@ export function ClassifyReplyForm({
           Counter price
           <input
             aria-label="Counter price"
-            className="w-24 border border-line bg-bg px-2 py-1 text-xs text-fg"
+            className="w-24 rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
             inputMode="decimal"
             value={price}
             onChange={(event) => {
@@ -86,7 +87,7 @@ export function ClassifyReplyForm({
       ) : null}
       <button
         type="submit"
-        className="border border-fg px-2 py-1 text-xs hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
+        className={buttonClass("secondary", "sm")}
         disabled={disabled || !ready}
       >
         Classify reply

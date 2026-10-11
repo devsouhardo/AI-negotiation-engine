@@ -200,11 +200,11 @@ test.describe("negotiation", () => {
       await admin.goto(negotiationUrl);
       await admin.getByRole("button", { name: /^approve$/i }).click();
       await buyer.goto(negotiationUrl);
-      await buyer.getByRole("button", { name: /copy mailto/i }).click();
+      await buyer.getByRole("button", { name: /^open in mail app$/i }).click();
       // The workspace runs one action at a time and ignores a click while another is in flight,
       // so wait for the send tool's mailto link before marking the draft sent.
-      await expect(buyer.getByRole("link", { name: /open mail client/i })).toBeVisible();
-      await buyer.getByRole("button", { name: /mark sent/i }).click();
+      await expect(buyer.getByRole("link", { name: /^open in mail app$/i })).toBeVisible();
+      await buyer.getByRole("button", { name: /^i sent it$/i }).click();
       await expect(buyer.getByTestId("state-current")).toHaveText("SENT");
     });
 
@@ -220,9 +220,9 @@ test.describe("negotiation", () => {
         await buyer.reload();
         await expect(buyer.getByTestId("state-current")).toHaveText("COUNTER");
       }).toPass({ timeout: 60_000, intervals: [2_000] });
-      await buyer.getByRole("button", { name: /accept counter/i }).click();
+      await buyer.getByRole("button", { name: /^accept /i }).click();
       await expect(buyer.getByTestId("state-current")).toHaveText("ACCEPT");
-      await buyer.getByRole("button", { name: /close and record/i }).click();
+      await buyer.getByRole("button", { name: /^close as won$/i }).click();
       await expect(buyer.getByTestId("state-current")).toHaveText("CLOSED");
     });
   });
@@ -398,7 +398,7 @@ test.describe("negotiation", () => {
     );
     if (identified === undefined) throw new Error("The new Meridian opportunity has no identified savings event");
 
-    // The workspace offers "Close without agreement" only once a supplier has rejected (REJECT); the
+    // The workspace offers "Close as lost" once the supplier has answered (COUNTER or REJECT); the
     // state machine also lets the buyer walk away earlier, which only the API exposes.
     const closed = await buyerApi.json<{ state: string; closed_outcome: string; savings_event_id: string; savings_status: string }>(
       "POST",

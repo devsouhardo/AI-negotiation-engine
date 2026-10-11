@@ -2,46 +2,57 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
-import { apiClient } from "@/lib/apiClient";
+import { Skeleton } from "@/components/ui/states";
 import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
+
+import { negotiationAuditQuery } from "./queries";
 
 type AuditRow = components["schemas"]["AuditOut"];
 
-function stateName(value: unknown): string {
-  return typeof value === "string" ? value.replaceAll("_", " ") : "unknown";
-}
+/** What entering each stored state means to a person. */
+const ENTERED: Record<string, string> = {
+  INITIATED: "Started",
+  TARGET_SET: "Target set",
+  ASK_DRAFTED: "Draft ready",
+  WAITING_APPROVAL: "Sent for approval",
+  SENT: "Marked sent",
+  SUPPLIER_RESPONSE: "Supplier replied",
+  ACCEPT: "Agreed in writing",
+  COUNTER: "Supplier countered",
+  REJECT: "Supplier declined",
+  CLOSED: "Closed",
+};
+
+const ACTIONS: Record<string, string> = {
+  "negotiation.create": "Negotiation created",
+  "negotiation.draft_requested": "Draft requested",
+  "negotiation.risk_tier": "Risk scored",
+  "negotiation.policy_refused": "Target refused by policy",
+};
 
 function label(row: AuditRow): string {
-  if (row.action === "negotiation.create") return "Negotiation created";
   if (row.action === "negotiation.transition") {
-    return `State ${stateName(row.before?.["state"])} to ${stateName(row.after?.["state"])}`;
+    const state = row.after?.["state"];
+    return (typeof state === "string" ? ENTERED[state] : undefined) ?? "State changed";
   }
-  return row.action.replaceAll(".", " ").replaceAll("_", " ");
+  return ACTIONS[row.action] ?? row.action.replaceAll(".", " ").replaceAll("_", " ");
 }
 
 /** The negotiation's own audit trail from `GET /activity/audit`, oldest first. */
 export function AuditList({ negotiationId }: { negotiationId: string }): ReactElement {
   const timezone = useTenantTimezone();
-  const query = useQuery({
-    queryKey: ["activity-audit", "negotiation", negotiationId],
-    queryFn: async () => {
-      const { data } = await apiClient.GET("/activity/audit", {
-        params: { query: { entity_type: "negotiation", entity_id: negotiationId } },
-      });
-      if (data === undefined) throw new Error("The API returned no audit rows");
-      return data;
-    },
-  });
+  const query = useQuery(negotiationAuditQuery(negotiationId));
 
-  if (query.isError) {
+  if (query.isPending) {
     return (
-      <p role="alert" className="text-xs text-bad">
-        The audit log could not be loaded.
-      </p>
+      <div role="status" aria-label="Loading history" className="grid gap-2 py-1">
+        <Skeleton className="h-2.5 w-2/3" />
+        <Skeleton className="h-2.5 w-1/2" />
+      </div>
     );
   }
-  if (query.isPending) {
-    return <p className="text-xs text-mut">Loading audit rows</p>;
+  if (query.isError) {
+    return <p className="text-xs text-bad">The history could not be loaded.</p>;
   }
 
   const rows = [...query.data.items].sort((left, right) =>

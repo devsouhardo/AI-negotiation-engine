@@ -5,58 +5,9 @@ import { negotiationActions } from "@/lib/negotiationActions";
 
 import { ActionsBar } from "./ActionsBar";
 import { computeMarks, type FirewallClaim } from "./ClaimMarks";
-import { Stepper } from "./Stepper";
 import { SupplierReplyPanel } from "./SupplierReplyPanel";
 
 describe("negotiation", () => {
-  it("stepper marks done current and outcome colours", () => {
-    const { rerender } = render(<Stepper state="SENT" />);
-    expect(screen.getByTestId("step-INITIATED")).toHaveAttribute(
-      "data-status",
-      "done",
-    );
-    expect(screen.getByTestId("step-TARGET_SET")).toHaveAttribute(
-      "data-status",
-      "done",
-    );
-    expect(screen.getByTestId("step-ASK_DRAFTED")).toHaveAttribute(
-      "data-status",
-      "done",
-    );
-    expect(screen.getByTestId("step-WAITING_APPROVAL")).toHaveAttribute(
-      "data-status",
-      "done",
-    );
-    expect(screen.getByTestId("step-SENT")).toHaveAttribute(
-      "data-status",
-      "current",
-    );
-    expect(screen.getByTestId("step-CLOSED")).toHaveAttribute(
-      "data-status",
-      "upcoming",
-    );
-
-    rerender(<Stepper state="WAITING_APPROVAL" />);
-    expect(screen.getByTestId("step-WAITING_APPROVAL").className).toContain(
-      "border-warn",
-    );
-
-    rerender(<Stepper state="COUNTER" />);
-    expect(screen.getByTestId("step-COUNTER").className).toContain(
-      "border-warn",
-    );
-
-    rerender(<Stepper state="ACCEPT" />);
-    expect(screen.getByTestId("step-ACCEPT").className).toContain(
-      "border-ok",
-    );
-
-    rerender(<Stepper state="REJECT" />);
-    expect(screen.getByTestId("step-REJECT").className).toContain(
-      "border-bad",
-    );
-  });
-
   it("claim marks split overlapping spans and flag unclaimed numbers", () => {
     const body =
       "We pay 0.52 per glove on a landed basis, also 0.61 today.";
@@ -120,12 +71,12 @@ describe("negotiation", () => {
       simulationEnabled: false,
     });
     const { rerender } = render(
-      <ActionsBar specs={disabledSpecs} role="buyer" onAction={() => undefined} />,
+      <ActionsBar specs={disabledSpecs} onAction={() => undefined} />,
     );
     expect(
       screen.getByRole("button", { name: /submit for approval/i }),
     ).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent("no evidence");
+    expect(screen.getByText("no evidence")).toBeInTheDocument();
 
     const enabledSpecs = negotiationActions({
       state: "ASK_DRAFTED",
@@ -135,9 +86,7 @@ describe("negotiation", () => {
       approvalStatus: null,
       simulationEnabled: false,
     });
-    rerender(
-      <ActionsBar specs={enabledSpecs} role="buyer" onAction={() => undefined} />,
-    );
+    rerender(<ActionsBar specs={enabledSpecs} onAction={() => undefined} />);
     expect(
       screen.getByRole("button", { name: /submit for approval/i }),
     ).toBeEnabled();
@@ -152,11 +101,8 @@ describe("negotiation", () => {
       approvalStatus: "pending",
       simulationEnabled: false,
     });
-    expect(buyerHighRisk.some((spec) => spec.id === "approve")).toBe(false);
-    expect(buyerHighRisk.some((spec) => spec.id === "reject")).toBe(false);
-    expect(buyerHighRisk.some((spec) => spec.id === "open_approvals")).toBe(
-      true,
-    );
+    expect(buyerHighRisk.every((spec) => spec.disabled)).toBe(true);
+    expect(buyerHighRisk.map((spec) => spec.id)).toEqual(["reject", "approve"]);
 
     const adminHighRisk = negotiationActions({
       state: "WAITING_APPROVAL",
@@ -166,8 +112,8 @@ describe("negotiation", () => {
       approvalStatus: "pending",
       simulationEnabled: false,
     });
-    expect(adminHighRisk.some((spec) => spec.id === "approve")).toBe(true);
-    expect(adminHighRisk.some((spec) => spec.id === "reject")).toBe(true);
+    expect(adminHighRisk.find((spec) => spec.id === "approve")?.disabled).toBe(false);
+    expect(adminHighRisk.find((spec) => spec.id === "reject")?.disabled).toBe(false);
 
     const decided = negotiationActions({
       state: "WAITING_APPROVAL",
@@ -183,7 +129,7 @@ describe("negotiation", () => {
     ]);
   });
 
-  it("mark sent is disabled until a prepared send exists", () => {
+  it("I sent it is disabled until the mail app draft is prepared", () => {
     const base = {
       state: "WAITING_APPROVAL" as const,
       role: "buyer" as const,
@@ -195,10 +141,14 @@ describe("negotiation", () => {
     const unprepared = negotiationActions({ ...base, sendPrepared: false });
     const markUnprepared = unprepared.find((spec) => spec.id === "mark_sent");
     expect(markUnprepared?.disabled).toBe(true);
-    expect(markUnprepared?.reason).toBe("Copy the mailto draft first");
+    expect(markUnprepared?.reason).toBe("Open it in your mail app first");
     expect(
       unprepared.find((spec) => spec.id === "copy_mailto")?.disabled,
     ).toBe(false);
+
+    render(<ActionsBar specs={unprepared} onAction={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Open in mail app" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "I sent it" })).toBeDisabled();
 
     const prepared = negotiationActions({ ...base, sendPrepared: true });
     expect(prepared.find((spec) => spec.id === "mark_sent")?.disabled).toBe(
@@ -231,15 +181,13 @@ describe("negotiation", () => {
       true,
     );
 
-    render(
-      <ActionsBar specs={production} role="buyer" onAction={() => undefined} />,
-    );
+    render(<ActionsBar specs={production} onAction={() => undefined} />);
     expect(
       screen.queryByRole("button", { name: /fabricated number/i }),
     ).not.toBeInTheDocument();
   });
 
-  it("SUPPLIER_RESPONSE with failed checks renders the classify form", () => {
+  it("SUPPLIER_RESPONSE with failed checks says why in words and renders the classify form", () => {
     const onClassify = vi.fn();
     render(
       <SupplierReplyPanel
@@ -265,9 +213,10 @@ describe("negotiation", () => {
       />,
     );
     expect(screen.queryByText(/classification in progress/i)).toBeNull();
-    expect(screen.getByRole("list", { name: /failed checks/i })).toHaveTextContent(
-      "no_reference_quote",
-    );
+    expect(screen.getByText("a counter at 4.620")).toBeInTheDocument();
+    const failed = screen.getByRole("list", { name: /failed checks/i });
+    expect(failed).toHaveTextContent("There is no earlier quote to land the price against.");
+    expect(failed).not.toHaveTextContent("no_reference_quote");
     const submit = screen.getByRole("button", { name: /classify reply/i });
     expect(submit).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: "Counter" }));

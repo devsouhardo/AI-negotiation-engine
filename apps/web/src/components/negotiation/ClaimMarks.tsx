@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 
+import { reasonText } from "@/lib/reasonCodes";
+
 export type FirewallClaimStatus = "ok" | "excluded" | "blocked";
 
 /** One entry of `NegotiationMessageOut.firewall_result.claims` (app/services/firewall.py `CheckedClaim`). */
@@ -11,6 +13,26 @@ export type FirewallClaim = {
   recalculated?: string | null;
   evidence_id?: string | null;
 };
+
+export type Firewall = { ok: boolean; claims: FirewallClaim[] };
+
+/** A message's stored `firewall_result`, or null before the firewall has run on it. */
+export function parseFirewall(
+  message: { firewall_result: Record<string, unknown> | null } | null | undefined,
+): Firewall | null {
+  if (message?.firewall_result == null) return null;
+  const raw = message.firewall_result as { ok?: unknown; claims?: unknown };
+  const claims = Array.isArray(raw.claims)
+    ? raw.claims.filter(
+        (claim): claim is FirewallClaim =>
+          typeof claim === "object" &&
+          claim !== null &&
+          typeof (claim as { text?: unknown }).text === "string" &&
+          typeof (claim as { status?: unknown }).status === "string",
+      )
+    : [];
+  return { ok: raw.ok === true, claims };
+}
 
 export type MarkSegment = {
   start: number;
@@ -84,6 +106,19 @@ const STATUS_TITLE: Record<FirewallClaimStatus, string> = {
   blocked: "blocked, no evidence",
 };
 
+/** Firewall reason codes (app/services/firewall.py) in words; free-text reasons pass through. */
+const CLAIM_REASONS: Record<string, string> = {
+  excluded_evidence: "comes from a do-not-cite source",
+  "unclaimed number": "no source for this number",
+};
+
+export function claimReasonText(reason: string | null | undefined): string | undefined {
+  if (!reason) return undefined;
+  const violation = /^policy violation: (\w+)$/u.exec(reason)?.[1];
+  if (violation !== undefined) return reasonText(violation).replace(/\.$/u, "");
+  return CLAIM_REASONS[reason] ?? reason.replaceAll("_", " ");
+}
+
 export function ClaimMarks({
   body,
   claims,
@@ -102,7 +137,7 @@ export function ClaimMarks({
           return (
             <mark
               key={index}
-              className="bg-transparent text-ok underline decoration-ok"
+              className="border-b-[1.5px] border-ok bg-transparent text-fg"
               title={STATUS_TITLE.ok}
             >
               {segment.text}
@@ -114,7 +149,7 @@ export function ClaimMarks({
             <s
               key={index}
               className="text-mut decoration-mut"
-              title={segment.reason ?? STATUS_TITLE.excluded}
+              title={claimReasonText(segment.reason) ?? STATUS_TITLE.excluded}
             >
               {segment.text}
             </s>
@@ -124,8 +159,8 @@ export function ClaimMarks({
           <mark
             key={index}
             data-testid="claim-blocked"
-            className="bg-transparent text-bad underline decoration-bad"
-            title={segment.reason ?? STATUS_TITLE.blocked}
+            className="border-b-[1.5px] border-bad bg-transparent text-bad"
+            title={claimReasonText(segment.reason) ?? STATUS_TITLE.blocked}
           >
             {segment.text}
           </mark>
