@@ -41,10 +41,7 @@ const blockedObservation: Observation = {
     name: "Crestline Distribution",
   },
   tax_included: false,
-  unresolved_reasons: [
-    "pack relationship is unresolved",
-    "case is not confirmed",
-  ],
+  unresolved_reasons: ["pack_unconfirmed", "tax_unknown"],
 };
 
 describe("item controls", () => {
@@ -57,28 +54,28 @@ describe("item controls", () => {
     expect(line).toHaveAttribute("stroke-width", "2");
   });
 
-  it("unresolved pack renders red with reasons", () => {
-    render(<PackList baseUnit="each" packs={[pack]} />);
+  it("an unconfirmed pack is held in a list and needs a person where it can be confirmed", () => {
+    const reason = "Size unknown, so its prices are not compared.";
+    const { rerender } = render(<PackList baseUnit="each" packs={[pack]} />);
+    expect(screen.getByText(reason)).toHaveAttribute("data-tone", "bad");
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
 
-    const unresolved = screen.getByText(
-      "unresolved: units per pack is not confirmed",
-    );
-    expect(unresolved).toHaveClass("text-bad");
-    expect(unresolved).toHaveAttribute(
-      "title",
-      "units per pack is not confirmed",
-    );
+    rerender(<PackList baseUnit="each" packs={[pack]} onConfirm={() => undefined} />);
+    expect(screen.getByText(reason)).toHaveAttribute("data-tone", "need");
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(screen.getByLabelText("Units per pack for case")).toBeInTheDocument();
   });
 
-  it("blocked observation shows reasons not a number", () => {
+  it("blocked observation shows its reasons in words, not a number or a code", () => {
     render(<ObservationPrice observation={blockedObservation} />);
 
-    const blocked = screen.getByText("blocked");
-    expect(blocked).toHaveClass("text-bad");
-    expect(blocked).toHaveAttribute(
-      "title",
-      "pack relationship is unresolved; case is not confirmed",
-    );
+    expect(screen.getByText("blocked")).toHaveAttribute("data-tone", "bad");
+    expect(
+      screen.getByText(
+        "The pack size is not confirmed. It is unclear whether the price includes tax.",
+      ),
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("pack_unconfirmed");
     expect(screen.queryByText("470.00")).not.toBeInTheDocument();
   });
 });

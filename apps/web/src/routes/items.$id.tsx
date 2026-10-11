@@ -8,8 +8,12 @@ import type { components } from "@/api/types";
 import { NotFoundState } from "@/components/NotFoundState";
 import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, Skeleton, SkeletonRows } from "@/components/ui/states";
+import { StatusDot } from "@/components/ui/status";
 import { apiClient } from "@/lib/apiClient";
 import { formatPrice } from "@/lib/format";
+import { sourceText, unresolvedText } from "@/lib/reasonCodes";
 import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 type Item = components["schemas"]["CanonicalItemOut"];
@@ -26,26 +30,32 @@ function errorTitle(error: unknown): string {
   return "The item detail could not be loaded";
 }
 
-function label(value: string): string {
-  return value.replaceAll("_", " ");
+function BackLink(): ReactElement {
+  return (
+    <a className="text-xs text-mut underline hover:text-fg" href="/items">
+      Back to items
+    </a>
+  );
 }
 
-function blockedReason(observation: Observation): string {
-  if (observation.unresolved_reasons.length > 0) {
-    return observation.unresolved_reasons.join("; ");
-  }
-  return `normalization status: ${observation.normalization_status}`;
-}
-
+/** A price APRON is still normalizing, or one held back with its reasons in words; never a number. */
 export function ObservationPrice({
   observation,
 }: {
   observation: Observation;
 }): ReactElement {
+  if (observation.normalization_status === "pending") {
+    return <StatusDot tone="work">normalizing</StatusDot>;
+  }
   if (observation.normalization_status !== "normalized") {
+    const reasons =
+      observation.unresolved_reasons.length > 0
+        ? observation.unresolved_reasons.map(unresolvedText).join(" ")
+        : unresolvedText("");
     return (
-      <span className="text-bad" title={blockedReason(observation)}>
-        blocked
+      <span className="inline-grid max-w-56 justify-items-end gap-0.5 text-right">
+        <StatusDot tone="bad">blocked</StatusDot>
+        <span className="text-[11px] text-mut">{reasons}</span>
       </span>
     );
   }
@@ -120,8 +130,22 @@ export function ItemDetailPage(): ReactElement {
   });
 
   if (itemQuery.isPending)
-    return <p className="text-xs text-mut">Loading item</p>;
-  if (itemQuery.isError) {
+    return (
+      <section aria-label="Item" className="max-w-6xl">
+        <BackLink />
+        <div role="status" aria-label="Loading item" className="mt-4">
+          <div className="border-b border-line pb-4">
+            <Skeleton className="mt-1 h-5 w-64 max-w-full" />
+            <Skeleton className="mt-2 h-2.5 w-32" />
+          </div>
+          <Skeleton className="mt-6 h-2.5 w-16" />
+          <Skeleton className="mt-3 h-2.5 w-48" />
+          <Skeleton className="mt-8 h-2.5 w-24" />
+        </div>
+        <SkeletonRows label="Loading prices" columns={6} rows={4} />
+      </section>
+    );
+  if (itemQuery.isError && itemQuery.data === undefined) {
     if (isNotFoundError(itemQuery.error)) {
       return (
         <NotFoundState
@@ -132,9 +156,13 @@ export function ItemDetailPage(): ReactElement {
       );
     }
     return (
-      <p role="alert" className="text-xs text-bad">
-        {errorTitle(itemQuery.error)}
-      </p>
+      <section aria-label="Item" className="max-w-6xl">
+        <BackLink />
+        <ErrorState
+          message={`Couldn't load this item: ${errorTitle(itemQuery.error)}.`}
+          onRetry={() => void itemQuery.refetch()}
+        />
+      </section>
     );
   }
   const item = itemQuery.data;
@@ -146,9 +174,14 @@ export function ItemDetailPage(): ReactElement {
 
   return (
     <section aria-labelledby="item-heading" className="max-w-6xl">
-      <a className="text-xs text-mut underline" href="/items">
-        Back to items
-      </a>
+      <BackLink />
+      {itemQuery.isError ? (
+        <ErrorState
+          message={`Couldn't refresh this item: ${errorTitle(itemQuery.error)}.`}
+          stale
+          onRetry={() => void itemQuery.refetch()}
+        />
+      ) : null}
       <div className="mt-4 border-b border-line pb-4">
         <h1 id="item-heading" className="mt-1 text-lg font-semibold">
           {item.name}
@@ -194,23 +227,32 @@ export function ItemDetailPage(): ReactElement {
               Price history
             </h2>
             <p className="mt-1 text-xs text-mut">
-              Monthly medians include normalized observations only.
+              The trend is the monthly median of prices APRON could turn into
+              a price per {item.base_unit}.
             </p>
           </div>
           <Sparkline values={values} />
         </div>
-        {historyQuery.isPending ? (
-          <p className="mt-4 text-xs text-mut">Loading price observations</p>
-        ) : null}
         {historyQuery.isError ? (
-          <p role="alert" className="mt-4 text-xs text-bad">
-            {errorTitle(historyQuery.error)}
-          </p>
+          <ErrorState
+            message={`Couldn't load the price history: ${errorTitle(historyQuery.error)}.`}
+            stale={history !== undefined}
+            onRetry={() => void historyQuery.refetch()}
+          />
+        ) : null}
+        {historyQuery.isPending ? (
+          <SkeletonRows label="Loading prices" columns={6} rows={4} />
         ) : null}
         {history !== undefined && history.observations.length === 0 ? (
-          <p className="mt-4 text-xs text-mut">
-            No price observations recorded.
-          </p>
+          <EmptyState
+            title="No prices yet."
+            reason="Prices arrive from the quotes, invoices and purchase orders you upload or forward."
+            actions={
+              <a className={buttonClass("secondary", "sm")} href="/documents">
+                Upload a document
+              </a>
+            }
+          />
         ) : null}
         {history !== undefined && history.observations.length > 0 ? (
           <div
@@ -227,7 +269,7 @@ export function ItemDetailPage(): ReactElement {
                   <th className="py-2 pr-4 font-normal">Source</th>
                   <th className="py-2 pr-4 font-normal">Quoted</th>
                   <th className="py-2 pr-4 text-right font-normal">
-                    Normalized / unit
+                    Per {item.base_unit}
                   </th>
                   <th className="py-2 font-normal">Site</th>
                 </tr>
@@ -243,7 +285,7 @@ export function ItemDetailPage(): ReactElement {
                     </td>
                     <td className="py-3 pr-4">{observation.supplier.name}</td>
                     <td className="py-3 pr-4">
-                      {label(observation.source_type)}
+                      {sourceText(observation.source_type)}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 font-mono">
                       {formatPrice(observation.quoted_price)} /{" "}

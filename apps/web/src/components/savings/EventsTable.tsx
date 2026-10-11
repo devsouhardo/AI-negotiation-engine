@@ -1,7 +1,11 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/states";
+import { StatusDot, type Tone } from "@/components/ui/status";
 import { formatMoney, formatNumber, formatPrice } from "@/lib/format";
+import { sourceText } from "@/lib/reasonCodes";
 
 type SavingsEvent = components["schemas"]["SavingsEventRead"];
 
@@ -21,7 +25,11 @@ function displayPrice(value: string | null): ReactElement {
 
 function displayReferences(event: SavingsEvent): ReactElement {
   if (event.evidence.length === 0) {
-    return <span className="text-[11px] text-mut">{event.baseline_source}</span>;
+    return (
+      <span className="text-[11px] text-mut">
+        {sourceText(event.baseline_source)}
+      </span>
+    );
   }
   return (
     <div className="grid gap-1 text-[11px] text-mut">
@@ -48,23 +56,32 @@ function statusLabel(status: SavingsEvent["status"]): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function statusClass(status: SavingsEvent["status"]): string {
-  if (status === "realized") return "border-ok text-ok";
-  if (status === "agreed") return "border-warn text-warn";
-  if (status === "cancelled") return "border-bad text-bad";
-  return "border-line text-mut";
-}
+// Realized is done and cancelled is a dead end; every stage before them waits on a
+// supplier or a later invoice, so it reads as idle, never yellow.
+const STATUS_TONE: Record<SavingsEvent["status"], Tone> = {
+  identified: "idle",
+  asked: "idle",
+  agreed: "idle",
+  realized: "ok",
+  cancelled: "bad",
+};
 
 export function EventsTable({ events }: EventsTableProps): ReactElement {
   if (events.length === 0) {
     return (
       <section aria-labelledby="savings-events-heading">
-        <h2 id="savings-events-heading" className="mb-3 text-sm font-medium">
-          SavingsEvents
+        <h2 id="savings-events-heading" className="text-sm font-medium">
+          Savings by item
         </h2>
-        <p className="border border-line bg-sur p-4 text-xs text-mut">
-          No savings events yet. Opportunities create them when verified.
-        </p>
+        <EmptyState
+          title="No savings events yet."
+          reason="A saving starts when an opportunity is verified, then moves to asked, agreed and realized. Try another period, or open the opportunities waiting now."
+          actions={
+            <a className={buttonClass("secondary", "sm")} href="/opportunities">
+              See opportunities
+            </a>
+          }
+        />
       </section>
     );
   }
@@ -73,7 +90,7 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
     <section aria-labelledby="savings-events-heading">
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <h2 id="savings-events-heading" className="text-sm font-medium">
-          SavingsEvents
+          Savings by item
         </h2>
       </div>
       {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
@@ -149,11 +166,9 @@ export function EventsTable({ events }: EventsTableProps): ReactElement {
                   {displaySavings(event.realized_savings)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3">
-                  <span
-                    className={`border px-1.5 py-0.5 text-[10px] ${statusClass(event.status)}`}
-                  >
+                  <StatusDot tone={STATUS_TONE[event.status]}>
                     {statusLabel(event.status)}
-                  </span>
+                  </StatusDot>
                 </td>
                 <td className="min-w-56 px-3 py-3">
                   {displayReferences(event)}

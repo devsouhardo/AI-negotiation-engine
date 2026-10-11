@@ -61,7 +61,7 @@ describe("activity screen", () => {
     expect(blocked).toHaveTextContent("sender unverified: quarantined");
     expect(blocked).toHaveAttribute("data-status", "blocked");
     const ok = screen.getByTestId("run-row-run-1");
-    expect(ok).toHaveTextContent("ok");
+    expect(ok).toHaveTextContent("completed");
     expect(ok).toHaveTextContent("pdf_parse, create_po (denied)");
     expect(ok).toHaveTextContent("0.012345");
     expect(ok).toHaveTextContent("100 / 50");

@@ -42,7 +42,7 @@ describe("digest screen", () => {
 
     expect(screen.getByLabelText(/opt out/i)).toBeDisabled();
     expect(
-      screen.getByText("Digest is off for your tenant. Admins can enable it in Setup"),
+      screen.getByText("The digest is off for your whole workspace. An admin can turn it on in Setup."),
     ).toBeInTheDocument();
   });
 

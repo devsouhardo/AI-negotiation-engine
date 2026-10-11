@@ -60,9 +60,10 @@ function expiryBadge(contract: Contract): ReactElement | null {
     return null;
   return (
     <>
+      {/* Not a status color: nothing here is running and no button acts on it. */}
       {expiringSoon ? (
         <span
-          className="mt-1 block font-medium text-warn"
+          className="mt-1 block font-medium text-fg"
           data-expiry-state="soon"
         >
           expires in {days}d
@@ -78,7 +79,7 @@ function expiryBadge(contract: Contract): ReactElement | null {
       ) : null}
       {renewed ? (
         <span
-          className="mt-1 block font-medium text-warn"
+          className="mt-1 block text-mut"
           data-expiry-state="renewed"
         >
           auto-renewed to {dateLabel(contract.renewed_until)}
@@ -152,7 +153,7 @@ export function ContractsTable({
                 <td className="max-w-44 py-3 pr-3">
                   <span
                     className={
-                      confidentiality.confidential ? "text-warn" : "text-mut"
+                      confidentiality.confidential ? "text-fg" : "text-mut"
                     }
                     title={confidentiality.text}
                   >

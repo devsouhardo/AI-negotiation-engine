@@ -62,7 +62,7 @@ export function DebouncedInput({
         }}
         className={`border border-line bg-bg px-1 py-0.5 ${className}`}
       />
-      {!valid && hint !== undefined ? <span className="text-warn">{hint}</span> : null}
+      {!valid && hint !== undefined ? <span className="text-mut">{hint}</span> : null}
     </label>
   );
 }

@@ -5,7 +5,8 @@ import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
-import { PolicyScreen } from "@/components/policy/PolicyScreen";
+import { PolicyHeading, PolicyScreen, PolicySkeleton } from "@/components/policy/PolicyScreen";
+import { ErrorState } from "@/components/ui/states";
 import type { PolicyDraft } from "@/components/policy/policyDraft";
 import { policyBody, sameDraft, toDraft } from "@/components/policy/policyDraft";
 import { apiClient } from "@/lib/apiClient";
@@ -109,42 +110,55 @@ export function PolicyPage(): ReactElement {
     document.title = "Policy · APRON";
   }, []);
 
-  if (policyQuery.isPending) return <div className="p-4 text-xs text-mut">Loading policy</div>;
-  if (policyQuery.isError) {
+  if (policyQuery.isPending) return <PolicySkeleton />;
+  if (policyQuery.isError && policyQuery.data === undefined) {
     return (
-      <p role="alert" className="p-4 text-xs text-bad">
-        {errorTitle(policyQuery.error, "The policy could not be loaded")}
-      </p>
+      <div className="max-w-5xl">
+        <PolicyHeading />
+        <ErrorState
+          message={`Couldn't load the policy: ${errorTitle(policyQuery.error, "no answer from the API")}.`}
+          onRetry={() => void policyQuery.refetch()}
+        />
+      </div>
     );
   }
 
   const policy = policyQuery.data;
   const base = stored ?? toDraft(policy);
   return (
-    <PolicyScreen
-      policy={policy}
-      draft={values ?? base}
-      readOnly={readOnly}
-      impact={dryRun.data}
-      impactPending={dryRun.isFetching}
-      dirty={draft !== null && !sameDraft(draft, base)}
-      saving={saveMutation.isPending}
-      saveError={saveError}
-      onDraftChange={(field, value) => {
-        setDraft((previous) => ({ ...(previous ?? base), [field]: value }));
-      }}
-      onSave={() => {
-        if (draft === null || saving.current) return;
-        saving.current = true;
-        saveMutation.mutate(draft, {
-          onSettled: () => {
-            saving.current = false;
-          },
-        });
-      }}
-      onSelectLevel={(level) => {
-        levelMutation.mutate(level);
-      }}
-    />
+    <>
+      {policyQuery.isError ? (
+        <ErrorState
+          message={`Couldn't refresh the policy: ${errorTitle(policyQuery.error, "no answer from the API")}.`}
+          stale
+          onRetry={() => void policyQuery.refetch()}
+        />
+      ) : null}
+      <PolicyScreen
+        policy={policy}
+        draft={values ?? base}
+        readOnly={readOnly}
+        impact={dryRun.data}
+        impactPending={dryRun.isFetching}
+        dirty={draft !== null && !sameDraft(draft, base)}
+        saving={saveMutation.isPending}
+        saveError={saveError}
+        onDraftChange={(field, value) => {
+          setDraft((previous) => ({ ...(previous ?? base), [field]: value }));
+        }}
+        onSave={() => {
+          if (draft === null || saving.current) return;
+          saving.current = true;
+          saveMutation.mutate(draft, {
+            onSettled: () => {
+              saving.current = false;
+            },
+          });
+        }}
+        onSelectLevel={(level) => {
+          levelMutation.mutate(level);
+        }}
+      />
+    </>
   );
 }
