@@ -365,3 +365,8 @@ async def test_groups_partition_documents_and_counts_match(
     for group, ids in expected.items():
         listed = (await client.get(f"/documents?group={group}", headers=headers)).json()
         assert sorted(item["id"] for item in listed["items"]) == sorted(ids)
+
+    attention = (
+        await client.get("/documents?group=needs_you&group=held&group=failed", headers=headers)
+    ).json()
+    assert attention["total"] == 5

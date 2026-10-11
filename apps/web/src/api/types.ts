@@ -9071,7 +9071,7 @@ export interface operations {
         source?: components["schemas"]["DocumentSource"] | null;
         limit?: number;
         offset?: number;
-        group?: components["schemas"]["DocumentGroup"] | null;
+        group?: components["schemas"]["DocumentGroup"][] | null;
       };
       header?: never;
       path?: never;

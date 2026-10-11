@@ -193,15 +193,17 @@ async def list_documents(  # noqa: PLR0913, PLR0917 -- list filters and paginati
     source: DocumentSource | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
-    group: DocumentGroup | None = None,
+    group: Annotated[list[DocumentGroup] | None, Query()] = None,
 ) -> DocumentPage:
     """List document metadata using RLS for tenant isolation."""
 
     filters = _filters(kind, supplier_id, source)
     if status is not None:
         filters.append(Document.status == status.value)
-    if group is not None:
-        filters.append(_group_predicates()[group])
+    if group:
+        # Several groups read as one tab, e.g. needs_you, held and failed under "Needs you".
+        predicates = _group_predicates()
+        filters.append(or_(*(predicates[g] for g in group)))
 
     count_statement = select(func.count()).select_from(Document).where(*filters)
     total = int(await session.scalar(count_statement) or 0)
