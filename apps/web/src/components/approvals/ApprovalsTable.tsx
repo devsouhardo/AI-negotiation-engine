@@ -4,11 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
+import { StatusDot, type Tone } from "@/components/ui/status";
 import { subjectHref } from "@/lib/subjectLink";
 import { apiClient } from "@/lib/apiClient";
-import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
-import { DecisionButtons, type ApprovalAction } from "./DecisionButtons";
+import { ApprovalCard } from "./ApprovalCard";
+import type { ApprovalAction } from "./DecisionButtons";
 
 type Approval = components["schemas"]["ApprovalOut"];
 type ApprovalStatus = components["schemas"]["ApprovalStatus"];
@@ -35,20 +38,12 @@ const TIER_PERMISSIONS: Record<RiskTier, Permission> = {
   critical: "approval.decide.critical",
 };
 
-const STATUS_LABELS: Record<ApprovalStatus, string> = {
-  pending: "Pending",
-  approved: "Approved",
-  rejected: "Rejected",
-  auto: "Auto-approved",
-  cancelled: "Cancelled",
-};
-
-const STATUS_CLASSES: Record<ApprovalStatus, string> = {
-  pending: "border-warn text-warn",
-  approved: "border-ok text-ok",
-  rejected: "border-bad text-bad",
-  auto: "border-ok text-ok",
-  cancelled: "border-line text-mut",
+const STATUS: Record<ApprovalStatus, { label: string; tone: Tone }> = {
+  pending: { label: "Pending", tone: "need" },
+  approved: { label: "Approved", tone: "ok" },
+  rejected: { label: "Rejected", tone: "bad" },
+  auto: { label: "Auto-approved", tone: "ok" },
+  cancelled: { label: "Cancelled", tone: "idle" },
 };
 
 /**
@@ -69,22 +64,17 @@ export function decisionAccess(
     return { actions: [], reason: "This approval is already decided" };
   }
   if (actor === undefined) {
-    return { actions: [], reason: "Checking permissions" };
+    return { actions: [], reason: "Checking who can decide this" };
   }
 
   const isRequester = approval.requested_by === actor.user_id;
   if (
     isRequester &&
-    (approval.risk_tier === "high" || approval.risk_tier === "critical")
+    (approval.risk_tier === "high" ||
+      approval.risk_tier === "critical" ||
+      (approval.risk_tier === "medium" && actor.role !== "admin"))
   ) {
-    return { actions: [], reason: "you requested this" };
-  }
-  if (
-    isRequester &&
-    approval.risk_tier === "medium" &&
-    actor.role !== "admin"
-  ) {
-    return { actions: [], reason: "you requested this" };
+    return { actions: [], reason: "You asked for this, so someone else decides it" };
   }
 
   if (!permissions.includes(TIER_PERMISSIONS[approval.risk_tier])) {
@@ -92,8 +82,8 @@ export function decisionAccess(
       actions: [],
       reason:
         approval.risk_tier === "high" || approval.risk_tier === "critical"
-          ? "admin only"
-          : "not permitted",
+          ? "Only an admin can decide a high risk ask"
+          : "Your role cannot decide this",
     };
   }
 
@@ -108,43 +98,39 @@ function errorTitle(error: unknown): string {
   return "The approval action could not be completed";
 }
 
-function riskClass(tier: RiskTier): string {
-  switch (tier) {
-    case "low":
-      return "border-ok text-ok";
-    case "medium":
-      return "border-warn text-warn";
-    case "high":
-    case "critical":
-      return "border-bad text-bad";
-  }
-}
-
-function needsLabel(
-  approval: Approval,
-  policy: Policy | null | undefined,
-): string {
-  switch (approval.risk_tier) {
-    case "low":
-      return policy?.auto_send_low_risk === false
-        ? "Buyer approval"
-        : "Policy (low risk)";
-    case "medium":
-      return policy?.medium_requires_approval === false
-        ? "Auto-send permitted"
-        : "Buyer or admin";
-    case "high":
-      return "Admin";
-    case "critical":
-      return "Admin, mandatory";
-  }
-}
-
 type DecisionVariables = {
   approval: Approval;
   action: ApprovalAction;
   note?: string;
 };
+
+/** A decided approval: one dense line, kept for the record. */
+function DecidedRow({ approval, timezone }: { approval: Approval; timezone: string | undefined }): ReactElement {
+  const status = STATUS[approval.status];
+  return (
+    <li
+      data-testid={`approval-row-${approval.id}`}
+      className="grid gap-x-4 gap-y-0.5 border-b border-line/60 py-2.5 text-xs sm:grid-cols-[1fr_auto]"
+    >
+      <div className="min-w-0">
+        <a className="hover:underline" href={subjectHref(approval, "/approvals")}>
+          {approval.subject_summary ?? "An ask to a supplier"}
+        </a>
+        <p className="text-[11px] text-dim">
+          {approval.risk_tier} risk · requested by {approval.requested_by_name} ·{" "}
+          <span>{formatTenantDateTime(approval.created_at, timezone)}</span>
+        </p>
+      </div>
+      <p className="sm:text-right">
+        <StatusDot tone={status.tone}>{status.label}</StatusDot>
+        {approval.decided_by_name ? <span className="text-dim"> by {approval.decided_by_name}</span> : null}
+        {approval.status === "rejected" && approval.reason ? (
+          <span className="block text-[11px] text-mut">{approval.reason}</span>
+        ) : null}
+      </p>
+    </li>
+  );
+}
 
 export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
   const timezone = useTenantTimezone();
@@ -214,6 +200,8 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
     onSuccess: () => {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      void queryClient.invalidateQueries({ queryKey: ["negotiation"] });
+      void queryClient.invalidateQueries({ queryKey: ["negotiations"] });
     },
     onError: (error, variables) => {
       setActionError({ id: variables.approval.id, message: errorTitle(error) });
@@ -230,6 +218,8 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
       return right.created_at.localeCompare(left.created_at);
     });
   }, [approvalsQuery.data, tierFilter]);
+  const pending = visibleApprovals.filter((approval) => approval.status === "pending");
+  const decided = visibleApprovals.filter((approval) => approval.status !== "pending");
 
   function decide(
     approval: Approval,
@@ -250,8 +240,9 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
             Approvals
           </h1>
           <p className="mt-1 text-xs text-mut">
-            Risk tier decides who must approve. Critical actions cannot be
-            waived by policy.
+            {pending.length === 0
+              ? "Nothing waits on a decision."
+              : `${String(pending.length)} to decide. Each shows the email, where its numbers come from and the policy checks.`}
           </p>
         </div>
         <div className="flex flex-wrap gap-3 text-xs">
@@ -259,7 +250,7 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
             Status
             <select
               aria-label="Status filter"
-              className="border border-line bg-bg px-2 py-1 text-xs text-fg"
+              className="rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
               value={statusFilter}
               onChange={(event) => {
                 setStatusFilter(event.target.value as StatusFilter);
@@ -277,7 +268,7 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
             Tier
             <select
               aria-label="Tier filter"
-              className="border border-line bg-bg px-2 py-1 text-xs text-fg"
+              className="rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
               value={tierFilter}
               onChange={(event) => {
                 setTierFilter(event.target.value as RiskTier | "");
@@ -293,129 +284,64 @@ export function ApprovalsTable({ policy }: ApprovalsTableProps): ReactElement {
         </div>
       </div>
 
-      {approvalsQuery.isPending ? (
-        <p className="mt-6 text-xs text-mut">Loading approvals</p>
-      ) : null}
+      {approvalsQuery.isPending ? <SkeletonRows label="Loading approvals" rows={3} columns={4} /> : null}
       {approvalsQuery.isError ? (
-        <p role="alert" className="mt-6 text-xs text-bad">
-          {errorTitle(approvalsQuery.error)}
-        </p>
+        <ErrorState
+          message={errorTitle(approvalsQuery.error)}
+          stale={approvalsQuery.data !== undefined}
+          onRetry={() => {
+            void approvalsQuery.refetch();
+          }}
+        />
       ) : null}
       {actionError ? (
         <p role="alert" className="mt-4 text-xs text-bad">
           {actionError.message}
         </p>
       ) : null}
-      {!approvalsQuery.isPending &&
-      !approvalsQuery.isError &&
-      visibleApprovals.length === 0 ? (
-        <p className="mt-6 text-xs text-mut">
-          No approvals match these filters.
-        </p>
+      {approvalsQuery.isSuccess && visibleApprovals.length === 0 ? (
+        <EmptyState
+          title="No approvals match these filters."
+          reason={
+            statusFilter === "all" && tierFilter === ""
+              ? "An approval appears here when a buyer submits a drafted ask that policy does not send on its own."
+              : "Try All statuses and All tiers to see every approval."
+          }
+        />
       ) : null}
 
-      {visibleApprovals.length > 0 ? (
-        <div
-          className="relative mt-6 overflow-x-auto"
-          tabIndex={0}
-          aria-label="Approvals"
-        >
-          {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable).
-              Relative so the rows' sr-only labels (absolute) stay inside the scroll box instead of
-              widening the page at 390 px. */}
-          <table
-            data-testid="approvals-table"
-            className="w-full min-w-[980px] border-collapse text-xs"
-          >
-            <thead>
-              <tr className="border-b border-line text-left text-mut">
-                <th className="py-2 pr-4 font-normal">Action</th>
-                <th className="py-2 pr-4 font-normal">Risk</th>
-                <th className="py-2 pr-4 font-normal">Why this tier</th>
-                <th className="py-2 pr-4 font-normal">Needs</th>
-                <th className="py-2 pr-4 font-normal">Requested</th>
-                <th className="py-2 pr-4 font-normal">Status</th>
-                <th className="py-2 text-right font-normal">Decision</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleApprovals.map((approval) => {
-                const access = decisionAccess(
-                  approval,
-                  actorQuery.data,
-                  permissionsQuery.data ?? [],
-                );
-                const busy =
-                  decisionMutation.isPending &&
-                  decisionMutation.variables.approval.id === approval.id;
-                const decidedBy = approval.decided_by_name
-                  ? `by ${approval.decided_by_name}`
-                  : null;
-                return (
-                  <tr
-                    key={approval.id}
-                    data-testid={`approval-row-${approval.id}`}
-                    className="border-b border-line/60 align-top"
-                  >
-                    <td className="max-w-sm py-3 pr-4">
-                      <a className="underline" href={subjectHref(approval, "/approvals")}>
-                        {approval.subject_summary ?? approval.subject_type}
-                      </a>
-                    </td>
-                    <td className="whitespace-nowrap py-3 pr-4">
-                      <span
-                        className={`inline-block border px-1.5 py-0.5 text-[11px] uppercase ${riskClass(approval.risk_tier)}`}
-                      >
-                        {approval.risk_tier}
-                      </span>
-                    </td>
-                    <td className="max-w-xs py-3 pr-4 text-mut">
-                      {approval.why_this_tier.join("; ") || approval.reason}
-                    </td>
-                    <td className="whitespace-nowrap py-3 pr-4 text-mut">
-                      {needsLabel(approval, policy)}
-                    </td>
-                    <td className="whitespace-nowrap py-3 pr-4 text-mut">
-                      <span className="block">
-                        {approval.requested_by_name}
-                      </span>
-                      <span className="block text-dim">
-                        {formatTenantDate(approval.created_at, timezone)}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap py-3 pr-4">
-                      <span
-                        className={`inline-block border px-1.5 py-0.5 text-[11px] ${STATUS_CLASSES[approval.status]}`}
-                      >
-                        {STATUS_LABELS[approval.status]}
-                      </span>
-                      {decidedBy ? (
-                        <span className="mt-1 block text-dim">{decidedBy}</span>
-                      ) : null}
-                    </td>
-                    <td className="py-3 text-right">
-                      {approval.status === "pending" ? (
-                        <DecisionButtons
-                          approval={approval}
-                          allowedActions={access.actions}
-                          {...(access.reason === undefined
-                            ? {}
-                            : { disabledReason: access.reason })}
-                          busy={busy}
-                          onDecision={(action, note) => {
-                            decide(approval, action, note);
-                          }}
-                        />
-                      ) : (
-                        <span className="text-dim">No action</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {pending.length > 0 ? (
+        <div className="mt-5 grid gap-4">
+          {pending.map((approval) => {
+            const access = decisionAccess(approval, actorQuery.data, permissionsQuery.data ?? []);
+            return (
+              <ApprovalCard
+                key={approval.id}
+                approval={approval}
+                maxConcessionPct={policy?.max_concession_pct ?? null}
+                actions={access.actions}
+                {...(access.reason === undefined ? {} : { disabledReason: access.reason })}
+                busy={decisionMutation.isPending && decisionMutation.variables.approval.id === approval.id}
+                onDecision={(action, note) => {
+                  decide(approval, action, note);
+                }}
+              />
+            );
+          })}
         </div>
+      ) : null}
+
+      {decided.length > 0 ? (
+        <section aria-labelledby="decided-heading" className="mt-8">
+          <h2 id="decided-heading" className="text-xs font-semibold">
+            Decided
+          </h2>
+          <ul className="mt-1">
+            {decided.map((approval) => (
+              <DecidedRow key={approval.id} approval={approval} timezone={timezone} />
+            ))}
+          </ul>
+        </section>
       ) : null}
     </section>
   );

@@ -37,7 +37,6 @@ function CounterBlock(): ReactElement {
     <div>
       <ActionsBar
         specs={specs}
-        role="buyer"
         preselected={preselectedAction(result)}
         onAction={(id) => {
           if (id === "reassess") setResult(RESULT);
@@ -49,17 +48,17 @@ function CounterBlock(): ReactElement {
 }
 
 describe("reassess recommendation", () => {
-  it("after Reassess the recommendation and reasons render", () => {
+  it("after Ask again the recommendation and reasons render", () => {
     render(<CounterBlock />);
     expect(screen.queryByTestId("recommendation")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Reassess" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
     const panel = screen.getByTestId("recommendation");
     expect(panel).toHaveTextContent("Recommendation: accept the counter");
     expect(panel).toHaveTextContent(
       "The counter is at or below your target price.",
     );
     expect(panel).not.toHaveTextContent("counter_at_or_below_target");
-    const accept = screen.getByRole("button", { name: "Accept counter" });
+    const accept = screen.getByRole("button", { name: "Accept the counter" });
     expect(accept).toHaveAttribute("data-preselected", "true");
     expect(accept).toHaveFocus();
   });

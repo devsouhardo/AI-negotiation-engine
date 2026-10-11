@@ -1,8 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
+import { ADMIN, approval as pendingApproval, message, negotiation } from "@/components/negotiation/testFixtures";
 
+const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+
+vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
+
+import { ApprovalsTable } from "./ApprovalsTable";
 import { DecisionButtons } from "./DecisionButtons";
 import { RiskTierTable } from "./RiskTierTable";
 
@@ -66,7 +73,7 @@ describe("approvals", () => {
       "title",
       "admin only",
     );
-    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject with reason" })).toBeDisabled();
 
     rerender(
       <DecisionButtons
@@ -77,7 +84,7 @@ describe("approvals", () => {
     );
 
     expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reject with reason" })).toBeEnabled();
     expect(onDecision).not.toHaveBeenCalled();
   });
 
@@ -91,7 +98,7 @@ describe("approvals", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject with reason" }));
     const confirm = screen.getByRole("button", { name: "Confirm reject" });
     expect(confirm).toBeDisabled();
 
@@ -124,5 +131,52 @@ describe("approvals", () => {
 
     expect(screen.getByText("Buyer approval")).toBeInTheDocument();
     expect(screen.getAllByText("Auto-send permitted")).toHaveLength(1);
+  });
+
+  it("shows each pending approval as the decision card and decided ones as a line", async () => {
+    const decided = pendingApproval({
+      id: "apr-0",
+      status: "approved",
+      allowed_actions: [],
+      decided_by: ADMIN,
+      decided_by_name: "Ada Admin",
+      subject_summary: "Meridian Supplies, Nitrile gloves, 0.455 USD",
+    });
+    mocks.GET.mockImplementation((path: string) => {
+      switch (path) {
+        case "/approvals":
+          return Promise.resolve({ data: [decided, pendingApproval()] });
+        case "/negotiations/{negotiation_id}":
+          return Promise.resolve({
+            data: negotiation({ state: "WAITING_APPROVAL", messages: [message()] }),
+          });
+        case "/suppliers/{supplier_id}":
+          return Promise.resolve({ data: { id: "sup-1", contacts: [{ email: "sales@bluepeak.example" }] } });
+        case "/me":
+          return Promise.resolve({ data: { user_id: ADMIN, role: "admin" } });
+        case "/me/permissions":
+          return Promise.resolve({ data: { permissions: ["approval.decide.medium"] } });
+        default:
+          return Promise.resolve({ data: { timezone: "UTC" } });
+      }
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ApprovalsTable policy={policy} />
+      </QueryClientProvider>,
+    );
+
+    const card = await screen.findByTestId("approval-row-apr-1");
+    expect(card).toHaveTextContent(
+      "medium risk: an ordinary price ask inside your 12% limit, so a buyer or admin can approve",
+    );
+    expect(await within(card).findByTestId("draft-body")).toHaveTextContent("We are requesting 4.55/unit");
+    expect(within(card).getByTestId("firewall-table")).toHaveTextContent("your target");
+    expect(within(card).getByRole("region", { name: "Policy checks" })).toHaveTextContent("all pass");
+    expect(within(card).getByRole("button", { name: "Approve" })).toBeEnabled();
+
+    const line = screen.getByTestId("approval-row-apr-0");
+    expect(line).toHaveTextContent("Approved by Ada Admin");
+    expect(within(line).queryByRole("button")).toBeNull();
   });
 });
