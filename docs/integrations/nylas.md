@@ -4,7 +4,7 @@ APRON reads buyer mailboxes through Nylas v3 instead of talking to Gmail and Mic
 
 ## Decision
 
-Use Nylas with the **Shared Google App** add-on for Google mailboxes.
+Use Nylas with the **Shared Google App** for Google mailboxes. Nylas sells it as the **Accelerator add-on**, which only the annual Pro plan (or an Enterprise contract) can buy.
 
 On the Shared Google App, Nylas owns the Google Cloud project, the OAuth client, the Google verification and the annual CASA security assessment. APRON holds no Google OAuth credentials for reading mail, and there is no CASA assessment on APRON's side. The price is that the buyer's consent screen says **Nylas**, not APRON, and the flow cannot be whitelabelled onto an APRON hostname.
 
@@ -18,14 +18,14 @@ The decision was made on 2026-09-10 with the trade-off stated. Three facts are w
 
 | Field | Value | State |
 | --- | --- | --- |
-| Nylas application | one application for APRON, US region (`https://api.us.nylas.com`) | Not yet created |
-| Plan | annual Pro, which the Shared Google App add-on requires | Not yet bought |
-| Shared Google App add-on | enabled on the Google connector | Not yet enabled |
+| Nylas application | one application for APRON, US region (`https://api.us.nylas.com`) | Customer's: not yet created. Until delivery, `dev` and `prd` use our Nylas Sandbox app, whose Google connector runs on Nylas's own sandbox OAuth client |
+| Plan | annual Pro, which the Accelerator add-on requires | Not yet bought |
+| Accelerator add-on (Shared Google App) | enabled on the Google connector | Not yet bought |
 | Google connector | scope `https://www.googleapis.com/auth/gmail.readonly` only, selected in the Nylas dashboard | Not yet created |
 | Microsoft connector | Not offered. Needs APRON's own Entra app, dropped 2026-09-10 | Will not be created |
-| Hosted auth redirect URI | `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment | Not yet registered |
-| `NYLAS_CLIENT_ID` | Doppler `stg` and `prd` | Name not yet created |
-| `NYLAS_API_KEY` | Doppler `stg` and `prd` | Name not yet created |
+| Hosted auth redirect URI | `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment | Production's is registered on the Sandbox app |
+| `NYLAS_CLIENT_ID` | Doppler `dev` and `prd` | Sandbox app's value, `[SWAP AT DELIVERY]` |
+| `NYLAS_API_KEY` | Doppler `dev` and `prd` | Sandbox app's value, `[SWAP AT DELIVERY]` |
 | `NYLAS_API_URI` | `https://api.us.nylas.com`, the code default | Set in code |
 | `NYLAS_ENABLED` | `false` everywhere until a connector exists; set `true` per environment in Handover step 4. The mailbox routes and the 5-minute sync are off while it is false | Default in code |
 
@@ -35,12 +35,12 @@ The Nylas account belongs to the customer, not to development. Nylas holds the G
 
 The customer's Nylas account owner does this once, with the developer on hand:
 
-1. Create the Nylas application in the US region. Buy the annual Pro plan and add the Shared Google App add-on. Both are required; the add-on is not available on Free or on monthly Pro.
+1. Create the Nylas application in the US region. Buy the annual Pro plan and the Accelerator add-on, which is what gives the Google connector Nylas's shared OAuth credentials. Both are required; the add-on is not sold on Free or on monthly Pro. Nylas is moving plans to Essentials, Pro and Enterprise, so confirm the add-on's name and price with Nylas sales.
 2. Create the Google connector, turn on **Use Nylas Google OAuth Credentials**, and select only `gmail.readonly`. Register the hosted-auth redirect URI `${WEB_BASE_URL}/integrations/mailbox/callback` for each environment (production today: `https://apron.tuiber.com/integrations/mailbox/callback`).
 3. Create the API key. `doppler secrets set NYLAS_CLIENT_ID NYLAS_API_KEY --project apron --config prd`. Never paste the key anywhere else.
 4. Set `NYLAS_ENABLED=true` for that environment, then connect one real mailbox end to end and confirm the folder list and one synced message (the sync runs every 5 minutes; `docs/runbooks/connect-mailbox.md`). If it fails, set the flag back to `false`. Add a row to the Status log.
 
-No code change is part of this. One known risk: the code has never called the live Nylas API, because its tests encode our reading of that API. The first live connection can surface a small bug, as the live Gemini API did with a schema that passed every test (#529). Plan a short fix window after the customer's account exists.
+No code change is part of this. One known risk: the Google-only calls have never run live. The read calls have (Status log, 2026-10-11), but the hosted-auth code exchange and the folder list under `gmail.readonly` alone are still our reading of the docs, so the first Google connection can surface a small bug, as the live Gemini API did with a schema that passed every test (#529). If the folder list fails on `gmail.readonly`, add `https://www.googleapis.com/auth/gmail.labels` to the connector and to `_GOOGLE_SCOPE`. Plan a short fix window after the customer's account exists.
 
 ## Redirect and tenant safety
 
@@ -63,15 +63,17 @@ Only the Nylas `grant_id`, the buyer's mailbox address, the chosen folder, a pag
 | 2026-09-10 | decided | Chose Nylas with the Shared Google App over direct Gmail OAuth. Code, model, migration and sync job merged behind `NYLAS_ENABLED=false` | Siam |
 | 2026-09-10 | narrowed | Microsoft dropped: no Entra app, so Nylas is Google only and Outlook customers use forwarding. Outbound supplier mail is a `mailto:` draft with no send transport | Siam |
 | 2026-09-27 | handover | Nylas account moves to the customer: the customer buys and owns it at handover, development does not buy it. #342 rewritten as the handover task | Siam |
+| 2026-10-08 | sandbox | Doppler `dev` and `prd` hold our Nylas Sandbox app's keys with `NYLAS_ENABLED=false` until delivery (#659). Production's redirect URI is registered on it. No mailbox connected through APRON yet | Siam |
+| 2026-10-11 | probed | Live Sandbox app through `NylasClient`: folders, an `in`-filtered message list across two pages and raw MIME all parse, against an existing Nylas-provider inbox. Locally, Connect on `/setup/mailboxes` reached Google's sign-in asking only for `openid`, email, profile and `gmail.readonly`, although the Sandbox connector's defaults are broader. Not yet live: the Google code exchange and folders under `gmail.readonly` | Siam |
 
-Filled in as real status changes happen. No Nylas account has been created yet.
+Filled in as real status changes happen. No customer Nylas account exists yet.
 
 ## Pilot guidance
 
 Tell a customer today:
 
 - Use the forwarding tier now. Mailbox sync is off in every environment until the Handover steps above are done.
-- When mailbox sync arrives, the Google consent screen will name Nylas, the service APRON uses to read the folder you choose. Access is read only and limited to that folder.
+- When mailbox sync arrives, the Google consent screen will name Nylas, the service APRON uses to read the folder you choose. Access is read only. Google's `gmail.readonly` permission covers the whole mailbox; reading only the chosen folder is APRON's own behaviour, not a Google limit.
 - Outlook and Microsoft 365 mailboxes are not supported. Those customers use the forwarding tier.
 
 Do not describe mailbox sync as available until the status log says a mailbox has been connected end to end.
