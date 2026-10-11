@@ -65,14 +65,10 @@ function statusClass(status: string | undefined): string {
   if (status === "done" || status === "completed" || status === "success") {
     return "text-ok";
   }
-  if (
-    status === "running" ||
-    status === "queued" ||
-    status === "pending" ||
-    status === "review"
-  ) {
-    return "text-warn";
+  if (status === "running" || status === "queued" || status === "pending") {
+    return "text-work";
   }
+  if (status === "review") return "text-need";
   if (status === "failed" || status === "dead" || status === "error") {
     return "text-bad";
   }

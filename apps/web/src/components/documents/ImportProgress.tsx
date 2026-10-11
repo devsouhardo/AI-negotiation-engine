@@ -60,7 +60,7 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
 
   return (
     <div className="min-w-48 text-[11px]">
-      <p className={isActive(status) ? "text-warn" : "text-mut"}>
+      <p className={isActive(status) ? "text-work" : "text-mut"}>
         {statusLabel(status)}
       </p>
       <p className="mt-1 text-mut">

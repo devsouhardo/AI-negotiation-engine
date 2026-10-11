@@ -12,8 +12,36 @@
   --color-ok: #4ade80;
   --color-warn: #fbbf24;
   --color-bad: #f87171;
+  /* Status colors. Each means one thing: work = APRON is doing it, idle = queued or
+     not started, need = a person must act (always next to its button), bad = held or
+     failed, ok = done. Never paint running work with need. */
+  --color-work: #38bdf8;
+  --color-idle: #737373;
+  --color-need: #fbbf24;
   --font-sans: ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Motion runs once and is short; nothing loops (no spinners, pulses or shimmer). */
+  --animate-rise: rise 160ms ease-out 1 both;
+  --animate-fade: fade 120ms ease-out 1 both;
+  --animate-flash: flash 600ms ease-out 1 both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes flash {
+    from {
+      background-color: #16281c;
+    }
+  }
 }
 
 html {
@@ -23,4 +51,13 @@ html {
 body {
   @apply bg-bg text-fg;
   margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

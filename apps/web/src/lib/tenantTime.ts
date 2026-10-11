@@ -27,6 +27,16 @@ export function formatTenantDate(
   return new Intl.DateTimeFormat(undefined, withZone).format(date);
 }
 
+/** Preset: clock time with seconds in the tenant timezone, e.g. "10:02:11", for step timelines. */
+export function formatTenantClock(value: string, timezone: string | undefined): string {
+  return formatTenantDate(value, timezone, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+}
+
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Preset: date and time in the tenant timezone, e.g. "Oct 7, 2026, 12:30 AM". */

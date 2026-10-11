@@ -15,11 +15,11 @@ const STATUS_LABELS: Record<DocumentStatus, string> = {
 };
 
 const STATUS_CLASSES: Record<DocumentStatus, string> = {
-  received: "text-mut",
+  received: "text-idle",
   parsed: "text-ok",
   classified: "text-ok",
   extracted: "text-ok",
-  review: "text-warn",
+  review: "text-need",
   quarantined: "text-bad",
   failed: "text-bad",
 };

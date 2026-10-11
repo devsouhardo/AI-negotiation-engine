@@ -225,7 +225,8 @@ export function OpportunitiesPage(): ReactElement {
             />
           ) : null}
           <div>
-            {detailQuery.isPending ? (
+            {/* isLoading, not isPending: with no row selected the query is disabled, which v5 reports as pending. */}
+            {detailQuery.isLoading ? (
               <p className="text-xs text-mut">Loading opportunity detail</p>
             ) : null}
             {detailQuery.isError ? (

@@ -29,16 +29,16 @@ describe("PipelineStages", () => {
       "Embed",
       "Extract",
     ]);
-    expect(within(group).getByText("Extract")).toHaveClass("text-warn");
+    expect(within(group).getByText("Extract")).toHaveClass("text-need");
   });
 
-  it("skips absent stages and gives review the warning colour", () => {
+  it("skips absent stages and gives review the needs-you colour", () => {
     render(
       <PipelineStages
         meta={{ pipeline: { extract: { status: "review" }, parse: "done" } }}
       />,
     );
-    expect(screen.getByText("Extract")).toHaveClass("text-warn");
+    expect(screen.getByText("Extract")).toHaveClass("text-need");
     expect(screen.getByText("Parse")).toHaveClass("text-ok");
     expect(screen.queryByText("Embed")).toBeNull();
   });

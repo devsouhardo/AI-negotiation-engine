@@ -106,7 +106,7 @@ describe("documents screen", () => {
     expect(screen.getByText("Extracted")).toHaveClass("text-ok");
 
     rerender(<StatusBadge status="review" />);
-    expect(screen.getByText("Review")).toHaveClass("text-warn");
+    expect(screen.getByText("Review")).toHaveClass("text-need");
 
     rerender(<StatusBadge status="quarantined" />);
     expect(screen.getByText("Quarantined")).toHaveClass("text-bad");
