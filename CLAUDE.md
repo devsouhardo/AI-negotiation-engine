@@ -67,6 +67,26 @@ make seed    # Harbor Fresh Foods dataset
 
 Parts that do not exist yet are skipped with a notice; the commands are the contract the issues fill in.
 
+## Pitfalls that cost time (read before running the app or tests)
+
+Running the stack locally:
+- tmux windows inherit the tmux SERVER's env, not your shell's. Start on a fresh server so Doppler reaches api and auth: `TMUX_TMPDIR=/tmp/<tag>-tmux AI_CASSETTES=replay doppler run --project apron --config dev -- scripts/dev-local.sh up` (otherwise "Missing required setting"). Without `AI_CASSETTES=replay` the stack calls Gemini live.
+- A new worktree: `doppler setup -p apron -c dev`, then `up`, `scripts/dev-local.sh migrate`, `make seed TENANT=harbor-fresh` (creates the auth tables and e2e accounts), then `down` and `up` again: auth started before its tables existed.
+- Ports 8000, 5173 and 3001 are fixed: one checkout serves the app at a time. Check `lsof -iTCP -sTCP:LISTEN` and stop the other stack first.
+- API tests from a worktree: run them through `scripts/dev-local.sh run ...` so they use that worktree's Postgres and MinIO; `make test-api` rewrites `apps/api/report.xml` (restore it before committing).
+- e2e: `rm -rf e2e/.auth` and clear `auth."rateLimit"` before a run (sign-ins are rate limited). A failing test restarts the worker, which reseeds the tenant, so later tests in the same file fail for unrelated reasons: fix the first failure first. `negotiation.spec.ts`'s counter test is order dependent (#780).
+
+Code traps already hit:
+- React Query v5 reports a disabled query as `isPending`: use `isLoading` when a query can be disabled, or the screen shows "Loading" forever.
+- The query cache is persisted per tab (`lib/bootCache.ts`) and a booted reload holds every query until membership is confirmed. A screen must render cached data immediately; never gate on `isFetching`.
+- Better Auth's `$store.listen` calls the listener once at registration. TanStack `Link` sets `aria-current` on fuzzy matches unless `activeOptions={{ exact: true }}`.
+- The router shares one search type across routes: give a route's params unique names (`review_kind`, `run_kind`) instead of reusing `kind` or `status`.
+- Tailwind only generates class names that appear literally; map tones to full class strings, never build `text-${tone}`.
+- Color means status only (sky working, gray queued, amber needs a person next to its button, red held or failed, green done); no spinners, pulses, shimmer or infinite animations. Kit: `apps/web/src/components/ui/`.
+- FastAPI matches routes in order: declare `/documents/counts` before `/documents/{document_id}`.
+- A migration's data step must set `ALLOW_UNSCOPED=1` (see `apps/api/app/migrations/README.md`), or the test session's teardown downgrade trips the tenant guard.
+- After changing an endpoint or its docstring, run `doppler run -- pnpm -C apps/web gen:api` or `check:api-types` fails in CI.
+
 ## Deploy (production is live)
 
 - Production runs on Dokploy (`tuiber.com`, project APRON, environment `production`): API compose `infra/dokploy/compose.yml` (apron-migrate, apron-api, apron-worker), web compose `infra/dokploy/web.compose.yml` (apron-web, apron-auth, apron-pgbouncer); the prefix keeps the shared dokploy-network's DNS aliases unique per project, Postgres as a Dokploy database service on `pgvector/pgvector:pg18` reached as `POSTGRES_HOST`. Details and ids: `docs/runbooks/deploy.md`, `docs/runbooks/database.md`, `docs/integrations/doppler.md`.
