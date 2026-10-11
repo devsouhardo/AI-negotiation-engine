@@ -607,6 +607,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/home/deals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Deals
+     * @description Each item and supplier pair in motion, most urgent first, with the action that moves it.
+     */
+    get: operations["list_deals_home_deals_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/import-mappings": {
     parameters: {
       query?: never;
@@ -3712,6 +3732,114 @@ export interface components {
       effective_at?: string | null;
       /** Expires At */
       expires_at?: string | null;
+    };
+    /**
+     * DealOut
+     * @description One deal: where it is, what happened, since when, and the action that moves it.
+     */
+    DealOut: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action:
+        | "answer_question"
+        | "start_negotiation"
+        | "open_negotiation"
+        | "decide"
+        | "log_reply"
+        | "answer_supplier"
+        | "close_deal"
+        | "add_invoice"
+        | "review_issue"
+        | "view_savings";
+      /** Agreed Price */
+      agreed_price?: string | null;
+      /** Approval Id */
+      approval_id?: string | null;
+      confidence?: components["schemas"]["OpportunityConfidence"] | null;
+      /** Counter Price */
+      counter_price?: string | null;
+      /** Currency */
+      currency?: string | null;
+      /**
+       * Event
+       * @enum {string}
+       */
+      event:
+        | "pack_unknown"
+        | "tax_unknown"
+        | "item_unmapped"
+        | "saving_found"
+        | "ask_to_draft"
+        | "drafting_ask"
+        | "ask_drafted"
+        | "decision_needed"
+        | "waiting_for_approver"
+        | "ready_to_send"
+        | "waiting_for_reply"
+        | "supplier_replied"
+        | "supplier_countered"
+        | "supplier_accepted"
+        | "supplier_declined"
+        | "waiting_for_invoice"
+        | "price_not_honoured"
+        | "realized";
+      /** Identified Savings */
+      identified_savings?: string | null;
+      /** Invoice Count */
+      invoice_count?: number | null;
+      /** Invoiced Price */
+      invoiced_price?: string | null;
+      /** Item Id */
+      item_id?: string | null;
+      /** Item Name */
+      item_name?: string | null;
+      /** Key */
+      key: string;
+      /** Negotiation Id */
+      negotiation_id?: string | null;
+      /** Opportunity Id */
+      opportunity_id?: string | null;
+      /** Pack Name */
+      pack_name?: string | null;
+      /** Realized Savings */
+      realized_savings?: string | null;
+      /** Review Item Id */
+      review_item_id?: string | null;
+      /** Round */
+      round?: number | null;
+      /**
+       * Since
+       * Format: date-time
+       */
+      since: string;
+      /**
+       * Stage
+       * @enum {string}
+       */
+      stage: "bring_in" | "check" | "find" | "negotiate" | "approve" | "prove";
+      /**
+       * State
+       * @enum {string}
+       */
+      state:
+        | "waiting_on_you"
+        | "issue"
+        | "ready"
+        | "working"
+        | "waiting_on_supplier"
+        | "waiting_on_approver"
+        | "waiting_on_invoice"
+        | "done";
+      /** Supplier Id */
+      supplier_id?: string | null;
+      /** Supplier Name */
+      supplier_name?: string | null;
+      /** Target Price */
+      target_price?: string | null;
+      /** Units Per Pack */
+      units_per_pack?: string | null;
     };
     /**
      * DigestPreviewOut
@@ -9592,6 +9720,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_deals_home_deals_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealOut"][];
         };
       };
       /** @description Client error */
