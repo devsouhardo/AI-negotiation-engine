@@ -20,6 +20,7 @@ const KINDS: ReadonlyArray<DocumentKind> = [
   "invoice",
   "contract",
   "po",
+  "item_list",
   "email",
   "other",
   "unknown",

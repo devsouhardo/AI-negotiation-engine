@@ -285,6 +285,7 @@ async def test_vector_column_accepts_1024_dims_and_rejects_others(db: AsyncSessi
 COVERS = [
     "DELETE /documents/{document_id}",
     "GET /documents",
+    "GET /documents/counts",
 ]
 
 
@@ -321,3 +322,46 @@ async def test_email_document_is_named_by_its_subject(
         "<fwd-1@harborfresh.example.com>.eml",
     )
     assert review["subject_summary"] == "Quote for gloves"
+
+
+@pytest.mark.asyncio
+async def test_groups_partition_documents_and_counts_match(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Every document is in exactly one group; counts and the group filter agree (#772)."""
+
+    tenant = await _tenant(db, "groups")
+    added: dict[str, list[Document]] = {
+        g: [] for g in ("working", "needs_you", "held", "failed", "done")
+    }
+
+    def add(group: str, status: DocumentStatus, **values: object) -> None:
+        document = _document(tenant.id, sha256=uuid4().hex.ljust(64, "0"), status=status)
+        for name, value in values.items():
+            setattr(document, name, value)
+        db.add(document)
+        added[group].append(document)
+
+    async with with_tenant(db, tenant.id):
+        add("working", DocumentStatus.RECEIVED)
+        add("working", DocumentStatus.CLASSIFIED)
+        add("needs_you", DocumentStatus.REVIEW)
+        add("needs_you", DocumentStatus.CLASSIFIED, mime="text/csv", filename="po.csv")
+        add("held", DocumentStatus.QUARANTINED)
+        add("failed", DocumentStatus.FAILED)
+        add("failed", DocumentStatus.PARSED, meta={"pipeline": {"classify": {"status": "dead"}}})
+        add("done", DocumentStatus.EXTRACTED)
+        add("done", DocumentStatus.CLASSIFIED, kind=DocumentKind.EMAIL)
+        await db.flush()
+        expected = {group: [str(d.id) for d in docs] for group, docs in added.items()}
+        await db.commit()
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    counts = (await client.get("/documents/counts", headers=headers)).json()
+    assert counts == {"total": 9, "working": 2, "needs_you": 2, "held": 1, "failed": 2, "done": 2}
+
+    for group, ids in expected.items():
+        listed = (await client.get(f"/documents?group={group}", headers=headers)).json()
+        assert sorted(item["id"] for item in listed["items"]) == sorted(ids)

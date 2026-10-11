@@ -101,7 +101,28 @@ async def _route_classification_review(
     )
 
 
+def _user_kind(document: Document) -> str | None:
+    """The kind a buyer chose at upload, which the classifier never overrides (#772)."""
+
+    return document.kind if document.meta.get("kind_source") == "user" else None
+
+
 def _store_classification(document: Document, result: Classification) -> None:
+    user_kind = _user_kind(document)
+    if user_kind is not None:
+        # Keep the buyer's kind; a confident disagreement is a note on the document, not a review.
+        disagrees = result.kind != user_kind and result.confidence >= _CONFIDENCE_THRESHOLD
+        document.meta = {
+            **document.meta,
+            "classification": {
+                "confidence": result.confidence,
+                "signals": result.signals,
+                "supplier_name_guess": result.supplier_name_guess,
+                "kind": result.kind,
+                "disagrees_with_user": disagrees,
+            },
+        }
+        return
     document.kind = result.kind
     document.meta = {
         **document.meta,
@@ -155,6 +176,10 @@ async def _classify_document(
                 case=case,
             )
         except ModelRefused:
+            if _user_kind(document) is not None:
+                await _flag_injection_signals(session, document, text)
+                await set_status_and_audit(session, document, DocumentStatus.CLASSIFIED)
+                return
             await _route_classification_review(
                 session,
                 document,
@@ -165,7 +190,7 @@ async def _classify_document(
 
     _store_classification(document, result)
     await _flag_injection_signals(session, document, text)
-    if result.confidence < _CONFIDENCE_THRESHOLD:
+    if result.confidence < _CONFIDENCE_THRESHOLD and _user_kind(document) is None:
         await _route_classification_review(session, document)
         return
     await set_status_and_audit(session, document, DocumentStatus.CLASSIFIED)

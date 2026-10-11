@@ -1,12 +1,26 @@
 """Tenant-scoped document listing, inspection, and retention deletion."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, computed_field
-from sqlalchemy import func, select
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    exists,
+    func,
+    literal,
+    not_,
+    or_,
+    select,
+)
+from sqlalchemy import (
+    cast as sql_cast,
+)
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -24,6 +38,7 @@ from app.models.document import (
     DocumentSource,
     DocumentStatus,
 )
+from app.models.import_run import ImportRun
 from app.rules.names import email_display_name
 from app.schemas.document_columns import DocumentColumnsRead
 from app.services.audit import audit, snapshot
@@ -88,6 +103,87 @@ class DocumentPage(BaseModel):
     offset: int
 
 
+class DocumentGroup(StrEnum):
+    """Where a document stands for the buyer; every document is in exactly one (#772)."""
+
+    WORKING = "working"
+    NEEDS_YOU = "needs_you"
+    HELD = "held"
+    FAILED = "failed"
+    DONE = "done"
+
+
+class DocumentCounts(BaseModel):
+    """How many documents match the filters, in total and per group."""
+
+    total: int
+    working: int
+    needs_you: int
+    held: int
+    failed: int
+    done: int
+
+
+def _group_predicates() -> dict[DocumentGroup, ColumnElement[bool]]:
+    """SQL predicates that partition documents by group.
+
+    A spreadsheet waits at classified for its column mapping, so it needs the buyer until an
+    import run exists. An email waits at classified for good: its attachments are the work.
+    A dead pipeline stage fails a document that has not finished.
+    """
+
+    status = Document.status
+    classified = status == DocumentStatus.CLASSIFIED.value
+    tabular = Document.mime.in_(TABULAR_MIMES)
+    email = Document.kind == DocumentKind.EMAIL.value
+    imported = exists().where(ImportRun.document_id == Document.id)
+    dead = func.jsonb_path_exists(
+        Document.meta, sql_cast(literal('$.pipeline.*.status ? (@ == "dead")'), JSONPATH)
+    )
+    settled = [
+        DocumentStatus.QUARANTINED.value,
+        DocumentStatus.EXTRACTED.value,
+        DocumentStatus.REVIEW.value,
+        DocumentStatus.FAILED.value,
+    ]
+    return {
+        DocumentGroup.HELD: status == DocumentStatus.QUARANTINED.value,
+        DocumentGroup.FAILED: or_(
+            status == DocumentStatus.FAILED.value, and_(dead, status.not_in(settled))
+        ),
+        DocumentGroup.NEEDS_YOU: or_(
+            status == DocumentStatus.REVIEW.value,
+            and_(classified, tabular, not_(imported), not_(dead)),
+        ),
+        DocumentGroup.DONE: or_(
+            status == DocumentStatus.EXTRACTED.value,
+            and_(classified, not_(dead), or_(and_(tabular, imported), email)),
+        ),
+        DocumentGroup.WORKING: and_(
+            not_(dead),
+            or_(
+                status.in_([DocumentStatus.RECEIVED.value, DocumentStatus.PARSED.value]),
+                and_(classified, not_(tabular), not_(email)),
+            ),
+        ),
+    }
+
+
+def _filters(
+    kind: DocumentKind | None,
+    supplier_id: UUID | None,
+    source: DocumentSource | None,
+) -> list[ColumnElement[bool]]:
+    filters: list[ColumnElement[bool]] = []
+    if kind is not None:
+        filters.append(Document.kind == kind.value)
+    if supplier_id is not None:
+        filters.append(Document.supplier_id == supplier_id)
+    if source is not None:
+        filters.append(Document.source == source.value)
+    return filters
+
+
 @router.get("/documents", response_model=DocumentPage)
 async def list_documents(  # noqa: PLR0913, PLR0917 -- list filters and pagination are the API contract
     session: Annotated[AsyncSession, Depends(tenant_session)],
@@ -97,18 +193,15 @@ async def list_documents(  # noqa: PLR0913, PLR0917 -- list filters and paginati
     source: DocumentSource | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
+    group: DocumentGroup | None = None,
 ) -> DocumentPage:
     """List document metadata using RLS for tenant isolation."""
 
-    filters = []
-    if kind is not None:
-        filters.append(Document.kind == kind.value)
+    filters = _filters(kind, supplier_id, source)
     if status is not None:
         filters.append(Document.status == status.value)
-    if supplier_id is not None:
-        filters.append(Document.supplier_id == supplier_id)
-    if source is not None:
-        filters.append(Document.source == source.value)
+    if group is not None:
+        filters.append(_group_predicates()[group])
 
     count_statement = select(func.count()).select_from(Document).where(*filters)
     total = int(await session.scalar(count_statement) or 0)
@@ -125,6 +218,34 @@ async def list_documents(  # noqa: PLR0913, PLR0917 -- list filters and paginati
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+# Declared before /documents/{document_id}, which would otherwise read "counts" as an id.
+@router.get("/documents/counts", response_model=DocumentCounts)
+async def count_documents(
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    kind: DocumentKind | None = None,
+    supplier_id: UUID | None = None,
+    source: DocumentSource | None = None,
+) -> DocumentCounts:
+    """Count documents per group for the inbox tabs and the journey sidebar, in one query."""
+
+    predicates = _group_predicates()
+    row = (
+        await session.execute(
+            select(
+                func.count(),
+                *(func.count().filter(predicates[group]) for group in DocumentGroup),
+            )
+            .select_from(Document)
+            .where(*_filters(kind, supplier_id, source))
+        )
+    ).one()
+    total, *per_group = (int(value) for value in row)
+    return DocumentCounts(
+        total=total,
+        **{group.value: count for group, count in zip(DocumentGroup, per_group, strict=True)},
     )
 
 

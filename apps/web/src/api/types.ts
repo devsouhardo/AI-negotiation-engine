@@ -440,6 +440,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/documents/counts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Count Documents
+     * @description Count documents per group for the inbox tabs and the journey sidebar, in one query.
+     */
+    get: operations["count_documents_documents_counts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/documents/{document_id}": {
     parameters: {
       query?: never;
@@ -3759,6 +3779,24 @@ export interface components {
       }[];
     };
     /**
+     * DocumentCounts
+     * @description How many documents match the filters, in total and per group.
+     */
+    DocumentCounts: {
+      /** Done */
+      done: number;
+      /** Failed */
+      failed: number;
+      /** Held */
+      held: number;
+      /** Needs You */
+      needs_you: number;
+      /** Total */
+      total: number;
+      /** Working */
+      working: number;
+    };
+    /**
      * DocumentCreate
      * @description Metadata used to finalize an object already present in storage.
      */
@@ -3834,12 +3872,25 @@ export interface components {
       updated_at: string;
     };
     /**
+     * DocumentGroup
+     * @description Where a document stands for the buyer; every document is in exactly one (#772).
+     * @enum {string}
+     */
+    DocumentGroup: "working" | "needs_you" | "held" | "failed" | "done";
+    /**
      * DocumentKind
      * @description Business classification assigned to a document.
      * @enum {string}
      */
     DocumentKind:
-      "quote" | "invoice" | "contract" | "po" | "email" | "other" | "unknown";
+      | "quote"
+      | "invoice"
+      | "contract"
+      | "po"
+      | "email"
+      | "other"
+      | "unknown"
+      | "item_list";
     /**
      * DocumentPage
      * @description A bounded document listing.
@@ -9020,6 +9071,7 @@ export interface operations {
         source?: components["schemas"]["DocumentSource"] | null;
         limit?: number;
         offset?: number;
+        group?: components["schemas"]["DocumentGroup"] | null;
       };
       header?: never;
       path?: never;
@@ -9085,6 +9137,57 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  count_documents_documents_counts_get: {
+    parameters: {
+      query?: {
+        kind?: components["schemas"]["DocumentKind"] | null;
+        supplier_id?: string | null;
+        source?: components["schemas"]["DocumentSource"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentCounts"];
         };
       };
       /** @description Validation Error */

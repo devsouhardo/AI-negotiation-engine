@@ -63,6 +63,8 @@ class DocumentKind(StrEnum):
     EMAIL = "email"
     OTHER = "other"
     UNKNOWN = "unknown"
+    # Set only by a person at upload (#772); the classifier never proposes it.
+    ITEM_LIST = "item_list"
 
 
 class DocumentStatus(StrEnum):
@@ -182,7 +184,8 @@ class Document(TimestampMixin, TenantMixin, Base):
             "source IN ('upload', 'email', 'graph', 'gmail', 'csv')", name="valid_source"
         ),
         CheckConstraint(
-            "kind IN ('quote', 'invoice', 'contract', 'po', 'email', 'other', 'unknown')",
+            "kind IN ('quote', 'invoice', 'contract', 'po', 'email', 'other', 'unknown', "
+            "'item_list')",
             name="valid_kind",
         ),
         CheckConstraint(

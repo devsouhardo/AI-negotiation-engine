@@ -88,6 +88,7 @@ const KINDS: ReadonlyArray<{ value: DocumentKind; label: string }> = [
   { value: "invoice", label: "Invoice" },
   { value: "contract", label: "Contract" },
   { value: "po", label: "Purchase order" },
+  { value: "item_list", label: "Item list" },
   { value: "email", label: "Email" },
   { value: "other", label: "Other" },
   { value: "unknown", label: "Unknown" },
