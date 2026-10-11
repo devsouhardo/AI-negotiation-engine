@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique, type Api, type Problem } from "../helpers/api";
+import { freshSeed, ingestEmail, unique, type Api, type Problem } from "../helpers/api";
 import path from "node:path";
 import { NegotiationPage } from "./pages/negotiation";
 
@@ -424,6 +424,11 @@ test.describe("negotiation", () => {
     adminApi,
   }) => {
     const negotiation = new NegotiationPage(buyer);
+    // Order independent (#780): the scan keeps one opportunity per item, supplier and best quote
+    // line, so after earlier tests have walked the Meridian gloves pair (won, then left waiting
+    // for approval) a new quote at the same price raises no open opportunity. This test starts
+    // from the seed it was written against instead of relying on a retry to reseed. It runs last.
+    await freshSeed();
     // The recorded gloves ask and the recorded 0.468 reply replay only for this exact text, so the
     // negotiation repeats test 1's Meridian gloves line.
     const opportunity = await quoteOpportunity(buyerApi, "Meridian Supplies", GLOVES, GLOVES_LINE);

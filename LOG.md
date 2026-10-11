@@ -804,3 +804,7 @@ Refs: apps/web/src/lib/bootCache.ts, apps/web/src/main.tsx, apps/web/src/routes/
 ## 2026-10-12 · A booted reload shows the shell and waits for membership before the page · #web
 What: while a booted tab confirms its organization, the shell (nav, organization name, live sentences held) wraps a skeleton page; the page itself renders from cache once the organization resolves, so nothing reads the member's role or tenant data before membership is known (a removed member's reload makes no 403s). The documents Filter panel closes on an outside click or Escape instead of covering the first rows; a document row counts the rows that reached the ledger (or says "Nothing new"); the mapping skeleton's label no longer collides with the Template picker. e2e specs follow the redesigned screens.
 Refs: apps/web/src/routes/__root.tsx, apps/web/src/components/documents/DocumentsTable.tsx, apps/web/src/lib/documentPipeline.ts, e2e/flows/, #770, #773, #778.
+
+## 2026-10-12 · The negotiation counter test no longer depends on test order · #e2e
+What: the scan keeps one opportunity per item, supplier and best quote line, so once earlier tests walked the Meridian gloves pair (won, then left waiting for approval) a new same-price quote raised no open opportunity and the counter test failed its first attempt everywhere, passing only on CI's retry after a reseed. The test now reseeds explicitly at its start; the spec passes 7 of 7 in file order without retries.
+Refs: e2e/flows/negotiation.spec.ts, CLAUDE.md, #780.

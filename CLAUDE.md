@@ -74,7 +74,7 @@ Running the stack locally:
 - A new worktree: `doppler setup -p apron -c dev`, then `up`, `scripts/dev-local.sh migrate`, `make seed TENANT=harbor-fresh` (creates the auth tables and e2e accounts), then `down` and `up` again: auth started before its tables existed.
 - Ports 8000, 5173 and 3001 are fixed: one checkout serves the app at a time. Check `lsof -iTCP -sTCP:LISTEN` and stop the other stack first.
 - API tests from a worktree: run them through `scripts/dev-local.sh run ...` so they use that worktree's Postgres and MinIO; `make test-api` rewrites `apps/api/report.xml` (restore it before committing).
-- e2e: `rm -rf e2e/.auth` and clear `auth."rateLimit"` before a run (sign-ins are rate limited). A failing test restarts the worker, which reseeds the tenant, so later tests in the same file fail for unrelated reasons: fix the first failure first. `negotiation.spec.ts`'s counter test is order dependent (#780).
+- e2e: `rm -rf e2e/.auth` and clear `auth."rateLimit"` before a run (sign-ins are rate limited). A failing test restarts the worker, which reseeds the tenant, so later tests in the same file fail for unrelated reasons: fix the first failure first. Tests inside a file share state in order: a test that needs the seed as written should call `freshSeed()` itself (see the counter test in `negotiation.spec.ts`, #780).
 
 Code traps already hit:
 - React Query v5 reports a disabled query as `isPending`: use `isLoading` when a query can be disabled, or the screen shows "Loading" forever.
