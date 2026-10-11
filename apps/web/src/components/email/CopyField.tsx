@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
+import { buttonClass } from "@/components/ui/button";
+
 export type CopyFieldProps = {
   label: string;
   value: string;
@@ -79,7 +81,7 @@ export function CopyField({ label, value, testId }: CopyFieldProps): ReactElemen
       <button
         type="button"
         onClick={handleCopy}
-        className="border border-fg px-2 py-0.5 text-xs hover:bg-fg hover:text-bg cursor-pointer disabled:opacity-50"
+        className={buttonClass("secondary", "sm")}
       >
         Copy
       </button>

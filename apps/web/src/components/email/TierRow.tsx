@@ -1,5 +1,8 @@
 import type { ReactElement, ReactNode } from "react";
 
+import { StatusDot, type Tone } from "@/components/ui/status";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
+
 export type TierRowStatus = "connected" | "not_configured" | "pending" | "error";
 
 export type TierRowProps = {
@@ -12,19 +15,19 @@ export type TierRowProps = {
   action?: ReactNode;
 };
 
-const STATUS_CLASSES: Record<TierRowStatus, string> = {
-  connected: "text-ok",
-  not_configured: "text-mut",
-  pending: "text-warn",
-  error: "text-bad",
-};
-
 const STATUS_LABELS: Record<TierRowStatus, string> = {
   connected: "connected",
   not_configured: "not configured",
   pending: "pending",
   error: "error",
 };
+
+/** Pending is amber only when this row carries the button that resolves it. */
+function tone(status: TierRowStatus, actionable: boolean): Tone {
+  if (status === "connected") return "ok";
+  if (status === "error") return "bad";
+  return status === "pending" && actionable ? "need" : "idle";
+}
 
 export function TierRow({
   label,
@@ -35,6 +38,7 @@ export function TierRow({
   error,
   action,
 }: TierRowProps): ReactElement {
+  const timezone = useTenantTimezone();
   return (
     <tr className="border-b border-mut/20">
       <td className="py-2.5 pr-4 font-mono text-xs text-mut whitespace-nowrap">
@@ -43,16 +47,16 @@ export function TierRow({
       <td className="py-2.5 pr-4 text-xs font-medium text-fg whitespace-nowrap">
         {title}
       </td>
-      <td
-        className={`py-2.5 pr-4 text-xs ${STATUS_CLASSES[status]} whitespace-nowrap`}
-      >
-        {STATUS_LABELS[status]}
+      <td className="py-2.5 pr-4 text-xs whitespace-nowrap">
+        <StatusDot tone={tone(status, action !== undefined)}>
+          {STATUS_LABELS[status]}
+        </StatusDot>
       </td>
       <td className="py-2.5 pr-4 text-xs text-mut">
         <span>{detail}</span>
         {lastSyncedAt && (
           <span className="ml-2 text-dim text-[11px]">
-            (last sync: {lastSyncedAt})
+            (last sync: {formatTenantDateTime(lastSyncedAt, timezone)})
           </span>
         )}
         {error && (

@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
+import { StatusDot } from "@/components/ui/status";
 
 import { ClauseQuote } from "./ClauseQuote";
 
@@ -22,7 +24,8 @@ export function ConstraintList({
   if (contract.constraints.length === 0) {
     return (
       <p className="mt-4 text-xs text-mut">
-        No structured constraints are available for this contract.
+        No terms read from this contract yet. Terms appear once APRON has read
+        the document; open it from Documents to see where it is.
       </p>
     );
   }
@@ -47,10 +50,10 @@ export function ConstraintList({
               {kindLabel(constraint.kind)}
             </h3>
             {constraint.needs_review ? (
-              <span className="inline-flex flex-wrap items-center gap-x-2 text-[11px] text-warn">
-                <strong className="font-medium">Needs review</strong>
+              <span className="inline-flex flex-wrap items-center gap-x-2 text-[11px]">
+                <StatusDot tone="need">Needs review</StatusDot>
                 <a
-                  className="underline hover:text-fg"
+                  className={buttonClass("need", "sm")}
                   href={
                     constraint.review_item_id === undefined ||
                     constraint.review_item_id === null
@@ -58,7 +61,7 @@ export function ConstraintList({
                       : `/review?item_id=${encodeURIComponent(constraint.review_item_id)}`
                   }
                 >
-                  Open review item
+                  Review this term
                 </a>
               </span>
             ) : null}
@@ -70,7 +73,7 @@ export function ConstraintList({
           <div className="mt-2 flex flex-wrap gap-x-2 text-[11px]">
             <span className="text-mut">In use:</span>
             {(constraint.used_by ?? []).length === 0 ? (
-              <span className="text-mut">No current dependencies</span>
+              <span className="text-mut">nothing depends on it yet</span>
             ) : (
               (constraint.used_by ?? []).map((usage) => (
                 <span className="text-mut" key={`${usage.type}:${usage.id ?? usage.label}`}>

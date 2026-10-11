@@ -7,6 +7,7 @@ import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { DigestFrame } from "@/components/digest/DigestFrame";
 import { DigestSettings } from "@/components/digest/DigestSettings";
+import { ErrorState, Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 
@@ -97,15 +98,22 @@ export function DigestPage(): ReactElement {
     <div className="max-w-4xl">
       <h1 className="text-lg font-semibold mb-1">Weekly digest</h1>
       <p className="text-xs text-mut mb-4">
-        Sent Monday 07:00 to each buyer's own inbox. A message to Ledgercross's user, so
-        outside supplier-facing controls. This preview is exactly what the job sends you.
+        Every Monday at 07:00 each buyer gets this summary in their own inbox. It never goes to
+        a supplier. Below is exactly what you will receive.
       </p>
       <div className="border border-line p-4 mb-6">
-        {settingsQuery.isPending ? <p className="text-xs text-mut">Loading settings</p> : null}
+        {settingsQuery.isPending ? (
+          <div role="status" aria-label="Loading your digest settings" className="grid gap-3">
+            <Skeleton className="h-3 w-48" />
+            <Skeleton className="h-2.5 w-56 max-w-full" />
+          </div>
+        ) : null}
         {settingsQuery.isError ? (
-          <p role="alert" className="text-xs text-bad">
-            {errorTitle(settingsQuery.error, "Digest settings could not be loaded")}
-          </p>
+          <ErrorState
+            message={`Couldn't load your digest settings: ${errorTitle(settingsQuery.error, "no answer from the API")}.`}
+            stale={settingsQuery.data !== undefined}
+            onRetry={() => void settingsQuery.refetch()}
+          />
         ) : null}
         {settingsQuery.data ? (
           <DigestSettings
@@ -126,11 +134,22 @@ export function DigestPage(): ReactElement {
           </p>
         ) : null}
       </div>
-      {previewQuery.isPending ? <p className="text-xs text-mut">Building the preview</p> : null}
+      {previewQuery.isPending ? (
+        <div role="status" aria-label="Building the preview" className="border border-line">
+          <div className="grid gap-2 border-b border-line p-3">
+            {["w-56", "w-48", "w-72", "w-24"].map((width) => (
+              <Skeleton key={width} className={`h-2.5 max-w-full ${width}`} />
+            ))}
+          </div>
+          <div className="h-[640px]" />
+        </div>
+      ) : null}
       {previewQuery.isError ? (
-        <p role="alert" className="text-xs text-bad">
-          {errorTitle(previewQuery.error, "The preview could not be built")}
-        </p>
+        <ErrorState
+          message={`Couldn't build the preview: ${errorTitle(previewQuery.error, "no answer from the API")}.`}
+          stale={previewQuery.data !== undefined}
+          onRetry={() => void previewQuery.refetch()}
+        />
       ) : null}
       {previewQuery.data ? <DigestFrame preview={previewQuery.data} /> : null}
     </div>

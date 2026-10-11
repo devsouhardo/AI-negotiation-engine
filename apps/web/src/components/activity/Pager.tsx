@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 
+import { buttonClass } from "@/components/ui/button";
+
 export const PAGE_SIZE = 50;
 
 export type PagerProps = {
@@ -26,7 +28,7 @@ export function Pager({ label, total, offset, limit = PAGE_SIZE, onOffset }: Pag
         onClick={() => {
           onOffset(Math.max(0, offset - limit));
         }}
-        className="border border-line px-2 py-0.5 disabled:opacity-40"
+        className={buttonClass("secondary", "sm")}
       >
         Previous
       </button>
@@ -36,7 +38,7 @@ export function Pager({ label, total, offset, limit = PAGE_SIZE, onOffset }: Pag
         onClick={() => {
           onOffset(offset + limit);
         }}
-        className="border border-line px-2 py-0.5 disabled:opacity-40"
+        className={buttonClass("secondary", "sm")}
       >
         Next
       </button>

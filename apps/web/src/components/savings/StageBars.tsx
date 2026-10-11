@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { Skeleton } from "@/components/ui/states";
 import { formatMoney } from "@/lib/format";
 
 type SavingsSummary = components["schemas"]["SavingsSummary"];
@@ -15,10 +16,12 @@ type Stage = {
   tone: string;
 };
 
+// Color means status only: the stages before realized are grays that brighten as a
+// saving firms up, and only realized (done) is green.
 const STAGES: ReadonlyArray<Stage> = [
-  { key: "identified", label: "Identified", tone: "bg-fg" },
-  { key: "asked", label: "Asked", tone: "bg-acc" },
-  { key: "agreed", label: "Agreed", tone: "bg-warn" },
+  { key: "identified", label: "Identified", tone: "bg-dim" },
+  { key: "asked", label: "Asked", tone: "bg-mut" },
+  { key: "agreed", label: "Agreed", tone: "bg-fg" },
   { key: "realized", label: "Realized", tone: "bg-ok" },
 ];
 
@@ -126,6 +129,33 @@ export function StageBars({ summary }: StageBarsProps): ReactElement {
             {displayAmount(summary.identified_probable)}
           </span>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** The stage panel's exact shape, labels included, while the figures load. */
+export function StageBarsSkeleton(): ReactElement {
+  return (
+    <section aria-labelledby="savings-stages-heading">
+      <h2 id="savings-stages-heading" className="mb-3 text-sm font-medium">
+        Savings stages
+      </h2>
+      <div
+        role="status"
+        aria-label="Loading savings figures"
+        className="grid max-w-3xl gap-2 border border-line bg-sur p-4"
+      >
+        {[...STAGES.map((stage) => stage.label), "Probable"].map((label) => (
+          <div
+            key={label}
+            className="grid grid-cols-[5.5rem_minmax(0,1fr)_6rem] items-center gap-3 text-xs text-mut"
+          >
+            <span>{label}</span>
+            <Skeleton className="h-4 w-full rounded-none" />
+            <Skeleton className="ml-auto h-2.5 w-16" />
+          </div>
+        ))}
       </div>
     </section>
   );

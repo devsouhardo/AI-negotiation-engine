@@ -192,7 +192,9 @@ test.describe("suppliers-items", () => {
     const row = buyer.getByRole("row", { name: /Crestline/ });
     const cell = row.getByText("blocked", { exact: true });
     await expect(cell).toBeVisible();
-    await expect(cell).toHaveAttribute("title", "pack_unconfirmed");
+    // The reason code reaches the screen as a sentence, never as the raw code.
+    await expect(row).toContainText("The pack size is not confirmed.");
+    await expect(row).not.toContainText("pack_unconfirmed");
     // The quoted price is shown as quoted; no per-unit number is derived while the pack is unresolved.
     await expect(row).not.toContainText("0.47");
   });

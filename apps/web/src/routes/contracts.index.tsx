@@ -7,6 +7,8 @@ import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { ConstraintList } from "@/components/contracts/ConstraintList";
 import { ContractsTable } from "@/components/contracts/ContractsTable";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { UploadFile } from "@/components/UploadFile";
 import { apiClient } from "@/lib/apiClient";
 
@@ -64,6 +66,13 @@ export function ContractsPage(): ReactElement {
     void queryClient.invalidateQueries({ queryKey: ["documents"] });
   }
 
+  const contracts = contractsQuery.data;
+  const inUse = (contracts ?? []).filter((contract) =>
+    contract.constraints.some(
+      (constraint) => (constraint.used_by?.length ?? 0) > 0,
+    ),
+  );
+
   return (
     <section aria-labelledby="contracts-heading" className="max-w-[1600px]">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -72,13 +81,13 @@ export function ContractsPage(): ReactElement {
             Contracts
           </h1>
           <p className="mt-1 text-xs text-mut">
-            Structured constraints control policy checks. Clause text links to
-            the source document.
+            The terms APRON reads from each contract and checks every ask
+            against. Each term links to its clause in the original.
           </p>
         </div>
         <button
           type="button"
-          className="border border-fg px-3 py-1.5 text-xs font-semibold hover:bg-fg hover:text-bg"
+          className={buttonClass(uploadOpen ? "secondary" : "primary")}
           onClick={() => {
             setUploadOpen((open) => !open);
             setUploadSupplierId(null);
@@ -102,23 +111,41 @@ export function ContractsPage(): ReactElement {
         </div>
       ) : null}
 
-      {contractsQuery.isPending ? (
-        <p className="mt-6 text-xs text-mut">Loading contracts</p>
-      ) : null}
       {contractsQuery.isError ? (
-        <p role="alert" className="mt-6 text-xs text-bad">
-          {errorTitle(contractsQuery.error)}
-        </p>
+        <ErrorState
+          message={`Couldn't load contracts: ${errorTitle(contractsQuery.error)}.`}
+          stale={contracts !== undefined}
+          onRetry={() => void contractsQuery.refetch()}
+        />
       ) : null}
-      {contractsQuery.isSuccess && contractsQuery.data.length === 0 ? (
-        <p className="mt-6 text-xs text-mut">No contracts have been uploaded.</p>
+      {contractsQuery.isPending ? (
+        <SkeletonRows label="Loading contracts" columns={6} />
+      ) : null}
+      {contracts !== undefined && contracts.length === 0 ? (
+        <EmptyState
+          title="No contracts yet."
+          reason="Upload a supplier contract and APRON reads its prices, terms and renewal dates, then checks every ask against them."
+          actions={
+            uploadOpen ? null : (
+              <button
+                type="button"
+                className={buttonClass("secondary", "sm")}
+                onClick={() => {
+                  setUploadOpen(true);
+                }}
+              >
+                Upload a contract
+              </button>
+            )
+          }
+        />
       ) : null}
 
-      {contractsQuery.isSuccess && contractsQuery.data.length > 0 ? (
+      {contracts !== undefined && contracts.length > 0 ? (
         <>
           <div className="mt-6">
             <ContractsTable
-              contracts={contractsQuery.data}
+              contracts={contracts}
               supplierNames={supplierNames}
             />
           </div>
@@ -129,14 +156,14 @@ export function ContractsPage(): ReactElement {
             >
               Constraints in use
             </h2>
+            {inUse.length === 0 ? (
+              <p className="mt-2 text-xs text-mut">
+                No term is in use yet. Terms show here once an opportunity or a
+                check depends on them.
+              </p>
+            ) : null}
             <div className="mt-3 space-y-4">
-              {contractsQuery.data
-                .filter((contract) =>
-                  contract.constraints.some(
-                    (constraint) => (constraint.used_by?.length ?? 0) > 0,
-                  ),
-                )
-                .map((contract) => (
+              {inUse.map((contract) => (
                   <section
                     className="border-b border-line/60 pb-3"
                     key={contract.id}

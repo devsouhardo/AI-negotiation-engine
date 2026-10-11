@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
@@ -8,8 +8,11 @@ import type { components } from "@/api/types";
 import { UnmappedItems } from "@/components/items/UnmappedItems";
 import { PackList } from "@/components/PackList";
 import { Sparkline } from "@/components/Sparkline";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { apiClient } from "@/lib/apiClient";
+import { baselineText, sourceText } from "@/lib/reasonCodes";
 
 type Item = components["schemas"]["CanonicalItemListOut"];
 type PriceHistory = components["schemas"]["PriceHistory"];
@@ -58,6 +61,8 @@ export function ItemsPage(): ReactElement {
       const { data } = await apiClient.GET("/items", { params: { query } });
       return data?.items ?? [];
     },
+    // Typing a search keeps the last rows on screen instead of flashing a skeleton.
+    placeholderData: keepPreviousData,
   });
   const items = itemsQuery.data ?? [];
   const historyQueries = useQueries({
@@ -82,18 +87,18 @@ export function ItemsPage(): ReactElement {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 id="items-heading" className="text-lg font-semibold">
-            Canonical items
+            Items
           </h1>
           <p className="mt-1 text-xs text-mut">
-            Every supplier line maps here before comparison. Unconfirmed packs
-            block normalization.
+            Your item list. Every supplier line is matched to one of these before
+            prices are compared; a pack size nobody confirmed holds its prices back.
           </p>
         </div>
         <label className="grid gap-1 text-[11px] text-mut">
           Search items
           <input
             aria-label="Search items"
-            className="w-64 border border-line bg-bg px-2 py-1 text-xs text-fg"
+            className="w-64 max-w-full rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
             type="search"
             value={search}
             onChange={(event) => {
@@ -105,16 +110,44 @@ export function ItemsPage(): ReactElement {
 
       <UnmappedItems focusId={focusId} />
 
-      {itemsQuery.isPending ? (
-        <p className="mt-6 text-xs text-mut">Loading items</p>
-      ) : null}
       {itemsQuery.isError ? (
-        <p role="alert" className="mt-6 text-xs text-bad">
-          {errorTitle(itemsQuery.error)}
-        </p>
+        <ErrorState
+          message={`Couldn't load items: ${errorTitle(itemsQuery.error)}.`}
+          stale={itemsQuery.data !== undefined}
+          onRetry={() => void itemsQuery.refetch()}
+        />
       ) : null}
-      {!itemsQuery.isPending && !itemsQuery.isError && items.length === 0 ? (
-        <p className="mt-6 text-xs text-mut">No items match this search.</p>
+      {itemsQuery.isPending ? (
+        <SkeletonRows label="Loading items" columns={6} />
+      ) : null}
+      {itemsQuery.isSuccess && items.length === 0 ? (
+        search === "" ? (
+          <EmptyState
+            title="No items yet."
+            reason="Import your item list as a spreadsheet, or map supplier lines here as quotes and invoices arrive."
+            actions={
+              <a className={buttonClass("primary", "sm")} href="/documents">
+                Import your item list
+              </a>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="No items match this search."
+            reason={`Nothing is named like "${search}".`}
+            actions={
+              <button
+                type="button"
+                className={buttonClass("secondary", "sm")}
+                onClick={() => {
+                  setSearch("");
+                }}
+              >
+                Clear search
+              </button>
+            }
+          />
+        )
       ) : null}
 
       {items.length > 0 ? (
@@ -126,7 +159,7 @@ export function ItemsPage(): ReactElement {
                 <th className="py-2 pr-4 font-normal">Item</th>
                 <th className="py-2 pr-4 font-normal">Unit</th>
                 <th className="py-2 pr-4 font-normal">Packs</th>
-                <th className="py-2 pr-4 text-right font-normal">Vol/yr</th>
+                <th className="py-2 pr-4 text-right font-normal">Volume / yr</th>
                 <th className="py-2 pr-4 text-right font-normal">Baseline</th>
                 <th className="py-2 pr-4 font-normal">Baseline source</th>
                 <th className="py-2 pr-4 font-normal">8-month trend</th>
@@ -180,16 +213,18 @@ export function ItemsPage(): ReactElement {
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 text-right">
                       {item.baseline == null
-                        ? missingField(item.baseline_reason ?? "No baseline")
+                        ? missingField(baselineText(item.baseline_reason ?? null))
                         : `${formatPrice(item.baseline.price)} ${item.baseline.currency}`}
                     </td>
                     <td className="py-3 pr-4">
                       {item.baseline == null ? (
-                        missingField(item.baseline_reason ?? "No baseline")
+                        <span className="text-mut">
+                          {baselineText(item.baseline_reason ?? null)}
+                        </span>
                       ) : (
                         <>
                           <div>
-                            {item.baseline.source}{" "}
+                            {sourceText(item.baseline.source)}{" "}
                             {item.baseline.source_reference}
                           </div>
                           <div className="text-mut">

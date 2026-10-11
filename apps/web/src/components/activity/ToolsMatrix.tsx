@@ -19,9 +19,10 @@ const STATE_TEXT: Record<MatrixState, string> = {
   never: "never",
 };
 
+// A permission is not a running state, so the middle case is plain text, never yellow.
 const STATE_CLASS: Record<MatrixState, string> = {
   yes: "text-ok",
-  via_control_plane: "text-warn",
+  via_control_plane: "text-fg",
   never: "text-bad",
 };
 

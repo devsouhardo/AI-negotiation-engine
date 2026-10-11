@@ -7,6 +7,7 @@ import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { ConstraintList } from "@/components/contracts/ConstraintList";
 import { NotFoundState } from "@/components/NotFoundState";
+import { ErrorState, Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { formatTenantDay } from "@/lib/tenantTime";
 
@@ -56,7 +57,11 @@ export function ContractDetailPage(): ReactElement {
     document.title = "Contract detail · APRON";
   }, []);
 
-  if (contractQuery.isError && isNotFoundError(contractQuery.error)) {
+  if (
+    contractQuery.isError &&
+    contractQuery.data === undefined &&
+    isNotFoundError(contractQuery.error)
+  ) {
     return (
       <NotFoundState
         noun="contract"
@@ -78,12 +83,27 @@ export function ContractDetailPage(): ReactElement {
       </a>
 
       {contractQuery.isPending ? (
-        <p className="mt-5 text-xs text-mut">Loading contract</p>
+        <div role="status" aria-label="Loading contract" className="mt-5">
+          <div className="border-b border-line pb-4">
+            <Skeleton className="h-5 w-56 max-w-full" />
+            <Skeleton className="mt-2 h-3 w-40" />
+            <Skeleton className="mt-2 h-2.5 w-64 max-w-full" />
+          </div>
+          <Skeleton className="mt-5 h-3 w-32" />
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="mt-4 grid gap-2 border-l border-line pl-3">
+              <Skeleton className="h-2.5 w-full" />
+              <Skeleton className="h-2.5 w-3/4" />
+            </div>
+          ))}
+        </div>
       ) : null}
       {contractQuery.isError ? (
-        <p role="alert" className="mt-5 text-xs text-bad">
-          {errorTitle(contractQuery.error)}
-        </p>
+        <ErrorState
+          message={`Couldn't load this contract: ${errorTitle(contractQuery.error)}.`}
+          stale={contract !== undefined}
+          onRetry={() => void contractQuery.refetch()}
+        />
       ) : null}
 
       {contract ? (
@@ -101,7 +121,7 @@ export function ContractDetailPage(): ReactElement {
             contract.days_to_expiry !== null &&
             contract.days_to_expiry >= 0 &&
             contract.days_to_expiry <= 45 ? (
-              <p className="mt-2 text-xs font-medium text-warn">
+              <p className="mt-2 text-xs font-medium text-fg">
                 Expires in {contract.days_to_expiry}d
               </p>
             ) : null}
@@ -114,7 +134,7 @@ export function ContractDetailPage(): ReactElement {
               </p>
             ) : null}
             {contract.expiry_status === "auto_renewed" ? (
-              <p className="mt-2 text-xs font-medium text-warn">
+              <p className="mt-2 text-xs text-mut">
                 Auto-renewed to {dateLabel(contract.renewed_until)}
               </p>
             ) : null}
@@ -130,8 +150,8 @@ export function ContractDetailPage(): ReactElement {
               Constraints in use
             </h2>
             <p className="mt-1 text-xs text-mut">
-              Read-only clause facts and the opportunities or rules that depend
-              on them. Corrections go through the review queue.
+              Each term as written in the contract, and what depends on it. To
+              correct one, answer its question in Check.
             </p>
             <ConstraintList contract={contract} />
           </section>

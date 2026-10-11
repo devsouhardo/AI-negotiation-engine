@@ -173,7 +173,7 @@ describe("contracts", () => {
     );
 
     expect(screen.getByText("Needs review")).toBeVisible();
-    expect(screen.getByRole("link", { name: /review item/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /review this term/i })).toHaveAttribute(
       "href",
       `/review?item_id=${REVIEW_ID}`,
     );
