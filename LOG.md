@@ -733,3 +733,7 @@ Refs: apps/api/app/jobs/retention.py, apps/api/tests/api/test_retention.py, docs
 ## 2026-10-08 · Draft ask runs as a job, with no row lock across the model call · #api #ai #web
 What: `POST /negotiations/{id}/draft` now validates, records `draft_requested_at`, queues the `draft_ask` job and answers 202 at once; a second request while one is in flight is a 409. The job reads the negotiation without a lock, calls the model under the 90 s request deadline, then locks the row and checks state, round and target unchanged before writing; a model failure or a negotiation that moved is left as `draft_error`. The workspace polls every 2 s while `drafting`, shows a static line instead of waiting on a button, and shows `draft_error` when the draft could not be written. Reassess's level-3 auto-draft queues the same job.
 Refs: apps/api/app/jobs/draft_ask.py, apps/api/app/services/negotiations.py, apps/api/app/routers/negotiations.py, apps/api/app/migrations/versions/20261008_0754_negotiation_draft_job.py, apps/web/src/routes/negotiations.$id.tsx, apps/web/src/lib/negotiationActions.ts, docs/ARCHITECTURE.md, #754.
+
+## 2026-10-11 · jabir02-runner run 2 · #ops
+What: three jabir02 issues (#760 #761 #762) shipped as PRs #764 #765 #766 via parallel opus-low Orca workers; CI cancelled per PR and merge, then run once on main.
+Refs: loops/jabir02-runner/README.md.
