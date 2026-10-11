@@ -1,24 +1,28 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
 
-const mocks = vi.hoisted(() => ({ GET: vi.fn() }));
+const mocks = vi.hoisted(() => ({ GET: vi.fn(), DELETE: vi.fn(), role: "admin" }));
 
-vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
+vi.mock("@/lib/apiClient", () => ({ apiClient: { GET: mocks.GET, DELETE: mocks.DELETE } }));
+vi.mock("@/lib/auth", () => ({
+  useRole: () => mocks.role,
+  isAdmin: (role: string | undefined) => role === "admin",
+}));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
-    <a href={to} {...rest}>
+  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
+    <a href={to} className={className}>
       {children}
     </a>
   ),
 }));
 
-import { DocumentsTable } from "./DocumentsTable";
+import { DocumentDetail } from "./DocumentDetail";
+import { DocumentsTable, documentsRefetchInterval } from "./DocumentsTable";
 import { ImportProgress } from "./ImportProgress";
-import { StatusBadge } from "./StatusBadge";
 
 type Document = components["schemas"]["DocumentRead"];
 type ImportRun = components["schemas"]["ImportRunRead"];
@@ -32,13 +36,13 @@ function documentFixture(overrides: Partial<Document> = {}): Document {
   return {
     id: documentId,
     tenant_id: tenantId,
-    storage_key: "tenant/documents/quote.csv",
-    filename: "quote.csv",
-    display_name: "quote.csv",
-    mime: "text/csv",
+    storage_key: "tenant/documents/quote.pdf",
+    filename: "quote.pdf",
+    display_name: "quote.pdf",
+    mime: "application/pdf",
     size: 120,
     sha256: "a".repeat(64),
-    source: "csv",
+    source: "upload",
     supplier_id: null,
     kind: "quote",
     status: "extracted",
@@ -52,7 +56,7 @@ function documentFixture(overrides: Partial<Document> = {}): Document {
   };
 }
 
-function importFixture(status: string = "done"): ImportRun {
+function importFixture(status = "done"): ImportRun {
   return {
     id: importId,
     tenant_id: tenantId,
@@ -83,142 +87,165 @@ function reportFixture(status: string, rejected: number): ImportReport {
   };
 }
 
-function renderWithQuery(ui: ReactElement) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+const held = documentFixture({
+  id: "held",
+  display_name: "Invoice from Apex Packaging",
+  filename: "apex.eml",
+  kind: "email",
+  mime: "message/rfc822",
+  source: "email",
+  status: "quarantined",
+  meta: {
+    status_reason: "display_name_claims_known_supplier",
+    original_from: { display_name: "Apex Packaging", address: "billing@apex-pack.example" },
+  },
+});
+const sheet = documentFixture({
+  id: "sheet",
+  filename: "po.csv",
+  display_name: "po.csv",
+  mime: "text/csv",
+  kind: "po",
+  status: "classified",
+});
+const reading = documentFixture({
+  id: "reading",
+  filename: "crestline.pdf",
+  display_name: "crestline.pdf",
+  status: "received",
+});
+const done = documentFixture({ id: "done", filename: "bluepeak.pdf", display_name: "bluepeak.pdf" });
+const counts = { total: 44, needs_you: 2, held: 1, failed: 1, working: 4, done: 36 };
+
+type Api = { documents?: () => Document[]; detail?: Document & { children: Document[]; chunks_count: number } };
+
+function serve({ documents = () => [held, sheet, reading, done], detail }: Api = {}): void {
+  mocks.GET.mockImplementation((path: string) => {
+    if (path === "/documents") {
+      const items = documents();
+      return Promise.resolve({ data: { items, total: items.length, limit: 50, offset: 0 } });
+    }
+    if (path === "/documents/counts") return Promise.resolve({ data: counts });
+    if (path === "/documents/{document_id}") return Promise.resolve({ data: detail });
+    if (path === "/imports") return Promise.resolve({ data: [] });
+    if (path === "/suppliers") return Promise.resolve({ data: { items: [], total: 0, limit: 200, offset: 0 } });
+    if (path === "/review")
+      return Promise.resolve({ data: [{ id: "r1", subject_type: "document", subject_id: "held" }] });
+    if (path === "/settings/display") return Promise.resolve({ data: { timezone: "UTC" } });
+    if (path === "/ingest/address") return Promise.resolve({ data: { ingest_address: "in+key@in.apron.example" } });
+    throw new Error(`Unexpected GET ${path}`);
   });
-  return render(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-  );
 }
 
-describe("documents screen", () => {
+function renderWithQuery(ui: ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+
+function only<T>(items: readonly T[]): T {
+  const [item] = items;
+  if (item === undefined) throw new Error("Nothing found");
+  return item;
+}
+
+const listCall = () =>
+  mocks.GET.mock.calls.find(([path]) => path === "/documents")?.[1] as { params: { query: Record<string, unknown> } };
+
+describe("documents inbox", () => {
   beforeEach(() => {
     mocks.GET.mockReset();
+    mocks.DELETE.mockReset();
+    mocks.role = "admin";
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("status badge colours by status", () => {
-    const { rerender } = render(<StatusBadge status="extracted" />);
-    expect(screen.getByText("Extracted")).toHaveClass("text-ok");
+  it("groups rows into Needs you, Working and Done, each with its sentence and button", async () => {
+    serve();
+    renderWithQuery(<DocumentsTable search={{}} onSearchChange={vi.fn()} />);
 
-    rerender(<StatusBadge status="review" />);
-    expect(screen.getByText("Review")).toHaveClass("text-need");
+    const table = await screen.findByTestId("documents-table");
+    const section = (header: RegExp): HTMLElement => {
+      const body = within(table).getByRole("columnheader", { name: header }).closest("tbody");
+      if (body === null) throw new Error("No section");
+      return body;
+    };
+    const needs = section(/Needs you\s*4/);
+    const working = section(/Working\s*4/);
+    const finished = section(/Done\s*36/);
 
-    rerender(<StatusBadge status="quarantined" />);
-    expect(screen.getByText("Quarantined")).toHaveClass("text-bad");
+    const heldRow = within(needs).getByRole("row", { name: /Invoice from Apex Packaging/ });
+    expect(heldRow).toHaveTextContent("Held for safety");
+    expect(heldRow).toHaveTextContent(
+      "Claims to be Apex Packaging, sent from apex-pack.example, which is not their domain.",
+    );
+    expect(within(heldRow).getByRole("link", { name: "Review sender" })).toHaveAttribute("href", "/review?id=r1");
+    const sheetRow = within(needs).getByRole("row", { name: /po\.csv/ });
+    expect(within(sheetRow).getByRole("link", { name: "Map columns" })).toHaveAttribute("href", "/documents/$id/map");
+
+    expect(within(working).getByRole("row", { name: /crestline\.pdf/ })).toHaveTextContent("Queued");
+    expect(within(working).getByRole("img", { name: /steps done/ })).toBeInTheDocument();
+    expect(within(finished).getByRole("row", { name: /bluepeak\.pdf/ })).toHaveTextContent("Done");
   });
 
-  it("rejected download only when rejected > 0", async () => {
-    mocks.GET.mockResolvedValueOnce({ data: reportFixture("done", 2) });
-    const firstView = renderWithQuery(<ImportProgress run={importFixture()} />);
+  it("tabs carry counts and pick a group; a group tab asks the API for its groups", async () => {
+    serve({ documents: () => [held] });
+    const onSearchChange = vi.fn();
+    renderWithQuery(<DocumentsTable search={{ group: "needs_you" }} onSearchChange={onSearchChange} />);
 
-    // A button, not a link: the file needs the bearer token a plain link cannot send.
-    expect(
-      await screen.findByRole("button", { name: /download rejected rows/i }),
-    ).toBeInTheDocument();
+    await screen.findByTestId("documents-table");
+    expect(listCall().params.query.group).toEqual(["needs_you", "held", "failed"]);
+    expect(screen.getByRole("button", { name: /Needs you\s*4/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("columnheader")).toBeNull();
 
-    firstView.unmount();
-    mocks.GET.mockReset();
-    mocks.GET.mockResolvedValue({ data: reportFixture("done", 0) });
-    renderWithQuery(<ImportProgress run={importFixture()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Working/ }));
+    expect(onSearchChange).toHaveBeenCalledWith({ group: "working" });
+    fireEvent.click(screen.getByRole("button", { name: /Invoice from Apex/ }));
+    expect(onSearchChange).toHaveBeenCalledWith({ selected: "held" });
+  });
 
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("button", { name: /download rejected rows/i }),
-      ).not.toBeInTheDocument();
+  it("filters live in one Filter control and keep the URL params", async () => {
+    serve();
+    const onSearchChange = vi.fn();
+    renderWithQuery(<DocumentsTable search={{ source: "email" }} onSearchChange={onSearchChange} />);
+
+    await screen.findByTestId("documents-table");
+    expect(listCall().params.query.source).toBe("email");
+    expect(screen.getByText(/Filter · 1/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status filter"), { target: { value: "quarantined" } });
+    expect(onSearchChange).toHaveBeenCalledWith({ status: "quarantined" });
+    fireEvent.change(screen.getByLabelText("Type filter"), { target: { value: "" } });
+    expect(onSearchChange).toHaveBeenCalledWith({ kind: undefined });
+  });
+
+  it("first run explains how documents arrive; a filtered empty list offers Clear filters", async () => {
+    serve({ documents: () => [] });
+    const first = renderWithQuery(<DocumentsTable search={{}} onSearchChange={vi.fn()} />);
+    expect(await screen.findByText("No documents yet.")).toBeInTheDocument();
+    first.unmount();
+
+    const onSearchChange = vi.fn();
+    renderWithQuery(<DocumentsTable search={{ kind: "invoice" }} onSearchChange={onSearchChange} />);
+    expect(await screen.findByText("No documents match these filters.")).toBeInTheDocument();
+    fireEvent.click(only(screen.getAllByRole("button", { name: "Clear filters" })));
+    expect(onSearchChange).toHaveBeenCalledWith({
+      kind: undefined,
+      status: undefined,
+      source: undefined,
+      supplier_id: undefined,
     });
   });
 
-  it("polls only while import running", async () => {
-    const { importRefetchInterval } = await import("./ImportProgress");
-    expect(importRefetchInterval("queued")).toBe(3000);
-    expect(importRefetchInterval("running")).toBe(3000);
-    expect(importRefetchInterval("done")).toBe(false);
-    expect(importRefetchInterval("failed")).toBe(false);
-    expect(importRefetchInterval(undefined)).toBe(false);
-  });
-
-  it("injection badge shown when signals present", async () => {
-    const document = documentFixture({
-      meta: { injection_signals: ["role_marker"] },
-    });
-    mocks.GET.mockImplementation((path: string) => {
-      if (path === "/documents") {
-        return Promise.resolve({
-          data: { items: [document], total: 1, limit: 50, offset: 0 },
-        });
-      }
-      if (path === "/imports") return Promise.resolve({ data: [] });
-      if (path === "/suppliers") {
-        return Promise.resolve({
-          data: { items: [], total: 0, limit: 200, offset: 0 },
-        });
-      }
-      throw new Error(`Unexpected GET ${path}`);
-    });
-
-    renderWithQuery(<DocumentsTable search={{}} />);
-
-    expect(
-      await screen.findByText("Instruction-like content"),
-    ).toBeInTheDocument();
-    // The setup link opens the address and tiers screen, not the Google connector.
-    expect(
-      screen.getByRole("link", { name: "Email ingestion setup" }),
-    ).toHaveAttribute("href", "/setup/email");
-  });
-
-  it("type column uses the filter's kind label", async () => {
-    const document = documentFixture({ kind: "po" });
-    mocks.GET.mockImplementation((path: string) => {
-      if (path === "/documents") {
-        return Promise.resolve({
-          data: { items: [document], total: 1, limit: 50, offset: 0 },
-        });
-      }
-      if (path === "/imports") return Promise.resolve({ data: [] });
-      if (path === "/suppliers") {
-        return Promise.resolve({
-          data: { items: [], total: 0, limit: 200, offset: 0 },
-        });
-      }
-      throw new Error(`Unexpected GET ${path}`);
-    });
-
-    renderWithQuery(<DocumentsTable search={{}} />);
-
-    const table = await screen.findByRole("table");
-    expect(
-      await within(table).findByText("Purchase order"),
-    ).toBeInTheDocument();
-    expect(within(table).queryByText("Po")).toBeNull();
-  });
   it("documents list polls while a row is in flight and slows to 30 s once rows are terminal", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    let current: Document = documentFixture({ status: "received" });
-    mocks.GET.mockImplementation((path: string) => {
-      if (path === "/documents") {
-        return Promise.resolve({
-          data: { items: [current], total: 1, limit: 50, offset: 0 },
-        });
-      }
-      if (path === "/imports") return Promise.resolve({ data: [] });
-      if (path === "/suppliers") {
-        return Promise.resolve({
-          data: { items: [], total: 0, limit: 200, offset: 0 },
-        });
-      }
-      throw new Error(`Unexpected GET ${path}`);
-    });
-    const listCalls = (): number =>
-      mocks.GET.mock.calls.filter(([path]) => path === "/documents").length;
+    let current = documentFixture({ status: "received" });
+    serve({ documents: () => [current] });
+    const listCalls = (): number => mocks.GET.mock.calls.filter(([path]) => path === "/documents").length;
 
-    renderWithQuery(<DocumentsTable search={{}} />);
-    await screen.findByRole("table");
+    renderWithQuery(<DocumentsTable search={{}} onSearchChange={vi.fn()} />);
+    await screen.findByTestId("documents-table");
     expect(listCalls()).toBe(1);
 
     await vi.advanceTimersByTimeAsync(3100);
@@ -241,31 +268,122 @@ describe("documents screen", () => {
     });
   });
 
-  it("documents refetch interval follows row and stage state", async () => {
-    const { documentsRefetchInterval } = await import("./DocumentsTable");
+  it("documents refetch interval follows rows that are still working", () => {
     expect(documentsRefetchInterval([])).toBe(30_000);
-    expect(
-      documentsRefetchInterval([documentFixture({ status: "received" })]),
-    ).toBe(3000);
-    expect(
-      documentsRefetchInterval([documentFixture({ status: "parsed" })]),
-    ).toBe(3000);
-    expect(
-      documentsRefetchInterval([documentFixture({ status: "classified" })]),
-    ).toBe(3000);
-    expect(
-      documentsRefetchInterval([documentFixture({ status: "extracted" })]),
-    ).toBe(30_000);
-    expect(
-      documentsRefetchInterval([documentFixture({ status: "quarantined" })]),
-    ).toBe(30_000);
+    expect(documentsRefetchInterval([documentFixture({ status: "received" })])).toBe(3000);
+    expect(documentsRefetchInterval([documentFixture({ status: "parsed" })])).toBe(3000);
+    expect(documentsRefetchInterval([documentFixture({ status: "classified" })])).toBe(3000);
+    // A spreadsheet waiting for its mapping is not moving; it waits on a person.
+    expect(documentsRefetchInterval([sheet])).toBe(30_000);
+    expect(documentsRefetchInterval([documentFixture({ status: "extracted" })])).toBe(30_000);
+    expect(documentsRefetchInterval([documentFixture({ status: "quarantined" })])).toBe(30_000);
     expect(
       documentsRefetchInterval([
-        documentFixture({
-          status: "review",
-          meta: { pipeline: { extract: { status: "running" } } },
-        }),
+        documentFixture({ status: "review", meta: { pipeline: { extract: { status: "running" } } } }),
       ]),
     ).toBe(3000);
+  });
+});
+
+describe("document detail", () => {
+  beforeEach(() => {
+    mocks.GET.mockReset();
+    mocks.DELETE.mockReset();
+    mocks.role = "admin";
+  });
+
+  it("shows how the type was decided and every step from meta.pipeline", async () => {
+    const stage = (status: string, started: string, finished: string | null) => ({
+      status,
+      started_at: `2026-09-14T00:00:${started}Z`,
+      finished_at: finished === null ? null : `2026-09-14T00:00:${finished}Z`,
+      error: null,
+    });
+    serve({
+      detail: {
+        ...documentFixture({
+          kind: "contract",
+          status: "classified",
+          meta: {
+            kind_source: "user",
+            injection_signals: [{ category: "role_marker" }],
+            pipeline: {
+              extract: stage("running", "09", null),
+              parse: stage("completed", "01", "03"),
+              classify: stage("completed", "03", "04"),
+            },
+          },
+        }),
+        children: [],
+        chunks_count: 0,
+      },
+    });
+    renderWithQuery(<DocumentDetail documentId={documentId} onSelect={vi.fn()} onClose={vi.fn()} />);
+
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    const items = within(steps).getAllByRole("listitem");
+    expect(items.map((item) => item.dataset.state)).toEqual(["done", "done", "skipped", "current"]);
+    expect(items[1]).toHaveTextContent(/Read text\s*00:00:01\s*2 s/);
+    expect(items[2]).toHaveTextContent("Identify skippedyou chose Contract");
+    expect(items[3]).toHaveTextContent(/Reading clauses.*00:00:09/);
+    expect(screen.getByText(/· you chose/)).toBeInTheDocument();
+    expect(screen.getByText(/Instruction-like content/)).toBeInTheDocument();
+    expect(screen.getByText(/so far · checked every 3 s/)).toBeInTheDocument();
+  });
+
+  it("a held file links its review, and only an admin may remove it after confirming", async () => {
+    mocks.DELETE.mockResolvedValue({});
+    serve({ detail: { ...held, children: [], chunks_count: 0 } });
+    const onClose = vi.fn();
+    const view = renderWithQuery(<DocumentDetail documentId="held" onSelect={vi.fn()} onClose={onClose} />);
+
+    expect(await screen.findByRole("link", { name: "Review sender" })).toHaveAttribute("href", "/review?id=r1");
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(mocks.DELETE).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove for good" }));
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalled();
+    });
+    expect(mocks.DELETE).toHaveBeenCalledWith("/documents/{document_id}", {
+      params: { path: { document_id: "held" } },
+    });
+    view.unmount();
+
+    mocks.role = "buyer";
+    renderWithQuery(<DocumentDetail documentId="held" onSelect={vi.fn()} onClose={vi.fn()} />);
+    expect(await screen.findByText("An admin can remove it.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+});
+
+describe("import progress", () => {
+  beforeEach(() => {
+    mocks.GET.mockReset();
+  });
+
+  it("rejected download only when rejected > 0", async () => {
+    mocks.GET.mockResolvedValueOnce({ data: reportFixture("done", 2) });
+    const firstView = renderWithQuery(<ImportProgress run={importFixture()} />);
+
+    // A button, not a link: the file needs the bearer token a plain link cannot send.
+    expect(await screen.findByRole("button", { name: /download rejected rows/i })).toBeInTheDocument();
+
+    firstView.unmount();
+    mocks.GET.mockReset();
+    mocks.GET.mockResolvedValue({ data: reportFixture("done", 0) });
+    renderWithQuery(<ImportProgress run={importFixture()} />);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /download rejected rows/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it("polls only while import running", async () => {
+    const { importRefetchInterval } = await import("./ImportProgress");
+    expect(importRefetchInterval("queued")).toBe(3000);
+    expect(importRefetchInterval("running")).toBe(3000);
+    expect(importRefetchInterval("done")).toBe(false);
+    expect(importRefetchInterval("failed")).toBe(false);
+    expect(importRefetchInterval(undefined)).toBe(false);
   });
 });

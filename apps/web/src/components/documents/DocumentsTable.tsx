@@ -1,517 +1,552 @@
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useMemo } from "react";
 import type { ReactElement } from "react";
-import { useMemo, useState } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
+import { StatusDot, StepTrack, type StepState } from "@/components/ui/status";
+import { useNow } from "@/components/ui/StepTimeline";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
-import { formatTenantDate, useTenantTimezone } from "@/lib/tenantTime";
-import { ImportProgress } from "./ImportProgress";
-import { PipelineStages } from "./PipelineStages";
-import { StatusBadge } from "./StatusBadge";
-import { UploadFile } from "@/components/UploadFile";
+import {
+  KIND_LABEL,
+  TABS,
+  ageLabel,
+  documentGroup,
+  isInFlight,
+  reviewHref,
+  rowStatus,
+  tabOf,
+  type Document,
+  type ImportRun,
+  type RowStatus,
+  type Tab,
+} from "@/lib/documentPipeline";
+import { documentCountsQuery, openReviewQuery } from "@/lib/journeyQueries";
+import { useTenantTimezone } from "@/lib/tenantTime";
 
-type Document = components["schemas"]["DocumentRead"];
-type DocumentKind = components["schemas"]["DocumentKind"];
-type DocumentSource = components["schemas"]["DocumentSource"];
-type DocumentStatus = components["schemas"]["DocumentStatus"];
-type DocumentPage = components["schemas"]["DocumentPage"];
-type ImportRun = components["schemas"]["ImportRunRead"];
-type Supplier = components["schemas"]["SupplierOut"];
+type Schemas = components["schemas"];
+type DocumentKind = Schemas["DocumentKind"];
+type DocumentSource = Schemas["DocumentSource"];
+type DocumentStatus = Schemas["DocumentStatus"];
+type Counts = Schemas["DocumentCounts"];
 
-const IN_FLIGHT_STATUSES: ReadonlySet<string> = new Set([
-  "received",
-  "parsed",
-  "classified",
-]);
-const RUNNING_STAGE_STATUSES: ReadonlySet<string> = new Set([
-  "running",
-  "queued",
-  "pending",
-]);
 export const DOCUMENTS_POLL_MS = 3000;
 // Idle background refetch so new inbound emails appear without a reload (#602).
 export const DOCUMENTS_IDLE_POLL_MS = 30_000;
+const PAGE_SIZE = 50;
 
-function hasRunningStage(meta: Readonly<Record<string, unknown>>): boolean {
-  const pipeline = meta.pipeline;
-  if (typeof pipeline !== "object" || pipeline === null) return false;
-  const entries: unknown[] = Array.isArray(pipeline)
-    ? pipeline
-    : Object.values(pipeline);
-  return entries.some((entry) => {
-    const status =
-      typeof entry === "string"
-        ? entry
-        : typeof entry === "object" && entry !== null && "status" in entry
-          ? entry.status
-          : undefined;
-    return typeof status === "string" && RUNNING_STAGE_STATUSES.has(status);
-  });
+/** Poll the list fast while any loaded row is still moving through the pipeline (#602). */
+export function documentsRefetchInterval(documents: readonly Document[]): number {
+  return documents.some(isInFlight) ? DOCUMENTS_POLL_MS : DOCUMENTS_IDLE_POLL_MS;
 }
 
-/** Poll the list while any visible row is still moving through the pipeline (#602). */
-export function documentsRefetchInterval(
-  documents: readonly Document[],
-): number {
-  const inFlight = documents.some(
-    (document) =>
-      IN_FLIGHT_STATUSES.has(document.status) || hasRunningStage(document.meta),
-  );
-  return inFlight ? DOCUMENTS_POLL_MS : DOCUMENTS_IDLE_POLL_MS;
+/** Every import run, newest first; polls while one is queued or running. Shared by the list and the detail pane. */
+export const importsQuery = queryOptions({
+  queryKey: ["imports"],
+  queryFn: async (): Promise<ImportRun[]> => {
+    const { data } = await apiClient.GET("/imports", {});
+    if (data === undefined) throw new Error("No imports returned");
+    return data;
+  },
+  refetchInterval: (query) =>
+    query.state.data?.some((run) => run.status === "queued" || run.status === "running") ? DOCUMENTS_POLL_MS : false,
+});
+
+export const documentSuppliersQuery = queryOptions({
+  queryKey: ["suppliers", "documents"],
+  queryFn: async (): Promise<Schemas["SupplierOut"][]> => {
+    const { data } = await apiClient.GET("/suppliers", { params: { query: { limit: 200 } } });
+    return data?.items ?? [];
+  },
+});
+
+// Same key and shape as the email setup screen, so both read one cache entry.
+export const ingestAddressQuery = queryOptions({
+  queryKey: ["ingest-address"],
+  queryFn: async () => {
+    const { data } = await apiClient.GET("/ingest/address");
+    return data ?? null;
+  },
+  retry: false,
+});
+
+/** The newest import run per document (the API lists newest first). */
+export function latestRuns(runs: readonly ImportRun[] | undefined): Map<string, ImportRun> {
+  const latest = new Map<string, ImportRun>();
+  for (const run of runs ?? []) if (!latest.has(run.document_id)) latest.set(run.document_id, run);
+  return latest;
 }
 
-export type DocumentsSearch = {
-  kind?: DocumentKind;
-  status?: DocumentStatus;
-  source?: DocumentSource;
-  supplier_id?: string;
+export const KINDS: readonly DocumentKind[] = [
+  "quote",
+  "po",
+  "invoice",
+  "contract",
+  "item_list",
+  "email",
+  "other",
+  "unknown",
+];
+export const STATUSES: readonly DocumentStatus[] = [
+  "received",
+  "parsed",
+  "classified",
+  "extracted",
+  "review",
+  "quarantined",
+  "failed",
+];
+export const SOURCES: readonly DocumentSource[] = ["upload", "email", "gmail", "graph", "csv"];
+export const TAB_IDS: readonly Tab[] = ["needs_you", "working", "done"];
+
+const STATUS_LABEL: Record<DocumentStatus, string> = {
+  received: "Received",
+  parsed: "Text read",
+  classified: "Identified",
+  extracted: "Read",
+  review: "Needs a look",
+  quarantined: "Held for safety",
+  failed: "Couldn't read",
+};
+const SOURCE_LABEL: Record<DocumentSource, string> = {
+  upload: "Uploaded",
+  email: "Forwarded email",
+  gmail: "Gmail mailbox",
+  graph: "Outlook mailbox",
+  csv: "CSV import",
 };
 
-export type DocumentsSearchKey = keyof DocumentsSearch;
+/** A select's value back as one of `options`, or undefined for "all". */
+export function pick<T extends string>(options: readonly T[], value: unknown): T | undefined {
+  return options.find((option) => option === value);
+}
 
-export type DocumentsTableProps = {
-  search: DocumentsSearch;
-  onSearchChange?: (key: DocumentsSearchKey, value: string) => void;
-  onDocumentCreated?: (document: Document) => void;
+/** The /documents URL state: filters, the tab, and the selected or linked document. */
+export type DocumentsSearch = {
+  kind?: DocumentKind | undefined;
+  status?: DocumentStatus | undefined;
+  source?: DocumentSource | undefined;
+  supplier_id?: string | undefined;
+  group?: Tab | undefined;
+  selected?: string | undefined;
   /** A document id to mark, from a review, approval or activity link (#589). */
   highlight?: string | undefined;
 };
 
-const PAGE_SIZE = 50;
-const KINDS: ReadonlyArray<{ value: DocumentKind; label: string }> = [
-  { value: "quote", label: "Quote" },
-  { value: "invoice", label: "Invoice" },
-  { value: "contract", label: "Contract" },
-  { value: "po", label: "Purchase order" },
-  { value: "item_list", label: "Item list" },
-  { value: "email", label: "Email" },
-  { value: "other", label: "Other" },
-  { value: "unknown", label: "Unknown" },
-];
-const STATUSES: ReadonlyArray<{ value: DocumentStatus; label: string }> = [
-  { value: "received", label: "Received" },
-  { value: "parsed", label: "Parsed" },
-  { value: "classified", label: "Classified" },
-  { value: "extracted", label: "Extracted" },
-  { value: "review", label: "Review" },
-  { value: "quarantined", label: "Quarantined" },
-  { value: "failed", label: "Failed" },
-];
-const SOURCES: ReadonlyArray<{ value: DocumentSource; label: string }> = [
-  { value: "upload", label: "Upload" },
-  { value: "email", label: "Email" },
-  { value: "graph", label: "Graph" },
-  { value: "gmail", label: "Gmail" },
-  { value: "csv", label: "CSV" },
-];
+const TAB_LIST: ReadonlyArray<{ id: Tab | undefined; label: string; count: (counts: Counts) => number; tone: string }> =
+  [
+    { id: undefined, label: "All", count: (counts) => counts.total, tone: "text-dim" },
+    {
+      id: "needs_you",
+      label: "Needs you",
+      count: (counts) => counts.needs_you + counts.held + counts.failed,
+      tone: "text-need",
+    },
+    { id: "working", label: "Working", count: (counts) => counts.working, tone: "text-work" },
+    { id: "done", label: "Done", count: (counts) => counts.done, tone: "text-dim" },
+  ];
 
-function displayLabel(value: string): string {
-  return value
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
-}
+const SECTION_LABEL: Record<Tab, string> = { needs_you: "Needs you", working: "Working", done: "Done" };
 
-function kindLabel(kind: string): string {
-  return (
-    KINDS.find((entry) => entry.value === kind)?.label ?? displayLabel(kind)
-  );
-}
+const EMPTY_TAB: Record<Tab, string> = {
+  needs_you: "Nothing needs you.",
+  working: "Nothing is being read right now.",
+  done: "Nothing has finished yet.",
+};
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+type Row = { document: Document; tab: Tab; status: RowStatus };
 
-function hasInjectionSignals(meta: Readonly<Record<string, unknown>>): boolean {
-  const signals = meta.injection_signals;
-  if (Array.isArray(signals)) return signals.length > 0;
-  if (typeof signals === "string") return signals.trim() !== "";
-  if (isRecord(signals)) return Object.keys(signals).length > 0;
-  return signals === true;
-}
+export type DocumentsTableProps = {
+  search: DocumentsSearch;
+  onSearchChange: (patch: Partial<DocumentsSearch>) => void;
+};
 
-function documentReason(
-  meta: Readonly<Record<string, unknown>>,
-): string | undefined {
-  for (const key of ["reason", "quarantine_reason", "status_reason", "error"]) {
-    const reason = meta[key];
-    if (typeof reason === "string" && reason.trim() !== "") return reason;
-  }
-  return undefined;
-}
-
-function isTabularDocument(document: Document): boolean {
-  const filename = document.filename?.toLowerCase() ?? "";
-  return (
-    document.mime === "text/csv" ||
-    document.mime === "application/csv" ||
-    document.mime === "application/vnd.ms-excel" ||
-    document.mime ===
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-    filename.endsWith(".csv") ||
-    filename.endsWith(".xls") ||
-    filename.endsWith(".xlsx")
-  );
-}
-
-function sourceLabel(source: DocumentSource): string {
-  return source === "csv" ? "CSV" : displayLabel(source);
-}
-
-export function DocumentsTable({
-  search,
-  onSearchChange,
-  onDocumentCreated,
-  highlight,
-}: DocumentsTableProps): ReactElement {
-  const [uploadOpen, setUploadOpen] = useState(false);
+/**
+ * The inbox: All, Needs you, Working and Done tabs with counts, one Filter control, and rows
+ * that say in words what is happening, with the button a person needs. Under All, rows are
+ * grouped into those three sections.
+ */
+export function DocumentsTable({ search, onSearchChange }: DocumentsTableProps): ReactElement {
   const timezone = useTenantTimezone();
-  const queryClient = useQueryClient();
-  const documentQuery = useInfiniteQuery({
-    queryKey: [
-      "documents",
-      search.kind ?? "all",
-      search.status ?? "all",
-      search.source ?? "all",
-      search.supplier_id ?? "all",
-    ],
+  const filters = {
+    ...(search.kind === undefined ? {} : { kind: search.kind }),
+    ...(search.source === undefined ? {} : { source: search.source }),
+    ...(search.supplier_id === undefined ? {} : { supplier_id: search.supplier_id }),
+  };
+  const filtered = Object.keys(filters).length > 0;
+  const list = useInfiniteQuery({
+    queryKey: ["documents", "list", { ...filters, status: search.status ?? "all", group: search.group ?? "all" }],
     initialPageParam: 0,
-    queryFn: async ({ pageParam }): Promise<DocumentPage> => {
-      const query: {
-        limit: number;
-        offset: number;
-        kind?: DocumentKind;
-        status?: DocumentStatus;
-        source?: DocumentSource;
-        supplier_id?: string;
-      } = { limit: PAGE_SIZE, offset: pageParam };
-      if (search.kind !== undefined) query.kind = search.kind;
-      if (search.status !== undefined) query.status = search.status;
-      if (search.source !== undefined) query.source = search.source;
-      if (search.supplier_id !== undefined)
-        query.supplier_id = search.supplier_id;
-
-      const response = await apiClient.GET("/documents", { params: { query } });
-      if (response.data === undefined) throw new Error("No documents returned");
-      return response.data;
+    queryFn: async ({ pageParam }): Promise<Schemas["DocumentPage"]> => {
+      const { data } = await apiClient.GET("/documents", {
+        params: {
+          query: {
+            limit: PAGE_SIZE,
+            offset: pageParam,
+            ...filters,
+            ...(search.status === undefined ? {} : { status: search.status }),
+            ...(search.group === undefined ? {} : { group: [...TABS[search.group]] }),
+          },
+        },
+      });
+      if (data === undefined) throw new Error("No documents returned");
+      return data;
     },
     getNextPageParam: (lastPage) => {
-      const nextOffset = lastPage.offset + lastPage.items.length;
-      return nextOffset < lastPage.total ? nextOffset : undefined;
+      const next = lastPage.offset + lastPage.items.length;
+      return next < lastPage.total ? next : undefined;
     },
-    refetchInterval: (query) =>
-      documentsRefetchInterval(
-        query.state.data?.pages.flatMap((page) => page.items) ?? [],
-      ),
+    refetchInterval: (query) => documentsRefetchInterval(query.state.data?.pages.flatMap((page) => page.items) ?? []),
     refetchOnWindowFocus: true,
   });
-
-  const importsQuery = useQuery({
-    queryKey: ["imports"],
-    queryFn: async (): Promise<ImportRun[]> => {
-      const response = await apiClient.GET("/imports", {});
-      if (response.data === undefined) throw new Error("No imports returned");
-      return response.data;
+  // The sidebar's counts cover everything; a filtered view counts its own.
+  const allCounts = useQuery({ ...documentCountsQuery, enabled: !filtered });
+  const filteredCounts = useQuery({
+    queryKey: ["documents", "counts", filters],
+    queryFn: async (): Promise<Counts> => {
+      const { data } = await apiClient.GET("/documents/counts", { params: { query: filters } });
+      if (data === undefined) throw new Error("No document counts returned");
+      return data;
     },
+    enabled: filtered,
+    refetchInterval: (query) => ((query.state.data?.working ?? 0) > 0 ? 5_000 : 30_000),
   });
+  const counts = filtered ? filteredCounts.data : allCounts.data;
+  const imports = useQuery(importsQuery);
+  const suppliers = useQuery(documentSuppliersQuery);
+  const openReview = useQuery(openReviewQuery);
 
-  const suppliersQuery = useQuery({
-    queryKey: ["suppliers", "documents"],
-    queryFn: async (): Promise<Supplier[]> => {
-      const response = await apiClient.GET("/suppliers", {
-        params: { query: { limit: 200 } },
-      });
-      return response.data?.items ?? [];
-    },
+  const documents = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
+  const runs = useMemo(() => latestRuns(imports.data), [imports.data]);
+  const names = useMemo(
+    () => new Map((suppliers.data ?? []).map((supplier) => [supplier.id, supplier.name])),
+    [suppliers.data],
+  );
+  const tick = useNow(documents.some((document) => documentGroup(document, runs.has(document.id)) === "working"));
+  // Ages refresh with each poll even while nothing is running.
+  const now = Math.max(tick, list.dataUpdatedAt);
+
+  const rows: Row[] = documents.map((document) => {
+    const run = runs.get(document.id);
+    const supplierName = document.supplier_id === null ? undefined : names.get(document.supplier_id);
+    return {
+      document,
+      tab: tabOf(documentGroup(document, run !== undefined)),
+      status: rowStatus({ document, run, supplierName, now }),
+    };
   });
-
-  const documents = useMemo(
-    () => documentQuery.data?.pages.flatMap((page) => page.items) ?? [],
-    [documentQuery.data?.pages],
-  );
-  const importsByDocument = useMemo(() => {
-    const latest = new Map<string, ImportRun>();
-    for (const run of importsQuery.data ?? []) {
-      if (!latest.has(run.document_id)) latest.set(run.document_id, run);
-    }
-    return latest;
-  }, [importsQuery.data]);
-  const supplierNames = useMemo(
-    () =>
-      new Map(
-        (suppliersQuery.data ?? []).map((supplier) => [
-          supplier.id,
-          supplier.name,
-        ]),
-      ),
-    [suppliersQuery.data],
-  );
-
-  function handleDocumentCreated(document: Document, message?: string): void {
-    // A duplicate keeps the panel open so its "Already uploaded as" message stays readable.
-    if (message === undefined) setUploadOpen(false);
-    if (onDocumentCreated !== undefined) {
-      onDocumentCreated(document);
-    } else {
-      void queryClient.invalidateQueries({ queryKey: ["documents"] });
-    }
-  }
+  const sections =
+    search.group === undefined
+      ? TAB_IDS.map((tab) => ({ tab, rows: rows.filter((row) => row.tab === tab) })).filter(
+          (section) => section.rows.length > 0,
+        )
+      : [{ tab: search.group, rows }];
+  const selected = search.selected ?? search.highlight;
+  const noFilters = !filtered && search.status === undefined;
 
   return (
-    <section aria-labelledby="documents-heading" className="max-w-7xl">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 id="documents-heading" className="text-lg font-semibold">
-            Documents
-          </h1>
-          <p className="mt-1 text-xs text-mut">
-            Files received by the tenant, with processing state and import
-            outcomes.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <Link className="underline" to="/setup/email">
-            Email ingestion setup
-          </Link>
-          <button
-            type="button"
-            className="border border-fg px-3 py-1.5 font-semibold hover:bg-fg hover:text-bg"
-            onClick={() => {
-              setUploadOpen((open) => !open);
-            }}
-          >
-            {uploadOpen ? "Close upload" : "Upload document"}
-          </button>
-        </div>
+    <section aria-label="Documents list" className="min-w-0">
+      <div className="relative flex flex-wrap items-center gap-1 border-b border-line px-3 py-2.5">
+        {TAB_LIST.map((tab) => {
+          const active = search.group === tab.id;
+          const count = counts === undefined ? undefined : tab.count(counts);
+          return (
+            <button
+              key={tab.label}
+              type="button"
+              aria-pressed={active}
+              className={`rounded-md px-2.5 py-1 text-[11.5px] transition-colors duration-150 ${active ? "bg-[#1a1a1a] text-fg" : "text-mut hover:text-fg"}`}
+              onClick={() => {
+                onSearchChange({ group: tab.id });
+              }}
+            >
+              {tab.label}
+              {count === undefined ? null : (
+                <span className={`ml-1 font-mono text-[10.5px] ${count > 0 ? tab.tone : "text-dim"}`}>{count}</span>
+              )}
+            </button>
+          );
+        })}
+        <Filters search={search} suppliers={suppliers.data ?? []} onSearchChange={onSearchChange} />
       </div>
 
-      {uploadOpen ? (
-        <div className="mt-5 max-w-xl">
-          <UploadFile onCreated={handleDocumentCreated} />
+      {list.isError ? (
+        <div className="px-4">
+          <ErrorState
+            message="Documents did not load."
+            stale={documents.length > 0}
+            onRetry={() => {
+              void list.refetch();
+            }}
+          />
         </div>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-end gap-3 text-xs">
-        <label className="grid gap-1 text-[11px] text-mut">
-          Kind
-          <select
-            aria-label="Kind filter"
-            className="border border-line bg-bg px-2 py-1 text-xs text-fg"
-            value={search.kind ?? ""}
-            onChange={(event) =>
-              onSearchChange?.("kind", event.currentTarget.value)
-            }
+      {list.isPending ? (
+        <div className="px-4 pb-2">
+          <SkeletonRows rows={6} columns={2} label="Loading documents" />
+        </div>
+      ) : documents.length === 0 && !list.isError ? (
+        <div className="px-4 pb-6">
+          {!noFilters ? (
+            <EmptyState
+              title="No documents match these filters."
+              actions={
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => {
+                    onSearchChange({ kind: undefined, status: undefined, source: undefined, supplier_id: undefined });
+                  }}
+                >
+                  Clear filters
+                </button>
+              }
+            />
+          ) : search.group === undefined ? (
+            <EmptyState
+              title="No documents yet."
+              reason="Drop a quote, purchase order, invoice, contract or item list above, or forward supplier mail to APRON. Each file shows here with every step APRON takes."
+            />
+          ) : (
+            <EmptyState title={EMPTY_TAB[search.group]} />
+          )}
+        </div>
+      ) : (
+        // Focusable and labelled, like every table container (tableScroll.test.ts).
+        <div className="overflow-x-auto" tabIndex={0} aria-label="Documents">
+          <table data-testid="documents-table" className="w-full table-fixed border-collapse text-xs">
+            <colgroup>
+              <col />
+              <col className="w-28" />
+            </colgroup>
+            {sections.map((section) => (
+              <tbody key={section.tab}>
+                {search.group === undefined ? (
+                  <tr>
+                    <th
+                      colSpan={2}
+                      scope="colgroup"
+                      className="px-4 pb-1.5 pt-3 text-left text-[10px] font-normal uppercase tracking-[0.09em] text-dim"
+                    >
+                      <span className="flex justify-between">
+                        <span>{SECTION_LABEL[section.tab]}</span>
+                        <span>
+                          {counts !== undefined && search.status === undefined
+                            ? sectionCount(section.tab, counts)
+                            : section.rows.length}
+                        </span>
+                      </span>
+                    </th>
+                  </tr>
+                ) : null}
+                {section.rows.map(({ document, status }) => (
+                  <DocumentRow
+                    key={document.id}
+                    document={document}
+                    status={status}
+                    selected={document.id === selected}
+                    age={ageLabel(document.created_at, now, timezone)}
+                    reviewLink={reviewHref(document, openReview.data ?? [])}
+                    onSelect={() => {
+                      onSearchChange({ selected: document.id });
+                    }}
+                  />
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
+
+      {list.hasNextPage ? (
+        <div className="px-4 py-3">
+          <button
+            type="button"
+            className={buttonClass("secondary", "sm")}
+            disabled={list.isFetchingNextPage}
+            onClick={() => void list.fetchNextPage()}
           >
-            <option value="">All kinds</option>
-            {KINDS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+            {list.isFetchingNextPage ? "Loading more" : "More documents"}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function sectionCount(tab: Tab, counts: Counts): number {
+  return TABS[tab].reduce((sum, group) => sum + counts[group], 0);
+}
+
+function trackLabel(track: readonly StepState[]): string {
+  const done = track.filter((state) => state === "done" || state === "skipped").length;
+  return `${done.toString()} of ${track.length.toString()} steps done`;
+}
+
+function DocumentRow({
+  document,
+  status,
+  selected,
+  age,
+  reviewLink,
+  onSelect,
+}: {
+  document: Document;
+  status: RowStatus;
+  selected: boolean;
+  age: string;
+  reviewLink: string;
+  onSelect: () => void;
+}): ReactElement {
+  const name = document.display_name ?? document.filename ?? "Unnamed document";
+  return (
+    <tr
+      data-testid="document-row"
+      data-document-id={document.id}
+      aria-current={selected ? "true" : undefined}
+      className={`animate-rise border-b border-[#161616] align-top transition-colors duration-150 ${selected ? "bg-[#111]" : "hover:bg-sur"}`}
+    >
+      <td className={`min-w-0 py-2 pl-4 pr-2 ${selected ? "shadow-[inset_2px_0_0_var(--color-work)]" : ""}`}>
+        <button type="button" className="block w-full min-w-0 text-left" onClick={onSelect}>
+          <span className="block truncate text-[13px] text-fg">{name}</span>
+          {/* An email reads as its subject (#605); its file name stays visible. */}
+          {document.filename !== null && document.filename !== name ? (
+            <span className="block truncate font-mono text-[10px] text-dim">{document.filename}</span>
+          ) : null}
+          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px]">
+            <StatusDot tone={status.tone} className="shrink-0">
+              {status.text}
+            </StatusDot>
+            {status.detail === null ? null : <span className="truncate text-dim">{status.detail}</span>}
+          </span>
+        </button>
+        {status.track === null ? null : (
+          <StepTrack steps={status.track} label={trackLabel(status.track)} className="mt-1.5 w-full" />
+        )}
+      </td>
+      <td className="py-2 pr-4 text-right text-[11px] text-dim">
+        <span className="block whitespace-nowrap">{age}</span>
+        {status.action === "map" ? (
+          <Link to="/documents/$id/map" params={{ id: document.id }} className={`mt-1.5 ${buttonClass("need", "sm")}`}>
+            Map columns
+          </Link>
+        ) : status.action === "review" ? (
+          <a href={reviewLink} className={`mt-1.5 ${buttonClass(status.tone === "need" ? "need" : "secondary", "sm")}`}>
+            {document.status === "quarantined" ? "Review sender" : "Review"}
+          </a>
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
+function Filters({
+  search,
+  suppliers,
+  onSearchChange,
+}: {
+  search: DocumentsSearch;
+  suppliers: readonly Schemas["SupplierOut"][];
+  onSearchChange: (patch: Partial<DocumentsSearch>) => void;
+}): ReactElement {
+  const active = [search.kind, search.status, search.source, search.supplier_id].filter(
+    (value) => value !== undefined,
+  ).length;
+  const selectClass = "rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg";
+  return (
+    <details className="ml-auto">
+      <summary className="cursor-pointer list-none rounded-md px-2.5 py-1 text-[11.5px] text-mut hover:text-fg [&::-webkit-details-marker]:hidden">
+        Filter{active > 0 ? ` · ${active.toString()}` : ""} ▾
+      </summary>
+      <div className="absolute inset-x-3 top-full z-20 mt-1 grid gap-2 rounded-md border border-line bg-bg p-3 text-[11px] text-mut sm:left-auto sm:w-64">
+        <label className="grid gap-1">
+          Type
+          <select
+            aria-label="Type filter"
+            className={selectClass}
+            value={search.kind ?? ""}
+            onChange={(event) => {
+              onSearchChange({ kind: pick(KINDS, event.currentTarget.value) });
+            }}
+          >
+            <option value="">All types</option>
+            {KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {KIND_LABEL[kind]}
               </option>
             ))}
           </select>
         </label>
-        <label className="grid gap-1 text-[11px] text-mut">
+        <label className="grid gap-1">
           Status
           <select
             aria-label="Status filter"
-            className="border border-line bg-bg px-2 py-1 text-xs text-fg"
+            className={selectClass}
             value={search.status ?? ""}
-            onChange={(event) =>
-              onSearchChange?.("status", event.currentTarget.value)
-            }
+            onChange={(event) => {
+              onSearchChange({ status: pick(STATUSES, event.currentTarget.value) });
+            }}
           >
             <option value="">All statuses</option>
-            {STATUSES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {STATUS_LABEL[status]}
               </option>
             ))}
           </select>
         </label>
-        <label className="grid gap-1 text-[11px] text-mut">
+        <label className="grid gap-1">
           Source
           <select
             aria-label="Source filter"
-            className="border border-line bg-bg px-2 py-1 text-xs text-fg"
+            className={selectClass}
             value={search.source ?? ""}
-            onChange={(event) =>
-              onSearchChange?.("source", event.currentTarget.value)
-            }
+            onChange={(event) => {
+              onSearchChange({ source: pick(SOURCES, event.currentTarget.value) });
+            }}
           >
             <option value="">All sources</option>
-            {SOURCES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+            {SOURCES.map((source) => (
+              <option key={source} value={source}>
+                {SOURCE_LABEL[source]}
               </option>
             ))}
           </select>
         </label>
-        <label className="grid gap-1 text-[11px] text-mut">
+        <label className="grid gap-1">
           Supplier
           <select
             aria-label="Supplier filter"
-            className="min-w-48 border border-line bg-bg px-2 py-1 text-xs text-fg"
+            className={selectClass}
             value={search.supplier_id ?? ""}
-            onChange={(event) =>
-              onSearchChange?.("supplier_id", event.currentTarget.value)
-            }
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              onSearchChange({ supplier_id: value === "" ? undefined : value });
+            }}
           >
             <option value="">All suppliers</option>
-            {(suppliersQuery.data ?? []).map((supplier) => (
+            {suppliers.map((supplier) => (
               <option key={supplier.id} value={supplier.id}>
                 {supplier.name}
               </option>
             ))}
           </select>
         </label>
-      </div>
-
-      {documentQuery.isPending ? (
-        <p className="mt-6 text-xs text-mut" role="status">
-          Loading documents
-        </p>
-      ) : null}
-      {documentQuery.isError ? (
-        <p className="mt-6 text-xs text-bad" role="alert">
-          Unable to load documents
-        </p>
-      ) : null}
-      {!documentQuery.isPending &&
-      !documentQuery.isError &&
-      documents.length === 0 ? (
-        <p className="mt-6 text-xs text-mut">
-          No documents match these filters.
-        </p>
-      ) : null}
-
-      {documents.length > 0 ? (
-        <div
-          className="mt-6 overflow-x-auto"
-          tabIndex={0}
-          aria-label="Documents"
-        >
-          {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
-          <table
-            data-testid="documents-table"
-            className="w-full min-w-[72rem] border-collapse text-xs"
+        {active > 0 ? (
+          <button
+            type="button"
+            className={`justify-self-start ${buttonClass("ghost", "sm")}`}
+            onClick={() => {
+              onSearchChange({ kind: undefined, status: undefined, source: undefined, supplier_id: undefined });
+            }}
           >
-            <thead>
-              <tr className="border-b border-line text-left text-mut">
-                <th className="py-2 pr-4 font-normal">Document</th>
-                <th className="py-2 pr-4 font-normal">Source</th>
-                <th className="py-2 pr-4 font-normal">Supplier</th>
-                <th className="py-2 pr-4 font-normal">Type</th>
-                <th className="py-2 pr-4 font-normal">Status</th>
-                <th className="py-2 pr-4 font-normal">Pipeline</th>
-                <th className="py-2 pr-4 font-normal">Import</th>
-                <th className="py-2 font-normal">At</th>
-              </tr>
-            </thead>
-            <tbody>
-              {documents.map((document) => {
-                const run = importsByDocument.get(document.id);
-                const reason = documentReason(document.meta);
-                const flagged = hasInjectionSignals(document.meta);
-                const needsReview =
-                  document.status === "quarantined" ||
-                  document.status === "review";
-                return (
-                  <tr
-                    key={document.id}
-                    data-testid="document-row"
-                    data-document-id={document.id}
-                    aria-current={
-                      document.id === highlight ? "true" : undefined
-                    }
-                    className={`border-b border-line/60 align-top ${document.id === highlight ? "bg-sur" : ""}`}
-                  >
-                    <td className="max-w-xs py-3 pr-4">
-                      <p
-                        className="truncate"
-                        title={document.filename ?? undefined}
-                      >
-                        {document.display_name ?? "Unnamed document"}
-                      </p>
-                      {/* An email reads as its subject (#605); its file name stays visible. */}
-                      {document.filename !== null &&
-                      document.display_name !== document.filename ? (
-                        <p className="truncate font-mono text-[10px] text-mut">
-                          {document.filename}
-                        </p>
-                      ) : null}
-                      {flagged ? (
-                        <span className="mt-1 inline-block border border-warn px-1 py-0.5 text-[10px] text-warn">
-                          Instruction-like content
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="whitespace-nowrap py-3 pr-4 text-mut">
-                      {sourceLabel(document.source)}
-                    </td>
-                    <td className="max-w-xs truncate py-3 pr-4">
-                      {document.supplier_id === null
-                        ? "Unassigned"
-                        : (supplierNames.get(document.supplier_id) ??
-                          "Unknown supplier")}
-                    </td>
-                    <td className="whitespace-nowrap py-3 pr-4 text-mut">
-                      {kindLabel(document.kind)}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <StatusBadge status={document.status} />
-                      {needsReview ? (
-                        <div>
-                          {reason ? (
-                            <p className="mt-1 max-w-xs text-[11px] text-bad">
-                              {reason}
-                            </p>
-                          ) : null}
-                          <a
-                            className="mt-1 inline-block underline"
-                            href="/review?subject_type=document"
-                          >
-                            Review queue
-                          </a>
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <PipelineStages meta={document.meta} />
-                    </td>
-                    <td className="py-3 pr-4">
-                      {run ? (
-                        <ImportProgress run={run} />
-                      ) : (
-                        <span className="text-mut">No import</span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap py-3 text-mut">
-                      {formatTenantDate(document.created_at, timezone)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      {documentQuery.hasNextPage ? (
-        <button
-          type="button"
-          className="mt-5 border border-line px-3 py-1.5 text-xs hover:border-fg"
-          disabled={documentQuery.isFetchingNextPage}
-          onClick={() => void documentQuery.fetchNextPage()}
-        >
-          {documentQuery.isFetchingNextPage ? "Loading more" : "More documents"}
-        </button>
-      ) : null}
-    </section>
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+    </details>
   );
 }
-
-export { isTabularDocument };
