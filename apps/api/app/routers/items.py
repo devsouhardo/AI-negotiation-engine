@@ -582,7 +582,7 @@ async def map_catalog_item_route(
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> CatalogItem:
-    """Link a catalog item to a picked or newly created canonical item (#672)."""
+    """Link a catalog item to a picked or newly created canonical item and its pack (#672, #759)."""
 
     from app.services.item_mapping import map_catalog_item  # noqa: PLC0415
 
@@ -595,6 +595,8 @@ async def map_catalog_item_route(
         canonical_item_id=payload.canonical_item_id,
         create_item=payload.create_item,
         actor=principal,
+        item_pack_id=payload.item_pack_id,
+        new_pack=payload.new_pack,
     )
     await session.flush()
     await session.refresh(item)
@@ -646,7 +648,7 @@ async def patch_catalog_item(
         from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
 
         # Existing price rows follow the new mapping, or renormalize finds none.
-        await backfill_observations(session, item)
+        await backfill_observations(session, item, principal)
 
         affected_items = {
             value for value in (previous_canonical_item_id, canonical_item_id) if value is not None

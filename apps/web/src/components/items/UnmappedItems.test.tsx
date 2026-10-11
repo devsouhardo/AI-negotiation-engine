@@ -10,15 +10,23 @@ import { UnmappedItems } from "./UnmappedItems";
 
 const CATALOG = "01a0d208-c9c9-70d0-9c73-a8d46084e001";
 const CANDIDATE = "01a0d208-c9c9-70d0-9c73-a8d46084e002";
+const PACK = "01a0d208-c9c9-70d0-9c73-a8d46084e003";
 
-function renderIt(rows: unknown[]): void {
+const casePack = {
+  id: PACK,
+  pack_name: "case",
+  units_per_pack: "6.000000",
+  confirmed: true,
+};
+
+function renderIt(
+  rows: unknown[],
+  items: unknown[] = [{ id: CANDIDATE, name: "Olive oil" }],
+): void {
   mocks.GET.mockImplementation((path: string) => {
     if (path === "/catalog-items/unmapped")
       return Promise.resolve({ data: rows });
-    if (path === "/items")
-      return Promise.resolve({
-        data: { items: [{ id: CANDIDATE, name: "Olive oil" }] },
-      });
+    if (path === "/items") return Promise.resolve({ data: { items } });
     return Promise.reject(new Error(`unexpected ${path}`));
   });
   const queryClient = new QueryClient({
@@ -120,6 +128,76 @@ describe("UnmappedItems", () => {
         {
           params: { path: { catalog_item_id: CATALOG } },
           body: { canonical_item_id: CANDIDATE },
+        },
+      );
+    });
+  });
+
+  it("maps onto an existing item with its only confirmed pack by default (#759)", async () => {
+    mocks.POST.mockResolvedValue({ data: { id: CATALOG } });
+    renderIt(
+      [
+        {
+          ...row,
+          candidates: [
+            { canonical_item_id: CANDIDATE, name: "Olive oil", score: 0.81 },
+          ],
+        },
+      ],
+      [{ id: CANDIDATE, name: "Olive oil", base_unit: "l", packs: [casePack] }],
+    );
+
+    const pack = await screen.findByRole("option", { name: "case (6 l)" });
+    expect((pack as HTMLOptionElement).selected).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith(
+        "/catalog-items/{catalog_item_id}/map",
+        {
+          params: { path: { catalog_item_id: CATALOG } },
+          body: { canonical_item_id: CANDIDATE, item_pack_id: PACK },
+        },
+      );
+    });
+  });
+
+  it("maps onto an existing item with a new pack the person types", async () => {
+    mocks.POST.mockResolvedValue({ data: { id: CATALOG } });
+    renderIt(
+      [
+        {
+          ...row,
+          candidates: [
+            { canonical_item_id: CANDIDATE, name: "Olive oil", score: 0.81 },
+          ],
+        },
+      ],
+      [{ id: CANDIDATE, name: "Olive oil", base_unit: "l", packs: [casePack] }],
+    );
+
+    await screen.findByRole("option", { name: "case (6 l)" });
+    fireEvent.change(screen.getByLabelText("Pack for Olive oil 6 x 1l"), {
+      target: { value: "__new_pack__" },
+    });
+    fireEvent.change(screen.getByLabelText("Pack name for Olive oil 6 x 1l"), {
+      target: { value: "half case" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("Units per pack for Olive oil 6 x 1l"),
+      { target: { value: "3" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith(
+        "/catalog-items/{catalog_item_id}/map",
+        {
+          params: { path: { catalog_item_id: CATALOG } },
+          body: {
+            canonical_item_id: CANDIDATE,
+            new_pack: { pack_name: "half case", units_per_pack: "3" },
+          },
         },
       );
     });

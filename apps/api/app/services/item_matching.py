@@ -278,6 +278,7 @@ async def _attach_pack_suggestion(
         current = await session.get(ItemPack, catalog_item.item_pack_id)
         if current is not None and current.canonical_item_id == canonical_item.id:
             return  # a person chose this pack; never replace it with a guess
+        catalog_item.item_pack_id = None  # another item's pack never follows a re-map
     suggestion = _pack_suggestion(catalog_item.description)
     if suggestion is None:
         return
@@ -301,14 +302,18 @@ async def _attach_pack_suggestion(
     catalog_item.item_pack_id = pack.id
 
 
-async def backfill_observations(session: AsyncSession, catalog_item: CatalogItem) -> int:
+async def backfill_observations(
+    session: AsyncSession, catalog_item: CatalogItem, actor: Actor | None = None
+) -> int:
     """Copy a catalog item's mapping onto every price row sourced from it (#672).
 
     Price observations carry no catalog id; they point at the PO or invoice
-    line they came from, and those lines carry it. Only still-unmapped
-    observations change. Quote lines carry the catalog id directly and follow
-    every mapping. Each copied row goes back to ``pending`` so normalization reruns.
-    Returns the number of rows changed.
+    line they came from, and those lines carry it. Still-unmapped observations
+    take the whole mapping; an observation already on this canonical item but
+    with no pack takes the item's pack, once, under an audit row (#759). Quote
+    lines carry the catalog id directly and follow every mapping. Each changed
+    row goes back to ``pending`` so normalization reruns. Returns the number of
+    rows changed.
     """
 
     tenant_id = _tenant_id()
@@ -327,6 +332,37 @@ async def backfill_observations(session: AsyncSession, catalog_item: CatalogItem
             )
         )
     )
+    reattached: list[UUID] = []
+    if catalog_item.item_pack_id is not None:
+        # The trigger lets a mapped row's pack go from NULL to a pack, never change.
+        reattached = list(
+            (
+                await session.scalars(
+                    update(PriceObservation)
+                    .where(
+                        PriceObservation.tenant_id == tenant_id,
+                        PriceObservation.canonical_item_id == catalog_item.canonical_item_id,
+                        PriceObservation.item_pack_id.is_(None),
+                        PriceObservation.source_id.in_(source_ids),
+                    )
+                    .values(item_pack_id=catalog_item.item_pack_id, normalization_status="pending")
+                    .returning(PriceObservation.id)
+                    .execution_options(synchronize_session=False)
+                )
+            ).all()
+        )
+    if reattached:
+        await audit(
+            session,
+            action="price_observation.pack_attach",
+            entity_type="catalog_item",
+            entity_id=catalog_item.id,
+            after={
+                "item_pack_id": str(catalog_item.item_pack_id),
+                "price_observation_ids": [str(row_id) for row_id in reattached],
+            },
+            actor=actor,
+        )
     values = {
         "canonical_item_id": catalog_item.canonical_item_id,
         "item_pack_id": catalog_item.item_pack_id,
@@ -350,8 +386,10 @@ async def backfill_observations(session: AsyncSession, catalog_item: CatalogItem
         .values(**values)
         .execution_options(synchronize_session=False)
     )
-    return int(getattr(observations, "rowcount", 0) or 0) + int(
-        getattr(quote_lines, "rowcount", 0) or 0
+    return (
+        len(reattached)
+        + int(getattr(observations, "rowcount", 0) or 0)
+        + int(getattr(quote_lines, "rowcount", 0) or 0)
     )
 
 
@@ -410,17 +448,21 @@ async def _resolve_open_match_reviews(
         )
 
 
-async def link(
+async def link(  # noqa: PLR0913 -- the link plus an optional chosen pack
     session: AsyncSession,
     catalog_item: CatalogItem,
     canonical_item: CanonicalItem,
     method: str,
     actor: Actor | None,
+    *,
+    item_pack_id: UUID | None = None,
 ) -> None:
-    """Persist a tenant-safe catalog link and its unconfirmed pack suggestion.
+    """Persist a tenant-safe catalog link with a chosen pack or a pack suggestion.
 
-    The link also copies the mapping onto the item's existing price rows,
-    resolves any open "map this item" review for it and queues normalization.
+    ``item_pack_id`` is a pack a person chose; without one the description may
+    suggest an unconfirmed pack. The link also copies the mapping onto the
+    item's existing price rows, resolves any open "map this item" review for it
+    and queues normalization.
     """
 
     if catalog_item.tenant_id != canonical_item.tenant_id:
@@ -432,6 +474,8 @@ async def link(
     before = snapshot(catalog_item)
     catalog_item.canonical_item_id = canonical_item.id
     catalog_item.match_method = method
+    if item_pack_id is not None:
+        catalog_item.item_pack_id = item_pack_id
     await _attach_pack_suggestion(session, catalog_item, canonical_item)
     await session.flush()
     await audit(
@@ -444,7 +488,7 @@ async def link(
         actor=actor,
     )
     await session.flush()
-    await backfill_observations(session, catalog_item)
+    await backfill_observations(session, catalog_item, actor)
     await _resolve_open_match_reviews(session, catalog_item, actor)
     await session.flush()
     # Imported lazily: normalization imports the review module this one uses.

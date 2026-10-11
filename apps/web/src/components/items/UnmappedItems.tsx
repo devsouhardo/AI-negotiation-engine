@@ -5,12 +5,30 @@ import type { ReactElement } from "react";
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { apiClient } from "@/lib/apiClient";
+import { formatNumber } from "@/lib/format";
 
 type Unmapped = components["schemas"]["UnmappedCatalogItemOut"];
 type MapBody = components["schemas"]["CatalogItemMap"];
-type ItemOption = { id: string; name: string };
+type Pack = components["schemas"]["ItemPackOut"];
+type ItemOption = { id: string; name: string; baseUnit: string; packs: Pack[] };
 
 const CREATE = "__create__";
+const NO_PACK = "";
+const NEW_PACK = "__new_pack__";
+
+function packLabel(pack: Pack, baseUnit: string): string {
+  return pack.confirmed
+    ? `${pack.pack_name} (${formatNumber(pack.units_per_pack)} ${baseUnit})`
+    : `${pack.pack_name} (unconfirmed)`;
+}
+
+/** An item's only confirmed pack is the likely one; the person still sees and can change it. */
+function defaultPack(item: ItemOption | undefined): string {
+  const confirmed = item?.packs.filter((pack) => pack.confirmed) ?? [];
+  return confirmed.length === 1 && confirmed[0] !== undefined
+    ? confirmed[0].id
+    : NO_PACK;
+}
 
 export const UNMAPPED_QUERY_KEY = ["catalog-items", "unmapped"] as const;
 
@@ -39,6 +57,10 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
   const [baseUnit, setBaseUnit] = useState("each");
   const [packName, setPackName] = useState("");
   const [unitsPerPack, setUnitsPerPack] = useState("");
+  // null follows the picked item's default pack, which loads with the items.
+  const [packChoice, setPackChoice] = useState<string | null>(null);
+  const picked = items.find((item) => item.id === target);
+  const pack = packChoice ?? defaultPack(picked);
 
   useEffect(() => {
     const element = rowRef.current;
@@ -66,19 +88,27 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
   });
 
   const creating = target === CREATE;
-  const unitsValid =
-    unitsPerPack.trim() === "" || Number(unitsPerPack.trim()) > 0;
+  const unitsGiven = Number(unitsPerPack.trim()) > 0;
+  const unitsValid = unitsPerPack.trim() === "" || unitsGiven;
   const canSubmit = creating
     ? name.trim() !== "" &&
       baseUnit.trim() !== "" &&
       unitsValid &&
       (unitsPerPack.trim() === "" || packName.trim() !== "")
-    : target !== "";
+    : target !== "" &&
+      (pack !== NEW_PACK || (packName.trim() !== "" && unitsGiven));
 
   function submit(): void {
     if (!canSubmit) return;
     if (!creating) {
-      mutation.mutate({ canonical_item_id: target });
+      const body: MapBody = { canonical_item_id: target };
+      if (pack === NEW_PACK)
+        body.new_pack = {
+          pack_name: packName.trim(),
+          units_per_pack: unitsPerPack.trim(),
+        };
+      else if (pack !== NO_PACK) body.item_pack_id = pack;
+      mutation.mutate(body);
       return;
     }
     const create: NonNullable<MapBody["create_item"]> = {
@@ -89,6 +119,39 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
     if (unitsPerPack.trim() !== "") create.units_per_pack = unitsPerPack.trim();
     mutation.mutate({ create_item: create });
   }
+
+  const packInputs = (
+    <>
+      <label className="grid gap-1 text-[11px] text-mut">
+        {creating ? "Pack (optional)" : "Pack name"}
+        <input
+          aria-label={`Pack name for ${row.description}`}
+          className="w-20 border border-line bg-bg px-2 py-1 text-xs text-fg"
+          value={packName}
+          placeholder="case"
+          onChange={(event) => {
+            setPackName(event.target.value);
+          }}
+          disabled={mutation.isPending}
+        />
+      </label>
+      <label className="grid gap-1 text-[11px] text-mut">
+        Units per pack
+        <input
+          aria-label={`Units per pack for ${row.description}`}
+          className="w-20 border border-line bg-bg px-2 py-1 text-xs text-fg"
+          type="number"
+          min="0"
+          step="any"
+          value={unitsPerPack}
+          onChange={(event) => {
+            setUnitsPerPack(event.target.value);
+          }}
+          disabled={mutation.isPending}
+        />
+      </label>
+    </>
+  );
 
   const label = `Map ${row.description}`;
   return (
@@ -119,6 +182,7 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
               value={target}
               onChange={(event) => {
                 setTarget(event.target.value);
+                setPackChoice(null);
               }}
               disabled={mutation.isPending}
             >
@@ -164,36 +228,35 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
                   disabled={mutation.isPending}
                 />
               </label>
-              <label className="grid gap-1 text-[11px] text-mut">
-                Pack (optional)
-                <input
-                  aria-label={`Pack name for ${row.description}`}
-                  className="w-20 border border-line bg-bg px-2 py-1 text-xs text-fg"
-                  value={packName}
-                  placeholder="case"
-                  onChange={(event) => {
-                    setPackName(event.target.value);
-                  }}
-                  disabled={mutation.isPending}
-                />
-              </label>
-              <label className="grid gap-1 text-[11px] text-mut">
-                Units per pack
-                <input
-                  aria-label={`Units per pack for ${row.description}`}
-                  className="w-20 border border-line bg-bg px-2 py-1 text-xs text-fg"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={unitsPerPack}
-                  onChange={(event) => {
-                    setUnitsPerPack(event.target.value);
-                  }}
-                  disabled={mutation.isPending}
-                />
-              </label>
+              {packInputs}
             </>
-          ) : null}
+          ) : (
+            <>
+              <label className="grid gap-1 text-[11px] text-mut">
+                Pack
+                <select
+                  aria-label={`Pack for ${row.description}`}
+                  className="border border-line bg-bg px-2 py-1 text-xs text-fg"
+                  value={pack}
+                  onChange={(event) => {
+                    setPackChoice(event.target.value);
+                  }}
+                  disabled={mutation.isPending}
+                >
+                  {(picked?.packs ?? []).map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {packLabel(option, picked?.baseUnit ?? "")}
+                    </option>
+                  ))}
+                  <option value={NO_PACK}>
+                    {`No pack, priced per ${picked?.baseUnit ?? "base unit"}`}
+                  </option>
+                  <option value={NEW_PACK}>New pack</option>
+                </select>
+              </label>
+              {pack === NEW_PACK ? packInputs : null}
+            </>
+          )}
           <button
             type="submit"
             className="border border-line px-2 py-1 text-xs disabled:opacity-50"
@@ -234,6 +297,8 @@ export function UnmappedItems({
       return (data?.items ?? []).map((item) => ({
         id: item.id,
         name: item.name,
+        baseUnit: item.base_unit,
+        packs: item.packs ?? [],
       }));
     },
   });

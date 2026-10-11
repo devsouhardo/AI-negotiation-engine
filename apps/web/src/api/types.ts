@@ -238,7 +238,7 @@ export interface paths {
     put?: never;
     /**
      * Map Catalog Item Route
-     * @description Link a catalog item to a picked or newly created canonical item (#672).
+     * @description Link a catalog item to a picked or newly created canonical item and its pack (#672, #759).
      */
     post: operations["map_catalog_item_route_catalog_items__catalog_item_id__map_post"];
     delete?: never;
@@ -2860,11 +2860,18 @@ export interface components {
     /**
      * CatalogItemMap
      * @description Map a catalog item: pick a canonical item or explicitly create one.
+     *
+     *     A picked item takes the supplier's pack too (#759): one of the item's packs
+     *     (``item_pack_id``) or a new one (``new_pack``). Without either, rows priced
+     *     in a pack stay blocked until Confirm pack on their review item.
      */
     CatalogItemMap: {
       /** Canonical Item Id */
       canonical_item_id?: string | null;
       create_item?: components["schemas"]["NewCanonicalItem"] | null;
+      /** Item Pack Id */
+      item_pack_id?: string | null;
+      new_pack?: components["schemas"]["NewPack"] | null;
     };
     /**
      * CatalogItemOut
@@ -5404,6 +5411,16 @@ export interface components {
       pack_name?: string | null;
       /** Units Per Pack */
       units_per_pack?: number | string | null;
+    };
+    /**
+     * NewPack
+     * @description A pack a person types for an existing canonical item; the units confirm it.
+     */
+    NewPack: {
+      /** Pack Name */
+      pack_name: string;
+      /** Units Per Pack */
+      units_per_pack: number | string;
     };
     /**
      * NormalizationStatus

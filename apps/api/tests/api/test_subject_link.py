@@ -126,7 +126,14 @@ async def _world(db: AsyncSession) -> _World:
             supplier_sku=None,
             description="Unmapped gloves",
         )
-        db.add_all([message, constraint, matched, unmatched, catalog])
+        mapped_catalog = CatalogItem.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            supplier_sku=None,
+            description="Mapped gloves",
+            canonical_item_id=item.id,
+        )
+        db.add_all([message, constraint, matched, unmatched, catalog, mapped_catalog])
         await db.flush()
         await db.commit()
     world.ids = {
@@ -141,6 +148,7 @@ async def _world(db: AsyncSession) -> _World:
         "matched": matched.id,
         "unmatched": unmatched.id,
         "catalog": catalog.id,
+        "mapped_catalog": mapped_catalog.id,
     }
     return world
 
@@ -159,6 +167,7 @@ async def test_every_subject_type_links_to_a_web_route(db: AsyncSession) -> None
         ("canonical_item", ids["item"]): f"/items/{ids['item']}",
         ("item_pack", ids["pack"]): f"/items/{ids['item']}",
         ("catalog_item", ids["catalog"]): f"/items?map={ids['catalog']}",
+        ("catalog_item", ids["mapped_catalog"]): f"/items/{ids['item']}",
         ("contract", ids["contract"]): f"/contracts/{ids['contract']}",
         ("contract_constraint", ids["constraint"]): f"/contracts/{ids['contract']}",
         ("quote_line", ids["matched"]): f"/compare?itemId={ids['item']}",
