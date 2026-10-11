@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
@@ -23,6 +29,15 @@ vi.mock("@/lib/auth", () => ({
 import { MappingScreen } from "./documents.$id.map";
 
 const documentId = "22222222-2222-7222-8222-222222222222";
+const COLUMNS = [
+  "PO Number",
+  "Order Date",
+  "Vendor",
+  "Description",
+  "Qty",
+  "Rate",
+  "Tax %",
+];
 
 const TARGETS: MappingValidation["targets"] = [
   { key: "description", label: "Description", required: true },
@@ -38,45 +53,80 @@ const TARGETS: MappingValidation["targets"] = [
   { key: "tax_rate", label: "Tax rate", required: false },
 ];
 
-function validation(body: {
+type ValidateBody = {
   column_map: Record<string, string>;
   tax_convention: string;
-}): MappingValidation {
+  currency_default?: string | null;
+};
+
+// Mirrors app/services/import_mapping.py for the rules these tests touch.
+function validation(body: ValidateBody): MappingValidation {
   const required = TARGETS.filter((target) => target.required).map(
     (target) => target.key,
   );
+  const missing = required.filter((key) => !(key in body.column_map));
+  if (!("currency" in body.column_map) && !body.currency_default)
+    missing.push("currency");
   return {
-    ok: false,
-    missing_required: required.filter((key) => !(key in body.column_map)),
+    ok: missing.length === 0,
+    missing_required: missing,
     unknown_columns: [],
     conflicts: [],
     warnings:
       body.tax_convention === "inclusive" && !("tax_rate" in body.column_map)
-        ? ["inclusive prices need tax_rate to compute ex-tax"]
+        ? [
+            "inclusive prices need tax_rate to compute ex-tax; rows will normalize as unresolved",
+          ]
         : [],
     targets: TARGETS,
   };
 }
 
-beforeEach(() => {
-  auth.role = "admin";
-  window.localStorage.clear();
+function serve({
+  meta = {},
+  saved = [],
+}: { meta?: Record<string, unknown>; saved?: unknown[] } = {}): void {
   mocks.GET.mockImplementation((path: string) => {
     if (path === "/documents/{document_id}/columns") {
       return Promise.resolve({
-        data: { columns: ["Vendor SKU", "Tax %"], sample: [] },
+        data: {
+          columns: COLUMNS,
+          sample: [{ "PO Number": "PO-58812", Qty: "400" }],
+        },
       });
     }
-    return Promise.resolve({ data: [] });
+    if (path === "/documents/{document_id}") {
+      return Promise.resolve({
+        data: {
+          id: documentId,
+          filename: "apex.csv",
+          display_name: "apex.csv",
+          kind: "po",
+          meta,
+        },
+      });
+    }
+    if (path === "/settings/display") {
+      return Promise.resolve({
+        data: { timezone: "UTC", base_currency: "USD" },
+      });
+    }
+    return Promise.resolve({ data: saved });
   });
   mocks.POST.mockImplementation(
-    (
-      _path: string,
-      init: {
-        body: { column_map: Record<string, string>; tax_convention: string };
-      },
-    ) => Promise.resolve({ data: validation(init.body) }),
+    (path: string, init: { body: ValidateBody }) => {
+      if (path === "/imports") return Promise.resolve({ data: { id: "run" } });
+      if (path === "/import-mappings")
+        return Promise.resolve({ data: { id: "mapping" } });
+      return Promise.resolve({ data: validation(init.body) });
+    },
   );
+}
+
+beforeEach(() => {
+  auth.role = "admin";
+  window.localStorage.clear();
+  serve();
 });
 
 afterEach(() => {
@@ -94,40 +144,135 @@ function renderScreen() {
   );
 }
 
-describe("mapping screen targets", () => {
-  it("renders optional targets in their own group and maps them", async () => {
+function fieldOrder(): string[] {
+  const table = screen.getByRole("table", { name: /apron fields/i });
+  return within(table)
+    .getAllByRole("rowheader")
+    .map((header) => header.textContent);
+}
+
+describe("mapping screen", () => {
+  it("takes the template from the upload choice and says so", async () => {
+    serve({ meta: { kind_source: "user" } });
     renderScreen();
 
-    const sku = await screen.findByLabelText("Map supplier_sku");
-    expect(screen.getByText("Optional targets")).toBeInTheDocument();
-    expect(screen.getByLabelText("Map tax_rate")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Purchase order, from your choice at upload"),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+  });
 
-    fireEvent.change(sku, { target: { value: "Vendor SKU" } });
-    expect(screen.getByLabelText("Map supplier_sku")).toHaveValue("Vendor SKU");
+  it("keeps the template picker when nobody chose a kind at upload", async () => {
+    renderScreen();
+    expect(await screen.findByLabelText("Template")).toHaveValue("po");
+  });
+
+  it("maps columns by name and lists the unmatched required fields first", async () => {
+    renderScreen();
+
+    expect(await screen.findByLabelText("Map po_number")).toHaveValue(
+      "PO Number",
+    );
+    expect(screen.getByLabelText("Map ordered_at")).toHaveValue("Order Date");
     await waitFor(() => {
-      expect(mocks.POST).toHaveBeenCalledWith(
-        "/import-mappings/validate",
-        expect.objectContaining({
-          body: expect.objectContaining({
-            column_map: { supplier_sku: "Vendor SKU" },
-          }) as unknown,
-        }),
-      );
+      expect(fieldOrder().slice(0, 4)).toEqual([
+        "Quantity",
+        "Supplier name",
+        "Unit price",
+        "Currency",
+      ]);
+    });
+    expect(screen.getByText("· 3 matched")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Map Quantity, Supplier name, Unit price and Currency to start.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^start import$/i }),
+    ).toBeDisabled();
+  });
+
+  it("puts a picked field back among the matched ones", async () => {
+    renderScreen();
+    fireEvent.change(await screen.findByLabelText("Map quantity"), {
+      target: { value: "Qty" },
+    });
+
+    await waitFor(() => {
+      expect(fieldOrder().slice(0, 3)).toEqual([
+        "Supplier name",
+        "Unit price",
+        "Currency",
+      ]);
     });
   });
 
-  it("offers tax_rate when Inclusive is chosen", async () => {
+  it("says in words that inclusive prices need a tax rate", async () => {
     renderScreen();
-    await screen.findByLabelText("Map supplier_sku");
+    await screen.findByLabelText("Map quantity");
 
-    fireEvent.click(screen.getByRole("radio", { name: /inclusive/i }));
-    expect(await screen.findByText(/need tax_rate/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^inclusive\b/i }));
+    expect(
+      await screen.findByText(
+        /without it, prices that include tax cannot be compared/i,
+      ),
+    ).toBeInTheDocument();
 
-    const taxRate = screen.getByLabelText("Map tax_rate");
-    fireEvent.change(taxRate, { target: { value: "Tax %" } });
-    await waitFor(() => {
-      expect(screen.queryByText(/need tax_rate/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Map tax_rate"), {
+      target: { value: "Tax %" },
     });
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/prices that include tax cannot be compared/i),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("starts the import once every field and the tax convention are set, then lands on documents", async () => {
+    renderScreen();
+    const pick = (field: string, value: string): void => {
+      fireEvent.change(screen.getByLabelText(`Map ${field}`), {
+        target: { value },
+      });
+    };
+    await screen.findByLabelText("Map quantity");
+    pick("quantity", "Qty");
+    pick("unit_price", "Rate");
+    pick("supplier_name", "Vendor");
+    fireEvent.change(screen.getByLabelText("Map currency"), {
+      target: {
+        value: screen
+          .getByRole("option", { name: "Not in file, use USD" })
+          .getAttribute("value"),
+      },
+    });
+    expect(
+      await screen.findByText("Choose a tax convention to continue."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^exclusive\b/i }));
+    const start = screen.getByRole("button", { name: /^start import$/i });
+    await waitFor(() => {
+      expect(start).toBeEnabled();
+    });
+    fireEvent.click(start);
+
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith({
+        to: "/documents",
+        search: { highlight: documentId },
+      });
+    });
+    expect(mocks.POST).toHaveBeenCalledWith(
+      "/import-mappings",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          currency_default: "USD",
+          tax_convention: "exclusive",
+        }) as unknown,
+      }),
+    );
   });
 });
 
@@ -136,19 +281,16 @@ const SAVED = {
   name: "PO mapping",
   template: "po",
   tax_convention: "exclusive",
-  column_map: { supplier_sku: "Vendor SKU" },
+  currency_default: "USD",
+  column_map: {
+    po_number: "PO Number",
+    ordered_at: "Order Date",
+    supplier_name: "Vendor",
+    description: "Description",
+    quantity: "Qty",
+    unit_price: "Rate",
+  },
 };
-
-function withSavedMappings(saved: unknown[]): void {
-  mocks.GET.mockImplementation((path: string) => {
-    if (path === "/documents/{document_id}/columns") {
-      return Promise.resolve({
-        data: { columns: ["Vendor SKU", "Tax %"], sample: [] },
-      });
-    }
-    return Promise.resolve({ data: saved });
-  });
-}
 
 describe("mapping screen roles", () => {
   it("tells a buyer with no saved mapping that an admin must save one, with no Start import", async () => {
@@ -156,7 +298,9 @@ describe("mapping screen roles", () => {
     renderScreen();
 
     expect(
-      await screen.findByText(/an admin must save a mapping for this file type/i),
+      await screen.findByText(
+        /an admin must save a mapping for this file type/i,
+      ),
     ).toBeInTheDocument();
     expect(await screen.findByLabelText("Map supplier_sku")).toBeDisabled();
     expect(
@@ -164,28 +308,16 @@ describe("mapping screen roles", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lets a buyer start an import with a matching saved mapping, then lands on documents", async () => {
+  it("lets a buyer start an import with a matching saved mapping without saving a new one", async () => {
     auth.role = "buyer";
-    withSavedMappings([SAVED]);
-    mocks.POST.mockImplementation(
-      (
-        path: string,
-        init: {
-          body: { column_map: Record<string, string>; tax_convention: string };
-        },
-      ) => {
-        if (path === "/imports") return Promise.resolve({ data: { id: "run" } });
-        return Promise.resolve({
-          data: { ...validation(init.body), ok: true, missing_required: [] },
-        });
-      },
-    );
+    serve({ saved: [SAVED] });
     renderScreen();
 
     fireEvent.change(await screen.findByLabelText("Saved mapping"), {
       target: { value: SAVED.id },
     });
-    fireEvent.click(screen.getByRole("radio", { name: /exclusive/i }));
+    expect(screen.getByText(/suggested mapping shown/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^exclusive\b/i }));
     const start = screen.getByRole("button", { name: /^start import$/i });
     await waitFor(() => {
       expect(start).toBeEnabled();
@@ -202,5 +334,32 @@ describe("mapping screen roles", () => {
       "/import-mappings",
       expect.anything(),
     );
+  });
+});
+
+describe("mapping screen states", () => {
+  it("keeps the draft and offers a retry when the columns fail to load", async () => {
+    window.localStorage.setItem(
+      `mapping.draft.${documentId}`,
+      JSON.stringify({
+        template: "po",
+        columnMap: { quantity: "Qty" },
+        currencyDefault: null,
+        taxConvention: null,
+        mappingName: "Kept",
+      }),
+    );
+    mocks.GET.mockImplementation(() => Promise.reject(new Error("offline")));
+    renderScreen();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your mapping so far is kept.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
+    expect(
+      window.localStorage.getItem(`mapping.draft.${documentId}`),
+    ).toContain("Kept");
   });
 });

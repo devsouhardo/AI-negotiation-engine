@@ -18,6 +18,8 @@ const FIXTURES = path.resolve(import.meta.dirname, "fixtures");
 const CSV = path.join(FIXTURES, "netsuite_po_export.csv");
 
 // The NetSuite export: 1,243 data rows, 3 of them rejected, so 1,240 reach the ledger.
+// Counts render grouped ("1,240"), as the import progress shows them.
+const fmt = (value: number): string => value.toLocaleString("en-US");
 const ROWS_TOTAL = 1243;
 const REJECTED = 3;
 const ACCEPTED = ROWS_TOTAL - REJECTED;
@@ -108,9 +110,9 @@ test.describe("documents-import", () => {
 
     await documents.goto();
     const row = documents.rowById(csvId);
-    await expect(row).toContainText("Import complete");
+    await expect(row).toContainText(`${fmt(firstRun.inserted + firstRun.updated)} rows imported`);
     await expect(row).toContainText(
-      `${ROWS_TOTAL} rows, ${firstRun.inserted} inserted, ${firstRun.updated} updated, ${firstRun.skipped} skipped, ${REJECTED} rejected`,
+      `${fmt(firstRun.inserted)} new · ${fmt(firstRun.updated)} updated · ${fmt(firstRun.skipped)} skipped · ${fmt(REJECTED)} rejected`,
     );
     await expect(row.getByText("Download rejected rows")).toBeVisible();
   });
@@ -239,7 +241,7 @@ test.describe("documents-import", () => {
 
     await documents.goto();
     const row = documents.rowById(csvId);
-    await expect(row).toContainText("Import complete");
-    await expect(row).toContainText(`${ROWS_TOTAL} rows, 0 inserted, 0 updated, ${ACCEPTED} skipped, ${REJECTED} rejected`);
+    await expect(row).toContainText(`Nothing new · ${fmt(ACCEPTED)} rows already imported`);
+    await expect(row).toContainText(`0 new · 0 updated · ${fmt(ACCEPTED)} skipped · ${fmt(REJECTED)} rejected`);
   });
 });

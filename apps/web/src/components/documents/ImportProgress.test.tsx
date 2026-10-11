@@ -1,0 +1,123 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { components } from "@/api/types";
+
+const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
+
+import { ImportProgress, rejectedSentence } from "./ImportProgress";
+
+type ImportRun = components["schemas"]["ImportRunRead"];
+type ImportReport = components["schemas"]["ImportReport"];
+
+const RUN: ImportRun = {
+  id: "33333333-3333-7333-8333-333333333333",
+  tenant_id: "11111111-1111-7111-8111-111111111111",
+  document_id: "22222222-2222-7222-8222-222222222222",
+  mapping_id: "44444444-4444-7444-8444-444444444444",
+  job_id: "55555555-5555-7555-8555-555555555555",
+  status: "queued",
+  rows_total: 0,
+  inserted: 0,
+  updated: 0,
+  skipped: 0,
+  rejected: 0,
+  started_at: null,
+  finished_at: null,
+  error: null,
+};
+
+function report(
+  status: string,
+  counts: Record<string, number>,
+  byReason = {},
+): ImportReport {
+  return {
+    status,
+    counts,
+    by_reason: byReason,
+    started_at: null,
+    finished_at: null,
+    duration_ms: null,
+    sample_rejections: [],
+  };
+}
+
+function renderProgress(run: ImportRun = RUN) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ImportProgress run={run} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  mocks.GET.mockReset();
+});
+
+describe("import progress", () => {
+  it("shows live counts in the working color while the import runs", async () => {
+    mocks.GET.mockResolvedValue({
+      data: report("running", {
+        rows: 640,
+        inserted: 612,
+        updated: 22,
+        skipped: 6,
+        rejected: 0,
+      }),
+    });
+    renderProgress();
+
+    const status = await screen.findByText("Importing · 640 rows so far");
+    expect(status.closest("[data-tone]")).toHaveAttribute("data-tone", "work");
+    expect(
+      screen.getByText("612 new · 22 updated · 6 skipped · 0 rejected so far"),
+    ).toBeInTheDocument();
+  });
+
+  it("ends with rows imported, rejected rows explained and downloadable", async () => {
+    mocks.GET.mockResolvedValue({
+      data: report(
+        "done",
+        { rows: 1204, inserted: 1180, updated: 12, skipped: 0, rejected: 12 },
+        { "unit_price not numeric": 12 },
+      ),
+    });
+    renderProgress();
+
+    expect(await screen.findByText("1,192 rows imported")).toBeInTheDocument();
+    expect(screen.getByText("· 12 rejected")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Rejected rows had no usable unit price\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Download rejected rows" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says a dead import failed, why, and offers a retry", async () => {
+    mocks.GET.mockResolvedValue({
+      data: report("dead", { rows: 0, rejected: 0 }),
+    });
+    renderProgress();
+
+    expect(await screen.findByText("Import failed")).toBeInTheDocument();
+    expect(screen.getByText(/stopped before it finished/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Retry import" }),
+    ).toBeInTheDocument();
+  });
+
+  it("counts each rejection reason when there are several", () => {
+    expect(
+      rejectedSentence({ "missing supplier_name": 2, "date unparseable": 1 }),
+    ).toBe(
+      "Rejected rows: 2 had no supplier name, 1 had a date APRON could not read.",
+    );
+  });
+});

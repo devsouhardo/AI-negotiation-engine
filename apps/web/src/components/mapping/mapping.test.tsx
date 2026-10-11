@@ -1,122 +1,240 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
-import type { ReactElement } from "react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
-import { ColumnMapper } from "./ColumnMapper";
-import { TaxConventionChoice, type TaxConvention } from "./TaxConventionChoice";
+import { ColumnMapper, USE_DEFAULT } from "./ColumnMapper";
+import {
+  candidateColumns,
+  matchByName,
+  orderFields,
+  startBlocker,
+  templateFromUpload,
+  type MappingTarget,
+} from "./fields";
+import { SamplePreview } from "./SamplePreview";
+import { TaxConventionChoice } from "./TaxConventionChoice";
 
-type HarnessProps = {
-  initialMap?: Record<string, string>;
-  initialTax?: TaxConvention | null;
-  suggested?: boolean;
-};
+const PO_TARGETS: MappingTarget[] = [
+  { key: "description", label: "Description", required: true },
+  { key: "ordered_at", label: "Order date", required: true },
+  { key: "po_number", label: "PO number", required: true },
+  { key: "quantity", label: "Quantity", required: true },
+  { key: "supplier_name", label: "Supplier name", required: true },
+  { key: "unit_price", label: "Unit price", required: true },
+  { key: "currency", label: "Currency", required: false },
+  { key: "supplier_sku", label: "Supplier SKU", required: false },
+];
+const LABELS = Object.fromEntries(
+  PO_TARGETS.map((target) => [target.key, target.label]),
+);
+const COLUMNS = [
+  "PO Number",
+  "Order Date",
+  "Vendor",
+  "Qty Ordered",
+  "Qty Received",
+  "Unit Cost",
+];
 
-function MappingHarness({
-  initialMap = {},
-  initialTax = "exclusive",
-  suggested = false,
-}: HarnessProps): ReactElement {
-  const [columnMap, setColumnMap] = useState(initialMap);
-  const [taxConvention, setTaxConvention] = useState<TaxConvention | null>(
-    initialTax,
-  );
-  const requiredTargets = new Set(["supplier_name", "unit_price"]);
-  const ready =
-    taxConvention !== null &&
-    [...requiredTargets].every((target) => columnMap[target] !== undefined);
-
-  return (
-    <>
-      <ColumnMapper
-        columns={["Supplier", "Rate"]}
-        targets={["supplier_name", "unit_price"]}
-        requiredTargets={requiredTargets}
-        columnMap={columnMap}
-        suggested={suggested}
-        onChange={setColumnMap}
-      />
-      <TaxConventionChoice value={taxConvention} onChange={setTaxConvention} />
-      <button type="button" disabled={!ready}>
-        Start import
-      </button>
-    </>
-  );
+function target(key: string): MappingTarget {
+  const found = PO_TARGETS.find((candidate) => candidate.key === key);
+  if (found === undefined) throw new Error(`no target ${key}`);
+  return found;
 }
 
-describe("mapping controls", () => {
-  it("start disabled until required targets mapped", () => {
-    render(<MappingHarness />);
-    const start = screen.getByRole("button", { name: "Start import" });
-    expect(start).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText("Map supplier_name"), {
-      target: { value: "Supplier" },
-    });
-    expect(start).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText("Map unit_price"), {
-      target: { value: "Rate" },
-    });
-    expect(start).toBeEnabled();
+describe("template preselection", () => {
+  it("takes the template from the kind a person chose at upload", () => {
+    const user = { kind_source: "user" };
+    expect(templateFromUpload({ kind: "po", meta: user })).toBe("po");
+    expect(templateFromUpload({ kind: "invoice", meta: user })).toBe("invoice");
+    expect(templateFromUpload({ kind: "item_list", meta: user })).toBe(
+      "item_master",
+    );
   });
 
-  it("marks both targets of a shared value column invalid", () => {
+  it("leaves the picker when nobody chose a kind or the kind has no template", () => {
+    expect(templateFromUpload({ kind: "po", meta: {} })).toBeNull();
+    expect(
+      templateFromUpload({ kind: "quote", meta: { kind_source: "user" } }),
+    ).toBeNull();
+  });
+});
+
+describe("column matching", () => {
+  it("maps a column whose header is the field's own name, and nothing else", () => {
+    expect(matchByName(COLUMNS, PO_TARGETS)).toEqual({
+      po_number: "PO Number",
+      ordered_at: "Order Date",
+    });
+  });
+
+  it("names likely columns for an unmatched field, skipping columns already used", () => {
+    expect(candidateColumns(target("quantity"), COLUMNS, {})).toEqual([
+      "Qty Ordered",
+      "Qty Received",
+    ]);
+    expect(
+      candidateColumns(target("quantity"), COLUMNS, {
+        supplier_sku: "Qty Received",
+      }),
+    ).toEqual(["Qty Ordered"]);
+    expect(candidateColumns(target("unit_price"), COLUMNS, {})).toEqual([
+      "Unit Cost",
+    ]);
+  });
+});
+
+describe("field order", () => {
+  it("puts unmatched required fields first, then matched required, then optional", () => {
+    const filled = new Set([
+      "po_number",
+      "ordered_at",
+      "supplier_name",
+      "description",
+    ]);
+    const rows = orderFields(
+      PO_TARGETS,
+      ["quantity", "unit_price", "currency"],
+      filled,
+    );
+    expect(rows.map((row) => [row.key, row.state])).toEqual([
+      ["quantity", "missing"],
+      ["unit_price", "missing"],
+      // The API requires currency here (no default chosen), so it is unmatched and required.
+      ["currency", "missing"],
+      ["description", "filled"],
+      ["ordered_at", "filled"],
+      ["po_number", "filled"],
+      ["supplier_name", "filled"],
+      ["supplier_sku", "open"],
+    ]);
+  });
+});
+
+describe("start blocker", () => {
+  const validation = {
+    ok: false,
+    missing_required: ["quantity", "unit_price"],
+    unknown_columns: [],
+    conflicts: [],
+    warnings: [],
+    targets: PO_TARGETS,
+  };
+
+  it("names the fields still to map, then the tax convention", () => {
+    expect(startBlocker(validation, new Set(), LABELS, false)).toBe(
+      "Map Quantity and Unit price to start.",
+    );
+    const mapped = { ...validation, ok: true, missing_required: [] };
+    expect(startBlocker(mapped, new Set(), LABELS, false)).toBe(
+      "Choose a tax convention to continue.",
+    );
+    expect(startBlocker(mapped, new Set(), LABELS, true)).toBeNull();
+  });
+
+  it("explains one column feeding two value fields", () => {
+    const shared = {
+      ...validation,
+      missing_required: [],
+      conflicts: [
+        { column: "Qty Ordered", targets: ["quantity", "unit_price"] },
+      ],
+    };
+    expect(startBlocker(shared, new Set(), LABELS, true)).toBe(
+      "Qty Ordered fills both Quantity and Unit price; give each its own column.",
+    );
+  });
+});
+
+describe("mapping components", () => {
+  it("shows an unmatched field's candidates and a matched field's sample value", () => {
+    const columnMap = { po_number: "PO Number" };
+    const rows = orderFields(
+      PO_TARGETS.slice(2, 4),
+      ["quantity"],
+      new Set(Object.keys(columnMap)),
+    );
     render(
       <ColumnMapper
-        columns={["Qty", "Rate"]}
-        targets={["quantity", "unit_price"]}
-        requiredTargets={["quantity", "unit_price"]}
-        columnMap={{ quantity: "Qty", unit_price: "Qty" }}
-        invalidTargets={new Set(["quantity", "unit_price"])}
-        onChange={() => undefined}
+        rows={rows}
+        columns={COLUMNS}
+        columnMap={columnMap}
+        sample={[{ "PO Number": "PO-58812" }]}
+        candidates={new Map([["quantity", ["Qty Ordered", "Qty Received"]]])}
+        currencyDefault={null}
+        baseCurrency="USD"
+        invalidTargets={new Set()}
+        readOnly={false}
+        onPick={() => undefined}
       />,
     );
 
-    expect(screen.getByLabelText("Map quantity")).toHaveAttribute(
-      "aria-invalid",
-      "true",
+    const quantity = screen.getByRole("row", { name: /quantity/i });
+    expect(within(quantity).getByLabelText("Map quantity")).toHaveDisplayValue(
+      "Pick a column",
     );
-    expect(screen.getByLabelText("Map unit_price")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(
+      within(quantity).getAllByText("Qty Ordered or Qty Received?")[0],
+    ).toHaveClass("text-need");
+    expect(
+      within(screen.getByRole("row", { name: /po number/i })).getAllByText(
+        "PO-58812",
+      ),
+    ).not.toHaveLength(0);
   });
 
-  it("tax convention must be chosen explicitly", () => {
+  it("offers the tenant currency when the file has no currency column", () => {
+    const onPick = vi.fn();
     render(
-      <MappingHarness
-        initialMap={{ supplier_name: "Supplier", unit_price: "Rate" }}
-        initialTax={null}
+      <ColumnMapper
+        rows={orderFields([target("currency")], ["currency"], new Set())}
+        columns={COLUMNS}
+        columnMap={{}}
+        sample={[]}
+        candidates={new Map()}
+        currencyDefault={null}
+        baseCurrency="USD"
+        invalidTargets={new Set()}
+        readOnly={false}
+        onPick={onPick}
       />,
     );
-    expect(screen.getByRole("button", { name: "Start import" })).toBeDisabled();
-    for (const radio of screen.getAllByRole("radio")) {
+
+    fireEvent.change(screen.getByLabelText("Map currency"), {
+      target: { value: USE_DEFAULT },
+    });
+    expect(onPick).toHaveBeenCalledWith("currency", USE_DEFAULT);
+    expect(
+      screen.getByRole("option", { name: "Not in file, use USD" }),
+    ).toBeInTheDocument();
+  });
+
+  it("heads each sample column with the field it fills, or asks to pick one", () => {
+    render(
+      <SamplePreview
+        columns={["PO Number", "Qty Ordered", "Notes"]}
+        sample={[{ "PO Number": "PO-1", "Qty Ordered": "400", Notes: "rush" }]}
+        fieldsByColumn={new Map([["PO Number", ["PO number"]]])}
+        pickColumns={new Set(["Qty Ordered"])}
+      />,
+    );
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers[0]).toHaveTextContent("PO NumberPO number");
+    expect(within(headers[1] as HTMLElement).getByText("pick one")).toHaveClass(
+      "text-need",
+    );
+    expect(headers[2]).toHaveTextContent(/^Notes$/);
+  });
+
+  it("asks for the tax convention with nothing preselected", () => {
+    const onChange = vi.fn();
+    render(<TaxConventionChoice value={null} onChange={onChange} />);
+    for (const radio of screen.getAllByRole("radio"))
       expect(radio).not.toBeChecked();
-    }
 
-    fireEvent.click(screen.getByRole("radio", { name: /exclusive/i }));
-    expect(screen.getByRole("button", { name: "Start import" })).toBeEnabled();
-  });
-
-  it("suggested mappings marked until confirmed", () => {
-    render(
-      <MappingHarness
-        initialMap={{ supplier_name: "Supplier", unit_price: "Rate" }}
-        suggested
-      />,
-    );
-    expect(screen.getByText("suggested")).toBeInTheDocument();
-  });
-
-  it("saved mapping applied when columns match", () => {
-    render(
-      <MappingHarness
-        initialMap={{ supplier_name: "Supplier", unit_price: "Rate" }}
-        suggested
-      />,
-    );
-    expect(screen.getByLabelText("Map supplier_name")).toHaveValue("Supplier");
-    expect(screen.getByLabelText("Map unit_price")).toHaveValue("Rate");
+    fireEvent.click(screen.getByRole("radio", { name: /^exclusive\b/i }));
+    expect(onChange).toHaveBeenCalledWith("exclusive");
+    expect(
+      screen.getByRole("radio", { name: /^per row\b/i }),
+    ).toBeInTheDocument();
   });
 });
