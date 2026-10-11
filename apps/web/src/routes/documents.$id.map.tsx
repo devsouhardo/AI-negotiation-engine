@@ -373,7 +373,7 @@ function MappingForm({
   const blocker = validationQuery.isError
     ? "The mapping could not be checked."
     : !canSaveMapping && selectedSavedMapping === undefined
-      ? "Pick a saved mapping to start."
+      ? "Pick a saved mapping above to start. Only an admin can save a new one."
       : validation === undefined
         ? "Checking the mapping."
         : (startBlocker(validation, filled, labels, taxConvention !== null) ??
