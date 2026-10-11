@@ -25,6 +25,10 @@ from app.services.review import route_to_review
 
 _BATCH_SIZE = 500
 _REALIZABLE_SOURCE_TYPES = {SourceType.INVOICE.value, SourceType.PO.value}
+_SOURCE_LINES: dict[str, type[PurchaseOrderLine] | type[InvoiceLine]] = {
+    SourceType.PO.value: PurchaseOrderLine,
+    SourceType.INVOICE.value: InvoiceLine,
+}
 _REVIEW_KINDS = {
     "pack_unconfirmed": "pack_unresolved",
     "tax_unknown": "tax_unresolved",
@@ -118,6 +122,17 @@ async def _load_rows(session: AsyncSession, payload: dict[str, object]) -> list[
     return rows[: _BATCH_SIZE + 1]
 
 
+async def _catalog_item_id(session: AsyncSession, row: Row) -> UUID | None:
+    """The supplier item a price row came from, when it came from one."""
+
+    if isinstance(row, QuoteLine):
+        return row.catalog_item_id
+    line = _SOURCE_LINES.get(row.source_type)
+    if line is None:
+        return None
+    return await session.scalar(select(line.catalog_item_id).where(line.id == row.source_id))
+
+
 async def _route_unresolved(
     session: AsyncSession,
     row: Row,
@@ -133,11 +148,21 @@ async def _route_unresolved(
             continue
         subject_type = "canonical_item"
         subject_id = row.canonical_item_id
+        dedupe_key = f"normalization:{kind}:{row.canonical_item_id}"
         if reason == "pack_unconfirmed" and row.item_pack_id is not None:
             # The pack confirmation action operates on an item_pack, while
             # the dedupe key remains canonical-item scoped across its rows.
             subject_type = "item_pack"
             subject_id = row.item_pack_id
+        elif (
+            reason == "pack_unconfirmed"
+            and (catalog_item_id := await _catalog_item_id(session, row)) is not None
+        ):
+            # No pack at all (#759): Confirm pack gives this supplier item one,
+            # so each supplier item of the canonical item gets its own review.
+            subject_type = "catalog_item"
+            subject_id = catalog_item_id
+            dedupe_key = f"normalization:{kind}:catalog_item:{catalog_item_id}"
         elif reason == "tax_unknown" and isinstance(row, QuoteLine):
             # Tax confirmation updates the source quote line in place.
             subject_type = "quote_line"
@@ -148,7 +173,7 @@ async def _route_unresolved(
             subject_type=subject_type,
             subject_id=subject_id,
             reason=f"Normalization requires review: {reason}",
-            dedupe_key=f"normalization:{kind}:{row.canonical_item_id}",
+            dedupe_key=dedupe_key,
         )
 
 

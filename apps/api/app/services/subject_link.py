@@ -77,9 +77,13 @@ async def _item_pack(session: AsyncSession, subject_id: UUID) -> SubjectLink | N
 
 
 async def _catalog_item(session: AsyncSession, subject_id: UUID) -> SubjectLink | None:
-    # An unmapped catalog item is mapped from the /items form (#672).
-    if await session.get(CatalogItem, subject_id) is None:
+    catalog_item = await session.get(CatalogItem, subject_id)
+    if catalog_item is None:
         return None
+    # A mapped one opens its canonical item (#759); an unmapped one is mapped
+    # from the /items form (#672).
+    if catalog_item.canonical_item_id is not None:
+        return _link("/items/$id", {"id": str(catalog_item.canonical_item_id)})
     return _link("/items", search={"map": str(subject_id)})
 
 

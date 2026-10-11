@@ -11,6 +11,8 @@ import { MappingPage } from "./pages/mapping";
 // "Unmapped supplier items" list with a "map this item" review item, maps both lines to one canonical item
 // through the /items form, and then sees both suppliers' prices normalized side by side on that item.
 // Nothing is created automatically: the canonical item exists only because the owner typed it (#228).
+// The item is kept in litres while both suppliers price per bottle, so the second supplier normalizes only
+// because picking the existing item also picks its confirmed pack (#759).
 const CSV = path.resolve(import.meta.dirname, "fixtures", "fresh_tenant_po.csv");
 const FIRST = "Olive oil extra virgin 1l";
 const SECOND = "Extra virgin olive oil 1 litre";
@@ -87,12 +89,15 @@ test.describe("fresh tenant", () => {
         const first = page.getByRole("form", { name: `Map ${FIRST}` });
         await first.getByLabel(`Canonical item for ${FIRST}`).selectOption({ label: "Create a new canonical item" });
         await first.getByLabel(`New item name for ${FIRST}`).fill("Olive oil, extra virgin");
-        await first.getByLabel(`Base unit for ${FIRST}`).fill("each");
+        await first.getByLabel(`Base unit for ${FIRST}`).fill("l");
+        await first.getByLabel(`Pack name for ${FIRST}`).fill("1 l bottle");
+        await first.getByLabel(`Units per pack for ${FIRST}`).fill("1");
         await first.getByRole("button", { name: "Map" }).click();
         await expect(page.getByRole("heading", { name: "Unmapped supplier items (1)" })).toBeVisible();
 
         const second = page.getByRole("form", { name: `Map ${SECOND}` });
         await second.getByLabel(`Canonical item for ${SECOND}`).selectOption({ label: "Olive oil, extra virgin" });
+        await expect(second.getByLabel(`Pack for ${SECOND}`).locator("option:checked")).toHaveText("1 l bottle (1 l)");
         await second.getByRole("button", { name: "Map" }).click();
         await expect(page.getByRole("heading", { name: /Unmapped supplier items/ })).toHaveCount(0);
         await api.runJobs();
@@ -101,6 +106,8 @@ test.describe("fresh tenant", () => {
       await test.step("the mapping review items resolved and both suppliers' prices compare on one item", async () => {
         const review = await api.json<Review[]>("GET", "/review?kind=item_match");
         expect(review.filter((r) => r.status === "open")).toHaveLength(0);
+        const packs = await api.json<Review[]>("GET", "/review?kind=pack_unresolved");
+        expect(packs.filter((r) => r.status === "open")).toHaveLength(0);
         const items = await api.json<Items>("GET", "/items?limit=50&offset=0");
         const item = items.items.find((candidate) => candidate.name === "Olive oil, extra virgin");
         if (item === undefined) throw new Error("The mapped canonical item was not created");

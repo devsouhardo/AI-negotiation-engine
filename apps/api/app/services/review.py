@@ -115,19 +115,64 @@ async def _enqueue_normalization(
     )
 
 
+async def _packless_catalog_item(session: AsyncSession, item: ReviewItem) -> CatalogItem | None:
+    """The supplier item whose rows a pack review without a pack is about (#759)."""
+
+    if item.subject_type == "catalog_item":
+        catalog_item: CatalogItem | None = await session.scalar(
+            select(CatalogItem).where(CatalogItem.id == item.subject_id)
+        )
+        return catalog_item
+    # Opened on the canonical item before #759: unambiguous only when exactly
+    # one of its supplier items has no pack.
+    packless = (
+        await session.scalars(
+            select(CatalogItem)
+            .where(
+                CatalogItem.canonical_item_id == item.subject_id,
+                CatalogItem.item_pack_id.is_(None),
+            )
+            .limit(2)
+        )
+    ).all()
+    return packless[0] if len(packless) == 1 else None
+
+
 async def _confirm_pack(
     session: AsyncSession,
     item: ReviewItem,
     action: ConfirmPackAction,
     actor: Principal,
 ) -> None:
-    if item.subject_type != "item_pack":
+    if item.subject_type == "item_pack":
+        pack = await session.scalar(select(ItemPack).where(ItemPack.id == item.subject_id))
+        if pack is None:
+            raise NotFound(f"Item pack {item.subject_id} was not found")
+        await confirm_pack(session, actor, pack.id, action.units_per_pack)
+        await _enqueue_normalization(
+            session, item.tenant_id, canonical_item_id=pack.canonical_item_id
+        )
+        return
+    if item.subject_type not in {"catalog_item", "canonical_item"}:
         raise _invalid_action(item, action)
-    pack = await session.scalar(select(ItemPack).where(ItemPack.id == item.subject_id))
-    if pack is None:
-        raise NotFound(f"Item pack {item.subject_id} was not found")
-    await confirm_pack(session, actor, pack.id, action.units_per_pack)
-    await _enqueue_normalization(session, item.tenant_id, canonical_item_id=pack.canonical_item_id)
+    catalog_item = await _packless_catalog_item(session, item)
+    if catalog_item is None:
+        raise ValidationFailed(
+            "Not exactly one supplier item of this canonical item lacks a pack, "
+            "so the units cannot be applied to one of them",
+            type="review_pack_subject_ambiguous",
+            title="No single supplier item lacks a pack",
+        )
+    if action.units_per_pack is None:
+        raise ValidationFailed(
+            "confirm_pack for a supplier item requires units_per_pack",
+            type="review_pack_units_missing",
+            title="Units per pack are required",
+        )
+    # Imported lazily because matching routes uncertainty through this module.
+    from app.services.item_mapping import confirm_supplier_pack  # noqa: PLC0415
+
+    await confirm_supplier_pack(session, catalog_item, action.units_per_pack, actor)
 
 
 async def _confirm_tax(
