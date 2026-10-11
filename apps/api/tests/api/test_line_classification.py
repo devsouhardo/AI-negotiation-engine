@@ -42,7 +42,7 @@ class _FakeProvider:
         return type("Result", (), {"value": [decision]})()
 
 
-def _line(description: str, price: str, quantity: str = "10") -> ExtractedLine:
+def _line(description: str, price: str, quantity: str | None = "10") -> ExtractedLine:
     return ExtractedLine(
         description=description,
         quoted_price=price,
@@ -68,6 +68,38 @@ async def test_low_confidence_marks_other_and_reviews(db: AsyncSession) -> None:
         assert lines[0].line_type == "other"
         assert lines[0].meta["line_type_source"] == "model"
         assert review.kind == "low_confidence_extraction"
+        assert review.reason == "line_type"
+
+
+@pytest.mark.asyncio
+async def test_quote_line_without_quantity_is_goods(db: AsyncSession) -> None:
+    suffix = uuid4().hex[:8]
+    tenant = Tenant.new(f"Line type {suffix}", f"line-type-{suffix}")
+    db.add(tenant)
+    await db.commit()
+    async with with_tenant(db, tenant.id):
+        lines = [_line("Roma tomatoes 25 lb case", "31.50", quantity=None)]
+        await classify_lines(
+            db, cast("Provider", _FakeProvider(confidence=0.95)), lines, subject_id=tenant.id
+        )
+        assert lines[0].line_type == "goods"
+        assert list(await db.scalars(select(ReviewItem))) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quantity", ["0", "-2"])
+async def test_non_positive_quantity_is_other_and_reviewed(db: AsyncSession, quantity: str) -> None:
+    suffix = uuid4().hex[:8]
+    tenant = Tenant.new(f"Line type {suffix}", f"line-type-{suffix}")
+    db.add(tenant)
+    await db.commit()
+    async with with_tenant(db, tenant.id):
+        lines = [_line("Roma tomatoes 25 lb case", "31.50", quantity=quantity)]
+        await classify_lines(
+            db, cast("Provider", _FakeProvider(confidence=0.95)), lines, subject_id=tenant.id
+        )
+        [review] = list(await db.scalars(select(ReviewItem)))
+        assert lines[0].line_type == "other"
         assert review.reason == "line_type"
 
 

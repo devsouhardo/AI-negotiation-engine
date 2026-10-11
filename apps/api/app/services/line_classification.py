@@ -47,9 +47,12 @@ def _hint(line: object) -> str:
     return str(_field(line, "hint") or _field(line, "line_type") or LineType.GOODS.value)
 
 
-def _quantity_positive(line: object) -> bool:
-    quantity = _decimal(line, "quantity") or _decimal(line, "min_quantity")
-    return quantity is not None and quantity > 0
+def _quantity_acceptable(line: object) -> bool:
+    """A quote often prices a pack with no order quantity; only a stated non-positive one fails."""
+    quantity = _decimal(line, "quantity")
+    if quantity is None:
+        quantity = _decimal(line, "min_quantity")
+    return quantity is None or quantity > 0
 
 
 def _set_classification(line: object, line_type: LineType, source: str) -> None:
@@ -76,7 +79,7 @@ async def classify_lines(
         rule_decision = classify_by_rules(_description(line), amount, _hint(line))
         if rule_decision is not None:
             if rule_decision is LineType.GOODS and (
-                amount is None or amount <= 0 or not _quantity_positive(line)
+                amount is None or amount <= 0 or not _quantity_acceptable(line)
             ):
                 _set_classification(line, LineType.OTHER, "rule")
                 low_confidence = True
@@ -102,7 +105,7 @@ async def classify_lines(
             )
             model_amount = _amount(line)
             if line_type is LineType.GOODS and (
-                model_amount is None or model_amount <= 0 or not _quantity_positive(line)
+                model_amount is None or model_amount <= 0 or not _quantity_acceptable(line)
             ):
                 line_type = LineType.OTHER
                 low_confidence = True
