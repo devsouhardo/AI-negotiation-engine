@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { resetSessionToken } from "@/lib/apiClient";
 import { authClient, authErrorMessage } from "@/lib/auth";
+import { readBoot } from "@/lib/bootCache";
 
 const NAV = [
   {
@@ -129,8 +130,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [pathname]);
 
-  const activeName = activeOrganization.data?.name ?? "No organization";
-  const activeId = activeOrganization.data?.id ?? null;
+  // While a reload revalidates the session, the boot record names the organization (#770).
+  const boot = activeOrganization.data ? null : readBoot();
+  const activeName = activeOrganization.data?.name ?? boot?.orgName ?? "No organization";
+  const activeId = activeOrganization.data?.id ?? boot?.orgId ?? null;
 
   async function setActiveOrganization(organizationId: string): Promise<void> {
     if (organizationId === activeId) {

@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { authClient } from "@/lib/auth";
+import { readBoot } from "@/lib/bootCache";
 import { apiClient } from "@/lib/apiClient";
 import { formatTenantDay, tenantWeekStart, useTenantTimezone } from "@/lib/tenantTime";
 import { Kpis } from "@/components/overview/Kpis";
@@ -30,7 +31,9 @@ export const Route = createFileRoute("/")({
 function IndexRoute(): ReactElement {
   const session = authClient.useSession();
 
-  if (session.data === null) return <Index />;
+  // A reload of a signed-in tab renders the overview while the session revalidates (#770).
+  const booting = session.isPending && readBoot() !== null;
+  if (session.data === null && !booting) return <Index />;
   return <SignedInOverview />;
 }
 
@@ -40,13 +43,8 @@ function IndexRoute(): ReactElement {
 // IndexRoute confirms a session) keeps that call out of the anonymous path.
 function SignedInOverview(): ReactElement {
   const organization = authClient.useActiveOrganization();
-  return (
-    <OverviewPage
-      {...(organization.data?.name === undefined
-        ? {}
-        : { tenantName: organization.data.name })}
-    />
-  );
+  const tenantName = organization.data?.name ?? readBoot()?.orgName;
+  return <OverviewPage {...(tenantName === undefined ? {} : { tenantName })} />;
 }
 
 // This route remains public so Google's OAuth consent screen can open it.

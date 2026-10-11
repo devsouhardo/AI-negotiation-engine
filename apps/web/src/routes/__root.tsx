@@ -12,8 +12,10 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { AuthError } from "@/components/AuthPage";
 import { SignOutButton } from "@/components/SignOutButton";
+import { Skeleton } from "@/components/ui/states";
 import { authClient, guardState } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
+import { readBoot, writeBoot } from "@/lib/bootCache";
 import { acceptAndActivate } from "@/lib/invitation";
 import { queryClient } from "@/lib/query";
 import {
@@ -68,6 +70,19 @@ const PUBLIC_PATHS = new Set([
   "/accept-invitation",
 ]);
 
+// Paths that never sit inside the app shell, even optimistically.
+const NO_SHELL_PATHS = new Set(["/create-organization", "/provision"]);
+
+/**
+ * True when this tab rendered this path inside the shell before (a boot record exists),
+ * so a reload can paint the shell and its last data while auth answers (#770).
+ */
+function canBootShell(pathname: string, orgId: string | null | undefined): boolean {
+  if (CHROMELESS_PATHS.has(pathname) || NO_SHELL_PATHS.has(pathname)) return false;
+  const boot = readBoot();
+  return boot !== null && (orgId === undefined || boot.orgId === orgId);
+}
+
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const location = useLocation();
@@ -94,7 +109,13 @@ export function SessionGate({ children }: { children: ReactNode }) {
     }
   }, [isPublic, navigate, next, session.data, session.isPending]);
 
-  if (session.isPending) return <Loading />;
+  if (session.isPending) {
+    return canBootShell(location.pathname, undefined) ? (
+      <AppShell>{children}</AppShell>
+    ) : (
+      <Loading />
+    );
+  }
   if (session.data === null) return renderPublic ? <>{children}</> : null;
 
   return (
@@ -113,24 +134,30 @@ function OrganizationGate({
   const location = useLocation();
   const navigate = useNavigate();
 
-  const state = guardState(
+  const guard = guardState(
     { data: sessionData, isPending: false },
     organization,
   );
+  // The session names its active organization before get-full-organization answers, so
+  // a tab that showed this organization last time renders the shell and probes the
+  // tenant in parallel instead of waiting (#770).
+  const orgId = organization.data?.id ?? activeOrganizationId(sessionData);
+  const booted = guard === "loading" && orgId !== null && canBootShell(location.pathname, orgId);
+  const state = booted ? "ready" : guard;
 
   const shouldProbe =
     state === "ready" &&
     !CHROMELESS_PATHS.has(location.pathname) &&
     location.pathname !== "/create-organization";
 
-  const tenantQuery = useTenantStatus(
-    shouldProbe && organization.data ? organization.data.id : null,
-  );
+  const tenantQuery = useTenantStatus(shouldProbe ? orgId : null);
 
   const tenantStatus: TenantStatus | "pending" | "error" = !shouldProbe
     ? "pending"
     : tenantQuery.isPending
-      ? "pending"
+      ? orgId !== null && canBootShell(location.pathname, orgId)
+        ? "provisioned"
+        : "pending"
       : tenantQuery.isError
         ? "error"
         : tenantQuery.data;
@@ -141,6 +168,16 @@ function OrganizationGate({
     tenant: tenantStatus,
     isOwner: undefined,
   });
+
+  const confirmedName =
+    guard === "ready" && tenantQuery.data === "provisioned"
+      ? organization.data?.name
+      : undefined;
+  useEffect(() => {
+    if (orgId !== null && confirmedName !== undefined) {
+      writeBoot({ orgId, orgName: confirmedName });
+    }
+  }, [orgId, confirmedName]);
 
   const redirectTo = decision.kind === "redirect" ? decision.to : null;
   useEffect(() => {
@@ -208,10 +245,33 @@ function OwnerGate({
   return <Loading />;
 }
 
+function activeOrganizationId(sessionData: object): string | null {
+  const session = (sessionData as { session?: { activeOrganizationId?: unknown } }).session;
+  return typeof session?.activeOrganizationId === "string" ? session.activeOrganizationId : null;
+}
+
+/** The app's shape while the session is checked on a first visit: sidebar, header and rows, no text. */
 function Loading() {
   return (
-    <div role="status" className="p-4 text-xs text-mut">
-      Loading
+    <div role="status" aria-label="Loading" className="flex min-h-screen bg-bg">
+      <span className="sr-only">Loading</span>
+      <div className="hidden w-56 shrink-0 space-y-4 border-r border-line p-4 md:block">
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-2.5 w-28" />
+        {Array.from({ length: 7 }, (_, index) => (
+          <Skeleton key={index} className="mt-6 h-2.5 w-32" />
+        ))}
+      </div>
+      <div className="flex-1">
+        <div className="h-12 border-b border-line" />
+        <div className="p-4">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="mt-2 h-2.5 w-72" />
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="mt-6 h-2.5 w-full max-w-3xl" />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

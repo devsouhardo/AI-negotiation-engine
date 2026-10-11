@@ -74,6 +74,11 @@ vi.mock("@/lib/apiClient", () => ({
 
 import { RootNotFound, SessionGate } from "./__root";
 
+// The gate writes a boot record once a tenant is confirmed; start every test without one.
+beforeEach(() => {
+  sessionStorage.clear();
+});
+
 // SessionGate renders the real AppShell once signed in, and AppShell reads a
 // React Query client; supply one so these tests can mount it.
 function renderWithClient(ui: ReactNode) {
@@ -234,6 +239,66 @@ describe("SessionGate", () => {
     expect(screen.queryByText("policy body")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Loading");
     expect(routerMocks.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionGate reload with a boot record (#770)", () => {
+  beforeEach(() => {
+    sessionStorage.setItem(
+      "apron:boot",
+      JSON.stringify({ orgId: "o1", orgName: "Harbor Fresh Foods Ltd" }),
+    );
+    mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({ data: null, isPending: true });
+    mockedApiClient.GET.mockReset();
+  });
+
+  it("renders the shell and the page while the session is still pending", () => {
+    routerMocks.pathname.current = "/suppliers";
+    mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: true });
+    mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: true });
+
+    renderWithClient(
+      <SessionGate>
+        <p>suppliers body</p>
+      </SessionGate>,
+    );
+
+    expect(screen.getByText("suppliers body")).toBeInTheDocument();
+    expect(screen.getAllByText("Harbor Fresh Foods Ltd").length).toBeGreaterThan(0);
+  });
+
+  it("probes the tenant in parallel while the organization is still loading", () => {
+    routerMocks.pathname.current = "/suppliers";
+    mockedAuthClient.useSession.mockReturnValue({
+      data: { user: { id: "u-1" }, session: { activeOrganizationId: "o1" } },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: true });
+    mockedApiClient.GET.mockReturnValue(new Promise(() => undefined));
+
+    renderWithClient(
+      <SessionGate>
+        <p>suppliers body</p>
+      </SessionGate>,
+    );
+
+    expect(screen.getByText("suppliers body")).toBeInTheDocument();
+    expect(mockedApiClient.GET).toHaveBeenCalledWith("/me");
+  });
+
+  it("does not boot the shell on a sign-in page", () => {
+    routerMocks.pathname.current = "/sign-in";
+    mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: true });
+
+    renderWithClient(
+      <SessionGate>
+        <p>sign in form</p>
+      </SessionGate>,
+    );
+
+    expect(screen.queryByText("sign in form")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
   });
 });
 
