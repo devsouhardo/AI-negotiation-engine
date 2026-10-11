@@ -17,6 +17,9 @@ _PAGES_PER_REQUEST = 10
 # little room once the model's own thinking tokens are counted against it, and
 # truncates before finishing even a one-clause contract's JSON.
 MAX_OUTPUT_TOKENS = 16384
+# Matches app/ai/extract_quote.py's THINKING_BUDGET: uncapped thinking eats the
+# output budget above and truncates the answer (#760).
+THINKING_BUDGET = 2048
 _WHITESPACE = re.compile(r"\s+")
 
 
@@ -304,6 +307,7 @@ async def extract(
             subject=subject,
             tier="pro",
             max_output_tokens=MAX_OUTPUT_TOKENS,
+            thinking_budget=THINKING_BUDGET,
             case=batch_case,
         )
         for incoming in result.value.constraints:
