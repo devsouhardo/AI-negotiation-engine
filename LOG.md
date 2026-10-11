@@ -745,3 +745,7 @@ Refs: apps/api/app/services/{item_mapping,item_matching,review,subject_link}.py,
 ## 2026-10-11 · GATES.md links the newest green gates run · #docs
 What: every row's Last green run now points at `gates.yml` run 38050308143 (all 22 rows PASS, clean tree, `e7956f7`, 2026-10-10). The old `c08bc51` link predated the proofs #675 added to the no-5xx row. The first fully green run stays on record above the tables.
 Refs: docs/GATES.md, #294.
+
+## 2026-10-11 · Nylas docs match the Sandbox app and a live probe · #docs #integrations
+What: the add-on is named as Nylas sells it (Accelerator add-on, annual Pro only); the Configuration table and runbooks say `dev` and `prd` hold our Sandbox app's keys instead of "not yet created" and drop the nonexistent `stg`; pilot wording says `gmail.readonly` covers the whole mailbox and the one-folder limit is APRON's. A live probe of the Sandbox app through `NylasClient` passed: folders, a two-page `in`-filtered message list and raw MIME parse, and Connect on a local stack reached Google's sign-in asking only for identity scopes and `gmail.readonly`; the Sandbox app gained a `localhost:5173` redirect URI for that. The known risk narrows to the Google code exchange and folders under `gmail.readonly`.
+Refs: docs/integrations/nylas.md, docs/runbooks/{connect-mailbox,handover}.md, #342.

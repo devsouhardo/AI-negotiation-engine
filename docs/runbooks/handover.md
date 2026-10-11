@@ -28,7 +28,7 @@ There is no Sentry: alerts are the email worker's cron (step 8, `alerts.md`).
 
 ## Before
 
-- [ ] The client has: a GitHub owner for the repository, a host (their Dokploy, or a decision to stay on ours), a Cloudflare account with the zones, a GCP billing account, Resend, Nylas (annual Pro with the Shared Google App add-on), and an address that receives alerts.
+- [ ] The client has: a GitHub owner for the repository, a host (their Dokploy, or a decision to stay on ours), a Cloudflare account with the zones, a GCP billing account, Resend, Nylas (annual Pro with the Accelerator add-on), and an address that receives alerts.
 - [ ] Baseline check output saved (above).
 - [ ] A window agreed with every tenant admin: sign-out (step 9), forwarding address change if the ingest domain moves (step 6).
 
@@ -99,7 +99,7 @@ Keys: `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_HMAC_SECRET` (regenerated in step 9
 
 Keys: `NYLAS_CLIENT_ID`, `NYLAS_API_KEY`, `NYLAS_API_URI`, `NYLAS_ENABLED`.
 
-- [ ] `docs/integrations/nylas.md`, Handover 1 to 3: production application, Pro plus Shared Google App, Google connector with `gmail.readonly` only, redirect URI `${WEB_BASE_URL}/integrations/mailbox/callback`, API key.
+- [ ] `docs/integrations/nylas.md`, Handover 1 to 3: production application, Pro plus the Accelerator add-on, Google connector with `gmail.readonly` only, redirect URI `${WEB_BASE_URL}/integrations/mailbox/callback`, API key.
 - [ ] `NYLAS_ENABLED=true` last, after one test mailbox connects (Handover 4).
 - Check: `nylas` shows `application production`.
 

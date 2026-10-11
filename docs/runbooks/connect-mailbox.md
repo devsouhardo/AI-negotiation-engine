@@ -4,9 +4,9 @@ APRON's current mailbox path is Nylas v3 with the Shared Google App. Read
 [`docs/integrations/nylas.md`](../integrations/nylas.md) before starting. It is
 the authoritative record for the Nylas account, connector, redirect URI,
 scope, consent wording and status. This runbook does not make mailbox sync
-available by itself: the Nylas application and connector are not yet created,
-and `NYLAS_ENABLED` remains `false` until the customer-owned account from
-the `## Handover` section of nylas.md exists.
+available by itself: until delivery `dev` and `prd` hold our Nylas Sandbox
+app's keys, and `NYLAS_ENABLED` remains `false` in production until the
+customer-owned account from the `## Handover` section of nylas.md exists.
 
 ## Customer conversation
 
@@ -20,8 +20,9 @@ Before opening a consent screen, tell the customer exactly what is supported:
 - Access is read only. APRON stores the Nylas `grant_id`, mailbox address,
   selected folder, cursor and sync status. It does not store a Google access or
   refresh token.
-- The customer chooses one folder or Gmail label. APRON does not read the
-  entire mailbox.
+- The customer chooses one folder or Gmail label, and APRON reads only that
+  folder. Google's `gmail.readonly` permission itself covers the whole
+  mailbox; the one-folder limit is APRON's behaviour, so say so plainly.
 - Microsoft 365 and Outlook.com are not offered. APRON has no shared Entra app
   and Microsoft basic authentication is disabled. Those customers use the
   forwarding tier.
@@ -33,12 +34,12 @@ Microsoft connector or IMAP workaround.
 ## Preconditions
 
 - The Nylas application is created in the US region, the annual Pro plan and
-  Shared Google App add-on are active, and the Google connector uses only
+  Accelerator add-on (Shared Google App) are active, and the Google connector uses only
   `gmail.readonly`, as specified in [nylas.md](../integrations/nylas.md).
 - The redirect URI for this environment is registered as
   `https://<web-host>/integrations/mailbox/callback` in Nylas.
 - `NYLAS_CLIENT_ID` and `NYLAS_API_KEY` are in the matching `apron` Doppler
-  `stg` or `prd` config, and `NYLAS_ENABLED=true` has not been set before the
+  `prd` config, and `NYLAS_ENABLED=true` has not been set before the
   connector and redirect checks pass. Keep the API key out of all commands.
 - An admin has a valid APRON session and can open `/setup/mailboxes`.
 - `curl` and `jq` are installed for API verification. Install `jq` with
@@ -52,12 +53,12 @@ The customer's Nylas account owner performs these steps once per environment
 
 1. Create the Nylas application in the US region and record its client id in
    the approved secret manager.
-2. Buy the annual Pro plan and enable the Shared Google App add-on.
+2. Buy the annual Pro plan and the Accelerator add-on (Shared Google App).
 3. Create the Google connector, enable **Use Nylas Google OAuth Credentials**,
    and select only the `gmail.readonly` scope.
 4. Register the environment's hosted-auth redirect URI:
    `https://<web-host>/integrations/mailbox/callback`.
-5. Store `NYLAS_CLIENT_ID` and `NYLAS_API_KEY` in Doppler `stg` or `prd` using
+5. Store `NYLAS_CLIENT_ID` and `NYLAS_API_KEY` in Doppler `prd` using
    the procedure in [rotate-secrets.md](rotate-secrets.md). Never paste the
    API key into a shell argument, issue, log or screenshot.
 6. Set `NYLAS_ENABLED=true` only for the environment being verified, once
