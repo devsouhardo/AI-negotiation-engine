@@ -25,6 +25,7 @@ from app.routers.documents import router as documents_router
 from app.routers.evidence import router as evidence_router
 from app.routers.fx import router as fx_router
 from app.routers.health import router as health_router
+from app.routers.home import router as home_router
 from app.routers.import_mappings import router as import_mappings_router
 from app.routers.imports import router as imports_router
 from app.routers.ingest import router as ingest_router
@@ -127,6 +128,7 @@ def register_routers(app: FastAPI, settings: Settings) -> None:
     app.include_router(negotiations_router)
     app.include_router(opportunities_router)
     app.include_router(approvals_router)
+    app.include_router(home_router)
     app.include_router(uploads_router)
     app.include_router(tenant_admin_router)
     app.include_router(tenant_provision_router)
