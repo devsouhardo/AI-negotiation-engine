@@ -524,6 +524,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/documents/{document_id}/retry": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Retry Document
+     * @description Run a stopped document's pipeline again from the start (#773).
+     *
+     *     The review item its dead stage opened is dismissed as retried, the status re-enters
+     *     received with an audit row, and a forced pipeline run enqueues the first stage.
+     */
+    post: operations["retry_document_documents__document_id__retry_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/evidence": {
     parameters: {
       query?: never;
@@ -9510,6 +9533,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentPipelineRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  retry_document_documents__document_id__retry_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentRead"];
         };
       };
       /** @description Validation Error */

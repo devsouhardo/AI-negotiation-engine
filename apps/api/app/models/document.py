@@ -297,6 +297,12 @@ def set_status(
     elif current == DocumentStatus.QUARANTINED and target == DocumentStatus.RECEIVED:
         # Deliberate re-entry transition when quarantined document is resolved
         document.status = target.value
+    elif (
+        current in (DocumentStatus.FAILED, DocumentStatus.REVIEW)
+        and target == DocumentStatus.RECEIVED
+    ):
+        # Deliberate re-entry when a stopped document is retried (POST /documents/{id}/retry).
+        document.status = target.value
     elif target in _LINEAR_STATUSES:
         if current not in _LINEAR_STATUSES:
             raise ValueError(f"cannot transition {current.value} backwards to {target.value}")

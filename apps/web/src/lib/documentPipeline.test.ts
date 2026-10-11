@@ -4,6 +4,7 @@ import type { components } from "@/api/types";
 
 import {
   documentGroup,
+  isRetryable,
   documentReason,
   documentSteps,
   fitsKind,
@@ -112,23 +113,36 @@ describe("type picker", () => {
   });
 });
 
+describe("isRetryable", () => {
+  it("restarts a failed or dead-stage document, never a held or finished one", () => {
+    const dead = { pipeline: { extract: { status: "dead" } } };
+    expect(isRetryable(doc({ status: "failed" }))).toBe(true);
+    expect(isRetryable(doc({ status: "review", meta: dead }))).toBe(true);
+    expect(isRetryable(doc({ status: "review" }))).toBe(false);
+    expect(isRetryable(doc({ status: "quarantined", meta: dead }))).toBe(false);
+    expect(isRetryable(doc({ status: "extracted", meta: dead }))).toBe(false);
+  });
+});
+
 describe("documentGroup", () => {
   it("matches the API's groups", () => {
-    expect(documentGroup(doc({ status: "received" }), false)).toBe("working");
-    expect(documentGroup(doc({ status: "classified" }), false)).toBe("working");
-    expect(documentGroup(doc({ status: "extracted" }), false)).toBe("done");
-    expect(documentGroup(doc({ status: "review" }), false)).toBe("needs_you");
-    expect(documentGroup(doc({ status: "quarantined" }), false)).toBe("held");
-    expect(documentGroup(doc({ status: "failed" }), false)).toBe("failed");
-    expect(documentGroup(csv(), false)).toBe("needs_you");
-    expect(documentGroup(csv(), true)).toBe("done");
-    expect(documentGroup(doc({ kind: "email", mime: "message/rfc822" }), false)).toBe("done");
+    expect(documentGroup(doc({ status: "received" }), undefined)).toBe("working");
+    expect(documentGroup(doc({ status: "classified" }), undefined)).toBe("working");
+    expect(documentGroup(doc({ status: "extracted" }), undefined)).toBe("done");
+    expect(documentGroup(doc({ status: "review" }), undefined)).toBe("needs_you");
+    expect(documentGroup(doc({ status: "quarantined" }), undefined)).toBe("held");
+    expect(documentGroup(doc({ status: "failed" }), undefined)).toBe("failed");
+    expect(documentGroup(csv(), undefined)).toBe("needs_you");
+    expect(documentGroup(csv(), "done")).toBe("done");
+    expect(documentGroup(csv(), "running")).toBe("working");
+    expect(documentGroup(csv(), "failed")).toBe("failed");
+    expect(documentGroup(doc({ kind: "email", mime: "message/rfc822" }), undefined)).toBe("done");
   });
 
   it("a dead stage fails an unfinished document but not one already in review", () => {
     const dead = { pipeline: { embed: stage("dead", 5, 9) } };
-    expect(documentGroup(doc({ status: "classified", meta: dead }), false)).toBe("failed");
-    expect(documentGroup(doc({ status: "review", meta: dead }), false)).toBe("needs_you");
+    expect(documentGroup(doc({ status: "classified", meta: dead }), undefined)).toBe("failed");
+    expect(documentGroup(doc({ status: "review", meta: dead }), undefined)).toBe("needs_you");
   });
 
   it("only working documents or running stages keep the list polling fast", () => {

@@ -24,12 +24,14 @@ from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.deps import require_role
+from app.auth.deps import require, require_role
+from app.auth.permissions import Permission
 from app.auth.principal import Principal, current_principal
 from app.db.tenant import tenant_session
 from app.errors import AppError, Conflict, NotFound
 from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import parse as parse_tabular
+from app.jobs.pipeline import start_pipeline
 from app.models.document import (
     TABULAR_MIMES,
     Document,
@@ -37,11 +39,15 @@ from app.models.document import (
     DocumentKind,
     DocumentSource,
     DocumentStatus,
+    set_status_and_audit,
 )
-from app.models.import_run import ImportRun
+from app.models.import_run import ImportRun, ImportStatus
+from app.models.review import ReviewItem, ReviewStatus
 from app.rules.names import email_display_name
 from app.schemas.document_columns import DocumentColumnsRead
+from app.schemas.review import DiscardAction
 from app.services.audit import audit, snapshot
+from app.services.review import resolve
 
 router = APIRouter(tags=["documents"])
 
@@ -128,15 +134,27 @@ def _group_predicates() -> dict[DocumentGroup, ColumnElement[bool]]:
     """SQL predicates that partition documents by group.
 
     A spreadsheet waits at classified for its column mapping, so it needs the buyer until an
-    import run exists. An email waits at classified for good: its attachments are the work.
-    A dead pipeline stage fails a document that has not finished.
+    import run exists; then it is working while a run is queued or running, done once a run
+    finished, and failed when its runs only failed. An email waits at classified for good:
+    its attachments are the work. A dead pipeline stage fails a document that has not
+    finished.
     """
 
     status = Document.status
     classified = status == DocumentStatus.CLASSIFIED.value
     tabular = Document.mime.in_(TABULAR_MIMES)
     email = Document.kind == DocumentKind.EMAIL.value
-    imported = exists().where(ImportRun.document_id == Document.id)
+
+    def run(*statuses: ImportStatus) -> ColumnElement[bool]:
+        return exists().where(
+            ImportRun.document_id == Document.id,
+            ImportRun.status.in_([status.value for status in statuses]),
+        )
+
+    any_run = exists().where(ImportRun.document_id == Document.id)
+    importing = run(ImportStatus.QUEUED, ImportStatus.RUNNING)
+    imported = run(ImportStatus.DONE)
+    import_failed = and_(run(ImportStatus.FAILED), not_(imported), not_(importing))
     dead = func.jsonb_path_exists(
         Document.meta, sql_cast(literal('$.pipeline.*.status ? (@ == "dead")'), JSONPATH)
     )
@@ -149,21 +167,28 @@ def _group_predicates() -> dict[DocumentGroup, ColumnElement[bool]]:
     return {
         DocumentGroup.HELD: status == DocumentStatus.QUARANTINED.value,
         DocumentGroup.FAILED: or_(
-            status == DocumentStatus.FAILED.value, and_(dead, status.not_in(settled))
+            status == DocumentStatus.FAILED.value,
+            and_(dead, status.not_in(settled)),
+            and_(classified, tabular, not_(dead), import_failed),
         ),
         DocumentGroup.NEEDS_YOU: or_(
             status == DocumentStatus.REVIEW.value,
-            and_(classified, tabular, not_(imported), not_(dead)),
+            and_(classified, tabular, not_(any_run), not_(dead)),
         ),
         DocumentGroup.DONE: or_(
             status == DocumentStatus.EXTRACTED.value,
-            and_(classified, not_(dead), or_(and_(tabular, imported), email)),
+            and_(
+                classified,
+                not_(dead),
+                or_(and_(tabular, imported, not_(importing)), email),
+            ),
         ),
         DocumentGroup.WORKING: and_(
             not_(dead),
             or_(
                 status.in_([DocumentStatus.RECEIVED.value, DocumentStatus.PARSED.value]),
                 and_(classified, not_(tabular), not_(email)),
+                and_(classified, tabular, importing),
             ),
         ),
     }
@@ -249,6 +274,62 @@ async def count_documents(
         total=total,
         **{group.value: count for group, count in zip(DocumentGroup, per_group, strict=True)},
     )
+
+
+def _stopped(document: Document) -> bool:
+    """Whether a document's processing stopped: it failed, or a pipeline stage went dead.
+
+    A held (quarantined) document is a safety decision for Check, and an extracted one
+    finished, so neither is retried.
+    """
+
+    if document.status in (DocumentStatus.QUARANTINED.value, DocumentStatus.EXTRACTED.value):
+        return False
+    if document.status == DocumentStatus.FAILED.value:
+        return True
+    pipeline = document.meta.get("pipeline")
+    return isinstance(pipeline, dict) and any(
+        isinstance(stage, dict) and stage.get("status") in ("dead", "failed")
+        for stage in pipeline.values()
+    )
+
+
+@router.post("/documents/{document_id}/retry", response_model=DocumentRead)
+async def retry_document(
+    document_id: UUID,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    principal: Annotated[Principal, Depends(require(Permission.DOCUMENT_WRITE))],
+) -> DocumentRead:
+    """Run a stopped document's pipeline again from the start (#773).
+
+    The review item its dead stage opened is dismissed as retried, the status re-enters
+    received with an audit row, and a forced pipeline run enqueues the first stage.
+    """
+
+    document = await session.scalar(
+        select(Document).where(Document.id == document_id).with_for_update()
+    )
+    if document is None:
+        raise NotFound(f"Document {document_id} was not found")
+    if not _stopped(document):
+        raise Conflict(
+            "Only a document whose processing stopped can be retried",
+            type="document_not_retryable",
+            title="Document is not stopped",
+        )
+    dead_reviews = await session.scalars(
+        select(ReviewItem).where(
+            ReviewItem.subject_type == "document",
+            ReviewItem.subject_id == document.id,
+            ReviewItem.status == ReviewStatus.OPEN.value,
+            ReviewItem.reason.startswith("stage_dead:"),
+        )
+    )
+    for item in dead_reviews.all():
+        await resolve(session, item, DiscardAction(action="discard", reason="Retried"), principal)
+    await set_status_and_audit(session, document, DocumentStatus.RECEIVED, "retry")
+    await start_pipeline(session, document, force=True)
+    return DocumentRead.model_validate(document)
 
 
 @router.get("/documents/{document_id}", response_model=DocumentDetail)

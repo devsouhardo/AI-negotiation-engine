@@ -224,7 +224,7 @@ export function DocumentsTable({ search, onSearchChange }: DocumentsTableProps):
     () => new Map((suppliers.data ?? []).map((supplier) => [supplier.id, supplier.name])),
     [suppliers.data],
   );
-  const tick = useNow(documents.some((document) => documentGroup(document, runs.has(document.id)) === "working"));
+  const tick = useNow(documents.some((document) => documentGroup(document, runs.get(document.id)?.status) === "working"));
   // Ages refresh with each poll even while nothing is running.
   const now = Math.max(tick, list.dataUpdatedAt);
 
@@ -233,7 +233,7 @@ export function DocumentsTable({ search, onSearchChange }: DocumentsTableProps):
     const supplierName = document.supplier_id === null ? undefined : names.get(document.supplier_id);
     return {
       document,
-      tab: tabOf(documentGroup(document, run !== undefined)),
+      tab: tabOf(documentGroup(document, run?.status)),
       status: rowStatus({ document, run, supplierName, now }),
     };
   });

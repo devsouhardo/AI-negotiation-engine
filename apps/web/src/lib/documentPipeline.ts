@@ -158,17 +158,33 @@ function isEmail(document: Document): boolean {
 
 // ---------------------------------------------------------------- groups
 
-/** Where a document stands; mirrors the API's `_group_predicates` (apps/api/app/routers/documents.py). */
-export function documentGroup(document: Document, imported: boolean): DocumentGroup {
+/**
+ * Where a document stands; mirrors the API's `_group_predicates` (apps/api/app/routers/documents.py).
+ * `importStatus` is a spreadsheet's latest import run status, undefined before any run.
+ */
+export function documentGroup(document: Document, importStatus: string | undefined): DocumentGroup {
   const { status } = document;
   const dead = Object.values(pipelineStages(document.meta)).some((stage) => stage.status === "dead");
   if (status === "quarantined") return "held";
   if (status === "failed" || (dead && status !== "extracted" && status !== "review")) return "failed";
   if (status === "review") return "needs_you";
   if (status === "extracted") return "done";
-  if (status === "classified" && isSpreadsheet(document)) return imported ? "done" : "needs_you";
+  if (status === "classified" && isSpreadsheet(document)) {
+    if (importStatus === undefined) return "needs_you";
+    if (importStatus === "queued" || importStatus === "running") return "working";
+    return importStatus === "done" ? "done" : "failed";
+  }
   if (status === "classified" && document.kind === "email") return "done";
   return "working";
+}
+
+/** Whether Retry can restart this document; mirrors the API's `_stopped` (routers/documents.py). */
+export function isRetryable(document: Document): boolean {
+  if (document.status === "quarantined" || document.status === "extracted") return false;
+  if (document.status === "failed") return true;
+  return Object.values(pipelineStages(document.meta)).some(
+    (stage) => stage.status === "dead" || stage.status === "failed",
+  );
 }
 
 /** The inbox tabs; "Needs you" reads held and failed documents too. */
@@ -186,7 +202,7 @@ export function tabOf(group: DocumentGroup): Tab {
 /** Still moving through the pipeline, so the list keeps polling fast. */
 export function isInFlight(document: Document): boolean {
   return (
-    documentGroup(document, false) === "working" ||
+    documentGroup(document, undefined) === "working" ||
     Object.values(pipelineStages(document.meta)).some(
       (stage) => stage.status === "running" || stage.status === "queued",
     )
@@ -576,10 +592,12 @@ export function rowStatus(input: StepsInput & { now: number }): RowStatus {
     .join(" · ");
   const detail = about === "" ? null : about;
 
-  switch (documentGroup(document, run !== undefined)) {
+  switch (documentGroup(document, run?.status)) {
     case "held":
       return { tone: "bad", text: "Held for safety", detail: reason?.text ?? null, track: null, action: "review" };
     case "failed":
+      if (document.status === "classified" && run !== undefined)
+        return { tone: "bad", text: "Import failed", detail, track: null, action: null };
       return {
         tone: "bad",
         text: reason?.title ?? "Couldn't finish",
@@ -598,13 +616,8 @@ export function rowStatus(input: StepsInput & { now: number }): RowStatus {
         action: "review",
       };
     case "done": {
-      if (run !== undefined) {
-        if (run.status === "queued" || run.status === "running")
-          return { tone: "work", text: "Importing rows", detail, track: null, action: null };
-        if (run.status === "done")
-          return { tone: "ok", text: `${plural(run.rows_total, "row")} imported`, detail, track: null, action: null };
-        return { tone: "bad", text: "Import failed", detail, track: null, action: null };
-      }
+      if (run !== undefined)
+        return { tone: "ok", text: `${plural(run.rows_total, "row")} imported`, detail, track: null, action: null };
       const lines = extractedLines(document);
       const unit = READS[document.kind]?.unit;
       return {
@@ -616,6 +629,8 @@ export function rowStatus(input: StepsInput & { now: number }): RowStatus {
       };
     }
     case "working": {
+      if (document.status === "classified" && run !== undefined)
+        return { tone: "work", text: "Importing rows", detail, track: null, action: null };
       const steps = documentSteps(input);
       const track = steps.map((step) => step.state);
       const running = runningStep(steps, now);

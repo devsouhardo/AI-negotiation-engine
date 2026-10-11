@@ -15,6 +15,7 @@ import {
   LONG_RUNNING_MS,
   arrival,
   documentGroup,
+  isRetryable,
   documentReason,
   documentSteps,
   formatBytes,
@@ -91,6 +92,17 @@ export function DocumentDetail({
       onClose();
     },
   });
+  const retry = useMutation({
+    mutationFn: async () => {
+      await apiClient.POST("/documents/{document_id}/retry", { params: { path: { document_id: documentId } } });
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["documents"] }),
+        queryClient.invalidateQueries({ queryKey: ["review"] }),
+      ]);
+    },
+  });
   const now = useNow(detail.data !== undefined && isInFlight(detail.data));
 
   const back = (
@@ -135,7 +147,7 @@ export function DocumentDetail({
   const steps = documentSteps({ document, run, supplierName });
   const running = runningStep(steps, now);
   const reason = documentReason(document);
-  const group = documentGroup(document, run !== undefined);
+  const group = documentGroup(document, run?.status);
   const type = typeSource(document);
   const matched = supplierSource(document);
   const sender = document.kind === "email" ? senderAddress(document) : null;
@@ -198,6 +210,18 @@ export function DocumentDetail({
                 {document.status === "quarantined" ? "Review sender" : "Review in Check"}
               </a>
             )}
+            {isRetryable(document) ? (
+              <button
+                type="button"
+                className={buttonClass("secondary", "sm")}
+                disabled={retry.isPending}
+                onClick={() => {
+                  retry.mutate();
+                }}
+              >
+                {retry.isPending ? "Retrying" : "Retry"}
+              </button>
+            ) : null}
             {removable && admin && !confirming ? (
               <button
                 type="button"
@@ -234,6 +258,11 @@ export function DocumentDetail({
                 Keep
               </button>
             </div>
+          ) : null}
+          {retry.isError ? (
+            <p role="alert" className="mt-2 text-bad">
+              The retry did not start. Try again.
+            </p>
           ) : null}
           {remove.isError ? (
             <p role="alert" className="mt-2 text-bad">
