@@ -68,7 +68,7 @@ describe("opportunities route deep link", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows no loading label for the detail while nothing is selected", async () => {
+  it("shows the idle hint, not a loading state, while nothing is selected", async () => {
     vi.spyOn(Route, "useSearch").mockReturnValue({});
     mocks.GET.mockImplementation((path: string) => {
       if (path === "/opportunities")
@@ -77,8 +77,17 @@ describe("opportunities route deep link", () => {
     });
     renderPage();
 
-    expect(await screen.findByText(lostOpportunity.title, { exact: false })).toBeInTheDocument();
-    expect(screen.queryByText("Loading opportunity detail")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(lostOpportunity.title, { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "Loading opportunity" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Select an opportunity to see why APRON trusts the number.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("renders the not-found alert for a missing id with no open opportunities", async () => {

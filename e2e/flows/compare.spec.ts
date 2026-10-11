@@ -24,10 +24,10 @@ test.describe("compare", () => {
     ).toContainText("0.488");
     await expect(
       table.getByRole("row", { name: /Crestline Distribution/ }),
-    ).toContainText("pack_unresolved");
+    ).toContainText("Can't compare yet");
     await expect(
       table.getByRole("row", { name: /Delta Gloves GmbH/ }),
-    ).toContainText("tier_incompatible");
+    ).toContainText("Not comparable");
 
     const pack = buyer.getByLabel("ItemPack: 1 case = 1,000 each (confirm)");
     await expect(pack).not.toBeChecked();

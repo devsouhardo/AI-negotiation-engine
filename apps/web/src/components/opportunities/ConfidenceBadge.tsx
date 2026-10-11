@@ -1,31 +1,23 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { StatusDot, type Tone } from "@/components/ui/status";
 
 type Confidence = components["schemas"]["OpportunityConfidence"];
 
-const LABELS: Record<Confidence, string> = {
+const CONFIDENCE_WORDS: Record<Confidence, string> = {
   verified: "Verified",
   probable: "Probable",
   unverified: "Unverified",
 };
 
-const COLORS: Record<Confidence, string> = {
-  verified: "border-ok text-ok",
-  probable: "border-warn text-warn",
-  unverified: "border-bad text-bad",
-};
-
+/** Confidence as a word. Only Verified is green; the others wait on a person, said where the action is. */
 export function ConfidenceBadge({
   confidence,
+  tone = confidence === "verified" ? "ok" : "idle",
 }: {
   confidence: Confidence;
+  tone?: Tone;
 }): ReactElement {
-  return (
-    <span
-      className={`inline-flex border px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${COLORS[confidence]}`}
-    >
-      {LABELS[confidence]}
-    </span>
-  );
+  return <StatusDot tone={tone}>{CONFIDENCE_WORDS[confidence]}</StatusDot>;
 }

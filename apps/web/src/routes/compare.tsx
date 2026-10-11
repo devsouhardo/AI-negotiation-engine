@@ -4,12 +4,25 @@ import { useEffect, useState, type ReactElement } from "react";
 
 import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
+import { CompareHero } from "@/components/compare/CompareHero";
 import { CompareTable } from "@/components/compare/CompareTable";
-import { InputsTable } from "@/components/compare/InputsTable";
-import { NotFoundState } from "@/components/NotFoundState";
 import { TrapNote } from "@/components/compare/TrapNote";
+import {
+  baselineSourceWords,
+  checkHref,
+  isZero,
+} from "@/components/compare/words";
+import { NotFoundState } from "@/components/NotFoundState";
+import { buttonClass } from "@/components/ui/button";
+import {
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  SkeletonRows,
+} from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
-import { formatPrice, formatNumber } from "@/lib/format";
+import { formatNumber, formatPrice } from "@/lib/format";
+import { openReviewQuery } from "@/lib/journeyQueries";
 
 type Comparison = components["schemas"]["Comparison"];
 type CanonicalItem = components["schemas"]["CanonicalItemOut"];
@@ -20,7 +33,7 @@ type CompareSearch = {
 };
 
 type CompareScope = {
-  title: string;
+  rfqTitle: string | null;
   item: CanonicalItem;
 };
 
@@ -41,6 +54,14 @@ function errorTitle(error: unknown): string {
   return "The comparison could not be loaded";
 }
 
+async function loadItem(itemId: string): Promise<CanonicalItem> {
+  const { data: item } = await apiClient.GET("/items/{item_id}", {
+    params: { path: { item_id: itemId } },
+  });
+  if (item === undefined) throw new Error("The API returned no canonical item");
+  return item;
+}
+
 async function loadScope(
   rfqId: string | undefined,
   itemId: string | undefined,
@@ -50,27 +71,19 @@ async function loadScope(
       params: { path: { rfq_id: rfqId } },
     });
     if (rfq === undefined) throw new Error("The API returned no RFQ");
+    // The API compares an RFQ's first line; the title follows the same line.
     const line = [...rfq.lines].sort(
       (left, right) => left.line_no - right.line_no,
     )[0];
     if (line === undefined) throw new Error("The RFQ has no lines to compare");
-    const { data: item } = await apiClient.GET("/items/{item_id}", {
-      params: { path: { item_id: line.canonical_item_id } },
-    });
-    if (item === undefined)
-      throw new Error("The API returned no canonical item");
-    return { title: rfq.title, item };
+    return {
+      rfqTitle: rfq.title,
+      item: await loadItem(line.canonical_item_id),
+    };
   }
-
   if (itemId !== undefined) {
-    const { data: item } = await apiClient.GET("/items/{item_id}", {
-      params: { path: { item_id: itemId } },
-    });
-    if (item === undefined)
-      throw new Error("The API returned no canonical item");
-    return { title: item.name, item };
+    return { rfqTitle: null, item: await loadItem(itemId) };
   }
-
   throw new Error("Choose an RFQ or canonical item to compare");
 }
 
@@ -91,7 +104,18 @@ async function loadComparison(
   return data;
 }
 
-type PickerOption = { href: string; label: string };
+type PickerOption = {
+  href: string;
+  label: string;
+  quotes: number;
+  detail: string | null;
+};
+
+const RFQ_STATUS: Record<components["schemas"]["RfqStatus"], string> = {
+  draft: "draft",
+  sent: "sent",
+  closed: "closed",
+};
 
 async function loadPicker(): Promise<{
   rfqs: PickerOption[];
@@ -110,22 +134,50 @@ async function loadPicker(): Promise<{
     items.data === undefined
   )
     throw new Error("The API returned no RFQs, quotes or items");
-  const quoted = new Set(
-    quotes.data.items
-      .filter((quote) => quote.status !== "superseded")
-      .flatMap((quote) => quote.lines.map((line) => line.canonical_item_id)),
+  const live = quotes.data.items.filter(
+    (quote) => quote.status !== "superseded",
   );
+  const quotesFor = (itemId: string): number =>
+    live.filter((quote) =>
+      quote.lines.some((line) => line.canonical_item_id === itemId),
+    ).length;
   return {
     rfqs: rfqs.data.items
       .filter((rfq) => rfq.status !== "closed")
-      .map((rfq) => ({ href: `/compare?rfqId=${rfq.id}`, label: rfq.title })),
+      .map((rfq) => ({
+        href: `/compare?rfqId=${rfq.id}`,
+        label: rfq.title,
+        quotes: live.filter((quote) => quote.rfq_id === rfq.id).length,
+        detail: RFQ_STATUS[rfq.status],
+      })),
     items: items.data.items
-      .filter((item) => quoted.has(item.id))
       .map((item) => ({
         href: `/compare?itemId=${item.id}`,
         label: item.name,
-      })),
+        quotes: quotesFor(item.id),
+        detail: null,
+      }))
+      .filter((item) => item.quotes > 0),
   };
+}
+
+function quoteCount(count: number): string {
+  if (count === 0) return "no quotes yet";
+  return count === 1 ? "1 quote" : `${count.toString()} quotes`;
+}
+
+function Breadcrumb(): ReactElement {
+  return (
+    <nav aria-label="Breadcrumb" className="text-[11px] text-dim">
+      <a className="hover:text-fg" href="/opportunities">
+        Find
+      </a>
+      {" · "}
+      <a className="hover:text-fg" href="/compare">
+        Quote comparison
+      </a>
+    </nav>
+  );
 }
 
 function PickerList({
@@ -138,24 +190,29 @@ function PickerList({
   empty: string;
 }): ReactElement {
   return (
-    <div>
-      <h2 className="text-xs font-semibold uppercase tracking-wide">
-        {heading}
-      </h2>
+    <section aria-label={heading}>
+      <h2 className="text-[11px] font-medium text-dim">{heading}</h2>
       {options.length === 0 ? (
         <p className="mt-2 text-xs text-mut">{empty}</p>
       ) : (
-        <ul className="mt-2 space-y-1 text-xs">
+        <ul className="mt-1 text-xs">
           {options.map((option) => (
-            <li key={option.href}>
-              <a href={option.href} className="underline">
+            <li
+              key={option.href}
+              className="flex animate-rise items-baseline justify-between gap-4 border-b border-line/60 py-2.5"
+            >
+              <a href={option.href} className="font-medium hover:underline">
                 {option.label}
               </a>
+              <span className="shrink-0 text-mut">
+                {quoteCount(option.quotes)}
+                {option.detail === null ? "" : ` · ${option.detail}`}
+              </span>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -164,34 +221,63 @@ function ComparePicker(): ReactElement {
     queryKey: ["comparison-picker"],
     queryFn: loadPicker,
   });
+  const data = pickerQuery.data;
   return (
-    <section aria-labelledby="compare-heading" className="max-w-6xl">
-      <h1 id="compare-heading" className="text-lg font-semibold">
+    <section aria-labelledby="compare-heading" className="max-w-3xl">
+      <Breadcrumb />
+      <h1 id="compare-heading" className="mt-1 text-lg font-semibold">
         Quote comparison
       </h1>
-      <p className="mt-1 text-xs text-mut">
-        Choose an RFQ or an item to compare its quotes.
+      <p className="mt-0.5 text-xs text-mut">
+        Pick an RFQ or an item to see its quotes side by side.
       </p>
-      {pickerQuery.isPending ? (
-        <p className="mt-4 text-xs text-mut">Loading RFQs and items</p>
-      ) : pickerQuery.isError ? (
-        <p role="alert" className="mt-4 text-xs text-bad">
-          {errorTitle(pickerQuery.error)}
-        </p>
+      {pickerQuery.isError ? (
+        <ErrorState
+          message={errorTitle(pickerQuery.error)}
+          stale={data !== undefined}
+          onRetry={() => void pickerQuery.refetch()}
+        />
+      ) : null}
+      {data === undefined ? (
+        pickerQuery.isError ? null : (
+          <SkeletonRows rows={4} columns={2} label="Loading RFQs and items" />
+        )
+      ) : data.rfqs.length === 0 && data.items.length === 0 ? (
+        <EmptyState
+          title="Nothing to compare yet"
+          reason="A comparison needs supplier quotes. Bring in a quote, or send an RFQ and APRON reads the replies."
+          actions={
+            <a className={buttonClass("primary")} href="/documents/upload">
+              Bring in quotes
+            </a>
+          }
+        />
       ) : (
-        <div className="mt-4 grid gap-6 sm:grid-cols-2">
+        <div className="mt-5 grid gap-6">
           <PickerList
             heading="Open RFQs"
-            options={pickerQuery.data.rfqs}
+            options={data.rfqs}
             empty="No open RFQs."
           />
           <PickerList
             heading="Items with quotes"
-            options={pickerQuery.data.items}
-            empty="No items with quotes."
+            options={data.items}
+            empty="No items with quotes yet."
           />
         </div>
       )}
+    </section>
+  );
+}
+
+function CompareSkeleton(): ReactElement {
+  return (
+    <section aria-label="Quote comparison" className="max-w-[1200px]">
+      <Skeleton className="h-2 w-32" />
+      <Skeleton className="mt-3 h-4 w-64" />
+      <Skeleton className="mt-2 h-2.5 w-96 max-w-full" />
+      <div className="mt-4 h-[74px] rounded-[10px] border border-line" />
+      <SkeletonRows rows={4} columns={4} label="Loading comparison" />
     </section>
   );
 }
@@ -210,6 +296,11 @@ export function ComparePage(): ReactElement {
     queryKey: ["comparison", rfqId ?? null, itemId ?? null],
     enabled: scopeId !== undefined,
     queryFn: () => loadComparison(rfqId, itemId),
+  });
+  // Shared with the journey sidebar: finds the Check question that unblocks a quote.
+  const reviewQuery = useQuery({
+    ...openReviewQuery,
+    enabled: scopeId !== undefined,
   });
   const packs = scopeQuery.data?.item.packs ?? [];
   // Ticked synchronously on click: useMutation's variables reach the render only after
@@ -240,11 +331,19 @@ export function ComparePage(): ReactElement {
   }, []);
 
   if (scopeId === undefined) return <ComparePicker />;
+
+  const scope = scopeQuery.data;
+  const comparison = comparisonQuery.data;
+  const error = scopeQuery.error ?? comparisonQuery.error;
+  const retry = (): void => {
+    void scopeQuery.refetch();
+    void comparisonQuery.refetch();
+  };
+  // Wait for both before choosing an error: the scope's 404 outranks the comparison's 422.
   if (scopeQuery.isPending || comparisonQuery.isPending) {
-    return <p className="text-xs text-mut">Loading comparison</p>;
+    return <CompareSkeleton />;
   }
-  if (scopeQuery.isError || comparisonQuery.isError) {
-    const error = scopeQuery.error ?? comparisonQuery.error;
+  if (scope === undefined || comparison === undefined) {
     if (isNotFoundError(error)) {
       return (
         <NotFoundState
@@ -255,37 +354,51 @@ export function ComparePage(): ReactElement {
       );
     }
     return (
-      <p role="alert" className="text-xs text-bad">
-        {errorTitle(error)}
-      </p>
+      <section aria-label="Quote comparison" className="max-w-[1200px]">
+        <Breadcrumb />
+        <ErrorState message={errorTitle(error)} onRetry={retry} />
+      </section>
     );
   }
 
-  const comparison = comparisonQuery.data;
-  const title = scopeQuery.data.title;
-  const baseUnit = scopeQuery.data.item.base_unit;
+  const item = scope.item;
+  const baseUnit = item.base_unit;
   const baseline = comparison.baseline;
-  const baselineSummary =
+  const facts = [
+    scope.rfqTitle,
+    quoteCount(comparison.rows.length),
+    isZero(comparison.annual_volume)
+      ? "no invoiced volume in the last year"
+      : `you buy ${formatNumber(comparison.annual_volume)} ${baseUnit} a year`,
     baseline === null
-      ? "No deterministic baseline is available yet."
-      : `Baseline ${formatPrice(baseline.price)} /${baseUnit} (${baseline.source_reference}, ${baseline.supplier.name}).`;
+      ? "no baseline yet"
+      : `Baseline ${formatPrice(baseline.price)} /${baseUnit} from ${baselineSourceWords(baseline)}`,
+  ].filter((fact) => fact !== null);
+  const reviews = reviewQuery.data ?? [];
 
   return (
-    <section aria-labelledby="compare-heading" className="max-w-[1500px]">
-      <div>
-        <h1 id="compare-heading" className="text-lg font-semibold">
-          Quote comparison{title === "" ? "" : ` · ${title}`}
-        </h1>
-        <p className="mt-1 text-xs text-mut">
-          {baselineSummary} {comparison.rows.length} quotes received. Toggle to
-          see why raw numbers cannot be compared.
-        </p>
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-4 text-xs">
-        <label className="flex items-center gap-2">
+    <section aria-labelledby="compare-heading" className="max-w-[1200px]">
+      <Breadcrumb />
+      <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 id="compare-heading" className="text-lg font-semibold">
+            {item.name}
+          </h1>
+          <p className="mt-0.5 text-xs text-mut">
+            {facts.map((fact, index) => (
+              <span key={fact}>
+                {index > 0 ? " · " : null}
+                <span>{fact}</span>
+              </span>
+            ))}
+          </p>
+        </div>
+        <label
+          className={`${buttonClass("secondary", "sm")} cursor-pointer gap-2 max-sm:whitespace-normal`}
+        >
           <input
             type="checkbox"
+            className="accent-fg"
             checked={normalized}
             aria-label={`Normalized view (per ${baseUnit}, ex tax, landed, ${comparison.currency})`}
             onChange={(event) => {
@@ -295,66 +408,88 @@ export function ComparePage(): ReactElement {
           Normalized view (per {baseUnit}, ex tax, landed, {comparison.currency}
           )
         </label>
-        {packs.map((pack) => {
-          if (pack.units_per_pack === null) {
-            return (
-              <span key={pack.id}>
-                ItemPack: 1 {pack.pack_name} = units not stated
-              </span>
-            );
-          }
-          const label = `ItemPack: 1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${baseUnit} (confirm)`;
-          const ticked = pack.confirmed || confirmingPackId === pack.id;
-          return (
-            <label key={pack.id} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={ticked}
-                disabled={ticked || confirmMutation.isPending}
-                aria-label={label}
-                onChange={(event) => {
-                  if (event.target.checked) {
-                    setConfirmingPackId(pack.id);
-                    confirmMutation.mutate(pack.id);
-                  }
-                }}
-              />
-              {label}
-            </label>
-          );
-        })}
       </div>
-      {confirmMutation.isError ? (
-        <p role="alert" className="mt-3 text-xs text-bad">
-          {errorTitle(confirmMutation.error)}
-        </p>
-      ) : null}
 
-      <div className="mt-4">
+      {error === null ? null : (
+        <ErrorState message={errorTitle(error)} onRetry={retry} stale />
+      )}
+
+      {comparison.rows.length === 0 ? null : normalized ? (
+        <CompareHero
+          comparison={comparison}
+          baseUnit={baseUnit}
+          itemId={item.id}
+        />
+      ) : (
+        <TrapNote comparison={comparison} />
+      )}
+
+      {comparison.rows.length === 0 ? (
+        <EmptyState
+          title="No quotes for this item yet"
+          reason="Quotes appear here once APRON has read them. Bring in a supplier quote to compare it with what you pay now."
+          actions={
+            <a className={buttonClass("primary")} href="/documents/upload">
+              Bring in a quote
+            </a>
+          }
+        />
+      ) : (
         <CompareTable
           comparison={comparison}
           normalized={normalized}
           baseUnit={baseUnit}
+          checkHref={(kind) => checkHref(reviews, kind, item.id)}
         />
-      </div>
-      <div className="mt-4">
-        <TrapNote
-          comparison={comparison}
-          normalized={normalized}
-          baseUnit={baseUnit}
-        />
-      </div>
-      <section aria-labelledby="inputs-heading" className="mt-7">
-        <h2
-          id="inputs-heading"
-          className="text-xs font-semibold uppercase tracking-wide"
-        >
-          Normalization inputs per line
-        </h2>
-        <div className="mt-2">
-          <InputsTable inputs={comparison.inputs} />
-        </div>
-      </section>
+      )}
+
+      {packs.length === 0 ? null : (
+        <section aria-label="Pack sizes" className="mt-6 text-xs">
+          <h2 className="text-[11px] font-medium text-dim">
+            Pack sizes for {item.name}: tick one to confirm it
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            {packs.map((pack) => {
+              if (pack.units_per_pack === null) {
+                return (
+                  <li key={pack.id} className="text-mut">
+                    1 {pack.pack_name} = size not stated
+                  </li>
+                );
+              }
+              const size = `1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${baseUnit}`;
+              const ticked = pack.confirmed || confirmingPackId === pack.id;
+              return (
+                <li key={pack.id}>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="accent-ok"
+                      checked={ticked}
+                      disabled={ticked || confirmMutation.isPending}
+                      // The e2e suites find packs by this name; the visible text is its plain part.
+                      aria-label={`ItemPack: ${size} (confirm)`}
+                      onChange={(event) => {
+                        if (event.target.checked) {
+                          setConfirmingPackId(pack.id);
+                          confirmMutation.mutate(pack.id);
+                        }
+                      }}
+                    />
+                    {size}
+                    {pack.confirmed ? (
+                      <span className="text-ok">confirmed</span>
+                    ) : null}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {confirmMutation.isError ? (
+            <ErrorState message={errorTitle(confirmMutation.error)} />
+          ) : null}
+        </section>
+      )}
     </section>
   );
 }

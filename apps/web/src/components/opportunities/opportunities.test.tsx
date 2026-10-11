@@ -136,7 +136,7 @@ describe("opportunities", () => {
       />,
     );
     expect(screen.getByRole("note")).toHaveTextContent(
-      "All comparison inputs sourced. May recommend action.",
+      "Every input traces to a document below, so APRON may recommend acting on it.",
     );
 
     rerender(
@@ -147,7 +147,7 @@ describe("opportunities", () => {
       />,
     );
     expect(screen.getByRole("note")).toHaveTextContent(
-      "Assumption present. Human review required before any ask.",
+      "One input is an assumption. A person checks it before anyone asks the supplier.",
     );
 
     rerender(
@@ -158,7 +158,7 @@ describe("opportunities", () => {
       />,
     );
     expect(screen.getByRole("note")).toHaveTextContent(
-      "Evidence insufficient. Savings not calculated. Routed to review queue.",
+      "The evidence is incomplete, so APRON shows no saving. It waits in Check.",
     );
   });
 
@@ -189,10 +189,9 @@ describe("opportunities", () => {
       name: "Start negotiation",
     });
     expect(disabled).toBeDisabled();
-    expect(disabled).toHaveAttribute(
-      "title",
-      "Supplier score 55 is below the policy minimum of 60.",
-    );
+    expect(
+      screen.getByText("Supplier score 55 is below the policy minimum of 60."),
+    ).toBeInTheDocument();
 
     rerender(
       <OpportunityDetail
@@ -202,7 +201,7 @@ describe("opportunities", () => {
       />,
     );
     expect(
-      screen.getByRole("link", { name: "Resolve assumption in review" }),
+      screen.getByRole("link", { name: "Check the assumption" }),
     ).toHaveAttribute("href", "/review");
 
     rerender(
@@ -212,9 +211,10 @@ describe("opportunities", () => {
         onStartNegotiation={start}
       />,
     );
-    expect(
-      screen.getByRole("link", { name: "Open review item" }),
-    ).toHaveAttribute("href", "/review");
+    expect(screen.getByRole("link", { name: "Open in Check" })).toHaveAttribute(
+      "href",
+      "/review",
+    );
   });
 
   it("dismiss requires a reason", () => {
@@ -270,5 +270,41 @@ describe("opportunities", () => {
       "href",
       "/negotiations?opportunityId=11111111-1111-7111-8111-111111111111",
     );
+  });
+
+  it("evidence chain names each step in words and shows the API's prices", () => {
+    render(
+      <OpportunityDetail
+        opportunity={detail("verified")}
+        onDismiss={vi.fn()}
+        onStartNegotiation={vi.fn()}
+      />,
+    );
+
+    const chain = screen.getByTestId("evidence-chain");
+    expect(chain).toHaveTextContent("What you pay now");
+    expect(chain).toHaveTextContent(
+      "The math(0.520 - 0.488) x 120,000 = 3,840.00 USD/yr",
+    );
+    expect(screen.getByText("Saving a year").nextSibling).toHaveTextContent(
+      "3,840.00 USD",
+    );
+    expect(
+      screen.getByText("Alternative, landed").nextSibling,
+    ).toHaveTextContent("0.550");
+  });
+
+  it("the list says confidence and status in words", () => {
+    render(
+      <OpportunityTable
+        opportunities={[opportunity("probable", { status: "won" })]}
+        selectedId={null}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const row = screen.getByRole("row", { name: /Nitrile gloves/ });
+    expect(row).toHaveTextContent("Cheaper quote · Meridian Supplies · Won");
+    expect(row).toHaveTextContent("Probable");
   });
 });
