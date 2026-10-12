@@ -2251,6 +2251,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/suppliers/overview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Supplier Overview
+     * @description Every supplier with its 12-month spend, items and contract, biggest spend first.
+     *
+     *     ``below_minimum`` compares the score with the policy minimum, so the list's filters
+     *     and colors never decide a threshold in the browser.
+     */
+    get: operations["list_supplier_overview_suppliers_overview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/suppliers/{supplier_id}": {
     parameters: {
       query?: never;
@@ -2293,6 +2316,29 @@ export interface paths {
      * @description Create a normalized supplier contact and audit the mutation.
      */
     post: operations["create_contact_suppliers__supplier_id__contacts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/suppliers/{supplier_id}/prices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Supplier Prices
+     * @description Each item this supplier priced, with its latest price as quoted and per base unit.
+     *
+     *     The per-unit price is the stored normalized value, or null with the reasons it is not
+     *     comparable yet (an unconfirmed pack carries the pack id to confirm).
+     */
+    get: operations["list_supplier_prices_suppliers__supplier_id__prices_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3916,6 +3962,27 @@ export interface components {
     DismissRequest: {
       /** Reason */
       reason: string;
+    };
+    /**
+     * DoNotCiteChange
+     * @description The latest change to a supplier's Do not cite, read from the audit log.
+     *
+     *     ``contract``: a confidential contract turned it on; ``person``: someone set it
+     *     (``actor_name``); ``system``: APRON created the supplier with it on.
+     */
+    DoNotCiteChange: {
+      /** Actor Name */
+      actor_name: string | null;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "contract" | "person" | "system";
     };
     /**
      * DocumentColumnsRead
@@ -7677,6 +7744,47 @@ export interface components {
       notes?: string | null;
     };
     /**
+     * SupplierList
+     * @description Every supplier, biggest spend in the base currency first.
+     */
+    SupplierList: {
+      /** Base Currency */
+      base_currency: string;
+      /** Items */
+      items: components["schemas"]["SupplierListRow"][];
+      /** Score Minimum */
+      score_minimum: number;
+    };
+    /**
+     * SupplierListRow
+     * @description One supplier on the Suppliers list, with what its filters and sorting read.
+     */
+    SupplierListRow: {
+      /** Below Minimum */
+      below_minimum: boolean;
+      /** Contract Count */
+      contract_count: number;
+      /** Contract Reference */
+      contract_reference: string | null;
+      /** Do Not Cite */
+      do_not_cite: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Count */
+      item_count: number;
+      /** Name */
+      name: string;
+      /** Score */
+      score: string | null;
+      /** Spend 12M */
+      spend_12m: {
+        [key: string]: string;
+      };
+    };
+    /**
      * SupplierOut
      * @description Supplier returned by the API, including its contacts.
      */
@@ -7730,6 +7838,65 @@ export interface components {
       notes?: string | null;
     };
     /**
+     * SupplierPrice
+     * @description A supplier's latest price for one item: as quoted, and per base unit once comparable.
+     */
+    SupplierPrice: {
+      /** Base Unit */
+      base_unit: string;
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Currency */
+      currency: string;
+      /** Document Id */
+      document_id: string | null;
+      /** Item Name */
+      item_name: string;
+      normalization_status: components["schemas"]["NormalizationStatus"];
+      /** Normalized Unit Price */
+      normalized_unit_price: string | null;
+      /**
+       * Observation Id
+       * Format: uuid
+       */
+      observation_id: string;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      pack: components["schemas"]["SupplierPricePack"] | null;
+      /** Quoted Price */
+      quoted_price: string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      source_type: components["schemas"]["SourceType"];
+      /** Trend */
+      trend: string[];
+      /** Unresolved Reasons */
+      unresolved_reasons: string[];
+    };
+    /**
+     * SupplierPricePack
+     * @description The pack a price was quoted in, and whether a person confirmed its size.
+     */
+    SupplierPricePack: {
+      /** Confirmed */
+      confirmed: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Pack Name */
+      pack_name: string;
+      /** Units Per Pack */
+      units_per_pack: string | null;
+    };
+    /**
      * SupplierProfile
      * @description The deterministic, tenant-scoped supplier profile response.
      */
@@ -7738,6 +7905,7 @@ export interface components {
       contacts: components["schemas"]["Contact"][];
       /** Contracts */
       contracts: components["schemas"]["ContractSummary"][];
+      do_not_cite_change: components["schemas"]["DoNotCiteChange"] | null;
       /** Invoice Count 12M */
       invoice_count_12m: number;
       /** Item Count */
@@ -14626,6 +14794,55 @@ export interface operations {
       };
     };
   };
+  list_supplier_overview_suppliers_overview_get: {
+    parameters: {
+      query?: {
+        as_of?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   get_supplier_suppliers__supplier_id__get: {
     parameters: {
       query?: never;
@@ -14799,6 +15016,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ContactOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_supplier_prices_suppliers__supplier_id__prices_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierPrice"][];
         };
       };
       /** @description Validation Error */

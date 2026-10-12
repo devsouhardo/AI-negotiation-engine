@@ -112,6 +112,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/sites/{site_id}", "site_id"): "site",
     ("/suppliers/{supplier_id}", "supplier_id"): "supplier",
     ("/suppliers/{supplier_id}/profile", "supplier_id"): "supplier",
+    ("/suppliers/{supplier_id}/prices", "supplier_id"): "supplier",
     ("/suppliers/{supplier_id}/contacts", "supplier_id"): "supplier",
 }
 
