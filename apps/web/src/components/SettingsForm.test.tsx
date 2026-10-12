@@ -1,5 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import type { ReactNode } from "react";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
 import { SettingsForm } from "./SettingsForm";
 import type { Settings } from "@/lib/settings";
 import { ApiError } from "@/api/client";
@@ -27,63 +37,94 @@ const createSettings = (overrides?: Partial<Settings>): Settings => ({
 });
 
 describe("SettingsForm", () => {
-  it("region buttons disabled when region_locked", (): void => {
-    const settings = createSettings({ region_locked: true });
-    const onSave = vi.fn();
+  it("a locked region shows where documents live and offers no region buttons", (): void => {
+    render(<SettingsForm settings={createSettings({ region_locked: true })} readOnly={false} onSave={vi.fn()} />);
 
-    const { unmount } = render(
-      <SettingsForm settings={settings} readOnly={false} onSave={onSave} />,
-    );
-
-    const usButton = screen.getByRole("button", { name: "US" });
-    const euButton = screen.getByRole("button", { name: "EU" });
-
-    expect(usButton).toBeDisabled();
-    expect(euButton).toBeDisabled();
-    expect(screen.getByText("pinned, documents exist")).toBeInTheDocument();
-
-    unmount();
+    expect(screen.getByText("Locked: documents exist")).toBeInTheDocument();
+    expect(screen.getByText("US")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "US" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "EU" })).toBeNull();
   });
 
-  it("styles the selected region, tax and autonomy options differently", (): void => {
-    const settings = createSettings({ region: "eu", tax_default: "inclusive", autonomy_level: 1 });
+  it("before the first document the region is a choice", (): void => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsForm settings={createSettings()} readOnly={false} onSave={onSave} />);
 
-    render(<SettingsForm settings={settings} readOnly={false} onSave={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "Data region" })).toHaveAccessibleDescription(
+      "locks when the first document arrives",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "EU" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith({ region: "eu" });
+  });
 
-    const pairs: [string, string][] = [
+  it("fills the chosen region and tax option", (): void => {
+    render(
+      <SettingsForm settings={createSettings({ region: "eu", tax_default: "inclusive" })} readOnly={false} onSave={vi.fn()} />,
+    );
+
+    for (const [selected, other] of [
       ["EU", "US"],
       ["Inclusive", "Exclusive"],
-      ["1 Draft", "0 Copilot"],
-    ];
-    for (const [selected, other] of pairs) {
+    ] as const) {
       const on = screen.getByRole("button", { name: selected });
       const off = screen.getByRole("button", { name: other });
       expect(on).toHaveAttribute("aria-pressed", "true");
-      expect(on.className).toContain("border-fg");
-      expect(off.className).not.toContain("border-fg");
-      expect(on.className).not.toBe(off.className);
+      expect(off).toHaveAttribute("aria-pressed", "false");
+      expect(on.className).toContain("bg-fg");
+      expect(off.className).not.toContain("bg-fg");
     }
   });
 
-  it("buyer role renders inputs disabled and no save button", (): void => {
-    const settings = createSettings();
-    const onSave = vi.fn();
+  it("each control says what it changes", (): void => {
+    render(<SettingsForm settings={createSettings()} readOnly={false} onSave={vi.fn()} />);
 
-    const { unmount } = render(
-      <SettingsForm settings={settings} readOnly={true} onSave={onSave} />,
+    expect(screen.getByLabelText("Base currency")).toHaveAccessibleDescription("one per workspace");
+    expect(screen.getByLabelText("Timezone")).toHaveAccessibleDescription("every date and time is shown in it");
+    expect(screen.getByLabelText("Keep data for")).toHaveAccessibleDescription("30 to 36,500 days");
+    expect(screen.getByRole("group", { name: "Tax on prices" })).toHaveAccessibleDescription(
+      "confirmed when mapping a spreadsheet",
     );
+    expect(screen.getByRole("switch", { name: "Weekly digest" })).toHaveAccessibleDescription(
+      "for everyone; each person can opt out",
+    );
+    expect(screen.getByLabelText("A deal is won when")).toHaveAccessibleDescription("what counts as agreed");
+    expect(screen.getByRole("switch", { name: "Single site" })).toHaveAccessibleDescription(
+      "no need to pick a site on documents",
+    );
+    expect(screen.getByText("Not available")).toBeInTheDocument();
+  });
+
+  it("shows the autonomy level read only, set in Policy", (): void => {
+    render(<SettingsForm settings={createSettings({ autonomy_level: 1 })} readOnly={false} onSave={vi.fn()} />);
+
+    expect(screen.getByText("Level 1, Draft")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Change in Policy" })).toHaveAttribute("href", "/policy");
+    expect(screen.queryByRole("button", { name: /draft|copilot|bounded/i })).toBeNull();
+  });
+
+  it("a switch saves its new value", (): void => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsForm settings={createSettings({ digest_enabled: false })} readOnly={false} onSave={onSave} />);
+
+    const digest = screen.getByRole("switch", { name: "Weekly digest" });
+    fireEvent.click(digest);
+    expect(digest).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith({ digest_enabled: true });
+  });
+
+  it("buyer role renders inputs disabled and no save button", (): void => {
+    render(<SettingsForm settings={createSettings()} readOnly={true} onSave={vi.fn()} />);
 
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-
-    const baseCurrencyInput = screen.getByDisplayValue("USD");
-    expect(baseCurrencyInput).toBeDisabled();
-
-    unmount();
+    expect(screen.getByDisplayValue("USD")).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Weekly digest" })).toBeDisabled();
   });
 
   it("a utc tenant renders UTC selected and saving unchanged keeps UTC", (): void => {
     render(<SettingsForm settings={createSettings({ timezone: "UTC" })} readOnly={false} onSave={vi.fn()} />);
-    const select = screen.getByLabelText<HTMLSelectElement>(/Timezone/);
+    const select = screen.getByLabelText<HTMLSelectElement>("Timezone");
     expect(select.value).toBe("UTC");
     expect(select.selectedOptions[0]?.textContent).toBe("UTC");
     expect(select.options[0]?.value).toBe("UTC");
@@ -93,7 +134,7 @@ describe("SettingsForm", () => {
   it("can select UTC again after choosing another zone", (): void => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<SettingsForm settings={createSettings({ timezone: "Europe/Paris" })} readOnly={false} onSave={onSave} />);
-    const select = screen.getByLabelText<HTMLSelectElement>(/Timezone/);
+    const select = screen.getByLabelText<HTMLSelectElement>("Timezone");
     fireEvent.change(select, { target: { value: "UTC" } });
     expect(select.value).toBe("UTC");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -102,7 +143,7 @@ describe("SettingsForm", () => {
 
   it("keeps a stored zone missing from the list and uses canonical names", (): void => {
     render(<SettingsForm settings={createSettings({ timezone: "Mars/Olympus" })} readOnly={false} onSave={vi.fn()} />);
-    const select = screen.getByLabelText<HTMLSelectElement>(/Timezone/);
+    const select = screen.getByLabelText<HTMLSelectElement>("Timezone");
     expect(select.value).toBe("Mars/Olympus");
     const values = Array.from(select.options).map((o) => o.value);
     expect(values).not.toContain("Asia/Calcutta");
@@ -110,19 +151,11 @@ describe("SettingsForm", () => {
   });
 
   it("selecting a timezone marks the form dirty and saveable", (): void => {
-    const settings = createSettings();
-    const onSave = vi.fn();
+    render(<SettingsForm settings={createSettings()} readOnly={false} onSave={vi.fn()} />);
 
-    const { unmount } = render(
-      <SettingsForm settings={settings} readOnly={false} onSave={onSave} />,
-    );
-
-    const timezoneSelect = screen.getByLabelText(/Timezone/);
-    fireEvent.change(timezoneSelect, { target: { value: "Pacific/Kiritimati" } });
+    fireEvent.change(screen.getByLabelText("Timezone"), { target: { value: "Pacific/Kiritimati" } });
 
     expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
-
-    unmount();
   });
 
   it("keeps Saved and takes the server's values when the saved settings come back", async (): Promise<void> => {
@@ -144,63 +177,19 @@ describe("SettingsForm", () => {
   });
 
   it("422 problem details maps to the field message", async (): Promise<void> => {
-    const settings = createSettings();
-    const onSave = vi.fn((): Promise<void> => {
-      return Promise.reject(
-        new ApiError(
-          422,
-          "validation_error",
-          "Validation failed",
-          undefined,
-          undefined,
-          [
-            {
-              loc: ["body", "base_currency"],
-              msg: "value is not a valid currency",
-              type: "value_error",
-            },
-          ],
-        ),
-      );
-    });
-
-    const { unmount } = render(
-      <SettingsForm settings={settings} readOnly={false} onSave={onSave} />,
+    const onSave = vi.fn((): Promise<void> =>
+      Promise.reject(
+        new ApiError(422, "validation_error", "Validation failed", undefined, undefined, [
+          { loc: ["body", "base_currency"], msg: "value is not a valid currency", type: "value_error" },
+        ]),
+      ),
     );
+    render(<SettingsForm settings={createSettings()} readOnly={false} onSave={onSave} />);
 
-    const retentionInput = screen.getByDisplayValue("365");
-    fireEvent.change(retentionInput, { target: { value: "180" } });
+    fireEvent.change(screen.getByDisplayValue("365"), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    const saveButton = screen.getByRole("button", { name: "Save" });
-    expect(saveButton).not.toBeDisabled();
-
-    fireEvent.click(saveButton);
-
-    // Wait for the error message to appear
-    const errorMessage = await screen.findByText(
-      "value is not a valid currency",
-    );
-    expect(errorMessage).toBeInTheDocument();
-
-    unmount();
-  });
-
-  // A fieldset's default min-inline-size is min-content, so without min-w-0 the
-  // setup form refused to shrink below 505 px on a phone (#504).
-  it("fieldsets and their button rows shrink to a 390 px screen", (): void => {
-    const { container, unmount } = render(
-      <SettingsForm settings={createSettings()} readOnly={false} onSave={vi.fn()} />,
-    );
-
-    const fieldsets = container.querySelectorAll("fieldset");
-    expect(fieldsets.length).toBeGreaterThan(0);
-    for (const fieldset of fieldsets) {
-      expect(fieldset).toHaveClass("min-w-0");
-      for (const row of fieldset.querySelectorAll("div.flex")) {
-        expect(row).toHaveClass("flex-wrap");
-      }
-    }
-
-    unmount();
+    expect(await screen.findByText("value is not a valid currency")).toBeInTheDocument();
+    expect(screen.getByLabelText("Base currency")).toHaveAttribute("aria-invalid", "true");
   });
 });

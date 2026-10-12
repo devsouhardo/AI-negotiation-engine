@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { ReactElement, SyntheticEvent } from "react";
 
 import { buttonClass } from "@/components/ui/button";
+import { StatusDot } from "@/components/ui/status";
+import { formatTenantDate } from "@/lib/tenantTime";
 
 // APRON exposes two roles. Better Auth stores owner, admin and member; owner and admin map to APRON admin,
 // member to APRON buyer. The form only ever sends admin or member.
@@ -19,6 +21,7 @@ export type PeopleInvitation = {
   email: string;
   role: string;
   status: string;
+  expiresAt: Date | string;
 };
 
 export type PeopleActions = {
@@ -34,23 +37,26 @@ type Props = {
   currentUserId?: string | undefined;
   canManage: boolean;
   actions: PeopleActions;
+  timezone?: string | undefined;
 };
 
-function roleDescription(role: string): string {
-  return role === "owner" || role === "admin"
-    ? "admin: approves High risk, edits policy"
-    : "buyer: reviews, drafts, sends, approves Medium";
-}
+const ROLE_LABEL: Partial<Record<string, string>> = { owner: "Owner", admin: "Admin" };
+const ROW = "flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line/50 py-2";
+const NAME = "w-[150px] truncate";
+const EMAIL = "w-[270px] max-w-full truncate font-mono text-mut";
+const CONTROL = "rounded-md border border-line bg-bg px-2.5 py-1 text-fg";
 
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim() !== "") return error.message;
   return fallback;
 }
 
-export function PeoplePanel({ members, invitations, currentUserId, canManage, actions }: Props): ReactElement {
+/** Setup's People list: members with their role, pending invitations, and the invite row for an admin. */
+export function PeoplePanel({ members, invitations, currentUserId, canManage, actions, timezone }: Props): ReactElement {
   const [error, setError] = useState<string | null>(null);
-  // The id of the row and the kind of action awaiting its second click; cleared on confirm or cancel.
-  const [pending, setPending] = useState<{ id: string; kind: "admin" | "member" | "remove" } | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  // The member whose Remove is waiting for its second click; nothing is removed on one click.
+  const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<InviteRole>("member");
@@ -71,111 +77,122 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
     event.preventDefault();
     const address = email.trim();
     if (address === "") return;
-    await run(async () => {
+    setBusy(true);
+    setInviteError(null);
+    try {
       await actions.invite(address, inviteRole);
       setEmail("");
-    }, "The invitation could not be sent.");
-  }
-
-  async function confirm(member: PeopleMember, kind: "admin" | "member" | "remove"): Promise<void> {
-    setPending(null);
-    if (kind === "remove") await run(() => actions.remove(member.id), "The member could not be removed.");
-    else await run(() => actions.changeRole(member.id, kind), "The role could not be changed.");
+    } catch (e) {
+      setInviteError(errorMessage(e, "The invitation could not be sent."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const pendingInvitations = invitations.filter((invitation) => invitation.status === "pending");
+  // The placeholder uses the workspace's own domain, e.g. name@harborfresh.example.
+  const domain = members.find((member) => member.userId === currentUserId)?.user.email.split("@")[1];
 
   return (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-2">
-        {members.map((member) => {
-          const manageable = canManage && member.role !== "owner" && member.userId !== currentUserId;
-          const promote: InviteRole = member.role === "admin" ? "member" : "admin";
-          const promoteLabel = promote === "admin" ? "Make admin" : "Make buyer";
-          const confirming = pending?.id === member.id;
-          return (
-            <div key={member.id} data-testid={`member-row-${member.id}`} className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
-              <span>{member.user.name || member.user.email}</span>
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-mut">{roleDescription(member.role)}</span>
-                {manageable && !confirming && (
+    <div className="text-xs">
+      {members.map((member) => {
+        const manageable = canManage && member.role !== "owner" && member.userId !== currentUserId;
+        const promote: InviteRole = member.role === "admin" ? "member" : "admin";
+        return (
+          <div key={member.id} data-testid={`member-row-${member.id}`} className={ROW}>
+            <span className={NAME}>{member.user.name || member.user.email}</span>
+            <span className={EMAIL}>{member.user.email}</span>
+            <span>{ROLE_LABEL[member.role] ?? "Buyer"}</span>
+            {member.userId === currentUserId ? <span className="text-dim">you</span> : null}
+            {manageable ? (
+              <span className="ml-auto flex flex-wrap items-center gap-2">
+                {removing === member.id ? (
+                  <>
+                    <span className="text-mut">Remove? They lose access now.</span>
+                    <button
+                      type="button"
+                      className={buttonClass("danger", "sm")}
+                      disabled={busy}
+                      onClick={() => {
+                        setRemoving(null);
+                        void run(() => actions.remove(member.id), "The member could not be removed.");
+                      }}
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonClass("ghost", "sm")}
+                      onClick={() => {
+                        setRemoving(null);
+                      }}
+                    >
+                      Keep
+                    </button>
+                  </>
+                ) : (
                   <>
                     <button
                       type="button"
                       className={buttonClass("secondary", "sm")}
                       disabled={busy}
                       onClick={() => {
-                        setPending({ id: member.id, kind: promote });
+                        void run(() => actions.changeRole(member.id, promote), "The role could not be changed.");
                       }}
                     >
-                      {promoteLabel}
+                      {promote === "admin" ? "Make admin" : "Make buyer"}
                     </button>
                     <button
                       type="button"
                       className={buttonClass("danger", "sm")}
                       disabled={busy}
                       onClick={() => {
-                        setPending({ id: member.id, kind: "remove" });
+                        setRemoving(member.id);
                       }}
                     >
                       Remove
                     </button>
                   </>
                 )}
-                {manageable && confirming && (
-                  <>
-                    <button
-                      type="button"
-                      className={buttonClass("secondary", "sm")}
-                      disabled={busy}
-                      onClick={() => {
-                        void confirm(member, pending.kind);
-                      }}
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      className={buttonClass("ghost", "sm")}
-                      onClick={() => {
-                        setPending(null);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </>
-                )}
               </span>
-            </div>
-          );
-        })}
-        {pendingInvitations.map((invitation) => (
-          <div
-            key={invitation.id}
-            data-testid={`invitation-row-${invitation.id}`}
-            className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1"
-          >
-            <span className="text-mut">
-              {invitation.email} invited ({invitation.role === "admin" ? "admin" : "buyer"})
+            ) : null}
+          </div>
+        );
+      })}
+
+      {pendingInvitations.map((invitation) => {
+        const role: InviteRole = invitation.role === "admin" ? "admin" : "member";
+        return (
+          <div key={invitation.id} data-testid={`invitation-row-${invitation.id}`} className={ROW}>
+            <StatusDot tone="idle" className={NAME}>
+              Invited
+            </StatusDot>
+            <span className={EMAIL}>{invitation.email}</span>
+            <span>{role === "admin" ? "Admin" : "Buyer"}</span>
+            <span className="text-dim">
+              expires{" "}
+              {/* Better Auth's client may hand back a Date; the tenantTime formatter takes its JSON string. */}
+              {formatTenantDate(
+                invitation.expiresAt instanceof Date ? invitation.expiresAt.toJSON() : invitation.expiresAt,
+                timezone,
+                { month: "short", day: "numeric" },
+              )}
             </span>
-            {canManage && (
-              <span className="flex flex-wrap items-center gap-2">
+            {canManage ? (
+              <span className="ml-auto flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   className={buttonClass("secondary", "sm")}
                   disabled={busy}
                   onClick={() => {
-                    void run(
-                      () => actions.invite(invitation.email, invitation.role === "admin" ? "admin" : "member", true),
-                      "The invitation could not be resent.",
-                    );
+                    void run(() => actions.invite(invitation.email, role, true), "The invitation could not be resent.");
                   }}
                 >
                   Resend
                 </button>
                 <button
                   type="button"
-                  className={buttonClass("danger", "sm")}
+                  className={buttonClass("ghost", "sm")}
                   disabled={busy}
                   onClick={() => {
                     void run(() => actions.cancel(invitation.id), "The invitation could not be cancelled.");
@@ -184,52 +201,59 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
                   Cancel
                 </button>
               </span>
-            )}
+            ) : null}
           </div>
-        ))}
-      </div>
+        );
+      })}
 
-      {canManage && (
+      {canManage ? (
         <form
           aria-label="Invite member"
           onSubmit={(event) => {
             void onInvite(event);
           }}
-          className="flex flex-wrap items-end gap-3 border-t border-line pt-4"
+          className="py-2.5"
         >
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold">Email</span>
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="email"
               required
+              aria-label="Email"
+              placeholder={`name@${domain ?? "company.com"}`}
               value={email}
+              aria-invalid={inviteError !== null}
+              aria-describedby={inviteError === null ? undefined : "invite-error"}
               onChange={(event) => {
                 setEmail(event.target.value);
+                setInviteError(null);
               }}
-              className="rounded-md border border-line bg-bg px-2 py-1 text-fg"
+              className={`${CONTROL} w-[270px] max-w-full placeholder:text-dim aria-[invalid=true]:border-bad`}
             />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold">Role</span>
             <select
+              aria-label="Role"
               value={inviteRole}
               onChange={(event) => {
-                setInviteRole(event.target.value as InviteRole);
+                setInviteRole(event.target.value === "admin" ? "admin" : "member");
               }}
-              className="rounded-md border border-line bg-bg px-2 py-1 text-fg"
+              className={`${CONTROL} w-[100px]`}
             >
               <option value="member">Buyer</option>
               <option value="admin">Admin</option>
             </select>
-          </label>
-          <button type="submit" className={buttonClass("primary")} disabled={busy}>
-            Invite
-          </button>
+            <button type="submit" className={buttonClass("secondary")} disabled={busy}>
+              Invite
+            </button>
+          </div>
+          {inviteError === null ? null : (
+            <p id="invite-error" role="alert" className="mt-1 text-[11.5px] text-bad">
+              {inviteError}
+            </p>
+          )}
         </form>
-      )}
+      ) : null}
 
-      {error && (
-        <p role="alert" className="text-bad">
+      {error === null ? null : (
+        <p role="alert" className="mt-2 text-bad">
           {error}
         </p>
       )}
