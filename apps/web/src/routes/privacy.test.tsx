@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { Privacy } from "./privacy"
@@ -29,5 +29,25 @@ describe("privacy route", () => {
     expect(document.body.textContent).toContain(
       "APRON's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
     )
+  })
+
+  it("indexes every section beside the text, each link landing on its heading", () => {
+    render(<Privacy />)
+
+    const index = screen.getByRole("navigation", { name: "On this page" })
+    const links = within(index).getAllByRole("link")
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Information we collect",
+      "How we use information",
+      "Google user data",
+      "Retention",
+      "Sharing and subprocessors",
+      "Security",
+      "Customer and user choices",
+      "Changes to this policy",
+      "Contact",
+    ])
+    expect(links[2]).toHaveAttribute("href", "#google-user-data")
+    expect(screen.getByRole("heading", { name: "Google user data" })).toHaveAttribute("id", "google-user-data")
   })
 })

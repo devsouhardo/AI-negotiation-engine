@@ -54,7 +54,7 @@ base.describe("authentication", () => {
     const page = await context.newPage();
     const watch = watchPage(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "APRON" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /procurement negotiation/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /privacy policy/i })).toHaveAttribute("href", "/privacy");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
     expect(page.url()).not.toMatch(/sign-in/);

@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactElement } from "react";
 
@@ -46,30 +46,43 @@ function SignedInOverview(): ReactElement {
   return <OverviewPage {...(tenantName === undefined ? {} : { tenantName })} />;
 }
 
-// This route remains public so Google's OAuth consent screen can open it.
+// What APRON keeps to with a connected mailbox, as the Google OAuth review reads it.
+const PROMISES = [
+  { title: "Read only mailbox", line: "APRON reads one folder you choose. It never sends mail from it." },
+  { title: "Your records only", line: "What it reads becomes your own procurement records, nothing else." },
+  { title: "People decide", line: "Every high-impact action waits for a named person." },
+] as const;
+
+// This route remains public so Google's OAuth consent screen can open it: it says what APRON is
+// and links the privacy policy.
 export function Index(): ReactElement {
   return (
-    <main className="mx-auto max-w-2xl p-4 text-sm leading-relaxed">
-      <h1 className="text-base font-semibold">APRON</h1>
-      <p className="mt-2 text-mut">
-        APRON is a procurement negotiation service operated by Ledgercross. It
-        collects supplier quotes from the documents a buyer uploads and from the
-        mailbox folder a buyer connects, extracts structured pricing facts,
-        compares them under the buyer&apos;s own rules, and routes every
-        high-impact action to a named human approver.
+    <main className="mx-auto max-w-[652px] px-4 py-16 text-[13px] leading-relaxed">
+      <p className="mb-[26px] font-mono text-xs font-bold tracking-[0.12em]">APRON</p>
+      <h1 className="mb-2.5 text-2xl font-semibold tracking-[-0.01em]">
+        Procurement negotiation, with a person approving every big step
+      </h1>
+      <p className="mb-[18px] text-mut">
+        APRON is a procurement negotiation service operated by Ledgercross. It reads supplier quotes
+        from the documents a buyer uploads and from the mailbox folder a buyer connects, turns them into
+        checked prices, compares them under the buyer&apos;s own rules, and routes every high-impact
+        action to a named approver.
       </p>
-      <p className="mt-2 text-mut">
-        A connected mailbox is read only. APRON reads the folder the buyer
-        chooses, never sends mail from it, and uses what it reads only to
-        produce that buyer&apos;s own procurement records.
-      </p>
-      <nav className="mt-5 flex gap-4 text-xs">
-        <a className="underline" href="/privacy">
-          Privacy policy
-        </a>
-        <a className="underline" href="/sign-in">
+      <ul className="mb-[22px] grid gap-px overflow-hidden rounded-[10px] border border-line bg-line sm:grid-cols-3">
+        {PROMISES.map((promise) => (
+          <li key={promise.title} className="bg-bg px-3.5 py-3">
+            <p className="font-semibold">{promise.title}</p>
+            <p className="text-xs text-mut">{promise.line}</p>
+          </li>
+        ))}
+      </ul>
+      <nav aria-label="Get started" className="flex gap-2.5">
+        <Link className={buttonClass("primary")} to="/sign-in">
           Sign in
-        </a>
+        </Link>
+        <Link className={buttonClass("secondary")} to="/privacy">
+          Privacy policy
+        </Link>
       </nav>
     </main>
   );
