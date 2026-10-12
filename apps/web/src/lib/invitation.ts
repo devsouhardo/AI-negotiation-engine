@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { authClient, authErrorMessage } from "@/lib/auth";
+import { switchOrganization } from "@/lib/bootCache";
+import { queryClient } from "@/lib/query";
 
 const INVALID_LINK = "This invitation link is not valid.";
 
@@ -125,9 +127,7 @@ async function acceptOnce(invitationId: string): Promise<string | null> {
     // Accepting writes the active organization to the session row but not to the
     // session cookie the auth service caches for 5 minutes; without this the app
     // shows "organization required" until that cache expires.
-    await authClient.organization.setActive({
-      organizationId: response.data.invitation.organizationId,
-    });
+    await switchOrganization(queryClient, response.data.invitation.organizationId);
     return null;
   } catch (err) {
     return authErrorMessage(err, "Unable to accept invitation");
