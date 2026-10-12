@@ -11,7 +11,6 @@ type Violation = components["schemas"]["ViolationOut"];
 
 export type DraftImpactProps = {
   impact: Impact[] | undefined;
-  pending: boolean;
   /** Why the last check failed, or null. */
   error: string | null;
   /** Whether the check ran against limits that are not saved yet. */
@@ -28,7 +27,7 @@ function why(violation: Violation): string {
 }
 
 /** What the limits on screen would do to every open ask; the verdict comes from the API's dry run. */
-export function DraftImpact({ impact, pending, error, unsaved }: DraftImpactProps): ReactElement {
+export function DraftImpact({ impact, error, unsaved }: DraftImpactProps): ReactElement {
   return (
     <section
       aria-labelledby="draft-impact-heading"
@@ -47,9 +46,8 @@ export function DraftImpact({ impact, pending, error, unsaved }: DraftImpactProp
       </div>
       {error === null ? null : <p className="mb-1.5 text-bad">{error}</p>}
       {impact === undefined ? (
-        pending ? (
-          <StatusDot tone="work">Checking open drafts against these limits</StatusDot>
-        ) : null
+        // Also covers the debounce before the first check, so the panel is never blank.
+        error === null ? <StatusDot tone="work">Checking open drafts against these limits</StatusDot> : null
       ) : impact.length === 0 ? (
         <p className="text-mut">
           No open drafts yet. Once APRON drafts an ask, changing a limit here shows whether it would still pass.

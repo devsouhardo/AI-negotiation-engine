@@ -54,7 +54,6 @@ function screenProps(overrides: Partial<PolicyScreenProps> = {}): PolicyScreenPr
     saved,
     readOnly: false,
     impact: [],
-    impactPending: false,
     impactError: null,
     saving: false,
     saveError: null,
@@ -186,7 +185,7 @@ describe("autonomy levels", () => {
 
 describe("effect on open drafts", () => {
   it("a failing ask names the limit it breaks", () => {
-    render(<DraftImpact impact={[failing, { ...failing, negotiation_id: "neg-2", ok: true, violations: [] }]} pending={false} error={null} unsaved />);
+    render(<DraftImpact impact={[failing, { ...failing, negotiation_id: "neg-2", ok: true, violations: [] }]} error={null} unsaved />);
 
     const row = screen.getByTestId("draft-impact-neg-1");
     expect(row).toHaveTextContent("Bluepeak Logistics · Stretch film 500mm x 300m 17mu");
@@ -197,8 +196,13 @@ describe("effect on open drafts", () => {
     expect(screen.getByText("checked against your unsaved limits")).toBeInTheDocument();
   });
 
+  it("says it is checking until the first check answers, never a blank panel", () => {
+    render(<DraftImpact impact={undefined} error={null} unsaved={false} />);
+    expect(screen.getByText("Checking open drafts against these limits")).toBeInTheDocument();
+  });
+
   it("a first day has no open drafts to check", () => {
-    render(<DraftImpact impact={[]} pending={false} error={null} unsaved={false} />);
+    render(<DraftImpact impact={[]} error={null} unsaved={false} />);
 
     expect(
       screen.getByText(

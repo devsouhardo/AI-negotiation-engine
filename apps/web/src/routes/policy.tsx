@@ -168,7 +168,6 @@ export function PolicyPage(): ReactElement {
       saved={base}
       readOnly={readOnly}
       impact={dryRun.data}
-      impactPending={dryRun.isFetching}
       impactError={
         dryRun.isError
           ? `Couldn't check open drafts: ${failureReason(dryRun.error)}.`

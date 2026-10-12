@@ -22,7 +22,6 @@ export type PolicyScreenProps = {
   saved: PolicyDraft;
   readOnly: boolean;
   impact: Impact[] | undefined;
-  impactPending: boolean;
   impactError: string | null;
   saving: boolean;
   saveError: string | null;
@@ -80,7 +79,6 @@ export function PolicyScreen({
   saved,
   readOnly,
   impact,
-  impactPending,
   impactError,
   saving,
   saveError,
@@ -159,7 +157,7 @@ export function PolicyScreen({
         </section>
       </div>
       <div className="mt-4">
-        <DraftImpact impact={impact} pending={impactPending} error={impactError} unsaved={limitsChanged} />
+        <DraftImpact impact={impact} error={impactError} unsaved={limitsChanged} />
       </div>
     </div>
   );
