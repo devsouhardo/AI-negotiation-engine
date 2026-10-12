@@ -20,6 +20,7 @@ from sqlalchemy import (
     case,
     func,
     literal,
+    not_,
     null,
     or_,
     select,
@@ -32,6 +33,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
 from app.db.guard import current_tenant_id
+from app.models.approval import Approval, ApprovalStatus
 from app.models.document import Document
 from app.models.evidence import Evidence, EvidenceLink, EvidenceRole, EvidenceSourceType
 from app.models.fx import FxOverride, FxRate
@@ -43,6 +45,7 @@ from app.models.price_observation import PriceObservation, SourceType
 from app.models.purchase import PurchaseOrder, PurchaseOrderLine
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
+from app.models.tenant import AppUser
 from app.models.tenant_settings import TenantSettings
 from app.schemas.savings import (
     SavingsByResponse,
@@ -50,6 +53,7 @@ from app.schemas.savings import (
     SavingsEventRead,
     SavingsEvidenceRef,
     SavingsPeriod,
+    SavingsStageCounts,
     SavingsSummary,
 )
 
@@ -221,6 +225,22 @@ def _stage_filter(
     ]
 
 
+def _any_stage_in(period_from: date | None, period_to: date | None) -> SqlCondition:
+    """An event belongs to a period when any stage it reached falls inside it (#611)."""
+
+    return or_(
+        *(
+            and_(*_date_filter(column, period_from, period_to))
+            for column in (
+                SavingsEvent.identified_at,
+                SavingsEvent.asked_at,
+                SavingsEvent.agreed_at,
+                SavingsEvent.realized_at,
+            )
+        )
+    )
+
+
 async def summary(
     session: AsyncSession,
     *,
@@ -298,12 +318,23 @@ async def summary(
         "agreed": (SavingsEvent.agreed_savings, agreed_amount, agreed_filters),
         "realized": (SavingsEvent.realized_savings, realized_amount, realized_filters),
     }
+    counted = ("identified", "asked", "agreed", "realized")
     columns: list[SqlValue] = []
     for name, (raw, converted, filters) in stages.items():
         columns.append(func.coalesce(func.sum(converted).filter(*filters), _ZERO).label(name))
         columns.append(
             func.count().filter(*filters, _unconvertible(raw, converted)).label(f"{name}_missing")
         )
+        if name in counted:
+            columns.append(func.count().filter(*filters).label(f"{name}_count"))
+    bounded = period_from is not None or period_to is not None
+    columns.append(
+        (
+            func.count().filter(not_(_any_stage_in(period_from, period_to)))
+            if bounded
+            else literal(0)
+        ).label("other_periods")
+    )
     statement = select(*columns).where(SavingsEvent.tenant_id == tenant_id)
     row = (await session.execute(statement)).mappings().one()
     unavailable = {
@@ -315,6 +346,8 @@ async def summary(
         unavailable=unavailable,
         currency=base_currency,
         period=SavingsPeriod(from_=period_from, to=period_to),
+        counts=SavingsStageCounts(**{name: row[f"{name}_count"] for name in counted}),
+        other_periods=row["other_periods"],
     )
 
 
@@ -572,19 +605,7 @@ async def events(
     if supplier_id is not None:
         filters.append(SavingsEvent.supplier_id == supplier_id)
     if period_from is not None or period_to is not None:
-        filters.append(
-            or_(
-                *(
-                    and_(*_date_filter(column, period_from, period_to))
-                    for column in (
-                        SavingsEvent.identified_at,
-                        SavingsEvent.asked_at,
-                        SavingsEvent.agreed_at,
-                        SavingsEvent.realized_at,
-                    )
-                )
-            )
-        )
+        filters.append(_any_stage_in(period_from, period_to))
     statement = (
         select(
             SavingsEvent.id,
@@ -613,10 +634,19 @@ async def events(
             SavingsEvent.evidence_ids,
             SavingsEvent.invoice_ids,
             SavingsEvent.approval_id,
+            case(
+                (Approval.status == ApprovalStatus.AUTO.value, literal("Policy")),
+                else_=func.coalesce(AppUser.name, sql_cast(AppUser.email, String)),
+            ).label("approved_by"),
         )
         .select_from(SavingsEvent)
         .join(Supplier, Supplier.id == SavingsEvent.supplier_id)
         .join(CanonicalItem, CanonicalItem.id == SavingsEvent.canonical_item_id)
+        .outerjoin(
+            Approval,
+            and_(Approval.id == SavingsEvent.approval_id, Approval.tenant_id == tenant_id),
+        )
+        .outerjoin(AppUser, AppUser.id == Approval.decided_by)
         .where(*filters)
         .order_by(SavingsEvent.created_at, SavingsEvent.id)
     )

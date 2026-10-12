@@ -13,6 +13,7 @@ type SavingsSummary = Record<string, unknown> & {
   asked: string;
   agreed: string;
   realized: string;
+  counts: Record<"identified" | "asked" | "agreed" | "realized", number>;
 };
 
 const STAGES = [
@@ -26,8 +27,9 @@ const STAGES = [
 test.describe("savings", () => {
   // The seed has one realized event (SE-77, stretch film, 1,632/yr), the opportunity scan's
   // identified gloves event and the pending Bluepeak ask's asked event (October, outside Q3); it does
-  // not carry the mock's quarter (48,200 / 31,400 / 12,900 / 6,150), so the figures asserted are the
-  // API's for Q3 2026, picked through the URL: the screen defaults to the current quarter (#611).
+  // not carry the mock's quarter (48,200 / 31,400 / 12,900 / 6,150), so the figures and counts
+  // asserted are the API's for Jul to Sep 2026, picked through the URL: the screen defaults to the
+  // current quarter (#611).
   test("seed shows the four stage figures, no total, and SE-77 realized", async ({
     buyer,
     buyerApi,
@@ -48,16 +50,20 @@ test.describe("savings", () => {
     expect(summary.realized).toBe(realizedStretchFilm.realized_savings);
 
     await buyer.goto("/savings?from=2026-07&to=2026-09");
-    await expect(buyer.getByText(/Q3 2026/)).toBeVisible();
+    await expect(buyer.getByText(/a year · Jul to Sep 2026/)).toBeVisible();
     for (const [key, label] of STAGES) {
       const stage = buyer.getByTestId(`savings-stage-${key}`);
       await expect(stage).toContainText(label);
-      const shown = (await stage.textContent()) ?? "";
+      // Each stage says how many savings it sums, from the API (#793).
+      await expect(stage).toContainText(
+        `${summary.counts[key]} ${summary.counts[key] === 1 ? "saving" : "savings"}`,
+      );
+      const shown = (await buyer.getByTestId(`savings-stage-${key}-amount`).textContent()) ?? "";
       expect(Number(shown.replace(/[^\d.]/g, "")), `${label} figure`).toBe(
         Number(summary[key]),
       );
     }
-    await expect(buyer.getByTestId("savings-stage-realized")).toContainText("1,632");
+    await expect(buyer.getByTestId("savings-stage-realized-amount")).toContainText("1,632");
     await expect(buyer.getByText(/total/i)).toHaveCount(0);
 
     const row = buyer.getByTestId(`savings-event-row-${realizedStretchFilm.id}`);
@@ -79,11 +85,36 @@ test.describe("savings", () => {
       "realization",
     ]);
 
-    // Outside the period the event leaves the table with its figures (#611).
+    // Outside the period the event leaves the table with its figures (#611), and the empty
+    // period says how many savings fall elsewhere (#793).
     await buyer.goto("/savings?from=2026-01&to=2026-03");
-    await expect(buyer.getByText(/Q1 2026/)).toBeVisible();
+    await expect(buyer.getByText(/a year · Jan to Mar 2026/)).toBeVisible();
     await expect(row).toHaveCount(0);
-    await expect(buyer.getByTestId("savings-stage-realized")).not.toContainText("1,632");
+    await expect(buyer.getByTestId("savings-stage-realized-amount")).not.toContainText("1,632");
+    const empty = buyer.getByTestId("savings-empty");
+    await expect(empty).toContainText("Nothing between Jan and Mar 2026.");
+    await expect(empty).toContainText(/\d+ savings? falls? in other periods\./);
+    await empty.getByRole("button", { name: "This quarter" }).click();
+    await expect(buyer).not.toHaveURL(/from=2026-01/);
+    await expect(buyer.getByRole("button", { name: "This quarter" }).first()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("period presets pick their months and a backwards period errors on the field only", async ({
+    buyer,
+  }) => {
+    await buyer.goto("/savings?from=2026-07&to=2026-09");
+    await expect(buyer.getByText(/a year · Jul to Sep 2026/)).toBeVisible();
+
+    await buyer.getByRole("button", { name: "This year" }).click();
+    await expect(buyer).toHaveURL(/from=(\d{4})-01&to=\1-12/);
+    await expect(buyer.getByRole("button", { name: "This year" })).toHaveAttribute("aria-pressed", "true");
+
+    const shown = (await buyer.getByTestId("savings-stage-identified-amount").textContent()) ?? "";
+    await buyer.getByLabel("From month").fill("2099-12");
+    await expect(buyer.getByText("Pick a From month on or before the To month.")).toBeVisible();
+    await expect(buyer.getByLabel("From month")).toHaveAttribute("aria-invalid", "true");
+    // Nothing else moves: the figures already shown stay.
+    await expect(buyer.getByTestId("savings-stage-identified-amount")).toHaveText(shown);
   });
 
   test("realized cannot be set through the API", async ({ buyer, adminApi }) => {

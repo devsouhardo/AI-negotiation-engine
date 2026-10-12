@@ -39,7 +39,7 @@ test.describe("roles and isolation", () => {
     await expect(buyer.getByText(/only an admin can change policy/i)).toBeVisible();
     await expect(buyer.getByRole("button", { name: /save/i })).toHaveCount(0);
     await expect(buyer.getByLabel(/max price concession ask/i)).toBeDisabled();
-    await expect(buyer.getByLabel(/low risk auto-send/i)).toBeDisabled();
+    await expect(buyer.getByRole("switch", { name: /low risk approved by policy/i })).toBeDisabled();
     await expect(buyer.getByRole("button", { name: /^Level 2:/ })).toBeDisabled();
     const policy = await buyerApi.expectProblem("PUT", "/policy", 403, { max_concession_pct: "5" });
     expect(policy.type).toBe("forbidden");
@@ -87,7 +87,7 @@ test.describe("roles and isolation", () => {
     // Policy: every control enabled, and an edit arms Save (not clicked: the policy spec owns saving).
     await admin.goto("/policy");
     await expect(admin.getByLabel(/max price concession ask/i)).toBeEnabled();
-    const lowRisk = admin.getByLabel(/low risk auto-send/i);
+    const lowRisk = admin.getByRole("switch", { name: /low risk approved by policy/i });
     await expect(lowRisk).toBeEnabled();
     const save = admin.getByRole("button", { name: /save/i });
     await expect(save).toBeDisabled();

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-// /savings (issue 269): the four-stage bars and the events table.
+// /savings (issue 269, #793): the four stages side by side and the savings-by-item table.
 export class SavingsPage {
   constructor(private readonly page: Page) {}
 

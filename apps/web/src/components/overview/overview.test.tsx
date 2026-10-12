@@ -38,6 +38,8 @@ const summary: SavingsSummary = {
   realized: "1632.00",
   currency: "USD",
   period: { from: "2026-10-01", to: "2026-10-31" },
+  counts: { identified: 3, asked: 2, agreed: 1, realized: 1 },
+  other_periods: 0,
 };
 
 function deal(overrides: Partial<Deal> & Pick<Deal, "event" | "stage" | "state" | "action">): Deal {

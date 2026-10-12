@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 
+import { Switch } from "./controls";
+import { LimitRow } from "./LimitsForm";
 import type { DraftField, PolicyDraft } from "./policyDraft";
 
 export type RoutingFormProps = {
@@ -8,60 +10,62 @@ export type RoutingFormProps = {
   onChange: <K extends DraftField>(field: K, value: PolicyDraft[K]) => void;
 };
 
+const BY_POLICY = "approved by policy, opens for you to send";
+const BY_PERSON = "a buyer or admin approves";
+const COLUMNS = "grid-cols-[minmax(0,1fr)_60px]";
+
+/** Who approves each risk tier: low and medium are switches, high and critical are fixed. */
 export function RoutingForm({ draft, readOnly, onChange }: RoutingFormProps): ReactElement {
   return (
-    <div
-      className="overflow-x-auto"
-      tabIndex={0}
-      aria-label="Routing"
-    >
-      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
-      <table className="w-full text-xs">
-        <tbody>
-          <tr className="border-b border-line/60">
-            <td className="py-2 pr-3">
-              <label htmlFor="policy-auto_send_low_risk">Low risk auto-send</label>
-            </td>
-            <td className="py-2">
-              <input
-                id="policy-auto_send_low_risk"
-                type="checkbox"
-                checked={draft.auto_send_low_risk}
-                disabled={readOnly}
-                onChange={(event) => {
-                  onChange("auto_send_low_risk", event.target.checked);
-                }}
-              />{" "}
-              {draft.auto_send_low_risk ? "on" : "off"}
-            </td>
-          </tr>
-          <tr className="border-b border-line/60">
-            <td className="py-2 pr-3">
-              <label htmlFor="policy-medium_requires_approval">Medium risk requires approval</label>
-            </td>
-            <td className="py-2">
-              <input
-                id="policy-medium_requires_approval"
-                type="checkbox"
-                checked={draft.medium_requires_approval}
-                disabled={readOnly}
-                onChange={(event) => {
-                  onChange("medium_requires_approval", event.target.checked);
-                }}
-              />{" "}
-              {draft.medium_requires_approval ? "yes" : "no (auto-send)"}
-            </td>
-          </tr>
-          <tr className="border-b border-line/60">
-            <td className="py-2 pr-3">High risk</td>
-            <td className="py-2 text-mut">Admin approval, always</td>
-          </tr>
-          <tr>
-            <td className="py-2 pr-3">Critical</td>
-            <td className="py-2 text-mut">Admin approval, mandatory, not configurable</td>
-          </tr>
-        </tbody>
-      </table>
+    <div className="text-xs">
+      <LimitRow
+        id="policy-auto_send_low_risk"
+        label="Low risk"
+        words={draft.auto_send_low_risk ? BY_POLICY : BY_PERSON}
+        columns={COLUMNS}
+        control={
+          <Switch
+            label="Low risk approved by policy"
+            describedBy="policy-auto_send_low_risk-words"
+            checked={draft.auto_send_low_risk}
+            disabled={readOnly}
+            onChange={(checked) => {
+              onChange("auto_send_low_risk", checked);
+            }}
+          />
+        }
+      />
+      <LimitRow
+        id="policy-medium_requires_approval"
+        label="Medium risk"
+        words={draft.medium_requires_approval ? BY_PERSON : BY_POLICY}
+        columns={COLUMNS}
+        control={
+          <Switch
+            label="Medium risk needs a person"
+            describedBy="policy-medium_requires_approval-words"
+            checked={draft.medium_requires_approval}
+            disabled={readOnly}
+            onChange={(checked) => {
+              onChange("medium_requires_approval", checked);
+            }}
+          />
+        }
+      />
+      <LimitRow
+        id="policy-high"
+        label="High risk"
+        words="an admin approves, always"
+        columns={COLUMNS}
+        control={<span className="text-dim">fixed</span>}
+      />
+      <LimitRow
+        id="policy-critical"
+        label="Critical"
+        words="an admin approves; cannot be changed"
+        columns={COLUMNS}
+        control={<span className="text-dim">fixed</span>}
+      />
     </div>
   );
 }

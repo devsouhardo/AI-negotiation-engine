@@ -35,15 +35,32 @@ test.describe("policy", () => {
       setter?.call(input, value);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }, "5");
-    await expect(admin.getByText("5% of quoted price")).toBeVisible();
+    // The unsaved change is named at the top and the limit says what it was (#793).
+    await expect(admin.getByTestId("policy-limit-max_concession_pct")).toContainText("5% was 12%");
+    await expect(admin.getByText("1 change not saved")).toBeVisible();
     const impact = admin.getByTestId(`draft-impact-${negotiation.id}`);
     // The mock rounds this ask to 6.8%; the seed's reference price puts it at 6.8x%.
-    await expect(impact).toContainText(/the 6\.8\d?% ask/);
-    await expect(impact).toContainText("The ask exceeds the max price concession.");
+    await expect(impact).toContainText(/6\.8\d?% ask/);
+    await expect(impact).toContainText("would fail: above the 5% limit");
 
-    // Nothing was saved: the stored limit is still 12.
+    // Nothing was saved: the stored limit is still 12, and Discard puts the form back.
     const stored = await buyerApi.json<{ max_concession_pct: string }>("GET", "/policy");
     expect(Number(stored.max_concession_pct)).toBe(12);
+    await admin.getByRole("button", { name: "Discard" }).click();
+    await expect(slider).toHaveValue("12");
+    await expect(admin.getByText(/not saved/)).toHaveCount(0);
+    await expect(impact).toContainText("passes");
+  });
+
+  test("choosing a level is an unsaved change until Save, and nothing is sent before", async ({ admin, adminApi }) => {
+    await admin.goto("/policy");
+    const two = admin.getByRole("button", { name: /^Level 2:/ });
+    await two.click();
+    await expect(two).toHaveAttribute("aria-pressed", "true");
+    await expect(admin.getByText("1 change not saved")).toBeVisible();
+    expect((await adminApi.json<{ autonomy_level: number }>("GET", "/policy")).autonomy_level).toBe(1);
+    await admin.getByRole("button", { name: "Discard" }).click();
+    await expect(admin.getByRole("button", { name: /^Level 1:/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("level 3 is disabled without the gates flag", async ({ admin }) => {
@@ -57,8 +74,9 @@ test.describe("policy", () => {
 
   test("buyer sees policy read-only", async ({ buyer }) => {
     await buyer.goto("/policy");
-    await expect(buyer.getByText(/only an admin can change policy/i)).toBeVisible();
+    await expect(buyer.getByText("Only an admin can change policy. You can see every limit.")).toBeVisible();
     await expect(buyer.getByRole("button", { name: /save/i })).toHaveCount(0);
     await expect(buyer.getByLabel(/max price concession ask/i)).toBeDisabled();
+    await expect(buyer.getByRole("switch", { name: /low risk approved by policy/i })).toBeDisabled();
   });
 });

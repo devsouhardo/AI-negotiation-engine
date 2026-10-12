@@ -38,6 +38,17 @@ class SavingsPeriod(BaseModel):
         return self
 
 
+class SavingsStageCounts(BaseModel):
+    """How many savings events each stage figure sums, under the same filters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    identified: int
+    asked: int
+    agreed: int
+    realized: int
+
+
 class SavingsSummary(BaseModel):
     """Independent funnel amounts, never a cross-stage aggregate."""
 
@@ -53,6 +64,10 @@ class SavingsSummary(BaseModel):
     unavailable: dict[str, str] = Field(default_factory=dict)
     currency: str
     period: SavingsPeriod
+    counts: SavingsStageCounts
+    # Events with no stage reached in the period, so an empty period can say how many
+    # fall elsewhere; 0 without a period.
+    other_periods: int
 
     @model_validator(mode="before")
     @classmethod
@@ -140,6 +155,9 @@ class SavingsEventRead(BaseModel):
     evidence_ids: list[UUID]
     invoice_ids: list[UUID]
     approval_id: UUID | None
+    # Who decided the approval behind the agreed price: their name (else email), or
+    # "Policy" when policy approved it on its own.
+    approved_by: str | None
     evidence: list[SavingsEvidenceRef]
 
 
@@ -158,5 +176,6 @@ __all__ = [
     "SavingsEventRead",
     "SavingsEvidenceRef",
     "SavingsPeriod",
+    "SavingsStageCounts",
     "SavingsSummary",
 ]

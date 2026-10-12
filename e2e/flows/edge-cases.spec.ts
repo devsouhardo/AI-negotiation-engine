@@ -47,7 +47,7 @@ test.describe("edge cases", () => {
         ["/negotiations", /no negotiations yet/i],
         ["/documents", /no documents yet/i],
         ["/review", /nothing to check/i],
-        ["/savings", /no savings events yet/i],
+        ["/savings", /no savings yet/i],
       ] as const) {
         await otherAdmin.goto(route);
         await expect(otherAdmin.getByRole("main").getByText(text)).toBeVisible();
@@ -131,7 +131,7 @@ test.describe("edge cases", () => {
           input.dispatchEvent(new Event("input", { bubbles: true }));
         }, typed);
         await expect(slider).toHaveValue(shown);
-        await expect(admin.getByText(`${shown}% of quoted price`)).toBeVisible();
+        await expect(admin.getByTestId("policy-limit-max_concession_pct")).toContainText(`${shown}%`);
       }
       // The API is the real boundary: out-of-range and non-numeric limits are problem details, nothing stored.
       await adminApi.expectProblem("PUT", "/policy", 422, { max_concession_pct: "150" });
@@ -448,7 +448,7 @@ test.describe("edge cases", () => {
       const { base_currency } = await adminApi.json<{ base_currency: string }>("GET", "/settings");
       expect((await buyerApi.json<{ currency: string }>("GET", "/savings/summary")).currency).toBe(base_currency);
       await buyer.goto("/savings");
-      await expect(buyer.getByText(`${base_currency} /yr equivalent`, { exact: false })).toBeVisible();
+      await expect(buyer.getByText(`${base_currency} a year`, { exact: false })).toBeVisible();
     });
 
     test("dates render in the tenant timezone", async ({ buyer, buyerApi, adminApi }) => {
