@@ -26,6 +26,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/activity/counts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Activity Counts
+     * @description How many runs and audit rows the tenant has, unfiltered, for the tab labels.
+     */
+    get: operations["activity_counts_activity_counts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/activity/runs": {
     parameters: {
       query?: never;
@@ -2617,6 +2637,16 @@ export interface components {
       tool: string;
     };
     /**
+     * ActivityCounts
+     * @description Every run and every audit row the tenant has, for the screen's tab labels.
+     */
+    ActivityCounts: {
+      /** Audit */
+      audit: number;
+      /** Runs */
+      runs: number;
+    };
+    /**
      * ApprovalApproveRequest
      * @description An approval's note is optional, unlike a rejection's.
      */
@@ -2721,6 +2751,8 @@ export interface components {
       action: string;
       /** Actor Id */
       actor_id: string | null;
+      /** Actor Name */
+      actor_name?: string | null;
       /** Actor Type */
       actor_type: string;
       /** After */
@@ -3870,7 +3902,9 @@ export interface components {
      */
     DigestPreviewOut: {
       /** From Address */
-      from_address: string;
+      from_address: string | null;
+      /** Has Content */
+      has_content: boolean;
       /** Html */
       html: string;
       /** Subject */
@@ -3891,10 +3925,14 @@ export interface components {
     DigestSettingsOut: {
       /** Digest Opt Out */
       digest_opt_out: boolean;
+      /** Next Send At */
+      next_send_at: string | null;
       /** Send Test Available */
       send_test_available: boolean;
       /** Tenant Digest Enabled */
       tenant_digest_enabled: boolean;
+      /** To */
+      to: string;
     };
     /**
      * DiscardAction
@@ -7243,6 +7281,20 @@ export interface components {
      */
     Role: "admin" | "buyer";
     /**
+     * RunCounts
+     * @description Runs per result under the job and time filters, ignoring the result filter (#794).
+     */
+    RunCounts: {
+      /** All */
+      all: number;
+      /** Blocked */
+      blocked: number;
+      /** Error */
+      error: number;
+      /** Ok */
+      ok: number;
+    };
+    /**
      * RunJobsResponse
      * @description How many jobs this drain actually ran.
      */
@@ -7289,11 +7341,16 @@ export interface components {
       /** Subject Id */
       subject_id: string | null;
       subject_link: components["schemas"]["SubjectLink"] | null;
+      /** Subject Name */
+      subject_name: string | null;
+      /** Subject Source */
+      subject_source: string | null;
       /** Subject Type */
       subject_type: string | null;
     };
     /** RunPage */
     RunPage: {
+      counts: components["schemas"]["RunCounts"];
       /** Items */
       items: components["schemas"]["RunOut"][];
       /** Limit */
@@ -8174,6 +8231,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  activity_counts_activity_counts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActivityCounts"];
         };
       };
       /** @description Client error */

@@ -481,8 +481,9 @@ test.describe("edge cases", () => {
           timeStyle: "short",
           timeZone: timezone,
         }).format(new Date(run.created_at));
-        await buyer.goto("/activity");
-        await expect(buyer.getByTestId(`run-row-${run.id}`).getByText(runExpected)).toBeVisible();
+        // The list shows a clock time or a day; the open run says its full tenant date and time.
+        await buyer.goto(`/activity?run=${run.id}`);
+        await expect(buyer.getByTestId("run-detail")).toContainText(runExpected);
       }
 
       // Restore, matching the setup.spec.ts precedent of leaving shared tenant state clean.

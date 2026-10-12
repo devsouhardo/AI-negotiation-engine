@@ -1,31 +1,41 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import type { ReactElement } from "react";
 
-import { isApiError } from "@/api/client";
+import type { components } from "@/api/types";
 import { AuditTable, auditFilterFromSearch, isEntityId } from "@/components/activity/AuditTable";
-import type { AuditFilter } from "@/components/activity/AuditTable";
-import { DebouncedInput } from "@/components/activity/DebouncedInput";
 import { PAGE_SIZE, Pager } from "@/components/activity/Pager";
-import { RunsTable } from "@/components/activity/RunsTable";
+import { RunDetail } from "@/components/activity/RunDetail";
+import { RunsList } from "@/components/activity/RunsList";
 import { ToolsMatrix } from "@/components/activity/ToolsMatrix";
-import { ErrorState, SkeletonRows } from "@/components/ui/states";
+import type { RunStatus } from "@/components/activity/words";
+import { ListDetail } from "@/components/ui/ListDetail";
+import { ErrorState, Skeleton, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
+import { failureReason, refreshFailed } from "@/lib/staleNote";
+import { useTenantTimezone } from "@/lib/tenantTime";
 
 type Tab = "runs" | "audit" | "tools";
+type RunPage = components["schemas"]["RunPage"];
 
-type ActivitySearch = {
-  tab?: Tab;
-  entity_type?: string;
-  entity_id?: string;
-  // Prefixed: every route's search keys share one router-wide type, and
-  // documents.index already owns a narrower `kind` and `status`.
-  run_kind?: string;
-  run_status?: string;
-  run_offset?: number;
-  audit_offset?: number;
+/** The /activity URL state. Keys are prefixed because every route's search keys share
+ *  one router-wide type: documents already owns `kind`, `status` and `selected`. */
+export type ActivitySearch = {
+  tab?: Tab | undefined;
+  /** The run open beside the list. */
+  run?: string | undefined;
+  run_kind?: string | undefined;
+  run_status?: RunStatus | undefined;
+  run_offset?: number | undefined;
+  entity_type?: string | undefined;
+  entity_id?: string | undefined;
+  audit_offset?: number | undefined;
 };
+
+const RUN_STATUSES: readonly RunStatus[] = ["ok", "blocked", "error"];
+
+const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
 function offsetFrom(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
@@ -63,213 +73,229 @@ export function auditQueryParams(search: ActivitySearch): {
   };
 }
 
-const TABS: Array<[Tab, string]> = [
-  ["runs", "Runs"],
-  ["audit", "Audit"],
-  ["tools", "Tools"],
-];
-
 export const Route = createFileRoute("/activity")({
-  validateSearch: (search): ActivitySearch => {
-    const next: ActivitySearch = {};
-    if (search.tab === "audit" || search.tab === "tools") next.tab = search.tab;
-    const filter = auditFilterFromSearch(search);
-    if (filter.entity_type !== undefined) next.entity_type = filter.entity_type;
-    if (filter.entity_id !== undefined) next.entity_id = filter.entity_id;
-    if (typeof search.run_kind === "string" && search.run_kind !== "") next.run_kind = search.run_kind;
-    if (typeof search.run_status === "string" && search.run_status !== "") next.run_status = search.run_status;
-    const runOffset = offsetFrom(search.run_offset);
-    if (runOffset !== undefined) next.run_offset = runOffset;
-    const auditOffset = offsetFrom(search.audit_offset);
-    if (auditOffset !== undefined) next.audit_offset = auditOffset;
-    return next;
-  },
+  // Unknown values read as unset; the router drops unset keys from the URL.
+  validateSearch: (search): ActivitySearch => ({
+    tab: search.tab === "audit" || search.tab === "tools" ? search.tab : undefined,
+    run: text(search.run),
+    run_kind: text(search.run_kind),
+    run_status: RUN_STATUSES.find((status) => status === search.run_status),
+    run_offset: offsetFrom(search.run_offset),
+    ...auditFilterFromSearch(search),
+    audit_offset: offsetFrom(search.audit_offset),
+  }),
   component: ActivityPage,
 });
 
-function errorTitle(error: unknown, fallback: string): string {
-  if (isApiError(error)) return error.title;
-  if (error instanceof Error && error.message.trim() !== "") return error.message;
-  return fallback;
-}
-
+/** AI activity: runs as a list with the selected run beside it, the audit log, and what the AI may do. */
 export function ActivityPage(): ReactElement {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/activity" });
-  const tab: Tab = search.tab === "audit" || search.tab === "tools" ? search.tab : "runs";
-
-  const runsQuery = useQuery({
-    queryKey: ["activity-runs", runsQueryParams(search)],
-    enabled: tab === "runs",
-    queryFn: async () => {
-      const { data } = await apiClient.GET("/activity/runs", {
-        params: { query: runsQueryParams(search) },
-      });
-      if (data === undefined) throw new Error("The API returned no runs");
-      return data;
-    },
-  });
-
-  const auditQuery = useQuery({
-    queryKey: ["activity-audit", auditQueryParams(search)],
-    enabled: tab === "audit",
-    queryFn: async () => {
-      const { data } = await apiClient.GET("/activity/audit", {
-        params: { query: auditQueryParams(search) },
-      });
-      if (data === undefined) throw new Error("The API returned no audit rows");
-      return data;
-    },
-  });
-
-  const toolsQuery = useQuery({
-    queryKey: ["activity-tools"],
-    enabled: tab === "tools",
-    queryFn: async () => {
-      const { data } = await apiClient.GET("/activity/tools");
-      if (data === undefined) throw new Error("The API returned no tool matrix");
-      return data;
-    },
-  });
+  const queryClient = useQueryClient();
+  const timezone = useTenantTimezone();
+  const tab: Tab = search.tab ?? "runs";
 
   useEffect(() => {
     document.title = "AI activity · APRON";
   }, []);
 
-  const setSearch = (next: ActivitySearch): void => {
-    void navigate({ search: next });
-  };
-  // Filter edits replace the history entry so Back leaves the screen instead of
-  // stepping through every value typed; a changed filter starts at the first page.
-  const setFilter = useCallback(
-    (next: ActivitySearch): void => {
-      void navigate({ search: next, replace: true });
+  const counts = useQuery({
+    queryKey: ["activity-counts"],
+    queryFn: async () => {
+      const { data } = await apiClient.GET("/activity/counts");
+      if (data === undefined) throw new Error("The API returned no counts");
+      return data;
     },
-    [navigate],
-  );
-  const withRunFilter = (key: "run_kind" | "run_status", value: string): ActivitySearch => {
-    const kind = key === "run_kind" ? value : (search.run_kind ?? "");
-    const status = key === "run_status" ? value : (search.run_status ?? "");
-    const next: ActivitySearch = {};
-    if (kind !== "") next.run_kind = kind;
-    if (status !== "") next.run_status = status;
-    return next;
-  };
-  const setAuditFilter = (filter: AuditFilter): void => {
-    setFilter({ tab: "audit", ...filter });
-  };
-  const withOffset = (key: "run_offset" | "audit_offset", offset: number): ActivitySearch => {
-    const next: ActivitySearch = {};
-    for (const [name, value] of Object.entries(search) as Array<[keyof ActivitySearch, never]>) {
-      if (name !== key) next[name] = value;
-    }
-    if (offset > 0) next[key] = offset;
-    return next;
-  };
-  const runsFiltered = search.run_kind !== undefined || search.run_status !== undefined;
+  });
+
+  const runs = useQuery({
+    queryKey: ["activity-runs", runsQueryParams(search)],
+    enabled: tab === "runs",
+    // A filter change keeps the old rows and tab counts until the new page lands.
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<RunPage> => {
+      const { data } = await apiClient.GET("/activity/runs", { params: { query: runsQueryParams(search) } });
+      if (data === undefined) throw new Error("The API returned no runs");
+      return data;
+    },
+  });
+
+  const run = useQuery({
+    queryKey: ["activity-run", search.run],
+    enabled: tab === "runs" && search.run !== undefined,
+    queryFn: async () => {
+      if (search.run === undefined) throw new Error("No run selected");
+      const { data } = await apiClient.GET("/activity/runs/{run_id}", { params: { path: { run_id: search.run } } });
+      if (data === undefined) throw new Error("The API returned no run");
+      return data;
+    },
+    // A run picked from the list opens at once from the list's own row, then refreshes.
+    initialData: () =>
+      queryClient
+        .getQueriesData<RunPage>({ queryKey: ["activity-runs"] })
+        .flatMap(([, page]) => page?.items ?? [])
+        .find((item) => item.id === search.run),
+  });
+
+  const tools = useQuery({
+    queryKey: ["activity-tools"],
+    enabled: tab === "tools" || search.run !== undefined,
+    // The permission list is fixed in code.
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data } = await apiClient.GET("/activity/tools");
+      if (data === undefined) throw new Error("The API returned no permission list");
+      return data;
+    },
+  });
+
+  const audit = useQuery({
+    queryKey: ["activity-audit", auditQueryParams(search)],
+    enabled: tab === "audit",
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const { data } = await apiClient.GET("/activity/audit", { params: { query: auditQueryParams(search) } });
+      if (data === undefined) throw new Error("The API returned no audit rows");
+      return data;
+    },
+  });
+
+  // Filters replace the history entry so Back leaves the screen instead of stepping
+  // through every value; a changed filter starts at the first page.
+  function update(patch: Partial<ActivitySearch>, replace = false): void {
+    void navigate({ search: (current) => ({ ...current, ...patch }), replace });
+  }
+
+  /** The red line for a failed load: "refresh failed, showing what loaded at" when rows are kept. */
+  function failure(what: string, query: { error: unknown; data: unknown; isPlaceholderData: boolean; dataUpdatedAt: number }): string {
+    return query.data !== undefined && !query.isPlaceholderData
+      ? refreshFailed(what, query.error, query.dataUpdatedAt, timezone)
+      : `Couldn't load ${what}: ${failureReason(query.error)}.`;
+  }
+
+  const tabs: Array<[Tab, string, number | undefined]> = [
+    ["runs", "Runs", counts.data?.runs],
+    ["audit", "Audit log", counts.data?.audit],
+    ["tools", "What the AI may do", undefined],
+  ];
 
   return (
-    <div className="max-w-5xl">
-      <h1 className="text-lg font-semibold mb-1">AI activity and audit</h1>
-      <p className="text-xs text-mut mb-4">
-        Every time the AI ran: the tools it used, what it produced, and whether policy let it act.
-        A blocked run is a safety check doing its job, not a fault.
+    <section aria-labelledby="activity-heading" className="max-w-6xl">
+      <h1 id="activity-heading" className="text-lg font-semibold">
+        AI activity
+      </h1>
+      <p className="mt-0.5 text-xs text-mut">
+        Every time the AI ran: what it used, what it produced, and whether policy let it act. A blocked run is a
+        safety check doing its job.
       </p>
-      <div role="tablist" className="mb-4 flex gap-2 text-xs">
-        {TABS.map(([id, label]) => (
+
+      <div role="tablist" aria-label="AI activity" className="mt-4 flex items-end gap-0.5 border-b border-line text-xs">
+        {tabs.map(([id, label, count]) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
             onClick={() => {
-              setSearch(id === "runs" ? {} : { tab: id });
+              void navigate({ search: id === "runs" ? {} : { tab: id } });
             }}
-            className={`border px-2 py-1 ${tab === id ? "border-fg" : "border-line text-mut"}`}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-[7px] transition-colors duration-150 ${tab === id ? "border-fg text-fg" : "border-transparent text-mut hover:text-fg"}`}
           >
             {label}
+            {/* Spoken as "Runs 6"; flex drops the space visually. */}
+            {count === undefined ? null : " "}
+            {count === undefined ? null : (
+              <span className="font-mono text-[10.5px] text-dim">{count.toLocaleString("en-US")}</span>
+            )}
           </button>
         ))}
       </div>
 
       {tab === "runs" ? (
-        <div>
-          <div className="mb-3 flex flex-wrap gap-3 text-xs">
-            <DebouncedInput
-              label="Job"
-              value={search.run_kind ?? ""}
-              onCommit={(value) => {
-                setFilter(withRunFilter("run_kind", value.trim()));
-              }}
-            />
-            <label className="flex items-center gap-1">
-              Result
-              <select
-                value={search.run_status ?? ""}
-                onChange={(event) => {
-                  setFilter(withRunFilter("run_status", event.target.value));
-                }}
-                className="rounded-md border border-line bg-bg px-1 py-0.5"
-              >
-                <option value="">All</option>
-                <option value="ok">Completed</option>
-                <option value="blocked">Blocked</option>
-                <option value="error">Failed</option>
-              </select>
-            </label>
-          </div>
-          {runsQuery.isError ? (
-            <ErrorState
-              message={`Couldn't load the runs: ${errorTitle(runsQuery.error, "no answer from the API")}.`}
-              stale={runsQuery.data !== undefined}
-              onRetry={() => void runsQuery.refetch()}
-            />
-          ) : null}
-          {runsQuery.isLoading ? <SkeletonRows label="Loading runs" columns={6} /> : null}
-          {runsQuery.data ? (
+        <ListDetail
+          list={
             <>
-              <RunsTable
-                runs={runsQuery.data.items}
-                filtered={runsFiltered}
+              <RunsList
+                page={runs.data}
+                loading={runs.isLoading}
+                error={runs.isError ? failure("runs", runs) : null}
+                onRetry={() => void runs.refetch()}
+                status={search.run_status}
+                kind={search.run_kind}
+                selected={search.run}
+                totalRuns={counts.data?.runs}
+                timezone={timezone}
+                now={runs.dataUpdatedAt}
+                onStatus={(status) => {
+                  update({ run_status: status, run_offset: undefined }, true);
+                }}
+                onKind={(kind) => {
+                  update({ run_kind: kind, run_offset: undefined }, true);
+                }}
+                onSelect={(id) => {
+                  update({ run: id });
+                }}
                 onClearFilters={() => {
-                  setFilter({});
+                  update({ run_kind: undefined, run_status: undefined, run_offset: undefined }, true);
                 }}
               />
-              <Pager
-                label="Runs"
-                total={runsQuery.data.total}
-                offset={search.run_offset ?? 0}
-                onOffset={(offset) => {
-                  setSearch(withOffset("run_offset", offset));
-                }}
-              />
+              {runs.data === undefined ? null : (
+                <div className="px-4 pb-3">
+                  <Pager
+                    label="Runs"
+                    total={runs.data.total}
+                    offset={search.run_offset ?? 0}
+                    onOffset={(offset) => {
+                      update({ run_offset: offset > 0 ? offset : undefined });
+                    }}
+                  />
+                </div>
+              )}
             </>
-          ) : null}
-        </div>
+          }
+          detail={
+            search.run === undefined ? null : run.data !== undefined ? (
+              <RunDetail key={run.data.id} run={run.data} rules={tools.data} timezone={timezone} />
+            ) : run.isError ? (
+              <div className="px-5 pb-5">
+                <ErrorState message={failure("this run", run)} onRetry={() => void run.refetch()} />
+              </div>
+            ) : (
+              <div role="status" aria-label="Loading the run" className="grid gap-2.5 px-5 py-4">
+                <Skeleton className="h-2 w-24" />
+                <Skeleton className="h-3.5 w-48" />
+                <Skeleton className="h-2.5 w-64 max-w-full" />
+                <Skeleton className="mt-3 h-24 w-full" />
+              </div>
+            )
+          }
+          placeholder="Pick a run to see each step, what it cost and what policy let it do."
+          backLabel="Runs"
+          listWidth="420px"
+          onBack={() => {
+            update({ run: undefined });
+          }}
+        />
       ) : null}
 
       {tab === "audit" ? (
         <div>
-          {auditQuery.isError ? (
-            <ErrorState
-              message={`Couldn't load the audit log: ${errorTitle(auditQuery.error, "no answer from the API")}.`}
-              stale={auditQuery.data !== undefined}
-              onRetry={() => void auditQuery.refetch()}
-            />
-          ) : null}
+          {audit.isError ? <ErrorState message={failure("the audit log", audit)} onRetry={() => void audit.refetch()} /> : null}
           <AuditTable
-            rows={auditQuery.data?.items}
+            rows={audit.data?.items}
             filter={auditFilterFromSearch(search)}
-            onFilter={setAuditFilter}
+            onFilter={(filter) => {
+              update({ entity_type: filter.entity_type, entity_id: filter.entity_id, audit_offset: undefined }, true);
+            }}
           />
-          {auditQuery.isLoading ? <SkeletonRows label="Loading the audit log" columns={5} /> : null}
-          {auditQuery.data ? (
+          {audit.isLoading ? <SkeletonRows label="Loading the audit log" columns={4} /> : null}
+          {audit.data ? (
             <Pager
               label="Audit"
-              total={auditQuery.data.total}
+              total={audit.data.total}
               offset={search.audit_offset ?? 0}
               onOffset={(offset) => {
-                setSearch(withOffset("audit_offset", offset));
+                update({ audit_offset: offset > 0 ? offset : undefined });
               }}
             />
           ) : null}
@@ -278,20 +304,13 @@ export function ActivityPage(): ReactElement {
 
       {tab === "tools" ? (
         <div>
-          <h2 className="font-semibold text-sm mb-2">
-            What the AI may do. Fixed in code; nothing the AI writes can change it.
-          </h2>
-          {toolsQuery.isError ? (
-            <ErrorState
-              message={`Couldn't load the permissions: ${errorTitle(toolsQuery.error, "no answer from the API")}.`}
-              stale={toolsQuery.data !== undefined}
-              onRetry={() => void toolsQuery.refetch()}
-            />
+          {tools.isError ? (
+            <ErrorState message={failure("the permission list", tools)} onRetry={() => void tools.refetch()} />
           ) : null}
-          {toolsQuery.isLoading ? <SkeletonRows label="Loading permissions" columns={3} /> : null}
-          {toolsQuery.data ? <ToolsMatrix rules={toolsQuery.data} /> : null}
+          {tools.isLoading ? <SkeletonRows label="Loading the permission list" columns={3} /> : null}
+          {tools.data ? <ToolsMatrix rules={tools.data} /> : null}
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
