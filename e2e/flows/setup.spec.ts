@@ -40,6 +40,8 @@ test.describe("setup", () => {
   test("the side index reaches each section and the supplier email page", async ({ admin }) => {
     await admin.goto("/setup");
     const index = admin.getByRole("navigation", { name: "Setup sections" });
+    // Sections grow when their data arrives; jump once they hold their final height.
+    await expect(admin.getByText(/^\d+ of 10 done · none of these block work$/)).toBeVisible();
 
     await index.getByRole("link", { name: /^Onboarding/ }).click();
     await expect(admin).toHaveURL(/\/setup#onboarding$/);

@@ -293,7 +293,8 @@ test.describe("negotiation", () => {
     // Only a model-drafted claim is linked to its evidence, so the Apex baseline claim exists only
     // in a draft written while Apex may be cited; its draft_ask cassette is 01a0d2f4-42e3-....json.
     const negotiation = new NegotiationPage(buyer);
-    const apexToggle = admin.getByLabel("Do not cite Apex Packaging Co");
+    // The switch lives on the supplier's record, opened beside the suppliers list.
+    const apexToggle = admin.getByRole("switch", { name: "Do not cite Apex Packaging Co" });
     type Supplier = { id: string; name: string; do_not_cite: boolean };
     const apexRecord = async (): Promise<Supplier> => {
       const suppliers = await adminApi.json<{ items: Supplier[] }>("GET", "/suppliers");
@@ -314,7 +315,7 @@ test.describe("negotiation", () => {
     const baseline = detail.evidence_chain.find((evidence) => evidence.role === "baseline");
     if (baseline === undefined) throw new Error("The opportunity has no baseline evidence");
 
-    await admin.goto("/suppliers");
+    await admin.goto(`/suppliers/${(await apexRecord()).id}`);
     await expect(apexToggle).toBeChecked();
     await setDoNotCite(false);
 

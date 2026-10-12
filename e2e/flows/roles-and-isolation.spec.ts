@@ -125,13 +125,13 @@ test.describe("roles and isolation", () => {
     await expect(otherAdmin.getByText("No negotiations yet.")).toBeVisible();
 
     await otherAdmin.goto("/savings");
-    await expect(otherAdmin.getByText(/No savings events yet/)).toBeVisible();
+    await expect(otherAdmin.getByText("No savings yet.")).toBeVisible();
     await expect(otherAdmin.getByText("48,200")).toHaveCount(0);
 
     // A Harbor Fresh id typed into the URL resolves to nothing for Nordic: the API answers 404 by design.
     allow(404, new RegExp(`^/suppliers/${apex.id}(/profile)?$`));
     await otherAdmin.goto(`/suppliers/${apex.id}`);
-    await expect(otherAdmin.getByRole("alert").first()).toBeVisible();
+    await expect(otherAdmin.getByText("This supplier is not in your workspace.")).toBeVisible();
     await expect(otherAdmin.getByText(/Apex/)).toHaveCount(0);
   });
 
