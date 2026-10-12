@@ -44,7 +44,7 @@ test.describe("activity", () => {
     const id = negotiations.items[0]?.id;
     if (id === undefined) throw new Error("The seed has no negotiation");
     await buyer.goto(`/activity?tab=audit&entity_type=negotiation&entity_id=${id}`);
-    await expect(buyer.getByLabel("Record")).toHaveValue("negotiation");
+    await expect(buyer.getByRole("combobox", { name: /^Record/ })).toHaveValue("negotiation");
     await expect(buyer.getByLabel(/find a record/i)).toHaveValue(id);
     const rows = buyer.getByTestId(/^audit-row-/);
     await expect(rows.first().or(buyer.getByText("Nothing recorded for this record."))).toBeVisible();
