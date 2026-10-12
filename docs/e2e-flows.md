@@ -22,8 +22,8 @@ Every user flow the product has, who performs it, the preconditions, the steps, 
 | Approvals | admin, buyer | `flows/approvals.spec.ts` | Approve medium; reject requires note; requester cannot approve own high | 107, 114 |
 | Policy and autonomy | admin, buyer | `flows/policy.spec.ts` | 5% concession shows draft impact and is named unsaved until Discard; a level waits for Save; level 3 disabled without gates; buyer read-only | 100, 112, 115 |
 | Savings | buyer, admin | `flows/savings.spec.ts` | Four figures with counts, no total; SE-77 realized with invoice; an empty period counts savings elsewhere; presets and a backwards period; realized cannot be set by API | 116 to 118, 121 |
-| Weekly digest | buyer | `flows/digest.spec.ts` | Preview lists five and the waiting block; opt-out persists | 120, 123 |
-| AI activity and audit | buyer | `flows/activity.spec.ts` | Quarantined run blocked; tool matrix never for create_po; audit deep link | 124, 125 |
+| Weekly digest | buyer | `flows/digest.spec.ts` | Preview reads like the email; the Monday digest switch persists with its next send; send test is admin only | 120, 123 |
+| AI activity and audit | buyer | `flows/activity.spec.ts` | Quarantined run opens beside the list with its safety check in plain words; what the AI may do; audit deep link by record | 124, 125 |
 | Tenant export and delete | admin, buyer | `flows/tenant-export-delete.spec.ts` | Export manifest; delete without export 409; buyer 403 | 029 |
 | Roles and isolation | buyer, admin, otherAdmin, operator, noOrg, plus a throwaway two-org owner | `flows/roles-and-isolation.spec.ts` | Forbidden page per admin route; other tenant sees nothing and gets 404 on every id; no-org user not provisioned; operator cross-tenant jobs; owner of two orgs switches and sees only the active org's data, landing on Overview | 019, 021, 053, 128, 661 |
 | API floor | buyer, admin, anonymous | `apps/api/tests/contract/` (schemathesis, job `contract`) | Every OpenAPI operation: allowed 2xx, typed 4xx problem details, malformed 422, never 5xx | 011, 144, 292 |

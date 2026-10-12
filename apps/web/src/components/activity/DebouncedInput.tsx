@@ -10,6 +10,7 @@ export type DebouncedInputProps = {
   /** A draft that fails this check is held locally and never committed. */
   accept?: (draft: string) => boolean;
   hint?: string;
+  placeholder?: string;
   className?: string;
 };
 
@@ -20,6 +21,7 @@ export function DebouncedInput({
   onCommit,
   accept = () => true,
   hint,
+  placeholder,
   className = "",
 }: DebouncedInputProps): ReactElement {
   const [draft, setDraft] = useState(value);
@@ -51,16 +53,17 @@ export function DebouncedInput({
   }, [draft, valid]);
 
   return (
-    <label className="flex items-center gap-1">
+    <label className="flex items-center gap-1.5 text-mut">
       {label}
       <input
         type="text"
         value={draft}
+        placeholder={placeholder}
         aria-invalid={!valid}
         onChange={(event) => {
           setDraft(event.target.value);
         }}
-        className={`border border-line bg-bg px-1 py-0.5 ${className}`}
+        className={`rounded-md border border-line bg-bg px-1.5 py-0.5 text-fg placeholder:text-dim ${className}`}
       />
       {!valid && hint !== undefined ? <span className="text-mut">{hint}</span> : null}
     </label>

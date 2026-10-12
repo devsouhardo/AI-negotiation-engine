@@ -1,8 +1,10 @@
 """Digest preview for the caller and the caller's own opt-out (#268)."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from croniter import croniter  # type: ignore[import-untyped]
 from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict
@@ -11,9 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_role
 from app.auth.principal import Principal, current_principal
+from app.config import get_settings
 from app.db.tenant import tenant_session
 from app.errors import AppError, NotFound
 from app.integrations import resend
+from app.jobs.cron import CRON_SCHEDULES
 from app.models.digest import DigestSend, UserSettings
 from app.models.tenant import AppUser
 from app.models.tenant_settings import TenantSettings
@@ -31,6 +35,10 @@ class DigestSettingsOut(BaseModel):
     # False when RESEND_API_KEY or DIGEST_FROM is unset, so the screen disables
     # "send test to me" instead of letting the click hit a 503.
     send_test_available: bool
+    # The caller's own address and the next Monday 07:00 slot in the tenant's
+    # timezone; null when the workspace or the caller has the digest off (#794).
+    to: str
+    next_send_at: datetime | None
 
 
 class DigestSettingsIn(BaseModel):
@@ -44,12 +52,15 @@ class DigestPreviewOut(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    from_address: str
+    # Null until DIGEST_FROM is set, so the screen says the sender is not set up (#794).
+    from_address: str | None
     to: str
     subject: str
     week: str
     html: str
     text: str
+    # False when there is no saving and nothing waiting: the job skips this digest.
+    has_content: bool
 
 
 class SendTestOut(BaseModel):
@@ -66,20 +77,46 @@ async def _user_or_404(session: AsyncSession, principal: Principal) -> AppUser:
     return user
 
 
+def _next_send(timezone: str) -> datetime:
+    """The weekly_digest cron's next slot in the tenant's timezone, as the ticker computes it."""
+
+    schedule = next(spec["schedule"] for spec in CRON_SCHEDULES if spec["name"] == "weekly_digest")
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    slot = cast("datetime", croniter(schedule, datetime.now(zone)).get_next(datetime))
+    return (slot if slot.tzinfo is not None else slot.replace(tzinfo=zone)).astimezone(UTC)
+
+
 async def _settings_out(session: AsyncSession, principal: Principal) -> DigestSettingsOut:
-    tenant_enabled = await session.scalar(
-        select(TenantSettings.digest_enabled).where(TenantSettings.tenant_id == principal.tenant_id)
-    )
-    opt_out = await session.scalar(
-        select(UserSettings.digest_opt_out).where(
-            UserSettings.tenant_id == principal.tenant_id,
-            UserSettings.user_id == principal.user_id,
+    user = await _user_or_404(session, principal)
+    tenant = (
+        await session.execute(
+            select(TenantSettings.digest_enabled, TenantSettings.timezone).where(
+                TenantSettings.tenant_id == principal.tenant_id
+            )
+        )
+    ).one_or_none()
+    tenant_enabled = True if tenant is None else tenant.digest_enabled
+    opt_out = bool(
+        await session.scalar(
+            select(UserSettings.digest_opt_out).where(
+                UserSettings.tenant_id == principal.tenant_id,
+                UserSettings.user_id == principal.user_id,
+            )
         )
     )
     return DigestSettingsOut(
-        digest_opt_out=bool(opt_out),
-        tenant_digest_enabled=True if tenant_enabled is None else tenant_enabled,
+        digest_opt_out=opt_out,
+        tenant_digest_enabled=tenant_enabled,
         send_test_available=resend.configured(),
+        to=user.email,
+        next_send_at=(
+            _next_send("UTC" if tenant is None else tenant.timezone)
+            if tenant_enabled and not opt_out
+            else None
+        ),
     )
 
 
@@ -110,12 +147,13 @@ async def preview_digest_json(
 
     digest, html = await _preview(session, principal)
     return DigestPreviewOut(
-        from_address=digest.from_address,
+        from_address=get_settings().DIGEST_FROM or None,
         to=digest.to_email,
         subject=digest.subject,
         week=digest.week,
         html=html,
         text=digest_service.render_text(digest),
+        has_content=digest.has_content,
     )
 
 

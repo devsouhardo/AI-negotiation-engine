@@ -139,7 +139,9 @@ test.describe("review-queue", () => {
     expect(entry.after?.status).toBe("dismissed");
     expect(entry.after?.resolution).toEqual({ action: "discard", reason: "Duplicate of a billed invoice" });
     await buyer.goto(`/activity?tab=audit&entity_type=review_item&entity_id=${mismatch.id}`);
-    await expect(buyer.getByTestId(`audit-row-${entry.id}`)).toContainText("review.resolved");
+    // The row reads words; the action code stays on it for tests and exports.
+    await expect(buyer.getByTestId(`audit-row-${entry.id}`)).toHaveAttribute("data-action", "review.resolved");
+    await expect(buyer.getByTestId(`audit-row-${entry.id}`)).toContainText("Answered a question");
   });
 
   test("admin-audience items are hidden from buyers", async ({ buyer, admin, buyerApi, adminApi }) => {

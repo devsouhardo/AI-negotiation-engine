@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -28,6 +29,7 @@ from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Membership, Tenant
 from app.models.tenant_settings import TenantSettings
+from app.routers import digest as digest_router
 from app.services import digest as digest_service
 from app.services import evidence as evidence_service
 from pydantic import SecretStr
@@ -413,17 +415,84 @@ async def test_preview_and_opt_out_endpoints(
     assert preview.text.startswith("<!doctype html>")
     assert "Weekly digest" in preview.text
 
-    me = await client.get("/me/digest", headers=headers)
-    assert me.json() == {
+    me = (await client.get("/me/digest", headers=headers)).json()
+    next_send = datetime.fromisoformat(me.pop("next_send_at"))
+    assert me == {
         "digest_opt_out": False,
         "tenant_digest_enabled": True,
         "send_test_available": False,
+        "to": fixture.user.email,
     }
+    # The tenant's timezone is UTC: the next Monday 07:00 slot, within a week.
+    assert (next_send.weekday(), next_send.hour, next_send.minute) == (0, 7, 0)
+    assert timedelta(0) < next_send - datetime.now(UTC) <= timedelta(days=7)
+
     changed = await client.put("/me/digest", headers=headers, json={"digest_opt_out": True})
     assert changed.status_code == 200, changed.text
     assert changed.json()["digest_opt_out"] is True
+    # Nothing is scheduled for a person who opted out.
+    assert changed.json()["next_send_at"] is None
     again = await client.put("/me/digest", headers=headers, json={"digest_opt_out": False})
     assert again.json()["digest_opt_out"] is False
+    assert again.json()["next_send_at"] is not None
+
+
+async def test_next_send_is_monday_seven_in_the_tenant_timezone(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """The screen's "Next: Monday ..." is the cron slot the worker fires, in tenant time (#794)."""
+
+    fixture = await _fixture(db, "next-send", with_content=False, with_waiting=False)
+    headers = _headers(fixture, auth_headers)
+
+    async def set_tenant(**values: object) -> dict[str, object]:
+        async with with_tenant(db, fixture.tenant.id):
+            settings = await db.scalar(
+                select(TenantSettings).where(TenantSettings.tenant_id == fixture.tenant.id)
+            )
+            assert settings is not None
+            for key, value in values.items():
+                setattr(settings, key, value)
+            await db.flush()
+        response = await client.get("/me/digest", headers=headers)
+        assert response.status_code == 200, response.text
+        body: dict[str, object] = response.json()
+        return body
+
+    me = await set_tenant(timezone="Asia/Dhaka")
+    local = datetime.fromisoformat(str(me["next_send_at"])).astimezone(ZoneInfo("Asia/Dhaka"))
+    assert (local.weekday(), local.hour, local.minute) == (0, 7, 0)
+
+    off = await set_tenant(digest_enabled=False)
+    assert (off["tenant_digest_enabled"], off["next_send_at"]) == (False, None)
+
+
+async def test_preview_says_when_there_is_nothing_to_report(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """The job skips an empty digest, so the screen shows "nothing to report" instead (#794)."""
+
+    fixture = await _fixture(db, "empty", with_content=False, with_waiting=False)
+    preview = await client.get("/digest/preview/json", headers=_headers(fixture, auth_headers))
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["has_content"] is False
+
+
+async def test_preview_from_is_null_until_a_sender_is_set_up(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The screen says "sender not set up" instead of showing an env var name (#794)."""
+
+    fixture = await _fixture(db, "from", with_content=False, with_waiting=False)
+    headers = _headers(fixture, auth_headers)
+    for configured in (None, "APRON digest <digest@example.com>"):
+        settings = get_settings().model_copy(update={"DIGEST_FROM": configured})
+        monkeypatch.setattr(digest_router, "get_settings", lambda settings=settings: settings)
+        body = (await client.get("/digest/preview/json", headers=headers)).json()
+        assert body["from_address"] == configured
 
 
 async def test_preview_json_and_send_test(
@@ -443,7 +512,8 @@ async def test_preview_json_and_send_test(
     preview = await client.get("/digest/preview/json", headers=admin)
     assert preview.status_code == 200, preview.text
     body = preview.json()
-    assert set(body) == {"from_address", "to", "subject", "week", "html", "text"}
+    assert set(body) == {"from_address", "to", "subject", "week", "html", "text", "has_content"}
+    assert body["has_content"] is True
     assert body["to"] == fixture.user.email
     assert body["subject"].startswith("5 opportunities worth")
     assert body["html"].startswith("<!doctype html>")
