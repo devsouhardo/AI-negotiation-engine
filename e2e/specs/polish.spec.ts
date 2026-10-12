@@ -149,7 +149,9 @@ test.describe("polish", () => {
     expect(total, "the seed has email documents to filter").toBeGreaterThan(0);
 
     await buyer.goto("/documents");
+    await buyer.locator("summary", { hasText: /^Filter/ }).click();
     await buyer.getByLabel("Source filter").selectOption("email");
+    await buyer.keyboard.press("Escape");
     await expect(buyer).toHaveURL(/[?&]source=email\b/);
     const rows = buyer.getByTestId("document-row");
     await expect(rows).toHaveCount(Math.min(total, 50));

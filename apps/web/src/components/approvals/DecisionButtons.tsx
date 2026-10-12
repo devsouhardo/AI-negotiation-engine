@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
 
 type Approval = components["schemas"]["ApprovalOut"];
 
@@ -9,12 +10,17 @@ export type ApprovalAction = "approve" | "reject";
 
 export type DecisionButtonsProps = {
   approval: Approval;
+  /** The server's `allowed_actions` for this viewer; nothing else enables a button. */
   allowedActions: ReadonlyArray<ApprovalAction>;
   disabledReason?: string;
   busy?: boolean;
   onDecision: (action: ApprovalAction, note?: string) => void;
 };
 
+/**
+ * Reject with reason and Approve, decided in place. On a phone the two become one
+ * row of large buttons (the approve card of the phone mock).
+ */
 export function DecisionButtons({
   approval,
   allowedActions,
@@ -27,11 +33,8 @@ export function DecisionButtons({
   const canApprove = allowedActions.includes("approve");
   const canReject = allowedActions.includes("reject");
   const disabledTitle = disabledReason ?? "This action is not allowed";
-
-  function reject(): void {
-    if (!canReject) return;
-    setRejectOpen(true);
-  }
+  // Taller tap targets on a phone; min-height does not fight the kit's padding.
+  const big = "min-h-10 sm:min-h-0";
 
   function confirmReject(): void {
     const note = rejectionNote.trim();
@@ -42,11 +45,22 @@ export function DecisionButtons({
   }
 
   return (
-    <div className="grid justify-items-end gap-2">
-      <div className="flex flex-wrap justify-end gap-2">
+    <div className="grid w-full gap-2 sm:w-auto sm:justify-items-end">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
         <button
           type="button"
-          className="border border-fg bg-fg px-2 py-1 text-xs text-bg hover:bg-bg hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          className={`${buttonClass("danger")} ${big}`}
+          disabled={!canReject || busy}
+          title={canReject ? undefined : disabledTitle}
+          onClick={() => {
+            if (canReject) setRejectOpen(true);
+          }}
+        >
+          Reject with reason
+        </button>
+        <button
+          type="button"
+          className={`${buttonClass("primary")} ${big}`}
           disabled={!canApprove || busy}
           title={canApprove ? undefined : disabledTitle}
           onClick={() => {
@@ -55,23 +69,17 @@ export function DecisionButtons({
         >
           {busy ? "Saving" : "Approve"}
         </button>
-        <button
-          type="button"
-          className="border border-line px-2 py-1 text-xs text-fg hover:border-fg disabled:cursor-not-allowed disabled:opacity-40"
-          disabled={!canReject || busy}
-          title={canReject ? undefined : disabledTitle}
-          onClick={reject}
-        >
-          Reject
-        </button>
       </div>
+      {!canApprove && !canReject && disabledReason ? (
+        <p className="text-[11px] text-mut">{disabledReason}</p>
+      ) : null}
       {rejectOpen ? (
-        <div className="grid w-full min-w-48 gap-2 border-l-2 border-bad pl-2">
+        <div className="grid w-full gap-2 border-l-2 border-bad pl-2 sm:min-w-64">
           <label className="grid gap-1 text-left text-[11px] text-mut">
             Rejection note
             <input
               aria-label="Rejection note"
-              className="w-full border border-line bg-bg px-2 py-1 text-xs text-fg"
+              className="w-full rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
               value={rejectionNote}
               onChange={(event) => {
                 setRejectionNote(event.target.value);
@@ -82,7 +90,7 @@ export function DecisionButtons({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              className="px-2 py-1 text-xs text-mut underline hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+              className={buttonClass("ghost", "sm")}
               onClick={() => {
                 setRejectOpen(false);
               }}
@@ -92,7 +100,7 @@ export function DecisionButtons({
             </button>
             <button
               type="button"
-              className="border border-bad px-2 py-1 text-xs text-bad hover:bg-bad hover:text-bg disabled:cursor-not-allowed disabled:opacity-40"
+              className={buttonClass("danger", "sm")}
               disabled={busy || rejectionNote.trim() === ""}
               onClick={confirmReject}
             >

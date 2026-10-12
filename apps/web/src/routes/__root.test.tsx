@@ -38,10 +38,15 @@ vi.mock("better-auth/react", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: vi.fn(() => ({})),
   Outlet: () => null,
-  useLocation: () => ({
-    pathname: routerMocks.pathname.current,
-    href: routerMocks.href.current,
-  }),
+  useLocation: (options?: {
+    select?: (location: { pathname: string; href: string }) => unknown;
+  }) => {
+    const location = {
+      pathname: routerMocks.pathname.current,
+      href: routerMocks.href.current,
+    };
+    return options?.select ? options.select(location) : location;
+  },
   useNavigate: () => routerMocks.navigate,
   useRouterState: ({
     select,
@@ -73,6 +78,11 @@ vi.mock("@/lib/apiClient", () => ({
 }));
 
 import { RootNotFound, SessionGate } from "./__root";
+
+// The gate writes a boot record once a tenant is confirmed; start every test without one.
+beforeEach(() => {
+  sessionStorage.clear();
+});
 
 // SessionGate renders the real AppShell once signed in, and AppShell reads a
 // React Query client; supply one so these tests can mount it.
@@ -237,6 +247,82 @@ describe("SessionGate", () => {
   });
 });
 
+describe("SessionGate reload with a boot record (#770)", () => {
+  beforeEach(() => {
+    sessionStorage.setItem(
+      "apron:boot",
+      JSON.stringify({ orgId: "o1", orgName: "Harbor Fresh Foods Ltd" }),
+    );
+    mockedAuthClient.useListOrganizations.mockReturnValue({ data: [] });
+    mockedAuthClient.useActiveMemberRole.mockReturnValue({ data: null, isPending: true });
+    mockedApiClient.GET.mockReset();
+  });
+
+  it("shows the shell around a skeleton while the session is still pending", () => {
+    routerMocks.pathname.current = "/suppliers";
+    mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: true });
+    mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: true });
+
+    renderWithClient(
+      <SessionGate>
+        <p>suppliers body</p>
+      </SessionGate>,
+    );
+
+    expect(screen.getAllByText("Harbor Fresh Foods Ltd").length).toBeGreaterThan(0);
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(screen.queryByText("suppliers body")).not.toBeInTheDocument();
+  });
+
+  it("keeps the page back until membership is confirmed, then renders it", () => {
+    routerMocks.pathname.current = "/suppliers";
+    mockedAuthClient.useSession.mockReturnValue({
+      data: { user: { id: "u-1" }, session: { activeOrganizationId: "o1" } },
+      isPending: false,
+    });
+    mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: true });
+    mockedApiClient.GET.mockReturnValue(new Promise(() => undefined));
+
+    const view = renderWithClient(
+      <SessionGate>
+        <p>suppliers body</p>
+      </SessionGate>,
+    );
+    // The page may read role and tenant data, so it waits for the organization.
+    expect(screen.queryByText("suppliers body")).not.toBeInTheDocument();
+    expect(mockedApiClient.GET).not.toHaveBeenCalledWith("/me");
+
+    mockedAuthClient.useActiveOrganization.mockReturnValue({
+      data: { id: "o1", name: "Harbor Fresh Foods Ltd" },
+      isPending: false,
+    });
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionGate>
+          <p>suppliers body</p>
+        </SessionGate>
+      </QueryClientProvider>,
+    );
+    // Membership known: the page renders at once while the tenant probe runs.
+    expect(screen.getByText("suppliers body")).toBeInTheDocument();
+    expect(mockedApiClient.GET).toHaveBeenCalledWith("/me");
+  });
+
+  it("does not boot the shell on a sign-in page", () => {
+    routerMocks.pathname.current = "/sign-in";
+    mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: true });
+
+    renderWithClient(
+      <SessionGate>
+        <p>sign in form</p>
+      </SessionGate>,
+    );
+
+    expect(screen.queryByText("sign in form")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+  });
+});
+
 describe("RootNotFound", () => {
   beforeEach(() => {
     document.title = "APRON";
@@ -248,7 +334,7 @@ describe("RootNotFound", () => {
     expect(
       await screen.findByRole("heading", { name: "Page not found" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(screen.getAllByRole("navigation", { name: "Primary navigation" })).toHaveLength(1);
     expect(container.querySelectorAll("header")).toHaveLength(1);
   });
 

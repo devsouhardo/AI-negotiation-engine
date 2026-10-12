@@ -74,11 +74,24 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     await importOriginal<typeof import("@tanstack/react-router")>();
   return { ...actual, useNavigate: () => mocked.navigate };
 });
+// The gate (not rendered here) releases the switch's hold; these tests only check it is taken.
+const hold = vi.hoisted(() => ({ holdUntilTenantConfirmed: vi.fn() }));
+vi.mock("@/lib/bootCache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/bootCache")>()),
+  holdUntilTenantConfirmed: hold.holdUntilTenantConfirmed,
+}));
 vi.mock("@/lib/apiClient", () => ({
   resetSessionToken: mocked.resetSessionToken,
+  // The journey sidebar's live sentences; empty answers leave them as placeholders.
+  apiClient: { GET: () => Promise.resolve({ data: undefined }) },
 }));
 
 import { AppShell } from "./AppShell";
+
+// The sidebar; the phone bar marks its own current link and is hidden on desktop.
+function primaryNav(): HTMLElement {
+  return screen.getByRole("navigation", { name: "Primary navigation" });
+}
 
 const PATHS = [
   "/",
@@ -186,7 +199,7 @@ describe("AppShell at phone width", () => {
     expect(close).toHaveAttribute("aria-expanded", "true");
     const sidebar = screen.getByTestId("app-sidebar");
     expect(sidebar).not.toHaveClass("hidden");
-    expect(sidebar).toHaveClass("fixed", "inset-x-0", "md:static");
+    expect(sidebar).toHaveClass("fixed", "inset-x-0", "md:sticky");
 
     fireEvent.click(close);
     expect(screen.getByTestId("app-sidebar")).toHaveClass("hidden");
@@ -194,7 +207,7 @@ describe("AppShell at phone width", () => {
 
   it("closes the navigation panel when a link is followed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("link", { name: "Documents" }));
+    fireEvent.click(screen.getByRole("link", { name: /^Bring in/ }));
 
     expect(screen.getByTestId("app-sidebar")).toHaveClass("hidden");
     expect(screen.getByRole("button", { name: "Menu" })).toHaveAttribute(
@@ -212,24 +225,23 @@ describe("AppShell at phone width", () => {
 describe("AppShell navigation and accessibility", () => {
   it("marks the current route's link with aria-current=page", async () => {
     await renderShellAt("/documents");
-    const documentsLink = screen.getByRole("link", { name: "Documents" });
+    const documentsLink = screen.getByRole("link", { name: /^Bring in/ });
     expect(documentsLink).toHaveAttribute("aria-current", "page");
-    expect(documentsLink).toHaveClass("text-fg");
     const suppliersLink = screen.getByRole("link", { name: "Suppliers" });
     expect(suppliersLink).not.toHaveAttribute("aria-current");
   });
 
   it("keeps the section link current on nested routes and exact on / and /setup", async () => {
-    const { unmount: unmount1, container: container1 } =
+    const { unmount: unmount1 } =
       await renderShellAt("/documents/abc/map");
-    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Bring in/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(container1.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(primaryNav().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     unmount1();
 
-    const { unmount: unmount2, container: container2 } =
+    const { unmount: unmount2 } =
       await renderShellAt("/setup/mailboxes");
     expect(screen.getByRole("link", { name: "Mailboxes" })).toHaveAttribute(
       "aria-current",
@@ -238,18 +250,18 @@ describe("AppShell navigation and accessibility", () => {
     expect(screen.getByRole("link", { name: "Setup" })).not.toHaveAttribute(
       "aria-current",
     );
-    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute(
+    expect(within(primaryNav()).getByRole("link", { name: "Home" })).not.toHaveAttribute(
       "aria-current",
     );
-    expect(container2.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(primaryNav().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     unmount2();
 
-    const { container: container3 } = await renderShellAt("/");
-    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    await renderShellAt("/");
+    expect(within(primaryNav()).getByRole("link", { name: "Home" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(container3.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(primaryNav().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
   it("navigates in place and moves focus to the page heading", async () => {
@@ -401,9 +413,13 @@ describe("organization switch", () => {
     await waitFor(() => {
       expect(screen.queryByText("Apex Packaging")).toBeNull();
     });
-    expect(fetchSuppliers).toHaveBeenCalledTimes(2);
+    // The cleared cache empties the page first; the new org's refetch follows a tick later.
+    await waitFor(() => {
+      expect(fetchSuppliers).toHaveBeenCalledTimes(2);
+    });
     expect(mocked.navigate).toHaveBeenCalledWith({ to: "/" });
     expect(mocked.resetSessionToken).toHaveBeenCalledTimes(1);
+    expect(hold.holdUntilTenantConfirmed).toHaveBeenCalled();
 
     const resetOrder = mocked.resetSessionToken.mock.invocationCallOrder[0];
     const secondFetchOrder = fetchSuppliers.mock.invocationCallOrder[1];

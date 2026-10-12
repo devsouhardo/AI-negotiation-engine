@@ -6,6 +6,8 @@ import type { ReactElement } from "react";
 import { isApiError } from "@/api/client";
 import { CopyField } from "@/components/email/CopyField";
 import { TierRow, type TierRowStatus } from "@/components/email/TierRow";
+import { buttonClass, type ButtonVariant } from "@/components/ui/button";
+import { Skeleton, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 
@@ -71,9 +73,41 @@ export function SetupEmail(): ReactElement {
     },
   });
 
+  const heading = (
+    <>
+      <h1 className="text-base font-semibold">Supplier email</h1>
+      <p className="mt-1 text-xs text-mut">
+        How supplier mail reaches APRON. Forwarding to your address always
+        works; a connected mailbox saves you the forwarding.
+      </p>
+    </>
+  );
+
   if (address.isPending && mailboxes.isPending && stats.isPending) {
-    return <div className="p-4 text-xs text-mut">Loading</div>;
+    return (
+      <div className="p-4 text-sm max-w-4xl">
+        {heading}
+        <div role="status" aria-label="Loading email setup" className="mt-6 border border-line p-3">
+          <Skeleton className="h-3 w-72 max-w-full" />
+        </div>
+        <SkeletonRows label="Loading mail sources" rows={4} columns={4} />
+      </div>
+    );
   }
+
+  // Connect starts the Google consent flow; the same button reconnects a broken mailbox.
+  const connectButton = (label: string, variant: ButtonVariant): ReactElement => (
+    <button
+      type="button"
+      className={buttonClass(variant, "sm")}
+      disabled={connect.isPending}
+      onClick={() => {
+        connect.mutate();
+      }}
+    >
+      {label}
+    </button>
+  );
 
   const ingestAddress = address.data?.ingest_address ?? null;
 
@@ -107,20 +141,7 @@ export function SetupEmail(): ReactElement {
     if (!googleMailbox) {
       primaryStatus = "pending";
       primaryDetail = "Gmail: pending, not connected yet";
-      if (admin) {
-        primaryAction = (
-          <button
-            type="button"
-            className="border border-fg px-2 py-0.5 text-xs hover:bg-fg hover:text-bg cursor-pointer disabled:opacity-50"
-            disabled={connect.isPending}
-            onClick={() => {
-              connect.mutate();
-            }}
-          >
-            Connect
-          </button>
-        );
-      }
+      if (admin) primaryAction = connectButton("Connect", "need");
     } else if (googleMailbox.status === "connected") {
       primaryStatus = "connected";
       primaryDetail = `connected: ${googleMailbox.email_address}${
@@ -141,37 +162,11 @@ export function SetupEmail(): ReactElement {
       primaryStatus = "error";
       primaryDetail = googleMailbox.last_error ?? "Sync error";
       primaryError = googleMailbox.last_error;
-      if (admin) {
-        primaryAction = (
-          <button
-            type="button"
-            className="border border-fg px-2 py-0.5 text-xs hover:bg-fg hover:text-bg cursor-pointer disabled:opacity-50"
-            disabled={connect.isPending}
-            onClick={() => {
-              connect.mutate();
-            }}
-          >
-            Reconnect
-          </button>
-        );
-      }
+      if (admin) primaryAction = connectButton("Reconnect", "secondary");
     } else {
       primaryStatus = "pending";
       primaryDetail = "Gmail: pending, not connected yet";
-      if (admin) {
-        primaryAction = (
-          <button
-            type="button"
-            className="border border-fg px-2 py-0.5 text-xs hover:bg-fg hover:text-bg cursor-pointer disabled:opacity-50"
-            disabled={connect.isPending}
-            onClick={() => {
-              connect.mutate();
-            }}
-          >
-            Connect
-          </button>
-        );
-      }
+      if (admin) primaryAction = connectButton("Connect", "need");
     }
   }
 
@@ -180,7 +175,7 @@ export function SetupEmail(): ReactElement {
   let fallback2Detail = "not used this month";
 
   if (stats.isPending) {
-    fallback2Detail = "Loading...";
+    fallback2Detail = "counting";
   } else if (stats.isError) {
     fallback2Detail = "count not available";
   } else if (stats.data) {
@@ -194,11 +189,7 @@ export function SetupEmail(): ReactElement {
 
   return (
     <div className="p-4 text-sm max-w-4xl">
-      <h1 className="text-base font-semibold">Email ingestion</h1>
-      <p className="mt-1 text-xs text-mut">
-        Forwarding address, mailbox connectors, and ingestion status across four
-        tiers.
-      </p>
+      {heading}
 
       <div className="mt-6 border border-line p-3">
         {ingestAddress !== null ? (
@@ -207,14 +198,25 @@ export function SetupEmail(): ReactElement {
             value={ingestAddress}
             testId="ingest-address"
           />
+        ) : address.isPending ? (
+          <Skeleton className="h-3 w-72 max-w-full" />
         ) : (
-          <p className="text-xs text-mut" data-testid="ingest-address">
+          <p className="flex flex-wrap items-center gap-2 text-xs text-mut" data-testid="ingest-address">
             Forwarding address:{" "}
-            {address.isPending
-              ? "loading"
-              : address.isError
-                ? "could not be loaded"
-                : "none assigned to this organization"}
+            {address.isError ? (
+              <>
+                <span className="text-bad">could not be loaded.</span>
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={() => void address.refetch()}
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              "none assigned to this workspace"
+            )}
           </p>
         )}
       </div>

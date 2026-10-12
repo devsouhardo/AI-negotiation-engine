@@ -47,7 +47,7 @@ export function Recommendation({
   result: ReassessResult;
 }): ReactElement {
   return (
-    <div data-testid="recommendation" className="mt-3 border border-line p-3 text-xs">
+    <div data-testid="recommendation" className="mt-3 rounded-[9px] border border-line px-3 py-2.5 text-xs">
       <p className="font-semibold">Recommendation: {headline(result)}</p>
       <ul className="mt-1 list-disc pl-4 text-mut">
         {result.reasons.map((code) => (

@@ -11,6 +11,7 @@ const documentId = "doc-1";
 const draft: MappingDraft = {
   template: "po",
   columnMap: { po_number: "PO Number" },
+  currencyDefault: "USD",
   taxConvention: "exclusive",
   mappingName: "Purchase order mapping",
 };
@@ -59,11 +60,23 @@ describe("mappingDraft", () => {
   });
 
   it("returns null for a JSON value of the wrong shape", () => {
-    localStorage.setItem(`mapping.draft.${documentId}`, JSON.stringify("just a string"));
+    localStorage.setItem(
+      `mapping.draft.${documentId}`,
+      JSON.stringify("just a string"),
+    );
     expect(readMappingDraft(documentId)).toBeNull();
 
     localStorage.setItem(`mapping.draft.${documentId}`, JSON.stringify({}));
     expect(readMappingDraft(documentId)).toBeNull();
+  });
+
+  it("keeps an untouched mapping as null so name matches still apply", () => {
+    writeMappingDraft(documentId, {
+      ...draft,
+      columnMap: null,
+      currencyDefault: null,
+    });
+    expect(readMappingDraft(documentId)?.columnMap).toBeNull();
   });
 
   it("clearMappingDraft removes a previously written key", () => {

@@ -3,8 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 
 import { isApiError } from "@/api/client";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
+import { StatusDot } from "@/components/ui/status";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
+import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
 import { STATE_KEY } from "./integrations.mailbox.callback";
 
@@ -14,13 +18,23 @@ export const Route = createFileRoute("/setup_/mailboxes")({
 
 const MAILBOXES_KEY = ["mailboxes"] as const;
 
+const SYNC_OFF = "Mailbox sync is off in this deployment.";
+
+function isSyncOff(error: unknown): boolean {
+  return isApiError(error) && error.type === "feature_disabled";
+}
+
 function message(error: unknown, fallback: string): string {
   if (!isApiError(error)) return fallback;
-  if (error.type === "feature_disabled") {
-    return "Mailbox sync is off in this environment. NYLAS_ENABLED is false.";
-  }
+  if (isSyncOff(error)) return SYNC_OFF;
   return error.detail ?? error.title;
 }
+
+const FORWARDING_LINK = (
+  <a className={buttonClass("secondary", "sm")} href="/setup/email">
+    Use your forwarding address
+  </a>
+);
 
 export function Mailboxes() {
   useEffect(() => {
@@ -28,6 +42,7 @@ export function Mailboxes() {
   }, []);
 
   const admin = isAdmin(useRole());
+  const timezone = useTenantTimezone();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -77,7 +92,7 @@ export function Mailboxes() {
       {admin ? (
         <button
           type="button"
-          className="mt-4 border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg disabled:opacity-50"
+          className={`mt-4 ${buttonClass("primary")}`}
           disabled={connect.isPending}
           onClick={() => {
             connect.mutate();
@@ -91,19 +106,36 @@ export function Mailboxes() {
         </p>
       )}
       {connect.isError && (
-        <p className="mt-2 text-xs text-mut">
+        <p role="alert" className="mt-2 text-xs text-mut">
           {message(connect.error, "The connect could not be started.")}
         </p>
       )}
 
-      {mailboxes.isError && (
-        <p className="mt-4 text-xs text-mut">
-          {message(mailboxes.error, "Mailboxes could not be loaded.")}
-        </p>
-      )}
+      {mailboxes.isPending ? (
+        <SkeletonRows label="Loading mailboxes" rows={2} columns={4} />
+      ) : null}
+
+      {mailboxes.isError && isSyncOff(mailboxes.error) ? (
+        <EmptyState
+          title={SYNC_OFF}
+          reason="Supplier mail still reaches APRON when you forward it to your workspace address."
+          actions={FORWARDING_LINK}
+        />
+      ) : null}
+      {mailboxes.isError && !isSyncOff(mailboxes.error) ? (
+        <ErrorState
+          message={`Couldn't load mailboxes: ${message(mailboxes.error, "no answer from the API")}.`}
+          stale={mailboxes.data !== undefined}
+          onRetry={() => void mailboxes.refetch()}
+        />
+      ) : null}
 
       {mailboxes.data !== undefined && mailboxes.data.length === 0 && (
-        <p className="mt-4 text-xs text-mut">No mailbox is connected.</p>
+        <EmptyState
+          title="No mailbox connected yet."
+          reason="Once one is connected, APRON picks up supplier quotes from its folder by itself. Until then, forward them to your workspace address."
+          actions={FORWARDING_LINK}
+        />
       )}
 
       {mailboxes.data !== undefined && mailboxes.data.length > 0 && (
@@ -143,17 +175,31 @@ export function Mailboxes() {
                     )}
                   </td>
                   <td className="py-2 pr-4">
-                    {mailbox.status}
-                    {mailbox.last_error !== null && ` (${mailbox.last_error})`}
+                    <StatusDot
+                      tone={
+                        mailbox.status === "connected"
+                          ? "ok"
+                          : mailbox.status === "error"
+                            ? "bad"
+                            : "idle"
+                      }
+                    >
+                      {mailbox.status.replaceAll("_", " ")}
+                    </StatusDot>
+                    {mailbox.last_error !== null && (
+                      <span className="ml-1 text-mut">({mailbox.last_error})</span>
+                    )}
                   </td>
-                  <td className="py-2 pr-4">
-                    {mailbox.last_synced_at ?? "never"}
+                  <td className="whitespace-nowrap py-2 pr-4">
+                    {mailbox.last_synced_at === null
+                      ? "never"
+                      : formatTenantDateTime(mailbox.last_synced_at, timezone)}
                   </td>
                   <td className="py-2">
                     {admin && (
                       <button
                         type="button"
-                        className="underline"
+                        className={buttonClass("danger", "sm")}
                         onClick={() => {
                           disconnect.mutate(mailbox.id);
                         }}
@@ -197,17 +243,27 @@ function FolderPicker({ mailboxId }: { mailboxId: string }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MAILBOXES_KEY }),
   });
 
+  if (folders.isPending)
+    return <SkeletonRows label="Loading folders" rows={4} columns={1} />;
   if (folders.isError) {
     return (
-      <p className="mt-4 text-xs text-mut">
-        {message(folders.error, "Folders could not be loaded.")}
-      </p>
+      <ErrorState
+        message={`Couldn't load the folders: ${message(folders.error, "no answer from the API")}.`}
+        onRetry={() => void folders.refetch()}
+      />
     );
   }
+  if (folders.data.length === 0)
+    return (
+      <EmptyState
+        title="No folders in this mailbox."
+        reason="Create a folder for supplier mail in Gmail, then open this list again."
+      />
+    );
 
   return (
     <ul className="mt-4 max-w-md text-xs">
-      {(folders.data ?? []).map((folder) => (
+      {folders.data.map((folder) => (
         <li key={folder.id} className="border-b border-mut/20 py-2">
           <button
             type="button"

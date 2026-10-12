@@ -15,7 +15,11 @@ export class MappingPage {
   }
 
   async chooseTaxConvention(convention: TaxConvention): Promise<void> {
-    await this.page.getByRole("radio", { name: new RegExp(`^${convention.replace("_", " ")}\\b`, "i") }).check();
+    // Each radio is a visually hidden input inside its chip ("Exclusive: Without tax"), so check
+    // it without waiting for visibility; check() still asserts the radio ends up checked.
+    await this.page
+      .getByRole("radio", { name: new RegExp(`^${convention.replace("_", " ")}\\b`, "i") })
+      .check({ force: true });
   }
 
   async startImport(): Promise<void> {

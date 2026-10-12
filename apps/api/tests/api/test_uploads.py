@@ -171,6 +171,53 @@ async def test_finalize_creates_document(
 
 
 @pytest.mark.asyncio
+async def test_finalize_records_a_chosen_kind(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """A kind chosen at upload is stored as the buyer's (#772)."""
+
+    tenant = await _tenant(db, "chosen-kind")
+    presigned = await _presign(client, tenant, auth_headers)
+    await _put_fixture(presigned["upload_url"])
+
+    response = await client.post(
+        "/documents",
+        json={"storage_key": presigned["storage_key"], "filename": "quote.pdf", "kind": "quote"},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["kind"] == "quote"
+    assert response.json()["meta"]["kind_source"] == "user"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["po", "item_list"])
+async def test_finalize_rejects_a_kind_that_does_not_fit_the_file(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    kind: str,
+) -> None:
+    """A PDF cannot be a PO export or an item list: those import from spreadsheets (#772)."""
+
+    tenant = await _tenant(db, f"kind-mismatch-{kind.replace('_', '-')}")
+    presigned = await _presign(client, tenant, auth_headers)
+    await _put_fixture(presigned["upload_url"])
+
+    response = await client.post(
+        "/documents",
+        json={"storage_key": presigned["storage_key"], "filename": "quote.pdf", "kind": kind},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["type"] == "kind_mime_mismatch"
+
+
+@pytest.mark.asyncio
 async def test_finalize_with_supplier_id_stores_it(
     client: httpx.AsyncClient,
     db: AsyncSession,

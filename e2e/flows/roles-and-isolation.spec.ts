@@ -113,7 +113,7 @@ test.describe("roles and isolation", () => {
 
     await otherAdmin.goto("/suppliers");
     await expect(otherAdmin.getByTestId("org-name")).toHaveText("Nordic Test Co");
-    await expect(otherAdmin.getByText("No suppliers match this search.")).toBeVisible();
+    await expect(otherAdmin.getByText("No suppliers yet.")).toBeVisible();
     await expect(otherAdmin.getByRole("row", { name: /Apex Packaging/ })).toHaveCount(0);
 
     await otherAdmin.goto("/opportunities");
@@ -289,7 +289,7 @@ test.describe("roles and isolation", () => {
 
       await test.step("org B has no suppliers", async () => {
         await page.goto("/suppliers");
-        await expect(page.getByText(/no suppliers match this search/i)).toBeVisible();
+        await expect(page.getByText(/no suppliers yet/i)).toBeVisible();
         await expect(page.getByRole("row", { name: supplierA })).toHaveCount(0);
       });
 

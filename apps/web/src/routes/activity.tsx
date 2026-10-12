@@ -10,6 +10,7 @@ import { DebouncedInput } from "@/components/activity/DebouncedInput";
 import { PAGE_SIZE, Pager } from "@/components/activity/Pager";
 import { RunsTable } from "@/components/activity/RunsTable";
 import { ToolsMatrix } from "@/components/activity/ToolsMatrix";
+import { ErrorState, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 
 type Tab = "runs" | "audit" | "tools";
@@ -171,8 +172,8 @@ export function ActivityPage(): ReactElement {
     <div className="max-w-5xl">
       <h1 className="text-lg font-semibold mb-1">AI activity and audit</h1>
       <p className="text-xs text-mut mb-4">
-        Every agent run: which tools, what it produced, whether policy allowed it. Blocked runs
-        are the system working, not failing.
+        Every time the AI ran: the tools it used, what it produced, and whether policy let it act.
+        A blocked run is a safety check doing its job, not a fault.
       </p>
       <div role="tablist" className="mb-4 flex gap-2 text-xs">
         {TABS.map(([id, label]) => (
@@ -195,35 +196,45 @@ export function ActivityPage(): ReactElement {
         <div>
           <div className="mb-3 flex flex-wrap gap-3 text-xs">
             <DebouncedInput
-              label="Kind"
+              label="Job"
               value={search.run_kind ?? ""}
               onCommit={(value) => {
                 setFilter(withRunFilter("run_kind", value.trim()));
               }}
             />
             <label className="flex items-center gap-1">
-              Status
+              Result
               <select
                 value={search.run_status ?? ""}
                 onChange={(event) => {
                   setFilter(withRunFilter("run_status", event.target.value));
                 }}
-                className="border border-line bg-bg px-1 py-0.5"
+                className="rounded-md border border-line bg-bg px-1 py-0.5"
               >
-                <option value="">all</option>
-                <option value="ok">ok</option>
-                <option value="blocked">blocked</option>
-                <option value="error">error</option>
+                <option value="">All</option>
+                <option value="ok">Completed</option>
+                <option value="blocked">Blocked</option>
+                <option value="error">Failed</option>
               </select>
             </label>
           </div>
-          {runsQuery.isPending ? <p className="text-xs text-mut">Loading runs</p> : null}
           {runsQuery.isError ? (
-            <p role="alert" className="text-xs text-bad">{errorTitle(runsQuery.error, "The runs could not be loaded")}</p>
+            <ErrorState
+              message={`Couldn't load the runs: ${errorTitle(runsQuery.error, "no answer from the API")}.`}
+              stale={runsQuery.data !== undefined}
+              onRetry={() => void runsQuery.refetch()}
+            />
           ) : null}
+          {runsQuery.isLoading ? <SkeletonRows label="Loading runs" columns={6} /> : null}
           {runsQuery.data ? (
             <>
-              <RunsTable runs={runsQuery.data.items} filtered={runsFiltered} />
+              <RunsTable
+                runs={runsQuery.data.items}
+                filtered={runsFiltered}
+                onClearFilters={() => {
+                  setFilter({});
+                }}
+              />
               <Pager
                 label="Runs"
                 total={runsQuery.data.total}
@@ -240,14 +251,18 @@ export function ActivityPage(): ReactElement {
       {tab === "audit" ? (
         <div>
           {auditQuery.isError ? (
-            <p role="alert" className="text-xs text-bad">{errorTitle(auditQuery.error, "The audit log could not be loaded")}</p>
+            <ErrorState
+              message={`Couldn't load the audit log: ${errorTitle(auditQuery.error, "no answer from the API")}.`}
+              stale={auditQuery.data !== undefined}
+              onRetry={() => void auditQuery.refetch()}
+            />
           ) : null}
           <AuditTable
-            rows={auditQuery.data?.items ?? []}
+            rows={auditQuery.data?.items}
             filter={auditFilterFromSearch(search)}
             onFilter={setAuditFilter}
           />
-          {auditQuery.isPending ? <p className="text-xs text-mut">Loading audit rows</p> : null}
+          {auditQuery.isLoading ? <SkeletonRows label="Loading the audit log" columns={5} /> : null}
           {auditQuery.data ? (
             <Pager
               label="Audit"
@@ -264,12 +279,16 @@ export function ActivityPage(): ReactElement {
       {tab === "tools" ? (
         <div>
           <h2 className="font-semibold text-sm mb-2">
-            Tool permissions (fixed in code, independent of model output)
+            What the AI may do. Fixed in code; nothing the AI writes can change it.
           </h2>
-          {toolsQuery.isPending ? <p className="text-xs text-mut">Loading matrix</p> : null}
           {toolsQuery.isError ? (
-            <p role="alert" className="text-xs text-bad">{errorTitle(toolsQuery.error, "The matrix could not be loaded")}</p>
+            <ErrorState
+              message={`Couldn't load the permissions: ${errorTitle(toolsQuery.error, "no answer from the API")}.`}
+              stale={toolsQuery.data !== undefined}
+              onRetry={() => void toolsQuery.refetch()}
+            />
           ) : null}
+          {toolsQuery.isLoading ? <SkeletonRows label="Loading permissions" columns={3} /> : null}
           {toolsQuery.data ? <ToolsMatrix rules={toolsQuery.data} /> : null}
         </div>
       ) : null}

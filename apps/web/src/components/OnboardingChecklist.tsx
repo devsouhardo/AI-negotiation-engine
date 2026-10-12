@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 
+import { buttonClass } from "@/components/ui/button";
+import { StatusDot } from "@/components/ui/status";
 import { checklistStatus } from "@/lib/checklist";
 import type { ChecklistKey, ChecklistStatus } from "@/lib/checklist";
 import type { Settings } from "@/lib/settings";
@@ -34,9 +36,12 @@ export function OnboardingChecklist({ checklist, canEdit, onMark }: OnboardingCh
         {checklistStatus(checklist).map((row) => {
           const done = row.status === "done";
           return (
-            <li key={row.key} className="flex items-center gap-2">
+            <li key={row.key} className="flex flex-wrap items-center gap-2">
               <span>
-                {row.label}: <span className="text-mut">{done ? "done" : "pending, not blocking"}</span>
+                {row.label}:{" "}
+                <StatusDot tone={done ? "ok" : "idle"}>
+                  {done ? "done" : "pending, does not block anything"}
+                </StatusDot>
               </span>
               {canEdit && (
                 <button
@@ -46,7 +51,7 @@ export function OnboardingChecklist({ checklist, canEdit, onMark }: OnboardingCh
                   onClick={() => {
                     void mark(row.key, done ? "pending" : "done");
                   }}
-                  className="px-2 py-0.5 border border-line text-xs disabled:opacity-50"
+                  className={buttonClass("secondary", "sm")}
                 >
                   {done ? "Mark pending" : "Mark done"}
                 </button>
@@ -55,7 +60,11 @@ export function OnboardingChecklist({ checklist, canEdit, onMark }: OnboardingCh
           );
         })}
       </ul>
-      {error && <p className="mt-2 text-xs text-bad">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-bad">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

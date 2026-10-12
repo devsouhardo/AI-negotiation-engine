@@ -30,7 +30,7 @@ describe("negotiation workspace copy (#644)", () => {
     expect(rows[2]).toHaveTextContent("verified");
   });
 
-  it("formats history dates in the source column instead of raw ISO strings (#616)", () => {
+  it("formats source dates and field names in words instead of raw ISO strings and keys (#616)", () => {
     render(
       <FirewallTable
         timezone="Pacific/Auckland"
@@ -49,9 +49,10 @@ describe("negotiation workspace copy (#644)", () => {
       />,
     );
     const row = screen.getAllByRole("row")[1];
-    expect(row).toHaveTextContent("observed_at: Aug 27, 2026");
-    expect(row).toHaveTextContent("received_at: Oct 7, 2026, 12:30 AM");
-    expect(row).toHaveTextContent("quoted_price: 4.86");
+    expect(row).toHaveTextContent("observed Aug 27, 2026");
+    expect(row).toHaveTextContent("received Oct 7, 2026, 12:30 AM");
+    expect(row).toHaveTextContent("quoted 4.860");
+    expect(row).not.toHaveTextContent("_at");
     expect(row).not.toHaveTextContent("T00:00:00");
   });
 

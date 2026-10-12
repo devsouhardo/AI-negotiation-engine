@@ -44,7 +44,7 @@ export type SparklineProps = {
 
 export function Sparkline({
   values,
-  label = "Normalized price trend",
+  label = "Price per unit, monthly trend",
 }: SparklineProps): ReactElement {
   const points = sparklinePoints(values);
   return (

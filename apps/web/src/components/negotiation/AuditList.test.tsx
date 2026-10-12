@@ -36,11 +36,11 @@ describe("AuditList", () => {
     mocks.GET.mockResolvedValue({
       data: {
         items: [
-          row("b", "negotiation.transition", "2026-10-06T10:01:00Z", { state: "draft" }, {
-            state: "targets_set",
+          row("b", "negotiation.transition", "2026-10-06T10:01:00Z", { state: "INITIATED" }, {
+            state: "TARGET_SET",
             event: "set_target",
           }),
-          row("a", "negotiation.create", "2026-10-06T10:00:00Z", null, { state: "draft" }),
+          row("a", "negotiation.create", "2026-10-06T10:00:00Z", null, { state: "INITIATED" }),
         ],
         total: 2,
       },
@@ -57,7 +57,7 @@ describe("AuditList", () => {
     });
     expect(items).toHaveLength(2);
     expect(items[0]?.textContent).toContain("Negotiation created");
-    expect(items[1]?.textContent).toContain("State draft to targets set");
+    expect(items[1]?.textContent).toContain("Target set");
     expect(screen.queryByText(/No actions yet/)).toBeNull();
   });
 });

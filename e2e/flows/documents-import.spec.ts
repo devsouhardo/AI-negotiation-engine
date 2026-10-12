@@ -18,6 +18,8 @@ const FIXTURES = path.resolve(import.meta.dirname, "fixtures");
 const CSV = path.join(FIXTURES, "netsuite_po_export.csv");
 
 // The NetSuite export: 1,243 data rows, 3 of them rejected, so 1,240 reach the ledger.
+// Counts render grouped ("1,240"), as the import progress shows them.
+const fmt = (value: number): string => value.toLocaleString("en-US");
 const ROWS_TOTAL = 1243;
 const REJECTED = 3;
 const ACCEPTED = ROWS_TOTAL - REJECTED;
@@ -108,11 +110,14 @@ test.describe("documents-import", () => {
 
     await documents.goto();
     const row = documents.rowById(csvId);
-    await expect(row).toContainText("Import complete");
-    await expect(row).toContainText(
-      `${ROWS_TOTAL} rows, ${firstRun.inserted} inserted, ${firstRun.updated} updated, ${firstRun.skipped} skipped, ${REJECTED} rejected`,
+    await expect(row).toContainText(`${fmt(firstRun.inserted + firstRun.updated)} rows imported`);
+    // The breakdown and the rejected rows live in the document's detail pane.
+    await row.getByRole("button").first().click();
+    const detail = admin.getByTestId("document-detail");
+    await expect(detail).toContainText(
+      `${fmt(firstRun.inserted)} new · ${fmt(firstRun.updated)} updated · ${fmt(firstRun.skipped)} skipped · ${fmt(REJECTED)} rejected`,
     );
-    await expect(row.getByText("Download rejected rows")).toBeVisible();
+    await expect(detail.getByText("Download rejected rows")).toBeVisible();
   });
 
   test("quarantined email row links to its review item", async ({ buyer, buyerApi }) => {
@@ -132,26 +137,26 @@ test.describe("documents-import", () => {
     await documents.goto();
     await expect(buyer.getByRole("heading", { name: "Documents" })).toBeVisible();
     await expect(buyer.getByTestId("documents-table")).toBeVisible();
+    await buyer.locator("summary", { hasText: /^Filter/ }).click();
     await buyer.getByLabel("Status filter").selectOption("quarantined");
+    await buyer.keyboard.press("Escape");
     await expect(buyer).toHaveURL(/status=quarantined/);
 
     const row = documents.rowById(spoof.id);
     await expect(row).toContainText("apex_pack_billing_invoice.eml");
-    await expect(row).toContainText(/quarantined/i);
-    await row.getByRole("link", { name: "Review queue" }).click();
-    await buyer.waitForURL(/\/review\?subject_type=document/);
-    await expect(buyer.getByRole("heading", { name: "Review queue" })).toBeVisible();
+    await expect(row).toContainText("Held for safety");
+    await row.getByRole("link", { name: "Review sender" }).click();
+    await buyer.waitForURL(/\/review\?id=/);
+    await expect(buyer.getByRole("heading", { name: "Check", level: 1 })).toBeVisible();
 
-    // Its review item is on the queue, pointing back at this document.
+    // Check opens its review item, and the item's detail links back to this document.
     if (item === undefined) throw new Error("The spoof email has no sender_mismatch review item");
-    // Rows carry no per-item handle (uuid7 id prefixes collide within a minute), so match the reason and
-    // check that one of those rows' source links is this document.
-    const reasonRows = buyer.getByRole("row").filter({ hasText: item.reason ?? "" });
-    await expect(reasonRows.first()).toBeVisible();
-    const sources = await reasonRows
-      .getByRole("link", { name: "document" })
-      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-    expect(sources).toContain(`/documents?highlight=${spoof.id}`);
+    const detail = buyer.getByTestId("review-detail");
+    await expect(detail).toBeVisible();
+    await expect(detail.getByRole("link", { name: /^Open the document/ })).toHaveAttribute(
+      "href",
+      new RegExp(spoof.id),
+    );
   });
 
   test("rejected rows download as a CSV of the original columns plus a reason", async ({ buyer, buyerApi }) => {
@@ -172,11 +177,12 @@ test.describe("documents-import", () => {
       expect(Object.keys(report.by_reason)).toContain(reason);
     }
 
-    // The screen: the link on the document row downloads that same file.
+    // The screen: the link in the document's detail pane downloads that same file.
     const documents = new DocumentsPage(buyer);
     await documents.goto();
     const download = buyer.waitForEvent("download", { timeout: 10_000 });
-    await documents.rowById(csvId).getByText("Download rejected rows").click();
+    await documents.rowById(csvId).getByRole("button").first().click();
+    await buyer.getByTestId("document-detail").getByText("Download rejected rows").click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.csv$/);
     const filePath = await file.path();
@@ -205,7 +211,8 @@ test.describe("documents-import", () => {
     await buyer.getByLabel("Saved mapping").selectOption({ label: mappingName });
     await expect(buyer.getByText("Suggested mapping shown.", { exact: false })).toBeVisible();
     await expect(start).toBeDisabled();
-    await buyer.getByRole("radio", { name: /exclusive/i }).check();
+    // The radio is a visually hidden input inside its chip ("Exclusive: Without tax").
+    await buyer.getByRole("radio", { name: /exclusive/i }).check({ force: true });
 
     const started = buyer.waitForResponse(
       (response) => new URL(response.url()).pathname === "/imports" && response.request().method() === "POST",
@@ -239,7 +246,10 @@ test.describe("documents-import", () => {
 
     await documents.goto();
     const row = documents.rowById(csvId);
-    await expect(row).toContainText("Import complete");
-    await expect(row).toContainText(`${ROWS_TOTAL} rows, 0 inserted, 0 updated, ${ACCEPTED} skipped, ${REJECTED} rejected`);
+    await expect(row).toContainText("Nothing new");
+    await row.getByRole("button").first().click();
+    const detail = buyer.getByTestId("document-detail");
+    await expect(detail).toContainText(`Nothing new · ${fmt(ACCEPTED)} rows already imported`);
+    await expect(detail).toContainText(`0 new · 0 updated · ${fmt(ACCEPTED)} skipped · ${fmt(REJECTED)} rejected`);
   });
 });

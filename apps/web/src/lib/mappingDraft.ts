@@ -5,7 +5,10 @@ type Template = components["schemas"]["Template"];
 
 export type MappingDraft = {
   template: Template;
-  columnMap: Record<string, string>;
+  /** null until the person changes a column: the screen shows its name matches instead. */
+  columnMap: Record<string, string> | null;
+  /** The currency to use when the file has no currency column, e.g. "USD". */
+  currencyDefault: string | null;
   taxConvention: TaxConvention | null;
   mappingName: string;
 };
@@ -21,7 +24,8 @@ function isMappingDraft(value: unknown): value is MappingDraft {
     typeof draft.template === "string" &&
     typeof draft.mappingName === "string" &&
     typeof draft.columnMap === "object" &&
-    draft.columnMap !== null &&
+    (draft.currencyDefault === null ||
+      typeof draft.currencyDefault === "string") &&
     (draft.taxConvention === null || typeof draft.taxConvention === "string")
   );
 }

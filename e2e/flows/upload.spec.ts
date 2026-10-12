@@ -36,6 +36,6 @@ test.describe("document upload", () => {
     await expect(buyer.getByText("quote.pdf", { exact: true })).toBeVisible();
 
     await buyer.getByLabel("Upload file").setInputFiles(fixturePath);
-    await expect(buyer.getByText(/Already uploaded as/)).toBeVisible();
+    await expect(buyer.getByText(/Already uploaded as/).last()).toBeVisible();
   });
 });

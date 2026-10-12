@@ -110,7 +110,11 @@ test.describe("full journey", () => {
       const quoteId = await documents.upload(path.join(FIXTURES, "quote_meridian.pdf"));
       await buyerApi.runJobs();
       await documents.goto();
-      await expect(documents.rowById(quoteId).first()).toContainText(/parsed/i);
+      // Parsed: the document's detail pane shows its reading step done.
+      await documents.rowById(quoteId).first().getByRole("button").first().click();
+      await expect(
+        buyer.getByRole("list", { name: "Steps" }).locator('li[data-state="done"]', { hasText: /\bRead / }),
+      ).toBeVisible();
       const uploaded = await buyerApi.json<{ status: string }>("GET", `/documents/${quoteId}`);
       expect(uploaded.status).toBe("parsed");
     });
@@ -129,7 +133,7 @@ test.describe("full journey", () => {
       await compare.gotoRfq(rfq.id);
       await expect(compare.row(/Apex/)).toContainText("0.480");
       await expect(compare.row(/Meridian/)).toContainText("0.488");
-      await expect(compare.row(/Delta/)).toContainText(/blocked|tier_incompatible/i);
+      await expect(compare.row(/Delta/)).toContainText("Not comparable");
 
       // The pack may already have confirmed as unresolved via the review queue above; the
       // comparison screen's own checkbox is the second, independently sufficient path to the

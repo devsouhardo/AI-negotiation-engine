@@ -44,6 +44,16 @@ describe("contracts upload", () => {
     });
   });
 
+  it("an empty list says why and opens the upload from its own button", async () => {
+    renderPage();
+
+    expect(screen.getByRole("status", { name: "Loading contracts" })).toBeInTheDocument();
+    expect(await screen.findByText("No contracts yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Upload a contract" }));
+    expect(screen.getByLabelText("Upload file")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Upload a contract" })).toBeNull();
+  });
+
   it("supplier picker renders with the tenant's suppliers, upload disabled until chosen", async () => {
     renderPage();
 

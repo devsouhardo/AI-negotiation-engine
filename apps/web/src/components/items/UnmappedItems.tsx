@@ -4,6 +4,9 @@ import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
+import { ErrorState } from "@/components/ui/states";
+import { StatusDot } from "@/components/ui/status";
 import { apiClient } from "@/lib/apiClient";
 import { formatNumber } from "@/lib/format";
 
@@ -175,7 +178,7 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
           }}
         >
           <label className="grid gap-1 text-[11px] text-mut">
-            Canonical item
+            Same as
             <select
               aria-label={`Canonical item for ${row.description}`}
               className="border border-line bg-bg px-2 py-1 text-xs text-fg"
@@ -259,7 +262,7 @@ function UnmappedRow({ row, items, focused }: RowProps): ReactElement {
           )}
           <button
             type="submit"
-            className="border border-line px-2 py-1 text-xs disabled:opacity-50"
+            className={buttonClass("need", "sm")}
             disabled={!canSubmit || mutation.isPending}
           >
             Map
@@ -303,6 +306,13 @@ export function UnmappedItems({
     },
   });
   const rows = unmapped.data ?? [];
+  if (unmapped.isError && rows.length === 0)
+    return (
+      <ErrorState
+        message="Couldn't check for supplier lines that need a match."
+        onRetry={() => void unmapped.refetch()}
+      />
+    );
   if (rows.length === 0) return null;
 
   return (
@@ -310,9 +320,10 @@ export function UnmappedItems({
       <h2 id="unmapped-heading" className="text-sm font-semibold">
         Unmapped supplier items ({rows.length})
       </h2>
-      <p className="mt-1 text-xs text-mut">
-        Imported lines wait here until a person maps them. Pick a canonical item
-        or create one; nothing is compared before that.
+      <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-mut">
+        <StatusDot tone="need">Needs you</StatusDot>
+        Match each line to one of your items, or create one. Nothing is
+        compared until then.
       </p>
       <div className="mt-3 overflow-x-auto" tabIndex={0} aria-label="Unmapped">
         <table className="w-full border-collapse text-xs">
@@ -321,7 +332,7 @@ export function UnmappedItems({
               <th className="py-2 pr-4 font-normal">Supplier description</th>
               <th className="py-2 pr-4 font-normal">Supplier</th>
               <th className="py-2 pr-4 font-normal">SKU</th>
-              <th className="py-2 font-normal">Map to</th>
+              <th className="py-2 font-normal">Match to</th>
             </tr>
           </thead>
           <tbody>

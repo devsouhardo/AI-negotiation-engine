@@ -60,7 +60,7 @@ test.describe("email-ingestion", () => {
     await expect(row).toHaveAttribute("data-document-id", document_id);
     await expect(row).toContainText("Email");
     await expect(row).toContainText("Meridian Supplies");
-    await expect(row).not.toContainText(/quarantined/i);
+    await expect(row).not.toContainText("Held for safety");
   });
 
   test("duplicate message id is accepted as a no-op", async ({ buyer, buyerApi }) => {
@@ -121,12 +121,16 @@ test.describe("email-ingestion", () => {
     await buyer.goto("/documents?status=quarantined");
     const row = buyer.getByTestId("document-row").filter({ hasText: id });
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText(/quarantined/i);
-    await expect(row).toContainText("Unassigned");
-    await buyer.goto("/review?subject_type=document");
-    // The row reads as the email's subject (#605), so it is found by its link to this document.
-    const reviewRow = buyer.getByRole("row").filter({ has: buyer.locator(`a[href="/documents?highlight=${document_id}"]`) });
-    await expect(reviewRow).toContainText("lookalike_domain");
+    await expect(row).toContainText("Held for safety");
+    // Unmatched: the row names no supplier and the detail pane says so.
+    await row.getByRole("button").first().click();
+    await expect(buyer.getByText("Not matched yet")).toBeVisible();
+    // Check opens its sender-mismatch question and says why in words, not the lookalike_domain code.
+    const open = await buyerApi.json<Array<{ id: string; subject_id: string; kind: string }>>("GET", "/review?status=open");
+    const mismatch = open.find((item) => item.subject_id === document_id && item.kind === "sender_mismatch");
+    if (mismatch === undefined) throw new Error("The lookalike email has no sender_mismatch review item");
+    await buyer.goto(`/review?id=${mismatch.id}`);
+    await expect(buyer.getByTestId("review-detail")).toContainText(/domain looks like one of your suppliers/);
   });
 
   test("bad HMAC is a 401 problem details", async ({ buyerApi }) => {
@@ -180,8 +184,8 @@ test.describe("email-ingestion", () => {
     await expect(buyer.getByText(/Admin only/)).toBeVisible();
     await expect(buyer.getByRole("button", { name: /connect a google mailbox/i })).toHaveCount(0);
 
+    // The documents inbox shows the same forwarding address in its header.
     await buyer.goto("/documents");
-    await buyer.getByRole("link", { name: "Email ingestion setup" }).click();
-    await expect(buyer).toHaveURL(/\/setup\/email$/);
+    await expect(buyer.getByTestId("documents-ingest-address")).toContainText(env.ingestAddress);
   });
 });

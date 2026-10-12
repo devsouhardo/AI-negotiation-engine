@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
-import { ingestEmail, unique, type Api, type Problem } from "../helpers/api";
+import { freshSeed, ingestEmail, unique, type Api, type Problem } from "../helpers/api";
 import path from "node:path";
 import { NegotiationPage } from "./pages/negotiation";
 
@@ -200,11 +200,11 @@ test.describe("negotiation", () => {
       await admin.goto(negotiationUrl);
       await admin.getByRole("button", { name: /^approve$/i }).click();
       await buyer.goto(negotiationUrl);
-      await buyer.getByRole("button", { name: /copy mailto/i }).click();
+      await buyer.getByRole("button", { name: /^open in mail app$/i }).click();
       // The workspace runs one action at a time and ignores a click while another is in flight,
       // so wait for the send tool's mailto link before marking the draft sent.
-      await expect(buyer.getByRole("link", { name: /open mail client/i })).toBeVisible();
-      await buyer.getByRole("button", { name: /mark sent/i }).click();
+      await expect(buyer.getByRole("link", { name: /^open in mail app$/i })).toBeVisible();
+      await buyer.getByRole("button", { name: /^i sent it$/i }).click();
       await expect(buyer.getByTestId("state-current")).toHaveText("SENT");
     });
 
@@ -220,9 +220,9 @@ test.describe("negotiation", () => {
         await buyer.reload();
         await expect(buyer.getByTestId("state-current")).toHaveText("COUNTER");
       }).toPass({ timeout: 60_000, intervals: [2_000] });
-      await buyer.getByRole("button", { name: /accept counter/i }).click();
+      await buyer.getByRole("button", { name: /^accept /i }).click();
       await expect(buyer.getByTestId("state-current")).toHaveText("ACCEPT");
-      await buyer.getByRole("button", { name: /close and record/i }).click();
+      await buyer.getByRole("button", { name: /^close as won$/i }).click();
       await expect(buyer.getByTestId("state-current")).toHaveText("CLOSED");
     });
   });
@@ -283,10 +283,10 @@ test.describe("negotiation", () => {
     expect(item.reason).toBe("unclaimed number");
 
     // Rows carry their full id in a test id; the queue shows no id text (#621).
-    await buyer.goto("/review");
-    const row = buyer.getByRole("region", { name: /firewall blocked/i }).getByTestId(`review-row-${item.id}`);
+    await buyer.goto(`/review?id=${item.id}`);
+    const row = buyer.getByRole("region", { name: /Blocks a negotiation/i }).getByTestId(`review-row-${item.id}`);
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText("unclaimed number");
+    await expect(buyer.getByTestId("review-detail")).toContainText(/unclaimed number/i);
   });
 
   test("do-not-cite off makes the Apex baseline claim allowed", async ({ buyer, admin, buyerApi, adminApi }) => {
@@ -398,7 +398,7 @@ test.describe("negotiation", () => {
     );
     if (identified === undefined) throw new Error("The new Meridian opportunity has no identified savings event");
 
-    // The workspace offers "Close without agreement" only once a supplier has rejected (REJECT); the
+    // The workspace offers "Close as lost" once the supplier has answered (COUNTER or REJECT); the
     // state machine also lets the buyer walk away earlier, which only the API exposes.
     const closed = await buyerApi.json<{ state: string; closed_outcome: string; savings_event_id: string; savings_status: string }>(
       "POST",
@@ -424,6 +424,11 @@ test.describe("negotiation", () => {
     adminApi,
   }) => {
     const negotiation = new NegotiationPage(buyer);
+    // Order independent (#780): the scan keeps one opportunity per item, supplier and best quote
+    // line, so after earlier tests have walked the Meridian gloves pair (won, then left waiting
+    // for approval) a new quote at the same price raises no open opportunity. This test starts
+    // from the seed it was written against instead of relying on a retry to reseed. It runs last.
+    await freshSeed();
     // The recorded gloves ask and the recorded 0.468 reply replay only for this exact text, so the
     // negotiation repeats test 1's Meridian gloves line.
     const opportunity = await quoteOpportunity(buyerApi, "Meridian Supplies", GLOVES, GLOVES_LINE);

@@ -15,7 +15,9 @@ export function DoNotCiteToggle({
   onChange,
   supplierName,
 }: DoNotCiteToggleProps): ReactElement {
-  const label = checked ? "excluded from competitive messages" : "may cite";
+  const label = checked
+    ? "Never quoted to other suppliers"
+    : "Prices may be quoted to other suppliers";
   const inputLabel = supplierName
     ? `Do not cite ${supplierName}`
     : "Do not cite supplier";
@@ -31,10 +33,7 @@ export function DoNotCiteToggle({
           onChange(event.target.checked);
         }}
       />
-      <span className={checked ? "text-warn" : "text-mut"}>{label}</span>
-      <span className="text-[10px] text-dim">
-        applies to supplier-facing messages
-      </span>
+      <span className={checked ? "text-fg" : "text-mut"}>{label}</span>
     </label>
   );
 }

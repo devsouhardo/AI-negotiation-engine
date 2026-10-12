@@ -1,25 +1,27 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
-import type { components } from "@/api/types";
+import { AlsoNeedsYou } from "@/components/overview/AlsoNeedsYou";
+import { DealsInMotion } from "@/components/overview/DealsInMotion";
+import type { Deal } from "@/components/overview/deals";
+import { FilesWorking } from "@/components/overview/FilesWorking";
+import { FirstDay } from "@/components/overview/FirstDay";
+import { Kpis, KpisSkeleton } from "@/components/overview/Kpis";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { authClient } from "@/lib/auth";
+import { readBoot } from "@/lib/bootCache";
 import { apiClient } from "@/lib/apiClient";
+import {
+  documentCountsQuery,
+  openReviewQuery,
+  pendingApprovalsQuery,
+  savingsSummaryQuery,
+} from "@/lib/journeyQueries";
 import { formatTenantDay, tenantWeekStart, useTenantTimezone } from "@/lib/tenantTime";
-import { Kpis } from "@/components/overview/Kpis";
-import { NeedsYou } from "@/components/overview/NeedsYou";
-import { RecentActivity } from "@/components/overview/RecentActivity";
-import { TopOpportunities } from "@/components/overview/TopOpportunities";
-
-type SavingsSummary = components["schemas"]["SavingsSummary"];
-type Opportunity = components["schemas"]["OpportunityOut"];
-type Approval = components["schemas"]["ApprovalOut"];
-type Negotiation = components["schemas"]["NegotiationOut"];
-type ReviewItem = components["schemas"]["ReviewItemOut"];
-type Run = components["schemas"]["RunOut"];
-type Policy = components["schemas"]["NegotiationPolicyRead"];
 
 export const Route = createFileRoute("/")({
   component: IndexRoute,
@@ -40,13 +42,8 @@ function IndexRoute(): ReactElement {
 // IndexRoute confirms a session) keeps that call out of the anonymous path.
 function SignedInOverview(): ReactElement {
   const organization = authClient.useActiveOrganization();
-  return (
-    <OverviewPage
-      {...(organization.data?.name === undefined
-        ? {}
-        : { tenantName: organization.data.name })}
-    />
-  );
+  const tenantName = organization.data?.name ?? readBoot()?.orgName;
+  return <OverviewPage {...(tenantName === undefined ? {} : { tenantName })} />;
 }
 
 // This route remains public so Google's OAuth consent screen can open it.
@@ -90,187 +87,162 @@ function weekLabel(timezone: string | undefined): string {
   return formatTenantDay(tenantWeekStart(new Date(), timezone), timezone);
 }
 
+// Home's deals (#774): the API orders them most urgent first and caps the list.
+export const dealsQuery = queryOptions({
+  queryKey: ["home", "deals"],
+  queryFn: async (): Promise<Deal[]> => {
+    const { data } = await apiClient.GET("/home/deals");
+    if (data === undefined) throw new Error("The API returned no deals");
+    return data;
+  },
+  refetchInterval: 30_000,
+  refetchOnWindowFocus: true,
+});
+
+const FILES_WORKING_LIMIT = 4;
+
+// Documents in flight, polled faster while any are moving, like the documents screen.
+const workingDocumentsQuery = queryOptions({
+  queryKey: ["documents", "working", "home"],
+  queryFn: async () => {
+    const { data } = await apiClient.GET("/documents", {
+      params: { query: { group: ["working"], limit: FILES_WORKING_LIMIT, offset: 0 } },
+    });
+    if (data === undefined) throw new Error("The API returned no documents");
+    return data.items;
+  },
+  refetchOnWindowFocus: true,
+  refetchInterval: (query) => ((query.state.data?.length ?? 0) > 0 ? 5_000 : 30_000),
+});
+
+const ADD_DOCUMENTS = (
+  <a href="/documents/upload" className={buttonClass("primary")}>
+    Add documents
+  </a>
+);
+
+/** Home: the four savings stages, every deal on its journey, and what else waits on you. */
 export function OverviewPage({
   tenantName,
 }: {
   tenantName?: string;
 } = {}): ReactElement {
   const timezone = useTenantTimezone();
-  const summaryQuery = useQuery({
-    queryKey: ["savings-summary"],
-    queryFn: async (): Promise<SavingsSummary> => {
-      const { data } = await apiClient.GET("/savings/summary");
-      if (data === undefined) throw new Error("The API returned no savings summary");
-      return data;
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
-
-  const opportunitiesQuery = useQuery({
-    queryKey: ["opportunities", "overview"],
-    queryFn: async (): Promise<Opportunity[]> => {
-      const { data } = await apiClient.GET("/opportunities", {
-        params: { query: { status: "open", limit: 5, offset: 0 } },
-      });
-      return data?.items ?? [];
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
-
-  const approvalsQuery = useQuery({
-    queryKey: ["approvals", "pending"],
-    queryFn: async (): Promise<Approval[]> => {
-      const { data } = await apiClient.GET("/approvals", {
-        params: { query: { status: "pending" } },
-      });
-      return data ?? [];
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
-
-  const negotiationsQuery = useQuery({
-    queryKey: ["negotiations"],
-    queryFn: async (): Promise<Negotiation[]> => {
-      const { data } = await apiClient.GET("/negotiations");
-      return data?.items ?? [];
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
-
-  const reviewQuery = useQuery({
-    queryKey: ["review", "open"],
-    queryFn: async (): Promise<ReviewItem[]> => {
-      const { data } = await apiClient.GET("/review", {
-        params: { query: { status: "open" } },
-      });
-      return data ?? [];
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
-
-  const activityQuery = useQuery({
-    queryKey: ["activity-runs", "overview"],
-    queryFn: async (): Promise<Run[]> => {
-      const { data } = await apiClient.GET("/activity/runs", {
-        params: { query: { limit: 4, offset: 0 } },
-      });
-      if (data === undefined) throw new Error("The API returned no activity runs");
-      return data.items;
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
-
-  const policyQuery = useQuery({
-    queryKey: ["policy"],
-    queryFn: async (): Promise<Policy> => {
-      const { data } = await apiClient.GET("/policy");
-      if (data === undefined) throw new Error("The API returned no policy");
-      return data;
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: false,
-  });
+  const summary = useQuery(savingsSummaryQuery);
+  const deals = useQuery(dealsQuery);
+  const approvals = useQuery(pendingApprovalsQuery);
+  const reviews = useQuery(openReviewQuery);
+  const counts = useQuery(documentCountsQuery);
+  const working = useQuery(workingDocumentsQuery);
 
   useEffect(() => {
-    document.title = "Overview · APRON";
-  }, []);
+    document.title = tenantName ? `Home · ${tenantName} · APRON` : "Home · APRON";
+  }, [tenantName]);
 
-  const counters =
-    negotiationsQuery.data?.filter((negotiation) => negotiation.state === "COUNTER") ??
-    [];
-  const needsYouErrors = [
-    ...(approvalsQuery.isError
-      ? [errorTitle(approvalsQuery.error, "Pending approvals could not be loaded")]
-      : []),
-    ...(negotiationsQuery.isError
-      ? [errorTitle(negotiationsQuery.error, "Waiting counters could not be loaded")]
-      : []),
-    ...(reviewQuery.isError
-      ? [errorTitle(reviewQuery.error, "Open review items could not be loaded")]
-      : []),
-  ];
+  // A tenant with no deals and no documents yet sees the path, not empty lists.
+  const firstDay = deals.data?.length === 0 && counts.data?.total === 0;
+  // Review items and approvals a deal already shows are not repeated below it.
+  const inDeals = new Set((deals.data ?? []).flatMap((deal) => [deal.review_item_id, deal.approval_id]));
+  const needsYouFailed = reviews.isError || approvals.isError;
 
   return (
     <div className="grid max-w-[1500px] gap-7">
-      <header>
-        <h1 className="text-lg font-semibold">{tenantName ?? "Overview"}</h1>
-        <p className="mt-1 text-xs text-mut">
-          Week of {weekLabel(timezone)} · {summaryQuery.data?.currency ?? "Currency unavailable"} ·
-          {" "}
-          {policyQuery.data
-            ? `autonomy level ${String(policyQuery.data.autonomy_level)}`
-            : policyQuery.isError
-              ? "autonomy level unavailable"
-              : "loading autonomy level"}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold">Home</h1>
+          <p className="mt-0.5 text-xs text-mut">
+            Week of {weekLabel(timezone)}
+            {summary.data ? ` · ${summary.data.currency}` : ""}
+          </p>
+        </div>
+        {ADD_DOCUMENTS}
       </header>
 
       <section aria-labelledby="overview-kpis-heading">
         <h2 id="overview-kpis-heading" className="sr-only">
           Savings KPIs
         </h2>
-        {summaryQuery.isPending ? (
-          <p className="text-xs text-mut">Loading savings summary</p>
+        {summary.isPending ? <KpisSkeleton /> : null}
+        {summary.data ? <Kpis summary={summary.data} /> : null}
+        {summary.isError ? (
+          <ErrorState
+            message={errorTitle(summary.error, "The savings summary could not be loaded.")}
+            onRetry={() => void summary.refetch()}
+            stale={summary.data !== undefined}
+          />
         ) : null}
-        {summaryQuery.isError ? (
-          <p role="alert" className="text-xs text-bad">
-            {errorTitle(summaryQuery.error, "The savings summary could not be loaded")}
-          </p>
-        ) : null}
-        {summaryQuery.data ? <Kpis summary={summaryQuery.data} /> : null}
       </section>
 
-      <div className="grid gap-7 lg:grid-cols-2">
-        <TopOpportunities
-          opportunities={opportunitiesQuery.data ?? []}
-          loading={opportunitiesQuery.isPending}
-          {...(opportunitiesQuery.isError
-            ? {
-                error: errorTitle(
-                  opportunitiesQuery.error,
-                  "The opportunities could not be loaded",
-                ),
-              }
-            : {})}
-        />
-        <NeedsYou
-          approvals={approvalsQuery.data ?? []}
-          counters={counters}
-          reviews={reviewQuery.data ?? []}
-          loading={
-            approvalsQuery.isPending ||
-            negotiationsQuery.isPending ||
-            reviewQuery.isPending
-          }
-          errors={needsYouErrors}
-        />
-      </div>
+      {firstDay ? (
+        <FirstDay />
+      ) : (
+        <>
+          <DealsInMotion deals={deals.data ?? []}>
+            {deals.isPending ? <SkeletonRows rows={4} columns={4} label="Loading deals" /> : null}
+            {deals.isError ? (
+              <ErrorState
+                message={errorTitle(deals.error, "Deals could not be loaded.")}
+                onRetry={() => void deals.refetch()}
+                stale={deals.data !== undefined}
+              />
+            ) : null}
+            {deals.data?.length === 0 ? (
+              <EmptyState
+                title="Nothing in motion yet"
+                reason="A deal appears here once APRON finds a saving, a question it will not guess, or a negotiation in your documents."
+                actions={ADD_DOCUMENTS}
+              />
+            ) : null}
+          </DealsInMotion>
 
-      <RecentActivity
-        runs={activityQuery.data ?? []}
-        loading={activityQuery.isPending}
-        {...(activityQuery.isError
-          ? {
-              error: errorTitle(
-                activityQuery.error,
-                "Recent AI activity could not be loaded",
-              ),
-            }
-          : {})}
-      />
+          <div className="grid gap-7 lg:grid-cols-2">
+            <div>
+              {deals.data && reviews.data && approvals.data ? (
+                <AlsoNeedsYou
+                  reviews={reviews.data.filter((review) => !inDeals.has(review.id))}
+                  approvals={approvals.data.filter((approval) => !inDeals.has(approval.id))}
+                />
+              ) : (
+                <section aria-labelledby="also-needs-you-heading">
+                  <h2 id="also-needs-you-heading" className="text-sm font-semibold">
+                    Also needs you
+                  </h2>
+                  {needsYouFailed ? null : (
+                    <SkeletonRows rows={2} columns={3} label="Loading what needs you" />
+                  )}
+                </section>
+              )}
+              {needsYouFailed ? (
+                <ErrorState
+                  message={errorTitle(reviews.error ?? approvals.error, "What needs you could not be loaded.")}
+                  onRetry={() => {
+                    void reviews.refetch();
+                    void approvals.refetch();
+                  }}
+                  stale={reviews.data !== undefined && approvals.data !== undefined}
+                />
+              ) : null}
+            </div>
+            <div>
+              {working.isPending ? (
+                <SkeletonRows rows={2} columns={2} label="Loading files" />
+              ) : (
+                <FilesWorking
+                  documents={working.data ?? []}
+                  total={counts.data?.working ?? working.data?.length ?? 0}
+                />
+              )}
+              {working.isError ? (
+                <ErrorState
+                  message={errorTitle(working.error, "Files could not be loaded.")}
+                  onRetry={() => void working.refetch()}
+                  stale={working.data !== undefined}
+                />
+              ) : null}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

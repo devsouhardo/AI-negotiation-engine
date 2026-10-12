@@ -1,32 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { NotFoundState } from "@/components/NotFoundState";
+import { decisionAccess } from "@/components/approvals/ApprovalsTable";
+import { DecisionButtons } from "@/components/approvals/DecisionButtons";
 import { ActionsBar } from "@/components/negotiation/ActionsBar";
 import { AuditList } from "@/components/negotiation/AuditList";
-import type { FirewallClaim } from "@/components/negotiation/ClaimMarks";
+import { claimReasonText, parseFirewall } from "@/components/negotiation/ClaimMarks";
+import type { ClassifyReplyPayload } from "@/components/negotiation/ClassifyReplyForm";
 import { DraftEditor } from "@/components/negotiation/DraftEditor";
 import { FirewallTable } from "@/components/negotiation/FirewallTable";
+import { PolicyChecks, policyChecks } from "@/components/negotiation/PolicyChecks";
+import { negotiationAuditQuery, negotiationQuery } from "@/components/negotiation/queries";
 import {
   Recommendation,
   preselectedAction,
   type ReassessResult,
 } from "@/components/negotiation/Recommendation";
-import { PolicyLine } from "@/components/negotiation/PolicyLine";
-import { Stepper } from "@/components/negotiation/Stepper";
-import type { ClassifyReplyPayload } from "@/components/negotiation/ClassifyReplyForm";
-import { SupplierReplyPanel } from "@/components/negotiation/SupplierReplyPanel";
 import { CounterFields, acceptedCopy } from "@/components/negotiation/ReplySummary";
-import {
-  TargetForm,
-  targetFieldErrors,
-} from "@/components/negotiation/TargetForm";
-import { decisionAccess } from "@/components/approvals/ApprovalsTable";
-import { DecisionButtons } from "@/components/approvals/DecisionButtons";
+import { riskSentence } from "@/components/negotiation/risk";
+import { StepStrip, replyKind, stateEntries, stepCells } from "@/components/negotiation/StepStrip";
+import { ReplyQuote, SupplierReplyPanel, readAs } from "@/components/negotiation/SupplierReplyPanel";
+import { TargetForm, targetFieldErrors } from "@/components/negotiation/TargetForm";
+import { buttonClass } from "@/components/ui/button";
+import { ErrorState, Skeleton } from "@/components/ui/states";
+import { StatusDot } from "@/components/ui/status";
 import { apiClient } from "@/lib/apiClient";
 import { useRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
@@ -34,6 +36,7 @@ import {
   isNegotiationState,
   negotiationActions,
   type NegotiationActionId,
+  type NegotiationActionSpec,
 } from "@/lib/negotiationActions";
 import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
@@ -58,49 +61,46 @@ function errorTitle(error: unknown): string {
   return "The negotiation could not be loaded";
 }
 
-function riskClass(risk: string | null): string {
-  if (risk === "low") return "border-ok text-ok";
-  if (risk === "medium") return "border-warn text-warn";
-  if (risk === "high" || risk === "critical") return "border-bad text-bad";
-  return "border-line text-dim";
-}
-
-function parseFirewall(
-  message: NegotiationMessage | null,
-): { ok: boolean; claims: FirewallClaim[] } | null {
-  if (message?.firewall_result == null) return null;
-  const raw = message.firewall_result as { ok?: unknown; claims?: unknown };
-  const ok = raw.ok === true;
-  const claims = Array.isArray(raw.claims)
-    ? raw.claims.filter(
-        (claim): claim is FirewallClaim =>
-          typeof claim === "object" &&
-          claim !== null &&
-          typeof (claim as { text?: unknown }).text === "string" &&
-          typeof (claim as { status?: unknown }).status === "string",
-      )
-    : [];
-  return { ok, claims };
-}
-
-function currentOutMessage(
+/** The current round's latest message in one direction. */
+function currentMessage(
   negotiation: NegotiationDetail,
+  direction: "in" | "out",
 ): NegotiationMessage | null {
-  const candidates = negotiation.messages.filter(
-    (message) =>
-      message.direction === "out" && message.round === negotiation.round,
+  return (
+    negotiation.messages
+      .filter((message) => message.direction === direction && message.round === negotiation.round)
+      .at(-1) ?? null
   );
-  return candidates.at(-1) ?? null;
 }
 
-function currentInMessage(
-  negotiation: NegotiationDetail,
-): NegotiationMessage | null {
-  const candidates = negotiation.messages.filter(
-    (message) =>
-      message.direction === "in" && message.round === negotiation.round,
+function counterPrice(message: NegotiationMessage | null): string | null {
+  const price = message?.classification?.["counter_price"];
+  return typeof price === "string" ? price : null;
+}
+
+/** The bar under the draft or reply: a plain note, then the buttons that act on it. */
+function ActionArea({ note, children }: { note: ReactNode; children: ReactNode }): ReactElement {
+  return (
+    <div className="mt-4 flex flex-col-reverse gap-3 border-t border-line pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="text-center text-xs text-mut sm:text-left">{note}</div>
+      {children}
+    </div>
   );
-  return candidates.at(-1) ?? null;
+}
+
+function WorkspaceSkeleton(): ReactElement {
+  return (
+    <div role="status" aria-label="Loading negotiation" className="max-w-[1500px]">
+      <Skeleton className="h-2.5 w-28" />
+      <Skeleton className="mt-2.5 h-5 w-96 max-w-full" />
+      <Skeleton className="mt-2 h-2.5 w-2/3" />
+      <Skeleton className="mt-4 h-16 w-full" />
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.25fr_1fr]">
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-56 w-full" />
+      </div>
+    </div>
+  );
 }
 
 export function NegotiationWorkspacePage(): ReactElement {
@@ -113,6 +113,7 @@ export function NegotiationWorkspacePage(): ReactElement {
   const [busy, setBusy] = useState<NegotiationActionId | null>(null);
   const [recommendation, setRecommendation] =
     useState<ReassessResult | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   // `busy` disables the buttons only after a re-render; a double click lands before it.
   const inFlight = useRef(false);
 
@@ -120,25 +121,13 @@ export function NegotiationWorkspacePage(): ReactElement {
     document.title = "Negotiation · APRON";
   }, []);
 
-  const negotiationQuery = useQuery({
-    queryKey: ["negotiation", id],
-    queryFn: async (): Promise<NegotiationDetail> => {
-      const { data } = await apiClient.GET("/negotiations/{negotiation_id}", {
-        params: { path: { negotiation_id: id } },
-      });
-      if (data === undefined)
-        throw new Error("The API returned no negotiation");
-      return data;
-    },
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    // The draft_ask job writes the ask after POST /draft answers (#754).
-    refetchInterval: (query) => (query.state.data?.drafting ? 2000 : false),
-  });
+  const negotiationResult = useQuery(negotiationQuery(id));
+  // Only once the negotiation exists: a missing or malformed id would 422 the audit read.
+  const auditQuery = useQuery({ ...negotiationAuditQuery(id), enabled: negotiationResult.data !== undefined });
 
   const replyReviewQuery = useQuery({
     queryKey: ["review", "open", "negotiation_message"],
-    enabled: negotiationQuery.data?.state === "SUPPLIER_RESPONSE",
+    enabled: negotiationResult.data?.state === "SUPPLIER_RESPONSE",
     queryFn: async () => {
       const { data } = await apiClient.GET("/review", {
         params: {
@@ -174,8 +163,15 @@ export function NegotiationWorkspacePage(): ReactElement {
   function invalidate(): void {
     void queryClient.invalidateQueries({ queryKey: ["negotiation", id] });
     void queryClient.invalidateQueries({ queryKey: ["negotiations"] });
+    void queryClient.invalidateQueries({ queryKey: ["approvals"] });
     void queryClient.invalidateQueries({ queryKey: ["review"] });
     void queryClient.invalidateQueries({ queryKey: ["activity-audit", "negotiation", id] });
+  }
+
+  function fail(error: unknown): void {
+    setActionError(errorTitle(error));
+    // A conflict means the negotiation moved on (another tab, a double submit): show where it is.
+    invalidate();
   }
 
   const classifyMutation = useMutation({
@@ -197,12 +193,6 @@ export function NegotiationWorkspacePage(): ReactElement {
     onSuccess: invalidate,
     onError: fail,
   });
-
-  function fail(error: unknown): void {
-    setActionError(errorTitle(error));
-    // A conflict means the negotiation moved on (another tab, a double submit): show where it is.
-    invalidate();
-  }
 
   const targetMutation = useMutation({
     mutationFn: async ({
@@ -319,6 +309,8 @@ export function NegotiationWorkspacePage(): ReactElement {
     onSuccess: (data) => {
       setMailto(data.mailto);
       invalidate();
+      // The only send path: the buyer's own mail app opens the draft (golden rule 3).
+      window.location.assign(data.mailto);
     },
     onError: fail,
   });
@@ -393,11 +385,9 @@ export function NegotiationWorkspacePage(): ReactElement {
     onError: fail,
   });
 
-  if (negotiationQuery.isPending) {
-    return <p className="text-xs text-mut">Loading negotiation</p>;
-  }
-  if (negotiationQuery.isError) {
-    if (isNotFoundError(negotiationQuery.error)) {
+  if (negotiationResult.isPending) return <WorkspaceSkeleton />;
+  if (negotiationResult.isError && negotiationResult.data === undefined) {
+    if (isNotFoundError(negotiationResult.error)) {
       return (
         <NotFoundState
           noun="negotiation"
@@ -407,19 +397,23 @@ export function NegotiationWorkspacePage(): ReactElement {
       );
     }
     return (
-      <p role="alert" className="text-xs text-bad">
-        {errorTitle(negotiationQuery.error)}
-      </p>
+      <ErrorState
+        message={errorTitle(negotiationResult.error)}
+        onRetry={() => {
+          void negotiationResult.refetch();
+        }}
+      />
     );
   }
 
-  const negotiation = negotiationQuery.data;
+  const negotiation = negotiationResult.data;
   const state = isNegotiationState(negotiation.state)
     ? negotiation.state
     : "INITIATED";
-  const outMessage = currentOutMessage(negotiation);
-  const inMessage = currentInMessage(negotiation);
+  const outMessage = currentMessage(negotiation, "out");
+  const inMessage = currentMessage(negotiation, "in");
   const firewall = parseFirewall(outMessage);
+  const claims = firewall?.claims ?? [];
   const replyReviewItem =
     inMessage === null
       ? null
@@ -434,32 +428,65 @@ export function NegotiationWorkspacePage(): ReactElement {
       : (negotiation.approvals
           .filter((approval) => approval.subject_id === outMessage.id)
           .at(-1) ?? null);
-  const firewallReasons = (firewall?.claims ?? [])
-    .filter((claim) => claim.status !== "ok")
-    .map((claim) => claim.reason)
-    .filter((reason): reason is string => Boolean(reason));
-  const simulationEnabled = import.meta.env.DEV;
-
-  function decisionReason(approval: Approval): { disabledReason?: string } {
-    const { reason } = decisionAccess(
-      approval,
-      actorQuery.data,
-      permissionsQuery.data ?? [],
-    );
-    return reason === undefined ? {} : { disabledReason: reason };
-  }
+  const held = claims.filter((claim) => claim.status !== "ok");
+  const unsourced = held.length;
+  const firewallReasons = held.flatMap((claim) => {
+    const reason = claimReasonText(claim.reason);
+    return reason === undefined ? [] : [`${claim.text}: ${reason}`];
+  });
+  const access =
+    relevantApproval === null
+      ? null
+      : decisionAccess(relevantApproval, actorQuery.data, permissionsQuery.data ?? []);
 
   const specs = negotiationActions({
     state,
     role: role ?? "buyer",
     allowedActions: relevantApproval?.allowed_actions ?? [],
+    ...(access?.reason === undefined ? {} : { decisionBlockedReason: access.reason }),
     firewallOk: firewall?.ok ?? null,
     firewallReasons,
     approvalStatus: relevantApproval?.status ?? null,
-    simulationEnabled,
+    simulationEnabled: import.meta.env.DEV,
     sendPrepared: mailto !== null,
     drafting: negotiation.drafting,
   });
+  const decisionSpecs = specs.filter((spec) => spec.id === "approve" || spec.id === "reject");
+  const otherSpecs = specs.filter((spec) => spec.id !== "approve" && spec.id !== "reject");
+
+  // Names the API already gave us, so the steps can say who acted.
+  const names: Record<string, string> = {};
+  if (negotiation.owner_name) names[negotiation.owner_user_id] = negotiation.owner_name;
+  for (const approval of negotiation.approvals) {
+    names[approval.requested_by] = approval.requested_by_name;
+    if (approval.decided_by && approval.decided_by_name) {
+      names[approval.decided_by] = approval.decided_by_name;
+    }
+  }
+  const entries = stateEntries(auditQuery.data?.items ?? [], names);
+  const cells = stepCells({
+    negotiation,
+    approval: relevantApproval,
+    outMessage,
+    inMessage,
+    firewall,
+    canDecide: relevantApproval?.allowed_actions.includes("approve") ?? false,
+    entries,
+    timezone,
+  });
+  const targetEntry = entries.TARGET_SET;
+  const targetSource =
+    targetEntry === undefined
+      ? undefined
+      : `set${targetEntry.by ? ` by ${targetEntry.by}` : ""}, ${formatTenantDateTime(targetEntry.at, timezone)}`;
+  const risk = riskSentence({
+    tier: relevantApproval?.risk_tier ?? null,
+    reasons: relevantApproval?.why_this_tier ?? [],
+    maxConcessionPct: negotiation.policy_summary.max_concession_pct,
+    auto: relevantApproval?.status === "auto",
+  });
+  const counter = counterPrice(inMessage);
+  const supplierName = negotiation.supplier_name ?? "the supplier";
 
   function runAction(actionId: NegotiationActionId): void {
     if (inFlight.current) return;
@@ -488,16 +515,8 @@ export function NegotiationWorkspacePage(): ReactElement {
           { onSettled: done },
         );
         break;
-      case "open_approvals":
-        window.location.assign("/approvals");
-        done();
-        break;
       case "copy_mailto":
-        if (mailto === null) {
-          sendMutation.mutate(undefined, { onSettled: done });
-        } else {
-          void navigator.clipboard.writeText(mailto).finally(done);
-        }
+        sendMutation.mutate(undefined, { onSettled: done });
         break;
       case "mark_sent":
         markSentMutation.mutate(undefined, { onSettled: done });
@@ -519,49 +538,119 @@ export function NegotiationWorkspacePage(): ReactElement {
         done();
         break;
       case "set_target":
+      case "approve":
+      case "reject":
+        // The target form and the decision buttons carry these.
         done();
         break;
     }
   }
 
+  const actions = (
+    list: readonly NegotiationActionSpec[],
+    labels?: Partial<Record<NegotiationActionId, string>>,
+  ): ReactElement => (
+    <ActionsBar
+      specs={list}
+      busy={busy}
+      preselected={preselectedAction(recommendation)}
+      {...(labels === undefined ? {} : { labels })}
+      onAction={runAction}
+    />
+  );
+
+  const draftView =
+    outMessage !== null &&
+    (state === "ASK_DRAFTED" || state === "WAITING_APPROVAL" || state === "SENT") ? (
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.25fr_1fr]">
+        <DraftEditor
+          body={outMessage.body}
+          claims={claims}
+          editable={state === "ASK_DRAFTED"}
+          supplierId={negotiation.supplier_id}
+          busy={editMutation.isPending}
+          onSave={(body) => {
+            setActionError(null);
+            editMutation.mutate(body);
+          }}
+        />
+        <div className="grid content-start gap-2.5">
+          <FirewallTable
+            claims={claims}
+            timezone={timezone}
+            {...(targetSource === undefined ? {} : { targetSource })}
+          />
+          <PolicyChecks
+            checks={policyChecks({
+              summary: negotiation.policy_summary,
+              policyResult: relevantApproval?.policy_result ?? null,
+              claims,
+            })}
+          />
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <section aria-labelledby="negotiation-heading" className="max-w-[1500px]">
-      <a className="text-xs text-mut underline" href="/negotiations">
-        Back to negotiations
-      </a>
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-b border-line pb-4">
-        <div>
-          <h1 id="negotiation-heading" className="mt-1 text-lg font-semibold">
-            {negotiation.supplier_name ?? "unknown supplier"}
+    <section aria-labelledby="negotiation-heading" className="max-w-[1500px] animate-fade">
+      <p className="text-[11px] text-dim">
+        <a className="hover:text-fg" href="/negotiations">
+          Negotiate
+        </a>
+        {" · "}Round {negotiation.round}
+      </p>
+      <div className="mt-1 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 id="negotiation-heading" className="text-lg font-semibold">
+            {negotiation.supplier_name ?? "Unknown supplier"}
             {" · "}
             {negotiation.item_name ?? "unknown item"}
           </h1>
+          <p className="mt-0.5 text-xs text-mut">
+            Owner {negotiation.owner_name ?? "not assigned"} · {risk}
+          </p>
         </div>
-        <span
-          className={`inline-block border px-1.5 py-0.5 text-[11px] uppercase ${riskClass(negotiation.risk_tier)}`}
+        <button
+          type="button"
+          className={buttonClass("secondary", "sm")}
+          aria-expanded={historyOpen}
+          aria-controls="negotiation-history"
+          onClick={() => {
+            setHistoryOpen((open) => !open);
+          }}
         >
-          {negotiation.risk_tier ?? "unscored"} risk
-        </span>
-        <p
-          data-testid="state-current"
-          className="font-mono text-[11px] uppercase text-mut"
-        >
-          {state}
-        </p>
+          History
+        </button>
       </div>
+      {/* The stored state, for tests and support; the steps below say it in words. */}
+      <span hidden data-testid="state-current">
+        {state}
+      </span>
+      {historyOpen ? (
+        <div id="negotiation-history" className="mt-3 animate-fade rounded-[9px] border border-line px-3 py-2.5">
+          <AuditList negotiationId={negotiation.id} />
+        </div>
+      ) : null}
 
-      <div className="mt-4">
-        <Stepper state={state} />
-      </div>
+      <StepStrip cells={cells} reply={replyKind(state, inMessage)} />
 
+      {negotiationResult.isError ? (
+        <ErrorState
+          message={errorTitle(negotiationResult.error)}
+          stale
+          onRetry={() => {
+            void negotiationResult.refetch();
+          }}
+        />
+      ) : null}
       {actionError ? (
         <p role="alert" className="mt-3 text-xs text-bad">
           {actionError}
         </p>
       ) : null}
       {negotiation.drafting ? (
-        <p role="status" data-testid="drafting" className="mt-3 text-xs text-mut">
-          Drafting the ask. It appears here when the model answers.
+        <p role="status" data-testid="drafting" className="mt-3 text-xs text-work">
+          APRON is writing the ask from your target and the quotes on file. It appears here when it is ready.
         </p>
       ) : null}
       {negotiation.draft_error ? (
@@ -570,155 +659,155 @@ export function NegotiationWorkspacePage(): ReactElement {
         </p>
       ) : null}
 
-      <div className="mt-4">
-        {state === "INITIATED" ? (
-          <div>
-            <p className="text-xs text-mut">
-              Baseline {formatPrice(negotiation.baseline_price)},
-              reference {formatPrice(negotiation.reference_price)}, policy
-              floor {formatPrice(negotiation.policy_floor)}{" "}
-              {negotiation.currency}.
-            </p>
-            <TargetForm
-              disabled={targetMutation.isPending}
-              errors={targetFieldErrors(targetMutation.error)}
-              onSubmit={(target, walkAway) => {
-                setActionError(null);
-                targetMutation.mutate({ target, walkAway });
-              }}
-            />
-          </div>
-        ) : null}
-
-        {state === "TARGET_SET" ? (
-          <div>
-            <dl className="grid grid-cols-2 gap-4 border border-line p-3 text-xs sm:grid-cols-4">
-              <div>
-                <dt className="text-mut">Target</dt>
-                <dd className="mt-1">{formatPrice(negotiation.target_price)}</dd>
-              </div>
-              <div>
-                <dt className="text-mut">Walk-away</dt>
-                <dd className="mt-1">{formatPrice(negotiation.walk_away_price)}</dd>
-              </div>
-              <div>
-                <dt className="text-mut">Policy floor</dt>
-                <dd className="mt-1">{formatPrice(negotiation.policy_floor)}</dd>
-              </div>
-              <div>
-                <dt className="text-mut">Round</dt>
-                <dd className="mt-1">{negotiation.round}</dd>
-              </div>
-            </dl>
-            <ActionsBar
-              specs={specs}
-              role={role ?? "buyer"}
-              busy={busy}
-              preselected={preselectedAction(recommendation)}
-              onAction={runAction}
-            />
-            {recommendation !== null ? (
-              <Recommendation result={recommendation} />
-            ) : null}
-          </div>
-        ) : null}
-
-        {(state === "ASK_DRAFTED" ||
-          state === "WAITING_APPROVAL" ||
-          state === "SENT") &&
-        outMessage !== null ? (
-          <div>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide">
-                  Draft to {negotiation.supplier_name ?? "supplier"} round{" "}
-                  {outMessage.round}
-                </h3>
-                <div className="mt-2">
-                  <DraftEditor
-                    body={outMessage.body}
-                    claims={firewall?.claims ?? []}
-                    editable={state === "ASK_DRAFTED"}
-                    busy={editMutation.isPending}
-                    onSave={(body) => {
-                      setActionError(null);
-                      editMutation.mutate(body);
-                    }}
-                  />
-                </div>
-                <p className="mt-2 text-[11px] text-dim">
-                  green = verified against the ledger, grey strike = excluded by
-                  do-not-cite, red = blocked, no evidence
-                </p>
-              </div>
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide">
-                  Evidence firewall
-                </h3>
-                <div className="mt-2">
-                  <FirewallTable claims={firewall?.claims ?? []} timezone={timezone} />
-                </div>
-                <div className="mt-3">
-                  <PolicyLine
-                    riskTier={negotiation.risk_tier}
-                    policySummary={negotiation.policy_summary}
-                    approval={relevantApproval}
-                  />
-                </div>
-              </div>
+      {state === "INITIATED" ? (
+        <div className="mt-5 max-w-xl">
+          <dl className="grid grid-cols-3 gap-4 rounded-[9px] border border-line px-3 py-2.5 text-xs">
+            <div>
+              <dt className="text-dim">You pay now</dt>
+              <dd className="mt-1">{formatPrice(negotiation.baseline_price)}</dd>
             </div>
+            <div>
+              <dt className="text-dim">{supplierName} quoted</dt>
+              <dd className="mt-1">{formatPrice(negotiation.reference_price)}</dd>
+            </div>
+            <div>
+              <dt className="text-dim">Lowest ask policy allows</dt>
+              <dd className="mt-1">
+                {formatPrice(negotiation.policy_floor)} {negotiation.currency}
+              </dd>
+            </div>
+          </dl>
+          <TargetForm
+            disabled={targetMutation.isPending}
+            errors={targetFieldErrors(targetMutation.error)}
+            onSubmit={(target, walkAway) => {
+              setActionError(null);
+              targetMutation.mutate({ target, walkAway });
+            }}
+          />
+        </div>
+      ) : null}
 
-            {state === "WAITING_APPROVAL" &&
-            relevantApproval !== null &&
-            relevantApproval.status === "pending" ? (
-              <div className="mt-3">
-                <DecisionButtons
-                  approval={relevantApproval}
-                  allowedActions={relevantApproval.allowed_actions}
-                  {...decisionReason(relevantApproval)}
-                  busy={decisionMutation.isPending}
-                  onDecision={(action, note) => {
-                    setActionError(null);
-                    decisionMutation.mutate({
-                      approval: relevantApproval,
-                      action,
-                      ...(note === undefined ? {} : { note }),
-                    });
-                  }}
-                />
-              </div>
+      {state === "TARGET_SET" ? (
+        <div className="mt-5">
+          <dl className="grid max-w-2xl grid-cols-2 gap-4 rounded-[9px] border border-line px-3 py-2.5 text-xs sm:grid-cols-4">
+            <div>
+              <dt className="text-dim">Target</dt>
+              <dd className="mt-1">{formatPrice(negotiation.target_price)}</dd>
+            </div>
+            <div>
+              <dt className="text-dim">Walk-away</dt>
+              <dd className="mt-1">{formatPrice(negotiation.walk_away_price)}</dd>
+            </div>
+            <div>
+              <dt className="text-dim">Policy floor</dt>
+              <dd className="mt-1">{formatPrice(negotiation.policy_floor)}</dd>
+            </div>
+            <div>
+              <dt className="text-dim">Currency</dt>
+              <dd className="mt-1">{negotiation.currency}</dd>
+            </div>
+          </dl>
+          <ActionArea note="APRON writes the email from your target and the quotes on file. Nothing goes to the supplier.">
+            {actions(specs)}
+          </ActionArea>
+          {recommendation !== null ? <Recommendation result={recommendation} /> : null}
+        </div>
+      ) : null}
+
+      {draftView}
+
+      {state === "ASK_DRAFTED" && outMessage !== null ? (
+        <ActionArea
+          note={
+            relevantApproval?.status === "rejected" ? (
+              <span className="text-bad">
+                Rejected by {relevantApproval.decided_by_name ?? "an approver"}
+                {relevantApproval.reason ? `: ${relevantApproval.reason}` : ""}. Edit the draft and submit it again.
+              </span>
+            ) : firewall?.ok === false ? (
+              <span className="text-bad">
+                {unsourced === 1 ? "1 number has" : `${String(unsourced)} numbers have`} no source. Remove
+                it or edit the draft before submitting.
+              </span>
+            ) : (
+              "Submitting sends it to an approver. Nothing goes to the supplier yet."
+            )
+          }
+        >
+          {actions(otherSpecs)}
+        </ActionArea>
+      ) : null}
+
+      {state === "WAITING_APPROVAL" && decisionSpecs.length > 0 && relevantApproval !== null ? (
+        <ActionArea note="After approval it opens in your mail app for you to send. APRON never sends email.">
+          <DecisionButtons
+            approval={relevantApproval}
+            allowedActions={decisionSpecs.flatMap((spec) =>
+              spec.disabled || (spec.id !== "approve" && spec.id !== "reject") ? [] : [spec.id],
+            )}
+            {...(decisionSpecs[0]?.reason === undefined ? {} : { disabledReason: decisionSpecs[0].reason })}
+            busy={decisionMutation.isPending}
+            onDecision={(action, note) => {
+              setActionError(null);
+              decisionMutation.mutate({
+                approval: relevantApproval,
+                action,
+                ...(note === undefined ? {} : { note }),
+              });
+            }}
+          />
+        </ActionArea>
+      ) : null}
+
+      {state === "WAITING_APPROVAL" && decisionSpecs.length === 0 && relevantApproval !== null ? (
+        <section
+          aria-label="Send it yourself"
+          className="mt-4 max-w-xl animate-rise rounded-xl border border-line px-4 py-3.5 text-[12.5px]"
+        >
+          <div className="mb-2.5 flex justify-between gap-3 font-mono text-[11px] text-dim">
+            <h2 className="font-medium text-fg">After approval · send it yourself</h2>
+            <span>mailto only</span>
+          </div>
+          <p>
+            {relevantApproval.status === "auto"
+              ? "Policy approved it"
+              : `Approved by ${relevantApproval.decided_by_name ?? "an approver"}`}
+            {relevantApproval.decided_at
+              ? ` at ${formatTenantDateTime(relevantApproval.decided_at, timezone)}`
+              : ""}
+            .
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-start gap-2">
+            {/* Once prepared, the draft is a real mailto link the buyer can open again. */}
+            {mailto !== null && otherSpecs.some((spec) => spec.id === "copy_mailto") ? (
+              <a className={buttonClass("primary")} href={mailto}>
+                Open in mail app
+              </a>
             ) : null}
-
-            {state === "SENT" ? (
-              <p className="mt-3 text-xs text-ok">
-                Sent{outMessage.sent_at ? ` ${formatTenantDateTime(outMessage.sent_at, timezone)}` : ""}
-                {outMessage.message_id
-                  ? `, message ${outMessage.message_id}`
-                  : ""}
-                . Waiting for the supplier's reply.
-              </p>
-            ) : null}
-
-            {mailto !== null && state === "WAITING_APPROVAL" ? (
-              <p className="mt-2 text-[11px] text-mut">
-                <a className="underline" href={mailto}>
-                  Open mail client
-                </a>
-              </p>
-            ) : null}
-
             <ActionsBar
-              specs={specs.filter(
-                (spec) => spec.id !== "approve" && spec.id !== "reject",
-              )}
-              role={role ?? "buyer"}
+              specs={mailto === null ? otherSpecs : otherSpecs.filter((spec) => spec.id !== "copy_mailto")}
               busy={busy}
               onAction={runAction}
             />
           </div>
-        ) : null}
+          <p className="mt-2 text-[11px] text-dim">
+            The draft opens with {supplierName}&apos;s address and the text filled in. APRON never sends email.
+          </p>
+        </section>
+      ) : null}
 
-        {state === "SUPPLIER_RESPONSE" ? (
+      {state === "SENT" && outMessage !== null ? (
+        <p className="mt-4 border-t border-line pt-3.5 text-xs">
+          <StatusDot tone="work">
+            Sent{outMessage.sent_at ? ` ${formatTenantDateTime(outMessage.sent_at, timezone)}` : ""}. Waiting for{" "}
+            {supplierName} to reply; APRON reads the reply when it arrives.
+          </StatusDot>
+        </p>
+      ) : null}
+
+      {state === "SUPPLIER_RESPONSE" ? (
+        <div className="mt-4 max-w-2xl">
           <SupplierReplyPanel
             message={inMessage}
             reviewItemId={replyReviewItem?.id ?? null}
@@ -729,79 +818,83 @@ export function NegotiationWorkspacePage(): ReactElement {
               classifyMutation.mutate({ itemId: replyReviewItem.id, payload });
             }}
           />
-        ) : null}
-
-        {state === "ACCEPT" ? (
-          <div>
-            <p className="text-xs text-ok">
-              {acceptedCopy(inMessage?.classification, negotiation.target_price)}
-            </p>
-            <ActionsBar
-              specs={specs}
-              role={role ?? "buyer"}
-              busy={busy}
-              onAction={runAction}
-            />
-          </div>
-        ) : null}
-
-        {state === "COUNTER" ? (
-          <div>
-            <p className="text-xs text-warn">Supplier countered.</p>
-            <CounterFields classification={inMessage?.classification} />
-            <p className="mt-2 text-xs text-mut">
-              Your target {formatPrice(negotiation.target_price)}, walk-away{" "}
-              {formatPrice(negotiation.walk_away_price)}.
-            </p>
-            <ActionsBar
-              specs={specs}
-              role={role ?? "buyer"}
-              busy={busy}
-              preselected={preselectedAction(recommendation)}
-              onAction={runAction}
-            />
-            {recommendation !== null ? (
-              <Recommendation result={recommendation} />
-            ) : null}
-          </div>
-        ) : null}
-
-        {state === "REJECT" ? (
-          <div>
-            <p className="text-xs text-bad">Supplier rejected the ask.</p>
-            <ActionsBar
-              specs={specs}
-              role={role ?? "buyer"}
-              busy={busy}
-              onAction={runAction}
-            />
-          </div>
-        ) : null}
-
-        {state === "CLOSED" ? (
-          <div>
-            <p className="text-xs text-ok">
-              Closed {negotiation.closed_outcome ?? ""}
-              {negotiation.closed_at ? ` at ${formatTenantDateTime(negotiation.closed_at, timezone)}` : ""}.
-            </p>
-            <ActionsBar
-              specs={specs}
-              role={role ?? "buyer"}
-              busy={busy}
-              onAction={runAction}
-            />
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-6 border-t border-line pt-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide">
-          Audit log
-        </h3>
-        <div className="mt-2">
-          <AuditList negotiationId={negotiation.id} />
         </div>
-      </div>
+      ) : null}
+
+      {state === "COUNTER" ? (
+        <div className="mt-4 max-w-2xl">
+          {inMessage === null ? null : (
+            <ReplyQuote message={inMessage} heading="Supplier replied · counter">
+              <p className="mt-2">
+                Read as <b className="font-semibold">{readAs(inMessage.classification ?? { kind: "counter" })}</b>.
+                Your target {formatPrice(negotiation.target_price)}, walk-away{" "}
+                {formatPrice(negotiation.walk_away_price)}.
+              </p>
+              <CounterFields classification={inMessage.classification} />
+            </ReplyQuote>
+          )}
+          <div className="mt-3">
+            {actions(
+              specs,
+              counter === null ? undefined : { accept_counter: `Accept ${formatPrice(counter)}` },
+            )}
+          </div>
+          {recommendation !== null ? <Recommendation result={recommendation} /> : null}
+        </div>
+      ) : null}
+
+      {state === "ACCEPT" ? (
+        <div className="mt-4 max-w-2xl">
+          {inMessage === null ? null : (
+            <ReplyQuote message={inMessage} heading="Supplier replied · agreed">
+              <p className="mt-2 text-ok">{acceptedCopy(inMessage.classification, negotiation.target_price)}</p>
+            </ReplyQuote>
+          )}
+          <ActionArea note="Closing as won records the saving as Agreed.">{actions(specs)}</ActionArea>
+        </div>
+      ) : null}
+
+      {state === "REJECT" ? (
+        <div className="mt-4 max-w-2xl">
+          {inMessage === null ? null : (
+            <ReplyQuote message={inMessage} heading="Supplier replied · declined">
+              <p className="mt-2">{supplierName} said no to this ask.</p>
+            </ReplyQuote>
+          )}
+          <ActionArea note="Closing as lost cancels the saving this ask was chasing.">{actions(specs)}</ActionArea>
+        </div>
+      ) : null}
+
+      {state === "CLOSED" ? (
+        <section
+          aria-label="Closed"
+          className="mt-4 max-w-xl animate-rise rounded-xl border border-line px-4 py-3.5 text-[12.5px]"
+        >
+          {negotiation.closed_outcome === "won" ? (
+            <>
+              <p>
+                <StatusDot tone="ok">
+                  {counter === null
+                    ? "Won"
+                    : `Agreed ${formatPrice(counter)} ${negotiation.currency}`}
+                  {negotiation.closed_at ? `, closed ${formatTenantDateTime(negotiation.closed_at, timezone)}` : ""}
+                </StatusDot>
+              </p>
+              <p className="mt-1.5 text-mut">
+                Savings counts it as Agreed now and as Realized only when invoices show the new price. If an
+                invoice comes in higher, it appears in Check.
+              </p>
+            </>
+          ) : (
+            <p className="text-mut">
+              Closed lost
+              {negotiation.closed_at ? ` on ${formatTenantDateTime(negotiation.closed_at, timezone)}` : ""}. Its
+              saving no longer counts.
+            </p>
+          )}
+          <div className="mt-2.5">{actions(specs)}</div>
+        </section>
+      ) : null}
     </section>
   );
 }

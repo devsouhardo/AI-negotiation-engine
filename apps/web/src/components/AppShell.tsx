@@ -1,44 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { resetSessionToken } from "@/lib/apiClient";
 import { authClient, authErrorMessage } from "@/lib/auth";
+import { holdUntilTenantConfirmed, readBoot } from "@/lib/bootCache";
 
-const NAV = [
-  {
-    group: "Work",
-    links: [
-      ["Overview", "/"],
-      ["Opportunities", "/opportunities"],
-      ["Quote comparison", "/compare"],
-      ["Negotiations", "/negotiations"],
-      ["Approvals", "/approvals"],
-      ["Review queue", "/review"],
-    ],
-  },
-  {
-    group: "Ledger",
-    links: [
-      ["Suppliers", "/suppliers"],
-      ["Items", "/items"],
-      ["Contracts", "/contracts"],
-      ["Documents", "/documents"],
-      ["Savings", "/savings"],
-    ],
-  },
-  {
-    group: "Control",
-    links: [
-      ["Policy", "/policy"],
-      ["AI activity", "/activity"],
-      ["Weekly digest", "/digest"],
-      ["Mailboxes", "/setup/mailboxes"],
-      ["Setup", "/setup"],
-    ],
-  },
-] as const;
+import { JourneyNav, PhoneBar } from "./JourneyNav";
 
 function useDismiss<T extends HTMLElement>(
   open: boolean,
@@ -129,8 +98,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [pathname]);
 
-  const activeName = activeOrganization.data?.name ?? "No organization";
-  const activeId = activeOrganization.data?.id ?? null;
+  // While a reload revalidates the session, the boot record names the organization (#770).
+  const boot = activeOrganization.data ? null : readBoot();
+  const activeName = activeOrganization.data?.name ?? boot?.orgName ?? "No organization";
+  const activeId = activeOrganization.data?.id ?? boot?.orgId ?? null;
 
   async function setActiveOrganization(organizationId: string): Promise<void> {
     if (organizationId === activeId) {
@@ -149,6 +120,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         return;
       }
       resetSessionToken();
+      // Hold every query until the gate confirms the new tenant: an unprovisioned one answers 403.
+      holdUntilTenantConfirmed();
       await queryClient.cancelQueries();
       queryClient.clear();
       setOrganizationMenuOpen(false);
@@ -188,46 +161,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         data-testid="app-sidebar"
         className={`${
           navOpen
-            ? "fixed inset-x-0 bottom-0 top-12 z-20 overflow-y-auto bg-bg"
+            ? "fixed inset-x-0 bottom-12 top-12 z-20 overflow-y-auto bg-bg"
             : "hidden"
-        } p-4 md:static md:block md:w-56 md:shrink-0 md:overflow-visible md:border-r md:border-line`}
+        } p-3 md:sticky md:top-0 md:block md:h-screen md:w-56 md:shrink-0 md:overflow-y-auto md:border-r md:border-line`}
       >
-        <div className="mb-8 hidden md:block">
-          <p className="font-mono text-xs">APRON</p>
-          <p className="mt-1 truncate text-xs text-mut">{activeName}</p>
+        <div className="mb-6 hidden px-2 md:block">
+          <p className="font-mono text-xs font-semibold tracking-widest">APRON</p>
+          <p className="mt-0.5 truncate text-xs text-mut">{activeName}</p>
         </div>
-        <nav aria-label="Primary navigation" className="space-y-5">
-          {NAV.map((section) => (
-            <div key={section.group}>
-              <p className="mb-2 text-[10px] uppercase tracking-wider text-dim">
-                {section.group}
-              </p>
-              <div className="grid gap-1">
-                {section.links.map(([label, href]) => (
-                  <Link
-                    key={href}
-                    to={href}
-                    activeOptions={{
-                      exact: href === "/" || href === "/setup",
-                      includeSearch: false,
-                    }}
-                    activeProps={{
-                      "aria-current": "page",
-                      className: "bg-sur2 text-fg",
-                    }}
-                    inactiveProps={{ className: "text-mut" }}
-                    className="px-2 py-1 text-xs hover:text-fg focus:text-fg"
-                    onClick={() => {
-                      setNavOpen(false);
-                    }}
-                  >
-                    {label}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
+        <JourneyNav
+          onNavigate={() => {
+            setNavOpen(false);
+          }}
+        />
       </aside>
       <div className="min-w-0 flex-1">
         <header className="flex h-12 items-center gap-4 border-b border-line px-4 md:h-auto md:min-h-12 md:items-start md:py-3">
@@ -332,11 +278,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           id="main-content"
           ref={mainRef}
           tabIndex={-1}
-          className="min-w-0 p-4 outline-none"
+          className="min-w-0 p-4 pb-20 outline-none md:pb-4"
         >
           {children}
         </main>
       </div>
+      <PhoneBar
+        moreOpen={navOpen}
+        onMore={() => {
+          setNavOpen((open) => !open);
+        }}
+      />
     </div>
   );
 }

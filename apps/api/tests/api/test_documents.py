@@ -17,7 +17,10 @@ from app.models.document import (
     set_status,
     set_status_and_audit,
 )
-from app.models.review import ReviewKind
+from app.models.import_mapping import ImportMapping
+from app.models.import_run import ImportRun
+from app.models.job import Job
+from app.models.review import ReviewItem, ReviewKind
 from app.models.tenant import Tenant
 from app.services.review import route_to_review
 from sqlalchemy import select
@@ -285,6 +288,8 @@ async def test_vector_column_accepts_1024_dims_and_rejects_others(db: AsyncSessi
 COVERS = [
     "DELETE /documents/{document_id}",
     "GET /documents",
+    "GET /documents/counts",
+    "POST /documents/{document_id}/retry",
 ]
 
 
@@ -321,3 +326,193 @@ async def test_email_document_is_named_by_its_subject(
         "<fwd-1@harborfresh.example.com>.eml",
     )
     assert review["subject_summary"] == "Quote for gloves"
+
+
+@pytest.mark.asyncio
+async def test_groups_partition_documents_and_counts_match(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Every document is in exactly one group; counts and the group filter agree (#772)."""
+
+    tenant = await _tenant(db, "groups")
+    added: dict[str, list[Document]] = {
+        g: [] for g in ("working", "needs_you", "held", "failed", "done")
+    }
+
+    def add(group: str, status: DocumentStatus, **values: object) -> None:
+        document = _document(tenant.id, sha256=uuid4().hex.ljust(64, "0"), status=status)
+        for name, value in values.items():
+            setattr(document, name, value)
+        db.add(document)
+        added[group].append(document)
+
+    async with with_tenant(db, tenant.id):
+        add("working", DocumentStatus.RECEIVED)
+        add("working", DocumentStatus.CLASSIFIED)
+        add("needs_you", DocumentStatus.REVIEW)
+        add("needs_you", DocumentStatus.CLASSIFIED, mime="text/csv", filename="po.csv")
+        add("held", DocumentStatus.QUARANTINED)
+        add("failed", DocumentStatus.FAILED)
+        add("failed", DocumentStatus.PARSED, meta={"pipeline": {"classify": {"status": "dead"}}})
+        add("done", DocumentStatus.EXTRACTED)
+        add("done", DocumentStatus.CLASSIFIED, kind=DocumentKind.EMAIL)
+        await db.flush()
+        expected = {group: [str(d.id) for d in docs] for group, docs in added.items()}
+        await db.commit()
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    counts = (await client.get("/documents/counts", headers=headers)).json()
+    assert counts == {"total": 9, "working": 2, "needs_you": 2, "held": 1, "failed": 2, "done": 2}
+
+    for group, ids in expected.items():
+        listed = (await client.get(f"/documents?group={group}", headers=headers)).json()
+        assert sorted(item["id"] for item in listed["items"]) == sorted(ids)
+
+    attention = (
+        await client.get("/documents?group=needs_you&group=held&group=failed", headers=headers)
+    ).json()
+    assert attention["total"] == 5
+
+
+@pytest.mark.asyncio
+async def test_a_spreadsheet_moves_through_groups_with_its_import(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Running import is working, a finished one done, a run that only failed is failed (#773)."""
+
+    tenant = await _tenant(db, "import-groups")
+    async with with_tenant(db, tenant.id):
+        mapping = ImportMapping(
+            tenant_id=tenant.id, name="PO", template="po", column_map={}, tax_convention="exclusive"
+        )
+        db.add(mapping)
+        sheets = {}
+        for label in ("running", "done", "failed", "retried"):
+            sheet = _document(
+                tenant.id, sha256=uuid4().hex.ljust(64, "0"), status=DocumentStatus.CLASSIFIED
+            )
+            sheet.mime, sheet.filename = "text/csv", f"{label}.csv"
+            db.add(sheet)
+            sheets[label] = sheet
+        await db.flush()
+
+        def run(sheet: Document, status: str) -> ImportRun:
+            return ImportRun(
+                tenant_id=tenant.id, document_id=sheet.id, mapping_id=mapping.id, status=status
+            )
+
+        db.add_all(
+            [
+                run(sheets["running"], "running"),
+                run(sheets["done"], "done"),
+                run(sheets["failed"], "failed"),
+                run(sheets["retried"], "failed"),
+                run(sheets["retried"], "done"),
+            ]
+        )
+        await db.flush()
+        await db.commit()
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    counts = (await client.get("/documents/counts", headers=headers)).json()
+
+    assert counts == {"total": 4, "working": 1, "needs_you": 0, "held": 0, "failed": 1, "done": 2}
+
+
+async def _stopped_document(
+    db: AsyncSession, tenant: Tenant, status: DocumentStatus, meta: dict[str, object]
+) -> Document:
+    async with with_tenant(db, tenant.id):
+        document = _document(tenant.id, sha256=uuid4().hex.ljust(64, "0"), status=status)
+        document.meta = meta
+        db.add(document)
+        await db.flush()
+        await db.commit()
+    return document
+
+
+@pytest.mark.asyncio
+async def test_retry_restarts_a_failed_document(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "retry-failed")
+    document = await _stopped_document(
+        db, tenant, DocumentStatus.FAILED, {"pipeline": {"parse": {"status": "failed"}}}
+    )
+
+    response = await client.post(
+        f"/documents/{document.id}/retry",
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "received"
+    assert body["meta"]["pipeline"]["parse"]["status"] == "queued"
+    async with with_tenant(db, tenant.id):
+        job = await db.scalar(
+            select(Job).where(
+                Job.name == "parse_document", Job.payload["document_id"].astext == str(document.id)
+            )
+        )
+    assert job is not None
+
+
+@pytest.mark.asyncio
+async def test_retry_dismisses_the_dead_stage_review(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "retry-dead")
+    document = await _stopped_document(
+        db, tenant, DocumentStatus.REVIEW, {"pipeline": {"extract": {"status": "dead"}}}
+    )
+    async with with_tenant(db, tenant.id):
+        await route_to_review(
+            db,
+            kind=ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,
+            subject_type="document",
+            subject_id=document.id,
+            reason="stage_dead:extract",
+        )
+        await db.commit()
+
+    response = await client.post(
+        f"/documents/{document.id}/retry",
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    async with with_tenant(db, tenant.id):
+        review = await db.scalar(select(ReviewItem).where(ReviewItem.subject_id == document.id))
+    assert review is not None
+    assert review.status != "open"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [DocumentStatus.QUARANTINED, DocumentStatus.EXTRACTED])
+async def test_retry_refuses_a_held_or_finished_document(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    status: DocumentStatus,
+) -> None:
+    tenant = await _tenant(db, f"retry-no-{status.value[:4]}")
+    document = await _stopped_document(
+        db, tenant, status, {"pipeline": {"extract": {"status": "dead"}}}
+    )
+
+    response = await client.post(
+        f"/documents/{document.id}/retry",
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["type"] == "document_not_retryable"

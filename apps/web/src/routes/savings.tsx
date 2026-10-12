@@ -10,7 +10,9 @@ import {
   PeriodPicker,
   type SavingsPeriodSelection,
 } from "@/components/savings/PeriodPicker";
-import { StageBars } from "@/components/savings/StageBars";
+import { StageBars, StageBarsSkeleton } from "@/components/savings/StageBars";
+import { buttonClass } from "@/components/ui/button";
+import { ErrorState, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { downloadFromApi } from "@/lib/download";
 import {
@@ -125,8 +127,9 @@ export function SavingsView({
         <div>
           <h1 className="text-lg font-medium">Savings</h1>
           <p className="mt-1 text-xs text-mut">
-            Four stages, never collapsed. Identified is never reported as
-            realized.
+            What APRON found, asked for, got agreed, and then saw on a later
+            invoice. Each stage stands on its own; found is never counted as
+            saved.
           </p>
         </div>
         <div className="grid justify-items-end gap-1">
@@ -141,7 +144,7 @@ export function SavingsView({
                 setExportFailed(true);
               });
             }}
-            className="border border-line px-3 py-2 text-xs text-fg hover:bg-line focus:bg-line"
+            className={buttonClass("secondary")}
           >
             Export CSV
           </button>
@@ -153,39 +156,37 @@ export function SavingsView({
 
       <PeriodPicker value={period} onChange={onPeriodChange} />
 
-      {valid && summaryQuery.isPending ? (
-        <p className="text-xs text-mut">Loading savings summary</p>
-      ) : null}
-      {summaryQuery.isError ? (
-        <p role="alert" className="text-xs text-bad">
-          {errorTitle(
-            summaryQuery.error,
-            "The savings summary could not be loaded",
-          )}
-        </p>
+      {/* isLoading, not isPending: an inverted period disables both queries. */}
+      {summaryQuery.isLoading ? <StageBarsSkeleton /> : null}
+      {valid && summaryQuery.isError ? (
+        <ErrorState
+          message={`Couldn't load the savings figures: ${errorTitle(summaryQuery.error, "no answer from the API")}.`}
+          stale={summary !== undefined}
+          onRetry={() => void summaryQuery.refetch()}
+        />
       ) : null}
       {valid && summary ? (
         <>
           <StageBars summary={summary} />
           <p className="-mt-5 text-xs text-mut">
             {summary.currency} /yr equivalent · {periodCaption(period)} ·
-            realized requires a later invoice or PO at the agreed price
+            realized only once a later invoice or purchase order shows the
+            agreed price
           </p>
         </>
       ) : null}
 
-      {valid && eventsQuery.isPending ? (
-        <p className="text-xs text-mut">Loading savings events</p>
+      {eventsQuery.isLoading ? (
+        <SkeletonRows label="Loading savings events" columns={6} />
       ) : null}
-      {eventsQuery.isError ? (
-        <p role="alert" className="text-xs text-bad">
-          {errorTitle(
-            eventsQuery.error,
-            "The savings events could not be loaded",
-          )}
-        </p>
+      {valid && eventsQuery.isError ? (
+        <ErrorState
+          message={`Couldn't load the savings list: ${errorTitle(eventsQuery.error, "no answer from the API")}.`}
+          stale={eventsQuery.data !== undefined}
+          onRetry={() => void eventsQuery.refetch()}
+        />
       ) : null}
-      {valid && !eventsQuery.isPending && !eventsQuery.isError ? (
+      {valid && eventsQuery.data !== undefined ? (
         <EventsTable events={eventsQuery.data} />
       ) : null}
     </div>

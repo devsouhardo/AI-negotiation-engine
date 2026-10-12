@@ -7,9 +7,12 @@ import { isApiError, isNotFoundError } from "@/api/client";
 import type { components } from "@/api/types";
 import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
 import { NotFoundState } from "@/components/NotFoundState";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 import { formatMoney, formatPercent } from "@/lib/format";
+import { documentKindText } from "@/lib/reasonCodes";
 import { SupplierScore, usePolicy } from "./suppliers.index";
 import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
@@ -29,8 +32,38 @@ function formatDate(value: string | null, timezone: string | undefined): string 
   return value === null ? NOT_AVAILABLE : formatTenantDay(value, timezone);
 }
 
-function label(value: string): string {
-  return value.replaceAll("_", " ");
+// Contract dates are calendar days: never shifted by a timezone.
+function contractDay(value: string | null): string {
+  return value === null ? NOT_AVAILABLE : formatTenantDay(value, undefined);
+}
+
+function BackLink(): ReactElement {
+  return (
+    <a className="text-xs text-mut underline hover:text-fg" href="/suppliers">
+      Back to suppliers
+    </a>
+  );
+}
+
+/** The figures strip and the two lists, held in shape until the profile arrives. */
+function ProfileSkeleton(): ReactElement {
+  return (
+    <div role="status" aria-label="Loading supplier details" className="mt-5">
+      <div className="grid grid-cols-2 gap-x-8 gap-y-4 border-b border-line pb-5 sm:grid-cols-4">
+        {[0, 1, 2, 3].map((cell) => (
+          <div key={cell} className="grid gap-2">
+            <Skeleton className="h-2.5 w-16" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="mt-6 h-2.5 w-20" />
+      <Skeleton className="mt-3 h-2.5 w-64 max-w-full" />
+      <Skeleton className="mt-6 h-2.5 w-20" />
+      <Skeleton className="mt-3 h-2.5 w-full" />
+      <Skeleton className="mt-3 h-2.5 w-4/5" />
+    </div>
+  );
 }
 
 export const Route = createFileRoute("/suppliers/$id")({
@@ -91,8 +124,16 @@ export function SupplierDetailPage(): ReactElement {
   });
 
   if (supplierQuery.isPending)
-    return <p className="text-xs text-mut">Loading supplier</p>;
-  if (supplierQuery.isError) {
+    return (
+      <section aria-label="Supplier" className="max-w-5xl">
+        <BackLink />
+        <div className="mt-4 border-b border-line pb-4">
+          <Skeleton className="mt-1 h-5 w-56 max-w-full" />
+        </div>
+        <ProfileSkeleton />
+      </section>
+    );
+  if (supplierQuery.isError && supplierQuery.data === undefined) {
     if (isNotFoundError(supplierQuery.error)) {
       return (
         <NotFoundState
@@ -103,9 +144,13 @@ export function SupplierDetailPage(): ReactElement {
       );
     }
     return (
-      <p role="alert" className="text-xs text-bad">
-        {errorTitle(supplierQuery.error)}
-      </p>
+      <section aria-label="Supplier" className="max-w-5xl">
+        <BackLink />
+        <ErrorState
+          message={`Couldn't load this supplier: ${errorTitle(supplierQuery.error)}.`}
+          onRetry={() => void supplierQuery.refetch()}
+        />
+      </section>
     );
   }
   const supplier = supplierQuery.data;
@@ -113,9 +158,14 @@ export function SupplierDetailPage(): ReactElement {
 
   return (
     <section aria-labelledby="supplier-heading" className="max-w-5xl">
-      <a className="text-xs text-mut underline" href="/suppliers">
-        Back to suppliers
-      </a>
+      <BackLink />
+      {supplierQuery.isError ? (
+        <ErrorState
+          message={`Couldn't refresh this supplier: ${errorTitle(supplierQuery.error)}.`}
+          stale
+          onRetry={() => void supplierQuery.refetch()}
+        />
+      ) : null}
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
           <h1 id="supplier-heading" className="mt-1 text-lg font-semibold">
@@ -141,7 +191,7 @@ export function SupplierDetailPage(): ReactElement {
           }}
         />
         {auditNote ? (
-          <p className="mt-1 text-[10px] text-ok">
+          <p className="mt-1 text-[11px] text-ok">
             Audit note: applies to supplier-facing messages
           </p>
         ) : null}
@@ -152,19 +202,19 @@ export function SupplierDetailPage(): ReactElement {
         ) : null}
       </div>
 
-      {profileQuery.isPending ? (
-        <p className="mt-5 text-xs text-mut">Loading supplier aggregates</p>
-      ) : null}
+      {profileQuery.isPending ? <ProfileSkeleton /> : null}
       {profileQuery.isError ? (
-        <p role="alert" className="mt-5 text-xs text-bad">
-          {errorTitle(profileQuery.error)}
-        </p>
+        <ErrorState
+          message={`Couldn't load spend, contacts and contracts: ${errorTitle(profileQuery.error)}.`}
+          stale={profile !== undefined}
+          onRetry={() => void profileQuery.refetch()}
+        />
       ) : null}
       {profile !== undefined ? (
         <>
           <dl className="mt-5 grid grid-cols-2 gap-x-8 gap-y-4 border-b border-line pb-5 text-xs sm:grid-cols-4">
             <div>
-              <dt className="text-mut">Spend 12m</dt>
+              <dt className="text-mut">Spend, last 12 months</dt>
               <dd className="mt-1">
                 {Object.entries(profile.spend_12m).length === 0
                   ? NOT_AVAILABLE
@@ -176,15 +226,15 @@ export function SupplierDetailPage(): ReactElement {
               </dd>
             </div>
             <div>
-              <dt className="text-mut">Invoices 12m</dt>
+              <dt className="text-mut">Invoices, last 12 months</dt>
               <dd className="mt-1">{profile.invoice_count_12m}</dd>
             </div>
             <div>
-              <dt className="text-mut">Distinct items</dt>
+              <dt className="text-mut">Items bought</dt>
               <dd className="mt-1">{profile.item_count}</dd>
             </div>
             <div>
-              <dt className="text-mut">Open review items</dt>
+              <dt className="text-mut">Open questions</dt>
               <dd className="mt-1">{profile.open_review_items}</dd>
             </div>
           </dl>
@@ -197,7 +247,9 @@ export function SupplierDetailPage(): ReactElement {
               Contacts
             </h2>
             {profile.contacts.length === 0 ? (
-              <p className="mt-2 text-xs text-mut">No contacts recorded.</p>
+              <p className="mt-2 text-xs text-mut">
+                No contacts yet. APRON adds one when this supplier emails you.
+              </p>
             ) : (
               <ul className="mt-2 grid gap-1 text-xs">
                 {profile.contacts.map((contact) => (
@@ -218,7 +270,15 @@ export function SupplierDetailPage(): ReactElement {
               Contracts
             </h2>
             {profile.contracts.length === 0 ? (
-              <p className="mt-2 text-xs text-mut">No contracts recorded.</p>
+              <EmptyState
+                title="No contracts yet."
+                reason="Upload this supplier's contract and APRON checks every price and ask against its terms."
+                actions={
+                  <a className={buttonClass("secondary", "sm")} href="/contracts">
+                    Upload a contract
+                  </a>
+                }
+              />
             ) : (
               <div
                 className="mt-2 overflow-x-auto"
@@ -240,11 +300,16 @@ export function SupplierDetailPage(): ReactElement {
                     {profile.contracts.map((contract) => (
                       <tr key={contract.id} className="border-b border-line/60">
                         <td className="py-2 pr-4 font-mono text-mut">
-                          {contract.reference ?? `Effective ${contract.effective_at}`}
+                          <a className="underline hover:text-fg" href={`/contracts/${contract.id}`}>
+                            {contract.reference ??
+                              `Effective ${contractDay(contract.effective_at)}`}
+                          </a>
                         </td>
-                        <td className="py-2 pr-4">{contract.effective_at}</td>
-                        <td className="py-2 pr-4">
-                          {contract.expires_at ?? NOT_AVAILABLE}
+                        <td className="whitespace-nowrap py-2 pr-4">
+                          {contractDay(contract.effective_at)}
+                        </td>
+                        <td className="whitespace-nowrap py-2 pr-4">
+                          {contractDay(contract.expires_at)}
                           {contract.expiry_status === "expired" ? (
                             <span
                               className="mt-1 block font-medium text-bad"
@@ -255,10 +320,10 @@ export function SupplierDetailPage(): ReactElement {
                           ) : null}
                           {contract.expiry_status === "auto_renewed" ? (
                             <span
-                              className="mt-1 block font-medium text-warn"
+                              className="mt-1 block text-mut"
                               data-expiry-state="renewed"
                             >
-                              auto-renewed to {contract.renewed_until}
+                              auto-renewed to {contractDay(contract.renewed_until)}
                             </span>
                           ) : null}
                           {contract.renewal_notice_missed ? (
@@ -292,11 +357,11 @@ export function SupplierDetailPage(): ReactElement {
               <dd className="mt-1">{formatDate(profile.last_document_at, timezone)}</dd>
             </div>
             <div>
-              <dt className="text-mut">Document kind</dt>
+              <dt className="text-mut">Last document type</dt>
               <dd className="mt-1">
                 {profile.last_document_kind === null
                   ? NOT_AVAILABLE
-                  : label(profile.last_document_kind)}
+                  : documentKindText(profile.last_document_kind)}
               </dd>
             </div>
             <div>

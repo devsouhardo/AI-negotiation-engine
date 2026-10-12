@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -33,6 +33,29 @@ function item(id: string, name: string, extra: object): object {
 }
 
 describe("ItemsPage", () => {
+  it("an empty list offers the import; a search with no match offers to clear it", async () => {
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/items")
+        return Promise.resolve({ data: { items: [], total: 0, limit: 200, offset: 0 } });
+      if (path === "/catalog-items/unmapped") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ItemsPage />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("No items yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import your item list" })).toHaveAttribute("href", "/documents");
+
+    fireEvent.change(screen.getByLabelText("Search items"), { target: { value: "olive" } });
+    expect(await screen.findByText("No items match this search.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByLabelText("Search items")).toHaveValue("");
+    expect(await screen.findByText("No items yet.")).toBeInTheDocument();
+  });
+
   it("the gloves row shows its baseline and supplier", async () => {
     mocks.GET.mockImplementation((path: string) => {
       if (path === "/items")
@@ -56,7 +79,7 @@ describe("ItemsPage", () => {
               item(NAPKINS, "Napkins", {
                 declared_annual_volume: null,
                 baseline: null,
-                baseline_reason: "no eligible observation",
+                baseline_reason: "outside_window",
                 supplier_count: 0,
               }),
             ],
@@ -93,7 +116,9 @@ describe("ItemsPage", () => {
     const napkins = screen.getByText("Napkins").closest("tr");
     if (napkins === null) throw new Error("no napkins row");
     expect(
-      within(napkins).getAllByTitle("no eligible observation")[0],
+      within(napkins).getAllByTitle(
+        "The last comparable price is older than six months.",
+      )[0],
     ).toBeInTheDocument();
   });
 });

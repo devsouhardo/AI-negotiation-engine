@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
+import { buttonClass } from "@/components/ui/button";
 
 export type TargetFieldErrors = {
   target?: string;
@@ -43,7 +44,7 @@ function PriceInput({
         aria-label={label}
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={error === undefined ? undefined : errorId}
-        className="w-32 border border-line bg-bg px-2 py-1 text-xs text-fg"
+        className="w-32 rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
@@ -96,7 +97,7 @@ export function TargetForm({
       />
       <button
         type="submit"
-        className="mt-4 border border-fg bg-fg px-2 py-1 text-xs text-bg disabled:cursor-not-allowed disabled:opacity-40"
+        className={`mt-4 ${buttonClass("primary")}`}
         disabled={disabled || target.trim() === "" || walkAway.trim() === ""}
       >
         Set target

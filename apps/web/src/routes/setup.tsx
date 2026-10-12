@@ -10,8 +10,37 @@ import { apiClient } from "@/lib/apiClient";
 import { authClient, useRole, isAdmin } from "@/lib/auth";
 import { isApiError } from "@/api/client";
 import { OnboardingChecklist } from "@/components/OnboardingChecklist";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import type { ChecklistKey, ChecklistStatus } from "@/lib/checklist";
 import type { SettingsDraft } from "@/lib/settings";
+
+function SetupHeading(): ReactElement {
+  return (
+    <>
+      <h1 className="text-lg font-semibold mb-1">Setup</h1>
+      <p className="text-xs text-mut mb-6">
+        Decide these once, before the first import. The data region locks as
+        soon as the first document arrives.
+      </p>
+    </>
+  );
+}
+
+/** The three panels in shape: the settings form, people, the checklist. */
+function SetupSkeleton(): ReactElement {
+  return (
+    <div role="status" aria-label="Loading setup" className="space-y-6">
+      {[8, 3, 10].map((rows, panel) => (
+        <div key={panel} className="border border-line p-4">
+          <Skeleton className="mb-4 h-3 w-24" />
+          {Array.from({ length: rows }, (_, row) => (
+            <Skeleton key={row} className="mt-3 h-2.5 w-2/3" />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export const Route = createFileRoute("/setup")({
   component: Setup,
@@ -65,17 +94,34 @@ export function Setup(): ReactElement {
     document.title = `Setup · ${tenantName}`;
   }, [tenantName]);
 
-  if (settings.isPending) return <div className="p-4">Loading</div>;
-  if (settings.isError) {
+  if (settings.isPending)
+    return (
+      <div className="max-w-4xl">
+        <SetupHeading />
+        <SetupSkeleton />
+      </div>
+    );
+  if (settings.isError && settings.data === undefined) {
     // Settings are admin-read (issue 023); a buyer gets the 403 and this, not an error.
     if (isApiError(settings.error) && settings.error.status === 403)
       return (
         <div className="max-w-4xl">
-          <h1 className="text-lg font-semibold mb-1">Setup</h1>
-          <p className="text-xs text-mut">Admin only</p>
+          <SetupHeading />
+          <EmptyState
+            title="Admin only"
+            reason="Workspace settings, people and the onboarding checklist are managed by an admin. Ask one to change them."
+          />
         </div>
       );
-    return <div className="p-4 text-bad">{settings.error.message}</div>;
+    return (
+      <div className="max-w-4xl">
+        <SetupHeading />
+        <ErrorState
+          message={`Couldn't load the settings: ${settings.error.message}.`}
+          onRetry={() => void settings.refetch()}
+        />
+      </div>
+    );
   }
 
   const members = organization.data?.members ?? [];
@@ -106,16 +152,22 @@ export function Setup(): ReactElement {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-lg font-semibold mb-1">Setup</h1>
-      <p className="text-xs text-mut mb-6">
-        Week-1 decisions, captured once, before the first import. Region cannot
-        change after ingestion.
-      </p>
+      <SetupHeading />
+      {settings.isError ? (
+        <ErrorState
+          message={`Couldn't refresh the settings: ${settings.error.message}.`}
+          stale
+          onRetry={() => void settings.refetch()}
+        />
+      ) : null}
 
       <div className="space-y-6">
         <div className="border border-line p-4">
-          <h2 className="font-semibold text-sm mb-4">Tenant</h2>
+          <h2 className="font-semibold text-sm mb-4">Workspace</h2>
           <SettingsForm
+            // Re-seed the form when the server's values change, e.g. fresh data replacing a
+            // cached copy restored on reload.
+            key={JSON.stringify(settings.data)}
             settings={settings.data}
             readOnly={readOnly}
             onSave={(patch) => mutation.mutateAsync(patch)}

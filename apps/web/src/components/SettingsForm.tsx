@@ -9,6 +9,7 @@ import {
   WON_DEFINITION_MAX_LENGTH,
 } from "@/lib/settings";
 import { isApiError } from "@/api/client";
+import { buttonClass } from "@/components/ui/button";
 import { pressedClass } from "@/lib/toggle";
 
 // ICU still reports some legacy alias names; show the canonical IANA name.
@@ -146,7 +147,8 @@ export function SettingsForm({
       <label className="block">
         <span className="text-xs font-semibold">Base currency</span>
         <p className="text-xs text-mut mb-1">
-          one per tenant; manual FX fallback
+          One per workspace. Savings show in it; other currencies convert at
+          the stored rate.
         </p>
         <input
           id="base_currency"
@@ -171,7 +173,9 @@ export function SettingsForm({
 
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-xs font-semibold">Processing region</legend>
-        <p className="text-xs text-mut">pinned before import</p>
+        <p className="text-xs text-mut">
+          Where documents are stored and read. Choose before the first import.
+        </p>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -204,7 +208,7 @@ export function SettingsForm({
 
       <label className="block">
         <span className="text-xs font-semibold">Timezone</span>
-        <p className="text-xs text-mut mb-1">used to format every date shown</p>
+        <p className="text-xs text-mut mb-1">Every date and time is shown in it.</p>
         <select
           id="timezone"
           value={draft.timezone || ""}
@@ -231,7 +235,9 @@ export function SettingsForm({
 
       <label className="block">
         <span className="text-xs font-semibold">Retention days</span>
-        <p className="text-xs text-mut mb-1">30 to 36500</p>
+        <p className="text-xs text-mut mb-1">
+          How long documents are kept, 30 to 36,500 days.
+        </p>
         <input
           id="retention_days"
           type="number"
@@ -256,7 +262,10 @@ export function SettingsForm({
 
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-xs font-semibold">Tax convention</legend>
-        <p className="text-xs text-mut">confirmed during CSV mapping</p>
+        <p className="text-xs text-mut">
+          Whether supplier prices include tax. Confirmed again for each
+          spreadsheet you import.
+        </p>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -386,7 +395,7 @@ export function SettingsForm({
           className="w-4 h-4 border border-line"
         />
         <span className="text-xs font-semibold">Single site</span>
-        <span className="text-xs text-mut">site field optional</span>
+        <span className="text-xs text-mut">no need to pick a site on documents</span>
       </label>
 
       <div className="border-t border-line pt-3">
@@ -406,11 +415,15 @@ export function SettingsForm({
             <button
               type="submit"
               disabled={!canSave}
-              className="px-3 py-1 border border-line text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+              className={buttonClass("primary")}
             >
               Save
             </button>
-            {saved && <span data-testid="saved">Saved</span>}
+            {saved && (
+              <span data-testid="saved" className="animate-fade text-xs text-ok">
+                Saved
+              </span>
+            )}
           </>
         )}
       </div>

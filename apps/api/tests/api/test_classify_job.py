@@ -33,6 +33,7 @@ async def _document(
     label: str,
     *,
     filename: str = "message.eml",
+    user_kind: DocumentKind | None = None,
 ) -> tuple[Tenant, Document]:
     suffix = uuid4().hex[:8]
     tenant = Tenant.new(f"Classification {label} {suffix}", f"classification-{label}-{suffix}")
@@ -47,9 +48,12 @@ async def _document(
         size=100,
         sha256=uuid4().hex,
         source="email",
-        kind=DocumentKind.UNKNOWN.value,
+        kind=(user_kind or DocumentKind.UNKNOWN).value,
         status=DocumentStatus.PARSED.value,
-        meta={"text": "Hi, please confirm next week's delivery."},
+        meta={
+            "text": "Hi, please confirm next week's delivery.",
+            **({} if user_kind is None else {"kind_source": "user"}),
+        },
     )
     async with with_tenant(db, tenant.id):
         db.add(document)
@@ -190,3 +194,57 @@ async def test_second_classify_run_is_a_no_op(
 
     assert provider.calls == 1
     assert len(reviews) == 1
+
+
+async def _classify_user_kind(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch, label: str, provider: _FakeProvider
+) -> tuple[Document, ReviewItem | None]:
+    tenant, document = await _document(db, label, user_kind=DocumentKind.QUOTE)
+    _patch_provider(monkeypatch, provider)
+    async with with_tenant(db, tenant.id):
+        await classify_document(db, {"document_id": str(document.id)})
+        await db.refresh(document)
+        review = await db.scalar(select(ReviewItem).where(ReviewItem.subject_id == document.id))
+    return document, review
+
+
+@pytest.mark.asyncio
+async def test_user_kind_survives_a_confident_disagreement(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kind the buyer chose wins; the classifier's view is kept as a note (#772)."""
+
+    document, review = await _classify_user_kind(
+        db, monkeypatch, "user-disagree", _FakeProvider(_classification(kind="invoice"))
+    )
+
+    assert document.kind == DocumentKind.QUOTE.value
+    assert document.status == DocumentStatus.CLASSIFIED.value
+    assert _classification_meta(document)["kind"] == "invoice"
+    assert _classification_meta(document)["disagrees_with_user"] is True
+    assert review is None
+
+
+@pytest.mark.asyncio
+async def test_user_kind_skips_the_low_confidence_review(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document, review = await _classify_user_kind(
+        db, monkeypatch, "user-low", _FakeProvider(_classification(kind="invoice", confidence=0.5))
+    )
+
+    assert document.kind == DocumentKind.QUOTE.value
+    assert document.status == DocumentStatus.CLASSIFIED.value
+    assert _classification_meta(document)["disagrees_with_user"] is False
+    assert review is None
+
+
+@pytest.mark.asyncio
+async def test_user_kind_survives_a_refusal(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document, review = await _classify_user_kind(db, monkeypatch, "user-refusal", _FakeProvider())
+
+    assert document.kind == DocumentKind.QUOTE.value
+    assert document.status == DocumentStatus.CLASSIFIED.value
+    assert review is None

@@ -1,9 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactElement } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { isApiError } from "@/api/client";
+import { buttonClass } from "@/components/ui/button";
+import { StatusDot } from "@/components/ui/status";
 import { apiClient } from "@/lib/apiClient";
 import { downloadFromApi } from "@/lib/download";
+import { formatNumber } from "@/lib/format";
 
 type ImportRun = components["schemas"]["ImportRunRead"];
 type ImportReport = components["schemas"]["ImportReport"];
@@ -20,20 +24,43 @@ export function importRefetchInterval(
   return isActive(status) ? 3000 : false;
 }
 
-function statusLabel(status: string): string {
-  if (status === "queued") return "Import queued";
-  if (status === "running") return "Import running";
-  if (status === "done") return "Import complete";
-  if (status === "failed" || status === "dead") return "Import failed";
-  return `Import ${status}`;
+// app/services/import_tabular.py REASON_*: why a row was rejected, as the end of "Rejected rows ...".
+const REJECT_REASONS: Record<string, string> = {
+  "missing supplier_name": "had no supplier name",
+  "unit_price not numeric": "had no usable unit price",
+  "quantity not positive": "had a quantity of zero or less",
+  "date unparseable": "had a date APRON could not read",
+  "tax_included value not recognized": "had a tax flag APRON could not read",
+  "currency not ISO 4217": "had a currency that is not a three letter code",
+  "row has overflow cells": "had more cells than the header",
+};
+
+/** "Rejected rows had no usable unit price." or, for several reasons, a count per reason. */
+export function rejectedSentence(
+  byReason: Readonly<Record<string, number>>,
+): string {
+  const reasons = Object.entries(byReason);
+  const text = (reason: string): string =>
+    REJECT_REASONS[reason] ?? "had a value APRON could not use";
+  const only = reasons.length === 1 ? reasons[0] : undefined;
+  if (only !== undefined) return `Rejected rows ${text(only[0])}.`;
+  return `Rejected rows: ${reasons.map(([reason, count]) => `${formatNumber(String(count))} ${text(reason)}`).join(", ")}.`;
 }
+
+const count = (value: number): string => formatNumber(String(value));
 
 export type ImportProgressProps = {
   run: ImportRun;
 };
 
+/**
+ * One import run, polled while it runs: live new, updated, skipped and rejected counts, then
+ * how many rows landed with the rejected rows to download, or a failure with its reason.
+ */
 export function ImportProgress({ run }: ImportProgressProps): ReactElement {
-  const [downloadFailed, setDownloadFailed] = useState(false);
+  const queryClient = useQueryClient();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const reportQuery = useQuery({
     queryKey: ["import-report", run.id],
     queryFn: async (): Promise<ImportReport> => {
@@ -52,43 +79,134 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
   const report = reportQuery.data;
   const status = report?.status ?? run.status;
   const counts = report?.counts;
-  const rejected = counts?.rejected ?? 0;
   const rows = counts?.rows ?? run.rows_total;
   const inserted = counts?.inserted ?? run.inserted;
   const updated = counts?.updated ?? run.updated;
   const skipped = counts?.skipped ?? run.skipped;
+  const rejected = counts?.rejected ?? run.rejected;
+
+  // A finished run changes the imports list (and a failed parse is only on the run row), so
+  // refresh it once when this run stops.
+  const wasActive = useRef(isActive(status));
+  useEffect(() => {
+    if (wasActive.current && !isActive(status)) {
+      void queryClient.invalidateQueries({ queryKey: ["imports"] });
+    }
+    wasActive.current = isActive(status);
+  }, [queryClient, status]);
+
+  const breakdown = `${count(inserted)} new · ${count(updated)} updated · ${count(skipped)} skipped · ${count(rejected)} rejected`;
+
+  const retry = async (): Promise<void> => {
+    if (run.job_id === null) return;
+    setActionError(null);
+    setRetrying(true);
+    try {
+      await apiClient.POST("/jobs/{job_id}/retry", {
+        params: { path: { job_id: run.job_id } },
+      });
+      await reportQuery.refetch();
+    } catch (error) {
+      setActionError(
+        isApiError(error) && error.status === 403
+          ? "Only an admin can retry an import."
+          : "The import could not be retried. Try again.",
+      );
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const download = (): void => {
+    setActionError(null);
+    downloadFromApi(
+      `/imports/${run.id}/rejected.csv`,
+      `import-${run.id}-rejected.csv`,
+    ).catch(() => {
+      setActionError("The rejected rows could not be downloaded. Try again.");
+    });
+  };
+
+  // The job dead-letters after its retries (dead), or the file would not parse (run failed).
+  const failed =
+    status === "dead" || status === "failed" || run.status === "failed";
 
   return (
-    <div className="min-w-48 text-[11px]">
-      <p className={isActive(status) ? "text-warn" : "text-mut"}>
-        {statusLabel(status)}
-      </p>
-      <p className="mt-1 text-mut">
-        {rows} rows, {inserted} inserted, {updated} updated, {skipped} skipped,{" "}
-        {rejected} rejected
-      </p>
+    <div
+      className="min-w-48 text-[11px]"
+      data-status={failed ? "failed" : status}
+    >
+      {failed ? (
+        <>
+          <StatusDot tone="bad">Import failed</StatusDot>
+          <p className="mt-1 text-mut">
+            {run.status === "failed"
+              ? "APRON could not read this file as a table. Fix the file and upload it again."
+              : "The import stopped before it finished, and none of its rows were saved."}
+          </p>
+          {run.status !== "failed" && run.job_id !== null ? (
+            <button
+              type="button"
+              className={`mt-2 ${buttonClass("secondary", "sm")}`}
+              disabled={retrying}
+              onClick={() => void retry()}
+            >
+              {retrying ? "Retrying" : "Retry import"}
+            </button>
+          ) : null}
+        </>
+      ) : status === "queued" ? (
+        <StatusDot tone="idle">Waiting to start</StatusDot>
+      ) : isActive(status) ? (
+        <>
+          <StatusDot tone="work">
+            {rows > 0 ? `Importing · ${count(rows)} rows so far` : "Importing"}
+          </StatusDot>
+          {rows > 0 ? (
+            <p className="mt-1 text-mut">{breakdown} so far</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p>
+            <StatusDot tone="ok">
+              {/* A re-import of the same rows skips them all: say so, not "imported". */}
+              {inserted + updated === 0 && skipped > 0
+                ? `Nothing new · ${count(skipped)} rows already imported`
+                : `${count(inserted + updated)} rows imported`}
+            </StatusDot>
+            {rejected > 0 ? (
+              <span className="text-mut"> · {count(rejected)} rejected</span>
+            ) : null}
+          </p>
+          <p className="mt-1 text-mut">{breakdown}</p>
+          {rejected > 0 && report !== undefined ? (
+            <>
+              <p className="mt-1 text-mut">
+                {rejectedSentence(report.by_reason)} Fix them in the file and
+                upload it again; rows already imported are skipped.
+              </p>
+              <button
+                type="button"
+                className={`mt-2 ${buttonClass("secondary", "sm")}`}
+                onClick={download}
+              >
+                Download rejected rows
+              </button>
+            </>
+          ) : null}
+        </>
+      )}
       {reportQuery.isError ? (
-        <p className="mt-1 text-bad">Unable to load import report</p>
+        <p className="mt-1 text-bad">
+          The latest import counts could not be loaded; showing the last known
+          ones.
+        </p>
       ) : null}
-      {rejected > 0 && report !== undefined ? (
-        <button
-          type="button"
-          className="mt-1 inline-block underline"
-          onClick={() => {
-            setDownloadFailed(false);
-            downloadFromApi(
-              `/imports/${run.id}/rejected.csv`,
-              `import-${run.id}-rejected.csv`,
-            ).catch(() => {
-              setDownloadFailed(true);
-            });
-          }}
-        >
-          Download rejected rows
-        </button>
-      ) : null}
-      {downloadFailed ? (
-        <p className="mt-1 text-bad">Unable to download rejected rows</p>
+      {actionError !== null ? (
+        <p role="alert" className="mt-1 text-bad">
+          {actionError}
+        </p>
       ) : null}
     </div>
   );

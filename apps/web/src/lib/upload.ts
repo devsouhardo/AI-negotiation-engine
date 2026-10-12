@@ -58,6 +58,9 @@ export const UPLOAD_ACCEPT = [
 export const UNSUPPORTED_UPLOAD_MESSAGE =
   "This file type is not supported. Upload PDF, CSV, XLSX or EML.";
 
+// The screen replaces this with the reason for the chosen type (lib/documentPipeline.ts).
+export const KIND_MISMATCH_MESSAGE = "This file does not fit the chosen type.";
+
 export function uploadMime(file: File): string | null {
   if (ALLOWED_UPLOAD_MIMES.has(file.type)) return file.type;
   const dot = file.name.lastIndexOf(".");
@@ -117,6 +120,7 @@ export type UploadErrorKind =
   | "empty_file"
   | "file_too_large"
   | "unsupported_media_type"
+  | "kind_mismatch"
   | "put_expired"
   | "put_failed"
   | "object_missing"
@@ -278,6 +282,17 @@ function reduceApiError(state: UploadState, error: ApiError): UploadState {
       status: "error",
       kind: "unsupported_media_type",
       message: UNSUPPORTED_UPLOAD_MESSAGE,
+      retryable: false,
+      ...(file === undefined ? {} : { file }),
+    };
+  }
+
+  if (error.type === "kind_mime_mismatch") {
+    const file = stateFile(state);
+    return {
+      status: "error",
+      kind: "kind_mismatch",
+      message: KIND_MISMATCH_MESSAGE,
       retryable: false,
       ...(file === undefined ? {} : { file }),
     };

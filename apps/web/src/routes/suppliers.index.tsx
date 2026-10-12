@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQueries,
   useQuery,
@@ -11,9 +12,12 @@ import type { ReactElement } from "react";
 import type { components } from "@/api/types";
 import { isApiError } from "@/api/client";
 import { DoNotCiteToggle } from "@/components/DoNotCiteToggle";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { documentKindText } from "@/lib/reasonCodes";
 import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 type Supplier = components["schemas"]["SupplierOut"];
@@ -31,11 +35,6 @@ function errorTitle(error: unknown): string {
 
 function formatDate(value: string | null, timezone: string | undefined): string {
   return value === null ? NOT_AVAILABLE : formatTenantDay(value, timezone);
-}
-
-function kindLabel(value: string | null): string {
-  if (value === null) return NOT_AVAILABLE;
-  return value.replaceAll("_", " ");
 }
 
 function missingField(title: string): ReactElement {
@@ -100,6 +99,8 @@ export function SuppliersPage(): ReactElement {
       const { data } = await apiClient.GET("/suppliers", { params: { query } });
       return data?.items ?? [];
     },
+    // Typing a search keeps the last rows on screen instead of flashing a skeleton.
+    placeholderData: keepPreviousData,
   });
 
   const suppliers = useMemo(
@@ -164,15 +165,15 @@ export function SuppliersPage(): ReactElement {
             Suppliers
           </h1>
           <p className="mt-1 text-xs text-mut">
-            Supplier identity, relationship aggregates, and message citation
-            controls.
+            Who you buy from, what you spend with them, and whether their prices
+            may be quoted to other suppliers.
           </p>
         </div>
         <label className="grid gap-1 text-[11px] text-mut">
           Search suppliers
           <input
             aria-label="Search suppliers"
-            className="w-64 border border-line bg-bg px-2 py-1 text-xs text-fg"
+            className="w-64 max-w-full rounded-md border border-line bg-bg px-2 py-1 text-xs text-fg"
             type="search"
             value={search}
             onChange={(event) => {
@@ -182,18 +183,44 @@ export function SuppliersPage(): ReactElement {
         </label>
       </div>
 
-      {suppliersQuery.isPending ? (
-        <p className="mt-6 text-xs text-mut">Loading suppliers</p>
-      ) : null}
       {suppliersQuery.isError ? (
-        <p role="alert" className="mt-6 text-xs text-bad">
-          {errorTitle(suppliersQuery.error)}
-        </p>
+        <ErrorState
+          message={`Couldn't load suppliers: ${errorTitle(suppliersQuery.error)}.`}
+          stale={suppliersQuery.data !== undefined}
+          onRetry={() => void suppliersQuery.refetch()}
+        />
       ) : null}
-      {!suppliersQuery.isPending &&
-      !suppliersQuery.isError &&
-      suppliers.length === 0 ? (
-        <p className="mt-6 text-xs text-mut">No suppliers match this search.</p>
+      {suppliersQuery.isPending ? (
+        <SkeletonRows label="Loading suppliers" columns={6} />
+      ) : null}
+      {suppliersQuery.isSuccess && suppliers.length === 0 ? (
+        search === "" ? (
+          <EmptyState
+            title="No suppliers yet."
+            reason="A supplier appears when APRON reads a quote, invoice or contract from them."
+            actions={
+              <a className={buttonClass("primary", "sm")} href="/documents">
+                Upload a document
+              </a>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="No suppliers match this search."
+            reason={`Nothing is named like "${search}".`}
+            actions={
+              <button
+                type="button"
+                className={buttonClass("secondary", "sm")}
+                onClick={() => {
+                  setSearch("");
+                }}
+              >
+                Clear search
+              </button>
+            }
+          />
+        )
       ) : null}
 
       {suppliers.length > 0 ? (
@@ -208,13 +235,13 @@ export function SuppliersPage(): ReactElement {
               <tr className="border-b border-line text-left text-mut">
                 <th className="py-2 pr-4 font-normal">Supplier</th>
                 <th className="py-2 pr-4 text-right font-normal">Score</th>
-                <th className="py-2 pr-4 text-right font-normal">Spend 12m</th>
+                <th className="py-2 pr-4 text-right font-normal">Spend, 12 months</th>
                 <th className="py-2 pr-4 text-right font-normal">Items</th>
                 <th className="py-2 pr-4 font-normal">Categories</th>
                 <th className="py-2 pr-4 font-normal">Contract</th>
                 <th className="py-2 pr-4 font-normal">Do not cite</th>
                 <th className="py-2 pr-4 font-normal">Contact</th>
-                <th className="py-2 font-normal">Last doc</th>
+                <th className="py-2 font-normal">Last document</th>
               </tr>
             </thead>
             <tbody>
@@ -286,7 +313,9 @@ export function SuppliersPage(): ReactElement {
                               className="mr-2 underline"
                               href={`/contracts/${contract.id}`}
                             >
-                              {contract.reference ?? `Effective ${contract.effective_at}`}
+                              {contract.reference ??
+                                // Contract dates are calendar days: never shifted by a timezone.
+                                `Effective ${formatTenantDay(contract.effective_at, undefined)}`}
                             </a>
                           ))}
                     </td>
@@ -304,7 +333,7 @@ export function SuppliersPage(): ReactElement {
                         }}
                       />
                       {auditNotes.has(supplier.id) ? (
-                        <p className="mt-1 text-[10px] text-ok">
+                        <p className="mt-1 text-[11px] text-ok">
                           Audit note: applies to supplier-facing messages
                         </p>
                       ) : null}
@@ -323,7 +352,7 @@ export function SuppliersPage(): ReactElement {
                     <td className="whitespace-nowrap py-3 text-mut">
                       {profile === undefined
                         ? missingField("Supplier profile is loading")
-                        : `${formatDate(profile.last_document_at, timezone)}${profile.last_document_kind === null ? "" : ` · ${kindLabel(profile.last_document_kind)}`}`}
+                        : `${formatDate(profile.last_document_at, timezone)}${profile.last_document_kind === null ? "" : ` · ${documentKindText(profile.last_document_kind)}`}`}
                     </td>
                   </tr>
                 );

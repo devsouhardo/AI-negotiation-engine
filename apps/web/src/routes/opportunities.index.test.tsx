@@ -68,6 +68,28 @@ describe("opportunities route deep link", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the idle hint, not a loading state, while nothing is selected", async () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({});
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/opportunities")
+        return Promise.resolve({ data: { items: [lostOpportunity] } });
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    renderPage();
+
+    expect(
+      await screen.findByText(lostOpportunity.title, { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "Loading opportunity" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Select an opportunity to see why APRON trusts the number.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("renders the not-found alert for a missing id with no open opportunities", async () => {
     vi.spyOn(Route, "useSearch").mockReturnValue({ id: MISSING });
     mocks.GET.mockImplementation((path: string) => {

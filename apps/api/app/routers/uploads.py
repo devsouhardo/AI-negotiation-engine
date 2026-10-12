@@ -27,7 +27,7 @@ from app.integrations.storage import (
 )
 from app.jobs.queue import enqueue
 from app.logging import get_logger
-from app.models.document import Document, DocumentKind
+from app.models.document import TABULAR_MIMES, Document, DocumentKind
 from app.models.supplier import Supplier
 from app.routers.documents import DocumentRead
 from app.schemas.uploads import DocumentCreate, UploadRequest, UploadResponse
@@ -36,6 +36,17 @@ from app.services.settings import lock_region
 
 router = APIRouter(tags=["uploads"])
 logger = get_logger()
+
+_PDF = "application/pdf"
+# The file types a buyer may label with each kind at upload (#772). An uploaded .eml is
+# split into its attachments, so it is never labelled; it goes in as "not sure".
+KIND_MIMES: dict[DocumentKind, frozenset[str]] = {
+    DocumentKind.QUOTE: frozenset({_PDF}),
+    DocumentKind.CONTRACT: frozenset({_PDF}),
+    DocumentKind.INVOICE: frozenset({_PDF}) | TABULAR_MIMES,
+    DocumentKind.PO: TABULAR_MIMES,
+    DocumentKind.ITEM_LIST: TABULAR_MIMES,
+}
 
 _ALLOWED_MIMES = frozenset(
     {
@@ -131,6 +142,15 @@ async def finalize_document(
             title="Upload too large",
         )
 
+    allowed = None if body.kind is None else KIND_MIMES.get(body.kind)
+    if body.kind is not None and allowed is not None and object_info.mime not in allowed:
+        raise AppError(
+            f"A {body.kind.value} cannot be uploaded as {object_info.mime}",
+            status=422,
+            type="kind_mime_mismatch",
+            title="File type does not fit the chosen kind",
+        )
+
     sha256 = await run_in_threadpool(_hash_object, storage, body.storage_key)
     document = Document.new(
         tenant_id=principal.tenant_id,
@@ -143,6 +163,8 @@ async def finalize_document(
         supplier_id=body.supplier_id,
         kind=(DocumentKind.UNKNOWN if body.kind is None else body.kind).value,
         status="received",
+        # A kind the buyer chose wins over the classifier (#772).
+        meta={} if body.kind is None else {"kind_source": "user"},
     )
     try:
         async with session.begin_nested():

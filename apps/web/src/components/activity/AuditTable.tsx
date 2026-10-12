@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/states";
 
 import { DebouncedInput } from "./DebouncedInput";
 import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
@@ -55,7 +57,8 @@ function diff(value: Record<string, unknown> | null): string {
 }
 
 export type AuditTableProps = {
-  rows: AuditRow[];
+  /** `undefined` until a page has loaded: the filters stay usable and the caller shows the wait or the error. */
+  rows: AuditRow[] | undefined;
   filter: AuditFilter;
   onFilter: (filter: AuditFilter) => void;
 };
@@ -87,8 +90,29 @@ export function AuditTable({
           className="font-mono"
         />
       </div>
-      {rows.length === 0 ? (
-        <p className="text-xs text-mut">No audit rows match.</p>
+      {rows === undefined ? null : rows.length === 0 ? (
+        filter.entity_type !== undefined || filter.entity_id !== undefined ? (
+          <EmptyState
+            title="No audit rows match."
+            reason="Nothing was recorded for this record, or the type or id above is off."
+            actions={
+              <button
+                type="button"
+                className={buttonClass("secondary", "sm")}
+                onClick={() => {
+                  onFilter({});
+                }}
+              >
+                Clear filters
+              </button>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Nothing recorded yet."
+            reason="Every AI run, tool call, decision and approval is written here as it happens."
+          />
+        )
       ) : (
         <div
           className="overflow-x-auto"

@@ -192,7 +192,9 @@ test.describe("suppliers-items", () => {
     const row = buyer.getByRole("row", { name: /Crestline/ });
     const cell = row.getByText("blocked", { exact: true });
     await expect(cell).toBeVisible();
-    await expect(cell).toHaveAttribute("title", "pack_unconfirmed");
+    // The reason code reaches the screen as a sentence, never as the raw code.
+    await expect(row).toContainText("The pack size is not confirmed.");
+    await expect(row).not.toContainText("pack_unconfirmed");
     // The quoted price is shown as quoted; no per-unit number is derived while the pack is unresolved.
     await expect(row).not.toContainText("0.47");
   });
@@ -219,7 +221,8 @@ test.describe("suppliers-items", () => {
     if (casePack.units_per_pack === null) await units.fill("1000");
     await admin.getByRole("button", { name: "Confirm" }).click();
     await expect(admin.getByText(/case = 1,000/)).toBeVisible();
-    await expect(admin.getByText(/unresolved:/)).toHaveCount(0);
+    // An unconfirmed pack says its prices are not compared; the line goes once the confirm lands.
+    await expect(admin.getByText(/so its prices are not compared/)).toHaveCount(0);
     const updated = await adminApi.json<{ packs: Pack[] }>("GET", `/items/${item.id}`);
     expect(updated.packs.find((pack) => pack.id === casePack.id)?.confirmed).toBe(true);
 

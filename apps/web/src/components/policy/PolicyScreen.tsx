@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { buttonClass } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/states";
 
 import { AutonomySelector } from "./AutonomySelector";
 import { DraftImpact } from "./DraftImpact";
@@ -24,6 +26,41 @@ export type PolicyScreenProps = {
   onSave: () => void;
   onSelectLevel: (level: number) => void;
 };
+
+/** The title and its one line, shown at once while the policy loads. */
+export function PolicyHeading(): ReactElement {
+  return (
+    <>
+      <h1 className="text-lg font-semibold mb-1">Negotiation policy</h1>
+      <p className="text-xs text-mut mb-4">
+        Hard limits for every ask. APRON checks each AI draft against them before
+        anyone sees it; the AI cannot change or argue with them.
+      </p>
+    </>
+  );
+}
+
+/** Both panels in their final shape: four limits, four routing rows, the levels. */
+export function PolicySkeleton(): ReactElement {
+  return (
+    <div className="max-w-5xl">
+      <PolicyHeading />
+      <div role="status" aria-label="Loading policy" className="grid gap-6 md:grid-cols-2">
+        {[6, 8].map((rows, panel) => (
+          <div key={panel} className="border border-line p-4">
+            <Skeleton className="mb-4 h-3 w-24" />
+            {Array.from({ length: rows }, (_, row) => (
+              <div key={row} className="flex items-center justify-between gap-4 py-2">
+                <Skeleton className="h-2.5 w-1/2" />
+                <Skeleton className="h-2.5 w-1/4" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function PolicyScreen({
   policy,
@@ -49,13 +86,9 @@ export function PolicyScreen({
   };
   return (
     <div className="max-w-5xl">
-      <h1 className="text-lg font-semibold mb-1">Negotiation policy</h1>
-      <p className="text-xs text-mut mb-4">
-        Inputs to the policy engine. The model never sees these as instructions it could argue
-        with; they are checks applied to its output.
-      </p>
+      <PolicyHeading />
       {readOnly ? (
-        <p className="text-xs text-warn mb-4">Read-only: only an admin can change policy.</p>
+        <p className="text-xs text-mut mb-4">Read-only: only an admin can change policy.</p>
       ) : null}
       <div className="grid gap-6 md:grid-cols-2">
         <section className="border border-line p-4">
@@ -68,9 +101,9 @@ export function PolicyScreen({
           />
         </section>
         <section className="border border-line p-4">
-          <h2 className="font-semibold text-sm mb-3">Approval routing</h2>
+          <h2 className="font-semibold text-sm mb-3">Who approves</h2>
           <RoutingForm draft={values} readOnly={readOnly} onChange={onDraftChange} />
-          <h2 className="font-semibold text-sm mt-5 mb-3">Autonomy level</h2>
+          <h2 className="font-semibold text-sm mt-5 mb-3">How much APRON does alone</h2>
           <AutonomySelector
             level={policy.autonomy_level}
             options={policy.autonomy_options}
@@ -78,8 +111,8 @@ export function PolicyScreen({
             onSelect={onSelectLevel}
           />
           <p className="text-xs text-dim mt-2">
-            Level 3 unlocks only after production gates pass: 100% evidence traceability, zero
-            unauthorized actions in adversarial tests.
+            Level 3 unlocks only after the safety checks pass: every claim traced to
+            its evidence, and no unauthorized action in attack tests.
           </p>
         </section>
       </div>
@@ -89,7 +122,7 @@ export function PolicyScreen({
             type="button"
             disabled={!dirty || saving}
             onClick={onSave}
-            className="border border-fg px-3 py-1 text-xs disabled:opacity-50"
+            className={buttonClass("primary")}
           >
             Save
           </button>

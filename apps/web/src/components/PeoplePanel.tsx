@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { ReactElement, SyntheticEvent } from "react";
 
+import { buttonClass } from "@/components/ui/button";
+
 // APRON exposes two roles. Better Auth stores owner, admin and member; owner and admin map to APRON admin,
 // member to APRON buyer. The form only ever sends admin or member.
 export type InviteRole = "admin" | "member";
@@ -92,15 +94,15 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
           const promoteLabel = promote === "admin" ? "Make admin" : "Make buyer";
           const confirming = pending?.id === member.id;
           return (
-            <div key={member.id} data-testid={`member-row-${member.id}`} className="flex justify-between items-center gap-4">
+            <div key={member.id} data-testid={`member-row-${member.id}`} className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
               <span>{member.user.name || member.user.email}</span>
-              <span className="flex items-center gap-3">
+              <span className="flex flex-wrap items-center gap-2">
                 <span className="text-mut">{roleDescription(member.role)}</span>
                 {manageable && !confirming && (
                   <>
                     <button
                       type="button"
-                      className="px-2 py-0.5 border border-line disabled:opacity-50"
+                      className={buttonClass("secondary", "sm")}
                       disabled={busy}
                       onClick={() => {
                         setPending({ id: member.id, kind: promote });
@@ -110,7 +112,7 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
                     </button>
                     <button
                       type="button"
-                      className="px-2 py-0.5 border border-line text-bad disabled:opacity-50"
+                      className={buttonClass("danger", "sm")}
                       disabled={busy}
                       onClick={() => {
                         setPending({ id: member.id, kind: "remove" });
@@ -124,7 +126,7 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
                   <>
                     <button
                       type="button"
-                      className="px-2 py-0.5 border border-line disabled:opacity-50"
+                      className={buttonClass("secondary", "sm")}
                       disabled={busy}
                       onClick={() => {
                         void confirm(member, pending.kind);
@@ -134,7 +136,7 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
                     </button>
                     <button
                       type="button"
-                      className="px-2 py-0.5 border border-line"
+                      className={buttonClass("ghost", "sm")}
                       onClick={() => {
                         setPending(null);
                       }}
@@ -151,16 +153,16 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
           <div
             key={invitation.id}
             data-testid={`invitation-row-${invitation.id}`}
-            className="flex justify-between items-center gap-4"
+            className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1"
           >
             <span className="text-mut">
               {invitation.email} invited ({invitation.role === "admin" ? "admin" : "buyer"})
             </span>
             {canManage && (
-              <span className="flex items-center gap-3">
+              <span className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  className="px-2 py-0.5 border border-line disabled:opacity-50"
+                  className={buttonClass("secondary", "sm")}
                   disabled={busy}
                   onClick={() => {
                     void run(
@@ -173,7 +175,7 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
                 </button>
                 <button
                   type="button"
-                  className="px-2 py-0.5 border border-line text-bad disabled:opacity-50"
+                  className={buttonClass("danger", "sm")}
                   disabled={busy}
                   onClick={() => {
                     void run(() => actions.cancel(invitation.id), "The invitation could not be cancelled.");
@@ -204,7 +206,7 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
               onChange={(event) => {
                 setEmail(event.target.value);
               }}
-              className="px-2 py-1 border border-line bg-bg text-fg"
+              className="rounded-md border border-line bg-bg px-2 py-1 text-fg"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -214,13 +216,13 @@ export function PeoplePanel({ members, invitations, currentUserId, canManage, ac
               onChange={(event) => {
                 setInviteRole(event.target.value as InviteRole);
               }}
-              className="px-2 py-1 border border-line bg-bg text-fg"
+              className="rounded-md border border-line bg-bg px-2 py-1 text-fg"
             >
               <option value="member">Buyer</option>
               <option value="admin">Admin</option>
             </select>
           </label>
-          <button type="submit" className="px-3 py-1 border border-line disabled:opacity-50" disabled={busy}>
+          <button type="submit" className={buttonClass("primary")} disabled={busy}>
             Invite
           </button>
         </form>

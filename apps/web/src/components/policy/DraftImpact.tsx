@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
+import { StatusDot } from "@/components/ui/status";
 import { formatNumber } from "@/lib/format";
 import { reasonText } from "@/lib/reasonCodes";
 
@@ -17,9 +18,15 @@ export function DraftImpact({ impact, pending }: DraftImpactProps): ReactElement
     <div data-testid="draft-impact" className="text-xs">
       <h3 className="font-semibold text-sm mb-2">Effect on open drafts</h3>
       {impact === undefined ? (
-        <p className="text-mut">{pending ? "Checking open drafts" : "No dry run yet"}</p>
+        pending ? (
+          <StatusDot tone="work">Checking open asks against these limits</StatusDot>
+        ) : (
+          <p className="text-mut">Change a limit to see which open asks would still pass.</p>
+        )
       ) : impact.length === 0 ? (
-        <p className="text-mut">No open ask to check.</p>
+        <p className="text-mut">
+          No open ask to check. Asks show here once a negotiation has a drafted ask.
+        </p>
       ) : (
         <ul className="space-y-1">
           {impact.map((row) => (

@@ -1,31 +1,46 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { createFileRoute } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { UploadFile } from "@/components/UploadFile";
+import { isSpreadsheet } from "@/lib/documentPipeline";
 
 export const Route = createFileRoute("/documents/upload")({
   component: UploadPage,
 });
 
+/** The drop box on its own; one spreadsheet goes on to mapping, as on the documents page. */
 export function UploadPage(): ReactElement {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
   useEffect(() => {
-    document.title = "Upload document · APRON";
+    document.title = "Upload documents · APRON";
   }, []);
 
-  const onCreated = (): void => undefined;
-
   return (
-    <div className="p-4 text-sm">
-      <h1 className="text-base font-semibold">Upload document</h1>
-      <p className="mt-2 max-w-2xl text-xs text-mut">
-        Files go browser to object storage via presigned PUT. The Document
-        record is created after the upload succeeds. No file bytes pass through
-        the API.
+    <section aria-labelledby="upload-heading" className="max-w-4xl">
+      <h1 id="upload-heading" className="text-lg font-semibold">
+        Upload documents
+      </h1>
+      <p className="mt-0.5 text-xs text-mut">
+        APRON reads each file and shows every step in{" "}
+        <Link className="underline underline-offset-2 hover:text-fg" to="/documents">
+          Documents
+        </Link>
+        .
       </p>
-      <div className="mt-5">
-        <UploadFile onCreated={onCreated} />
+      <div className="mt-4">
+        <UploadFile
+          onCreated={(created, _message, batch) => {
+            void queryClient.invalidateQueries({ queryKey: ["documents"] });
+            if (batch === 1 && isSpreadsheet(created)) {
+              void navigate({ to: "/documents/$id/map", params: { id: created.id } });
+            }
+          }}
+        />
       </div>
-    </div>
+    </section>
   );
 }
