@@ -6,8 +6,9 @@ export type TaxConvention = "exclusive" | "inclusive" | "per_row";
 export class MappingPage {
   constructor(private readonly page: Page) {}
 
-  async mapColumn(target: string, sourceColumn: string): Promise<void> {
-    await this.page.getByLabel(`Map ${target}`, { exact: true }).selectOption(sourceColumn);
+  /** `field` is the field as the screen names it ("PO number"), the picker's label being "Map PO number". */
+  async mapColumn(field: string, sourceColumn: string): Promise<void> {
+    await this.page.getByLabel(`Map ${field}`, { exact: true }).selectOption(sourceColumn);
   }
 
   async setMappingName(name: string): Promise<void> {

@@ -1,3 +1,5 @@
+import { linkOptions, type LinkOptions } from "@tanstack/react-router";
+
 import type { components } from "@/api/types";
 import type { ButtonVariant } from "@/components/ui/button";
 import { formatMoney, formatNumber, formatPrice } from "@/lib/format";
@@ -28,6 +30,11 @@ export const STATE_TONE: Record<Deal["state"], DealTone> = {
   waiting_on_invoice: "wait",
   done: "ok",
 };
+
+/** A deal the person must move next: the phone lists these under Needs you. */
+export function waitsOnYou(deal: Deal): boolean {
+  return STATE_TONE[deal.state] === "need";
+}
 
 export const STATE_WORDS: Record<Deal["state"], string> = {
   waiting_on_you: "waiting on you",
@@ -135,41 +142,49 @@ export function dealSentence(deal: Deal): { headline: string; detail: string } {
   }
 }
 
-export type DealLink = { label: string; href: string; variant: ButtonVariant };
+/** The deal's one button: its words, its look, and the router `Link` props of the screen it opens. */
+export type DealLink = { label: string; link: LinkOptions; variant: ButtonVariant };
 
-const review = (deal: Deal): string =>
-  deal.review_item_id ? `/review?id=${encodeURIComponent(deal.review_item_id)}` : "/review";
-const negotiation = (deal: Deal): string =>
-  deal.negotiation_id ? `/negotiations/${encodeURIComponent(deal.negotiation_id)}` : "/negotiations";
+const review = (deal: Deal): LinkOptions =>
+  linkOptions({ to: "/review", search: deal.review_item_id ? { id: deal.review_item_id } : {} });
+const negotiation = (deal: Deal): LinkOptions =>
+  deal.negotiation_id
+    ? linkOptions({ to: "/negotiations/$id", params: { id: deal.negotiation_id } })
+    : linkOptions({ to: "/negotiations" });
 
 /** The one button that moves the deal, and the screen it opens. */
 export function dealLink(deal: Deal): DealLink {
   switch (deal.action) {
     case "answer_question":
-      return { label: "Answer", href: review(deal), variant: "secondary" };
+      return { label: "Answer", link: review(deal), variant: "secondary" };
     case "start_negotiation":
       return {
         label: "Start negotiation",
-        href: deal.opportunity_id
-          ? `/opportunities?id=${encodeURIComponent(deal.opportunity_id)}`
-          : "/opportunities",
+        link: linkOptions({ to: "/opportunities", search: deal.opportunity_id ? { id: deal.opportunity_id } : {} }),
         variant: "primary",
       };
     case "open_negotiation":
-      return { label: "Open", href: negotiation(deal), variant: "secondary" };
+      return { label: "Open", link: negotiation(deal), variant: "secondary" };
     case "decide":
-      return { label: "Decide", href: negotiation(deal), variant: "need" };
+      return { label: "Decide", link: negotiation(deal), variant: "need" };
     case "log_reply":
-      return { label: "Log reply", href: negotiation(deal), variant: "secondary" };
+      return { label: "Log reply", link: negotiation(deal), variant: "secondary" };
     case "answer_supplier":
-      return { label: "Answer", href: negotiation(deal), variant: "secondary" };
+      return { label: "Answer", link: negotiation(deal), variant: "secondary" };
     case "close_deal":
-      return { label: "Close deal", href: negotiation(deal), variant: "secondary" };
+      return { label: "Close deal", link: negotiation(deal), variant: "secondary" };
     case "add_invoice":
-      return { label: "Add invoice", href: "/documents/upload", variant: "secondary" };
+      return { label: "Add invoice", link: linkOptions({ to: "/documents/upload" }), variant: "secondary" };
     case "review_issue":
-      return { label: "Review", href: review(deal), variant: "secondary" };
+      return { label: "Review", link: review(deal), variant: "secondary" };
     case "view_savings":
-      return { label: "Savings", href: "/savings", variant: "ghost" };
+      return { label: "Savings", link: linkOptions({ to: "/savings" }), variant: "ghost" };
   }
+}
+
+/** The deal button's test id: a decision carries its approval's, like every approval on Home. */
+export function dealTestId(deal: Deal): string {
+  return deal.action === "decide" && deal.approval_id
+    ? `needs-you-approval-${deal.approval_id}`
+    : `deal-action-${deal.key}`;
 }

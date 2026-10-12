@@ -16,7 +16,7 @@ import {
   ageLabel,
   documentGroup,
   isInFlight,
-  reviewHref,
+  reviewSearch,
   rowStatus,
   tabOf,
   type Document,
@@ -342,7 +342,7 @@ export function DocumentsTable({ search, onSearchChange }: DocumentsTableProps):
                     status={status}
                     selected={document.id === selected}
                     age={ageLabel(document.created_at, now, timezone)}
-                    reviewLink={reviewHref(document, openReview.data ?? [])}
+                    review={reviewSearch(document, openReview.data ?? [])}
                     onSelect={() => {
                       onSearchChange({ selected: document.id });
                     }}
@@ -384,14 +384,14 @@ function DocumentRow({
   status,
   selected,
   age,
-  reviewLink,
+  review,
   onSelect,
 }: {
   document: Document;
   status: RowStatus;
   selected: boolean;
   age: string;
-  reviewLink: string;
+  review: { id?: string };
   onSelect: () => void;
 }): ReactElement {
   const name = document.display_name ?? document.filename ?? "Unnamed document";
@@ -427,9 +427,9 @@ function DocumentRow({
             Map columns
           </Link>
         ) : status.action === "review" ? (
-          <a href={reviewLink} className={`mt-1.5 ${buttonClass(status.tone === "need" ? "need" : "secondary", "sm")}`}>
+          <Link to="/review" search={review} className={`mt-1.5 ${buttonClass(status.tone === "need" ? "need" : "secondary", "sm")}`}>
             {document.status === "quarantined" ? "Review sender" : "Review"}
-          </a>
+          </Link>
         ) : null}
       </td>
     </tr>

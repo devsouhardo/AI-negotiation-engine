@@ -169,7 +169,7 @@ describe("mapping components", () => {
     );
 
     const quantity = screen.getByRole("row", { name: /quantity/i });
-    expect(within(quantity).getByLabelText("Map quantity")).toHaveDisplayValue(
+    expect(within(quantity).getByLabelText("Map Quantity")).toHaveDisplayValue(
       "Pick a column",
     );
     expect(
@@ -199,7 +199,7 @@ describe("mapping components", () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("Map currency"), {
+    fireEvent.change(screen.getByLabelText("Map Currency"), {
       target: { value: USE_DEFAULT },
     });
     expect(onPick).toHaveBeenCalledWith("currency", USE_DEFAULT);

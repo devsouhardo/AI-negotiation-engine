@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { testRouter, withRouter } from "@/test/router";
+
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
@@ -119,14 +121,17 @@ function serve(routes: Record<string, unknown>): void {
   });
 }
 
-function renderPage(): void {
+function renderPage(router = testRouter()): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(
-    <QueryClientProvider client={queryClient}>
-      <ComparePage />
-    </QueryClientProvider>,
+    withRouter(
+      <QueryClientProvider client={queryClient}>
+        <ComparePage />
+      </QueryClientProvider>,
+      router,
+    ),
   );
 }
 
@@ -217,14 +222,15 @@ describe("compare route", () => {
     );
   });
 
-  it("Start negotiation starts the matching opportunity", async () => {
+  it("Start negotiation starts the matching opportunity and opens it in place", async () => {
     serve({
       "/items/{item_id}": sanitizer,
       "/compare": withBest,
       "/opportunities": { items: [opportunity()] },
     });
-    mocks.POST.mockResolvedValue({ data: undefined });
-    renderPage();
+    mocks.POST.mockResolvedValue({ data: { id: "neg-9" } });
+    const router = testRouter();
+    renderPage(router);
 
     const start = await screen.findByRole("button", {
       name: "Start negotiation",
@@ -239,6 +245,9 @@ describe("compare route", () => {
         "/opportunities/{opportunity_id}/negotiate",
         { params: { path: { opportunity_id: OPPORTUNITY } } },
       );
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/negotiations/neg-9");
     });
   });
 

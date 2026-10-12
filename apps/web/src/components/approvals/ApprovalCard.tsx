@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
@@ -10,7 +11,7 @@ import { negotiationQuery } from "@/components/negotiation/queries";
 import { riskSentence } from "@/components/negotiation/risk";
 import { buttonClass } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/states";
-import { subjectHref } from "@/lib/subjectLink";
+import { subjectLinkOptions } from "@/lib/subjectLink";
 import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
 import { DecisionButtons, type ApprovalAction } from "./DecisionButtons";
@@ -59,9 +60,9 @@ export function ApprovalCard({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h2 id={`approval-${approval.id}`} className="text-sm font-semibold">
-            <a className="hover:underline" href={subjectHref(approval, "/approvals")}>
+            <Link className="hover:underline" {...subjectLinkOptions(approval, { to: "/approvals" })}>
               {approval.subject_summary ?? "An ask to a supplier"}
-            </a>
+            </Link>
           </h2>
           <p className="mt-0.5 text-xs text-mut">
             {riskSentence({

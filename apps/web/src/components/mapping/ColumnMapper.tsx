@@ -123,7 +123,7 @@ export function ColumnMapper({
                 </th>
                 <td className="py-2 pr-3 align-top">
                   <select
-                    aria-label={`Map ${row.key}`}
+                    aria-label={`Map ${row.label}`}
                     aria-invalid={invalid || undefined}
                     disabled={readOnly}
                     value={

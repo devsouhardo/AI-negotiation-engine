@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState, type ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
@@ -37,6 +38,8 @@ function NegotiateAction({
   itemId: string;
   best: CompareRow;
 }): ReactElement {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const opportunities = useQuery({
     queryKey: ["opportunities", ALL_OPPORTUNITIES],
     queryFn: async (): Promise<Opportunity[]> => {
@@ -54,7 +57,11 @@ function NegotiateAction({
       );
       if (data === undefined)
         throw new Error("The API returned no negotiation");
-      window.location.assign(`/negotiations/${data.id}`);
+      // In-place navigation keeps the cache, so refresh what starting a negotiation changed.
+      for (const queryKey of [["opportunities"], ["opportunity"], ["negotiations"], ["home"]]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      await navigate({ to: "/negotiations/$id", params: { id: data.id } });
     },
   });
   const opportunity = opportunities.data?.find(
@@ -70,12 +77,13 @@ function NegotiateAction({
     (opportunity.status !== "open" || opportunity.confidence !== "verified")
   ) {
     return (
-      <a
+      <Link
         className={buttonClass("primary")}
-        href={`/opportunities?id=${encodeURIComponent(opportunity.id)}`}
+        to="/opportunities"
+        search={{ id: opportunity.id }}
       >
         Open opportunity
-      </a>
+      </Link>
     );
   }
   const blocked =

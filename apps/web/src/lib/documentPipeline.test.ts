@@ -10,7 +10,7 @@ import {
   fitsKind,
   isInFlight,
   kindMismatchMessage,
-  reviewHref,
+  reviewSearch,
   rowStatus,
   typeSource,
   uploadChoice,
@@ -389,10 +389,10 @@ describe("typeSource", () => {
   });
 });
 
-describe("reviewHref", () => {
+describe("reviewSearch", () => {
   it("links the open review item for the document or its parent email", () => {
     const items = [{ id: "r9", subject_type: "document", subject_id: "parent" }];
-    expect(reviewHref(doc({ parent_document_id: "parent" }), items)).toBe("/review?id=r9");
-    expect(reviewHref(doc(), items)).toBe("/review");
+    expect(reviewSearch(doc({ parent_document_id: "parent" }), items)).toEqual({ id: "r9" });
+    expect(reviewSearch(doc(), items)).toEqual({});
   });
 });

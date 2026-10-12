@@ -716,11 +716,14 @@ export function ageLabel(iso: string, now: number, timezone: string | undefined)
 
 type ReviewRef = Pick<Schemas["ReviewItemOut"], "id" | "subject_type" | "subject_id">;
 
-/** The open Check item for a document, or for the email it came in (a held attachment's item is on its email). */
-export function reviewHref(document: Document, openItems: readonly ReviewRef[]): string {
+/**
+ * The /review search that opens the document's Check item, or the item of the email it came in
+ * (a held attachment's item is on its email); none opens the queue itself.
+ */
+export function reviewSearch(document: Document, openItems: readonly ReviewRef[]): { id?: string } {
   const subjects = [document.id, document.parent_document_id];
   const item = openItems.find(
     (candidate) => candidate.subject_type === "document" && subjects.includes(candidate.subject_id),
   );
-  return item === undefined ? "/review" : `/review?id=${encodeURIComponent(item.id)}`;
+  return item === undefined ? {} : { id: item.id };
 }

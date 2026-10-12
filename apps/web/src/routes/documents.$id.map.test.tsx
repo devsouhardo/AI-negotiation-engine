@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
+import { withRouter } from "@/test/router";
 
 type MappingValidation = components["schemas"]["MappingValidation"];
 
@@ -138,9 +139,11 @@ function renderScreen() {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MappingScreen documentId={documentId} />
-    </QueryClientProvider>,
+    withRouter(
+      <QueryClientProvider client={queryClient}>
+        <MappingScreen documentId={documentId} />
+      </QueryClientProvider>,
+    ),
   );
 }
 
@@ -170,10 +173,10 @@ describe("mapping screen", () => {
   it("maps columns by name and lists the unmatched required fields first", async () => {
     renderScreen();
 
-    expect(await screen.findByLabelText("Map po_number")).toHaveValue(
+    expect(await screen.findByLabelText("Map PO number")).toHaveValue(
       "PO Number",
     );
-    expect(screen.getByLabelText("Map ordered_at")).toHaveValue("Order Date");
+    expect(screen.getByLabelText("Map Order date")).toHaveValue("Order Date");
     await waitFor(() => {
       expect(fieldOrder().slice(0, 4)).toEqual([
         "Quantity",
@@ -195,7 +198,7 @@ describe("mapping screen", () => {
 
   it("puts a picked field back among the matched ones", async () => {
     renderScreen();
-    fireEvent.change(await screen.findByLabelText("Map quantity"), {
+    fireEvent.change(await screen.findByLabelText("Map Quantity"), {
       target: { value: "Qty" },
     });
 
@@ -210,7 +213,7 @@ describe("mapping screen", () => {
 
   it("says in words that inclusive prices need a tax rate", async () => {
     renderScreen();
-    await screen.findByLabelText("Map quantity");
+    await screen.findByLabelText("Map Quantity");
 
     fireEvent.click(screen.getByRole("radio", { name: /^inclusive\b/i }));
     expect(
@@ -219,7 +222,7 @@ describe("mapping screen", () => {
       ),
     ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Map tax_rate"), {
+    fireEvent.change(screen.getByLabelText("Map Tax rate"), {
       target: { value: "Tax %" },
     });
     await waitFor(() => {
@@ -236,11 +239,11 @@ describe("mapping screen", () => {
         target: { value },
       });
     };
-    await screen.findByLabelText("Map quantity");
-    pick("quantity", "Qty");
-    pick("unit_price", "Rate");
-    pick("supplier_name", "Vendor");
-    fireEvent.change(screen.getByLabelText("Map currency"), {
+    await screen.findByLabelText("Map Quantity");
+    pick("Quantity", "Qty");
+    pick("Unit price", "Rate");
+    pick("Supplier name", "Vendor");
+    fireEvent.change(screen.getByLabelText("Map Currency"), {
       target: {
         value: screen
           .getByRole("option", { name: "Not in file, use USD" })
@@ -302,7 +305,7 @@ describe("mapping screen roles", () => {
         /an admin must save a mapping for this file type/i,
       ),
     ).toBeInTheDocument();
-    expect(await screen.findByLabelText("Map supplier_sku")).toBeDisabled();
+    expect(await screen.findByLabelText("Map Supplier SKU")).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: /start import/i }),
     ).not.toBeInTheDocument();

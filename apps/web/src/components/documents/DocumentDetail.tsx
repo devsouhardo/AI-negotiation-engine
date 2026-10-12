@@ -21,7 +21,7 @@ import {
   formatBytes,
   isInFlight,
   isSpreadsheet,
-  reviewHref,
+  reviewSearch,
   rowStatus,
   runningStep,
   senderAddress,
@@ -203,12 +203,13 @@ export function DocumentDetail({
           <p>{reason.text}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {group === "failed" ? null : (
-              <a
-                href={reviewHref(document, openReview.data ?? [])}
+              <Link
+                to="/review"
+                search={reviewSearch(document, openReview.data ?? [])}
                 className={buttonClass(group === "needs_you" ? "need" : "secondary", "sm")}
               >
                 {document.status === "quarantined" ? "Review sender" : "Review in Check"}
-              </a>
+              </Link>
             )}
             {isRetryable(document) ? (
               <button

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -106,6 +106,7 @@ function WorkspaceSkeleton(): ReactElement {
 export function NegotiationWorkspacePage(): ReactElement {
   const timezone = useTenantTimezone();
   const { id } = Route.useParams();
+  const navigate = useNavigate();
   const role = useRole();
   const queryClient = useQueryClient();
   const [mailto, setMailto] = useState<string | null>(null);
@@ -534,7 +535,7 @@ export function NegotiationWorkspacePage(): ReactElement {
         closeMutation.mutate("lost", { onSettled: done });
         break;
       case "open_savings":
-        window.location.assign("/savings");
+        void navigate({ to: "/savings" });
         done();
         break;
       case "set_target":
@@ -594,9 +595,9 @@ export function NegotiationWorkspacePage(): ReactElement {
   return (
     <section aria-labelledby="negotiation-heading" className="max-w-[1500px] animate-fade">
       <p className="text-[11px] text-dim">
-        <a className="hover:text-fg" href="/negotiations">
+        <Link className="hover:text-fg" to="/negotiations">
           Negotiate
-        </a>
+        </Link>
         {" · "}Round {negotiation.round}
       </p>
       <div className="mt-1 flex items-start justify-between gap-3">

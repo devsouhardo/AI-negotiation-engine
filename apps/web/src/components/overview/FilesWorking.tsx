@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
@@ -71,12 +72,13 @@ export function FilesWorking({
             return (
               <li key={document.id} className="border-b border-line py-2.5 text-xs animate-rise">
                 <div className="flex items-center justify-between gap-3">
-                  <a
-                    href={`/documents?highlight=${encodeURIComponent(document.id)}`}
+                  <Link
+                    to="/documents"
+                    search={{ highlight: document.id }}
                     className="min-w-0 truncate hover:underline"
                   >
                     {name}
-                  </a>
+                  </Link>
                   {elapsed > SLOW_MS ? (
                     <span className="shrink-0 font-mono text-dim tabular-nums">{`${formatDuration(elapsed)}, slow`}</span>
                   ) : (

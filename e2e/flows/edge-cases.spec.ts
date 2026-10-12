@@ -197,13 +197,13 @@ test.describe("edge cases", () => {
       await expect(admin).toHaveURL(new RegExp(`/documents/${documentId}/map$`));
 
       await admin.getByLabel("Template").selectOption("invoice");
-      await mapping.mapColumn("invoice_number", "Invoice Number");
-      await mapping.mapColumn("issued_at", "Invoice Date");
-      await mapping.mapColumn("supplier_name", "Vendor");
-      await mapping.mapColumn("description", "Description");
-      await mapping.mapColumn("quantity", "Qty");
-      await mapping.mapColumn("unit_price", "Rate");
-      await mapping.mapColumn("currency", "Currency");
+      await mapping.mapColumn("Invoice number", "Invoice Number");
+      await mapping.mapColumn("Issue date", "Invoice Date");
+      await mapping.mapColumn("Supplier name", "Vendor");
+      await mapping.mapColumn("Description", "Description");
+      await mapping.mapColumn("Quantity", "Qty");
+      await mapping.mapColumn("Unit price", "Rate");
+      await mapping.mapColumn("Currency", "Currency");
       await mapping.chooseTaxConvention("exclusive");
       const mappingName = "Draft persistence test mapping";
       await mapping.setMappingName(mappingName);
@@ -212,13 +212,13 @@ test.describe("edge cases", () => {
       await admin.reload();
 
       await expect(admin.getByLabel("Template")).toHaveValue("invoice");
-      await expect(admin.getByLabel("Map invoice_number", { exact: true })).toHaveValue("Invoice Number");
-      await expect(admin.getByLabel("Map issued_at", { exact: true })).toHaveValue("Invoice Date");
-      await expect(admin.getByLabel("Map supplier_name", { exact: true })).toHaveValue("Vendor");
-      await expect(admin.getByLabel("Map description", { exact: true })).toHaveValue("Description");
-      await expect(admin.getByLabel("Map quantity", { exact: true })).toHaveValue("Qty");
-      await expect(admin.getByLabel("Map unit_price", { exact: true })).toHaveValue("Rate");
-      await expect(admin.getByLabel("Map currency", { exact: true })).toHaveValue("Currency");
+      await expect(admin.getByLabel("Map Invoice number", { exact: true })).toHaveValue("Invoice Number");
+      await expect(admin.getByLabel("Map Issue date", { exact: true })).toHaveValue("Invoice Date");
+      await expect(admin.getByLabel("Map Supplier name", { exact: true })).toHaveValue("Vendor");
+      await expect(admin.getByLabel("Map Description", { exact: true })).toHaveValue("Description");
+      await expect(admin.getByLabel("Map Quantity", { exact: true })).toHaveValue("Qty");
+      await expect(admin.getByLabel("Map Unit price", { exact: true })).toHaveValue("Rate");
+      await expect(admin.getByLabel("Map Currency", { exact: true })).toHaveValue("Currency");
       await expect(admin.getByRole("radio", { name: /^exclusive\b/i })).toBeChecked();
       await expect(admin.getByLabel("Mapping name")).toHaveValue(mappingName);
       await expect(admin.getByRole("button", { name: /^start import$/i })).toBeEnabled();

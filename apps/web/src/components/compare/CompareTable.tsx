@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
@@ -19,8 +20,8 @@ export type CompareTableProps = {
   comparison: Comparison;
   normalized: boolean;
   baseUnit: string;
-  /** Where "Answer in Check" goes for a row blocked on a question of this kind. */
-  checkHref: (kind: CheckKind) => string;
+  /** The /review search "Answer in Check" opens for a row blocked on a question of this kind. */
+  checkSearch: (kind: CheckKind) => { id?: string };
 };
 
 /** `48.000 / box of 100`, with the quote's currency when it is not the comparison's. */
@@ -211,7 +212,7 @@ export function CompareTable({
   comparison,
   normalized,
   baseUnit,
-  checkHref,
+  checkSearch,
 }: CompareTableProps): ReactElement {
   const scale = barScale(comparison);
   const firstBar = comparison.rows.findIndex(
@@ -299,12 +300,13 @@ export function CompareTable({
                       {status.check === null ? null : (
                         <>
                           {" "}
-                          <a
+                          <Link
                             className="text-fg underline hover:text-need"
-                            href={checkHref(status.check)}
+                            to="/review"
+                            search={checkSearch(status.check)}
                           >
                             Answer in Check
-                          </a>
+                          </Link>
                         </>
                       )}
                     </p>

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ReactElement } from "react";
 
@@ -85,37 +86,46 @@ export function OpportunityDetail({
             Start negotiation
           </button>
         ) : verified ? (
-          <a
-            className={buttonClass("primary")}
-            href={
-              negotiationId === null
-                ? `/negotiations?opportunityId=${opportunity.id}`
-                : `/negotiations/${negotiationId}`
-            }
-          >
-            Open negotiation
-          </a>
+          negotiationId === null ? (
+            <Link
+              className={buttonClass("primary")}
+              to="/negotiations"
+              search={{ opportunityId: opportunity.id }}
+            >
+              Open negotiation
+            </Link>
+          ) : (
+            <Link
+              className={buttonClass("primary")}
+              to="/negotiations/$id"
+              params={{ id: negotiationId }}
+            >
+              Open negotiation
+            </Link>
+          )
         ) : (
-          <a className={buttonClass("need")} href="/review">
+          <Link className={buttonClass("need")} to="/review">
             {opportunity.confidence === "probable"
               ? "Check the assumption"
               : "Open in Check"}
-          </a>
+          </Link>
         )}
         {opportunity.item === null ? null : (
           <>
-            <a
+            <Link
               className={buttonClass("secondary")}
-              href={`/compare?itemId=${opportunity.item.id}`}
+              to="/compare"
+              search={{ itemId: opportunity.item.id }}
             >
               Quote comparison
-            </a>
-            <a
+            </Link>
+            <Link
               className={buttonClass("secondary")}
-              href={`/items/${opportunity.item.id}`}
+              to="/items/$id"
+              params={{ id: opportunity.item.id }}
             >
               Price history
-            </a>
+            </Link>
           </>
         )}
         <button

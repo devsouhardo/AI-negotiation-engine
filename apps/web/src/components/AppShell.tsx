@@ -146,8 +146,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      {/* Below md the sidebar collapses behind the header's Menu button and
-          opens as a full-width panel over the page (#504). */}
+      {/* Below md the sidebar collapses behind the phone bar's More button and
+          opens as a full-width panel over the page (#504, #786). */}
       <aside
         id="app-sidebar"
         data-testid="app-sidebar"
@@ -169,17 +169,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
       <div className="min-w-0 flex-1">
         <header className="flex h-12 items-center gap-4 border-b border-line px-4 md:h-auto md:min-h-12 md:items-start md:py-3">
-          <button
-            type="button"
-            aria-expanded={navOpen}
-            aria-controls="app-sidebar"
-            className="border border-line px-2 py-1 text-xs md:hidden"
-            onClick={() => {
-              setNavOpen((open) => !open);
-            }}
-          >
-            {navOpen ? "Close" : "Menu"}
-          </button>
           <p className="font-mono text-xs md:hidden">APRON</p>
           <div ref={organizationMenuRef} className="relative ml-auto min-w-0">
             <button

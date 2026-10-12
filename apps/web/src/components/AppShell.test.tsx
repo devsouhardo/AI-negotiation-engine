@@ -183,35 +183,40 @@ describe("AppShell at phone width", () => {
   });
 
   // jsdom has no media queries, so these pin the classes that decide the
-  // 390 px layout (#504): below md the sidebar is hidden behind a Menu toggle.
-  it("hides the sidebar behind a Menu button below md and keeps it on desktop", () => {
-    const menu = screen.getByRole("button", { name: "Menu" });
-    expect(menu).toHaveAttribute("aria-expanded", "false");
-    expect(menu).toHaveClass("md:hidden");
+  // 390 px layout (#504): below md the sidebar is hidden behind the phone bar's More.
+  it("hides the sidebar behind the phone bar's More below md and keeps it on desktop", () => {
+    const more = screen.getByRole("button", { name: "More" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("navigation", { name: "Phone navigation" })).toHaveClass("md:hidden");
+    // One way in (#786): the header has no Menu button beside More.
+    expect(screen.queryByRole("button", { name: "Menu" })).not.toBeInTheDocument();
 
     const sidebar = screen.getByTestId("app-sidebar");
     expect(sidebar).toHaveClass("hidden", "md:block", "md:w-56");
   });
 
   it("opens the navigation as a full-width panel and closes it again", () => {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
 
-    const close = screen.getByRole("button", { name: "Close" });
-    expect(close).toHaveAttribute("aria-expanded", "true");
+    expect(more).toHaveAttribute("aria-expanded", "true");
     const sidebar = screen.getByTestId("app-sidebar");
     expect(sidebar).not.toHaveClass("hidden");
     expect(sidebar).toHaveClass("fixed", "inset-x-0", "md:sticky");
+    // Everything the bottom bar leaves out is in the panel.
+    expect(within(sidebar).getByRole("link", { name: "Suppliers" })).toBeInTheDocument();
+    expect(within(sidebar).getByRole("link", { name: "Policy" })).toBeInTheDocument();
 
-    fireEvent.click(close);
+    fireEvent.click(more);
     expect(screen.getByTestId("app-sidebar")).toHaveClass("hidden");
   });
 
   it("closes the navigation panel when a link is followed", () => {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("link", { name: /^Bring in/ }));
 
     expect(screen.getByTestId("app-sidebar")).toHaveClass("hidden");
-    expect(screen.getByRole("button", { name: "Menu" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );

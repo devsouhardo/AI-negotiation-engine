@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
 import { ADMIN, approval as pendingApproval, message, negotiation } from "@/components/negotiation/testFixtures";
+import { withRouter } from "@/test/router";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 
@@ -161,12 +162,19 @@ describe("approvals", () => {
       }
     });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ApprovalsTable policy={policy} />
-      </QueryClientProvider>,
+      withRouter(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ApprovalsTable policy={policy} />
+        </QueryClientProvider>,
+      ),
     );
 
     const card = await screen.findByTestId("approval-row-apr-1");
+    // The subject opens the screen the API resolved for it.
+    expect(within(card).getByRole("link", { name: /^Bluepeak Logistics/ })).toHaveAttribute(
+      "href",
+      "/negotiations/neg-1",
+    );
     expect(card).toHaveTextContent(
       "medium risk: an ordinary price ask inside your 12% limit, so a buyer or admin can approve",
     );

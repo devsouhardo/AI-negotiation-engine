@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactElement } from "react";
 
@@ -80,6 +80,7 @@ export function NegotiationsPage({
 }: {
   opportunityId?: string | undefined;
 } = {}): ReactElement {
+  const navigate = useNavigate();
   const listQuery = useQuery(negotiationsQuery);
   const approvalsQuery = useQuery(pendingApprovalsQuery);
 
@@ -124,9 +125,9 @@ export function NegotiationsPage({
             title="No negotiations yet."
             reason="A negotiation starts from a saving APRON found: open one in Find and choose Start negotiation."
             actions={
-              <a className={buttonClass("primary", "sm")} href="/opportunities">
+              <Link className={buttonClass("primary", "sm")} to="/opportunities">
                 Find a saving to negotiate
-              </a>
+              </Link>
             }
           />
         ) : (
@@ -134,9 +135,9 @@ export function NegotiationsPage({
             title="No negotiation for this saving yet."
             reason="Start one from the saving itself."
             actions={
-              <a className={buttonClass("primary", "sm")} href={`/opportunities?id=${opportunityId}`}>
+              <Link className={buttonClass("primary", "sm")} to="/opportunities" search={{ id: opportunityId }}>
                 Open the saving
-              </a>
+              </Link>
             }
           />
         )
@@ -165,13 +166,17 @@ export function NegotiationsPage({
                     data-testid={`negotiation-row-${negotiation.id}`}
                     className="animate-rise cursor-pointer border-b border-line/60 align-top hover:bg-sur"
                     onClick={() => {
-                      window.location.assign(`/negotiations/${negotiation.id}`);
+                      void navigate({ to: "/negotiations/$id", params: { id: negotiation.id } });
                     }}
                   >
                     <td className="py-3 pr-4">
-                      <a className="font-medium hover:underline" href={`/negotiations/${negotiation.id}`}>
+                      <Link
+                        className="font-medium hover:underline"
+                        to="/negotiations/$id"
+                        params={{ id: negotiation.id }}
+                      >
                         {negotiation.supplier_name ?? "Unknown supplier"}
-                      </a>
+                      </Link>
                       <span className="text-mut"> · {negotiation.item_name ?? "unknown item"}</span>
                     </td>
                     <td className="py-3 pr-4">

@@ -216,21 +216,21 @@ export function noBestWords(comparison: Comparison, baseUnit: string): string {
 }
 
 /**
- * The Check question for this item: a pack review links its item (`/items/$id`), a tax
- * review its comparison (`/compare?itemId=`). With no match, the Check queue itself.
+ * The /review search that opens this item's Check question: a pack review links its item
+ * (`/items/$id`), a tax review its comparison (`/compare?itemId=`). With no match, the queue itself.
  */
-export function checkHref(
+export function checkSearch(
   reviews: readonly components["schemas"]["ReviewItemOut"][],
   kind: CheckKind,
   itemId: string,
-): string {
+): { id?: string } {
   const review = reviews.find(
     (candidate) =>
       candidate.kind === kind &&
       (candidate.subject_link?.params["id"] === itemId ||
         candidate.subject_link?.search["itemId"] === itemId),
   );
-  return review === undefined ? "/review" : `/review?id=${review.id}`;
+  return review === undefined ? {} : { id: review.id };
 }
 
 export function isZero(value: string): boolean {
