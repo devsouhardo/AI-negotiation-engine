@@ -2,70 +2,43 @@ import type { ReactElement } from "react";
 
 export type SparklineValue = number | string;
 
-type Point = { x: number; y: number };
-
 function coordinate(value: number): string {
   return Number(value.toFixed(2)).toString();
 }
 
-function finiteNumber(value: SparklineValue): number | undefined {
-  const number = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(number) ? number : undefined;
-}
-
 /**
- * Scale values into the fixed 110 by 24 view box used by the compact tables.
- * This is deliberately a presentation-only transform: the API remains the
- * source of all price values and no values are averaged or interpolated here.
+ * Scale values into the list's 56 by 16 box, 2px in from the top and bottom. A
+ * presentation-only transform: the API stays the source of every price, and nothing
+ * here averages or interpolates.
  */
 export function sparklinePoints(values: readonly SparklineValue[]): string {
-  const numericValues = values.flatMap((value) => {
-    const number = finiteNumber(value);
-    return number === undefined ? [] : [number];
-  });
-  if (numericValues.length === 0) return "";
-
-  const minimum = Math.min(...numericValues);
-  const maximum = Math.max(...numericValues);
-  const range = maximum - minimum;
-  const lastIndex = numericValues.length - 1;
-  const points: Point[] = numericValues.map((value, index) => ({
-    x: lastIndex === 0 ? 55 : (index / lastIndex) * 110,
-    y: range === 0 ? 12 : 22 - ((value - minimum) / range) * 20,
-  }));
-
-  return points.map(({ x, y }) => `${coordinate(x)},${coordinate(y)}`).join(" ");
+  const numbers = values.map(Number).filter(Number.isFinite);
+  if (numbers.length === 0) return "";
+  const minimum = Math.min(...numbers);
+  const range = Math.max(...numbers) - minimum;
+  const last = numbers.length - 1;
+  return numbers
+    .map((value, index) => {
+      const x = last === 0 ? 28 : (index / last) * 56;
+      const y = range === 0 ? 8 : 14 - ((value - minimum) / range) * 12;
+      return `${coordinate(x)},${coordinate(y)}`;
+    })
+    .join(" ");
 }
 
-export type SparklineProps = {
-  values: readonly SparklineValue[];
-  label?: string;
-};
-
+/** An item's monthly medians as a line, for the Items list's Trend column. */
 export function Sparkline({
   values,
-  label = "Price per unit, monthly trend",
-}: SparklineProps): ReactElement {
+  label = "Monthly median price, trend",
+}: {
+  values: readonly SparklineValue[];
+  label?: string;
+}): ReactElement {
   const points = sparklinePoints(values);
   return (
-    <svg
-      aria-label={label}
-      data-testid="sparkline"
-      height="24"
-      role="img"
-      viewBox="0 0 110 24"
-      width="110"
-      xmlns="http://www.w3.org/2000/svg"
-    >
+    <svg aria-label={label} data-testid="sparkline" height="16" role="img" viewBox="0 0 56 16" width="56">
       <title>{label}</title>
-      {points === "" ? null : (
-        <polyline
-          fill="none"
-          points={points}
-          stroke="currentColor"
-          strokeWidth="2"
-        />
-      )}
+      {points === "" ? null : <polyline fill="none" points={points} stroke="#8d8d8d" strokeWidth="1.4" />}
     </svg>
   );
 }

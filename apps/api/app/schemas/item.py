@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.base import NulFreeModel, Numeric18_6
-from app.schemas.review import NewCanonicalItem
+from app.schemas.review import NewCanonicalItem, NewPack
 
 
 class CanonicalItemCreate(NulFreeModel):
@@ -61,6 +61,8 @@ class ItemPackOut(BaseModel):
     confirmed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    # Who confirmed it, by name; filled only on the item detail (GET /items/{id}).
+    confirmed_by_name: str | None = None
 
 
 class CanonicalItemOut(BaseModel):
@@ -171,6 +173,14 @@ class MatchCandidate(BaseModel):
     score: float
 
 
+class CandidateReject(BaseModel):
+    """The canonical item a supplier line is not ("Not this")."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_item_id: UUID
+
+
 class UnmappedCatalogItemOut(BaseModel):
     """A catalog item with no canonical item yet, and what the matcher found."""
 
@@ -181,15 +191,6 @@ class UnmappedCatalogItemOut(BaseModel):
     description: str
     review_item_id: UUID | None
     candidates: list[MatchCandidate]
-
-
-class NewPack(BaseModel):
-    """A pack a person types for an existing canonical item; the units confirm it."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    pack_name: str = Field(min_length=1)
-    units_per_pack: Numeric18_6 = Field(gt=0)
 
 
 class CatalogItemMap(BaseModel):

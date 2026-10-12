@@ -158,7 +158,10 @@ test.describe("suppliers-items", () => {
     expect((await supplierNamed(buyerApi, "Apex")).do_not_cite).toBe(apex.do_not_cite);
   });
 
-  test("item price history shows the monthly medians as a sparkline", async ({ buyer, buyerApi }) => {
+  test("an item opens beside the list and charts its monthly medians against the baseline", async ({
+    buyer,
+    buyerApi,
+  }) => {
     const item = await gloves(buyerApi);
     const history = await buyerApi.json<PriceHistory>(
       "GET",
@@ -168,16 +171,27 @@ test.describe("suppliers-items", () => {
     expect(history.monthly.length).toBeGreaterThan(1);
     expect(history.monthly.at(-1)?.median).toBe("0.520000");
 
-    await buyer.goto(`/items/${item.id}`);
-    const sparkline = buyer.getByTestId("sparkline");
-    await expect(sparkline).toBeVisible();
-    // The screen plots the last eight monthly medians, one point each.
+    await buyer.goto("/items");
+    const listRow = buyer.getByRole("link", { name: new RegExp(`^${item.name}`) });
+    // The list's trend plots the last eight monthly medians, one point each.
     const points = (
-      await sparkline.evaluate((svg) => svg.querySelector("polyline")?.getAttribute("points") ?? "")
+      await listRow
+        .getByTestId("sparkline")
+        .evaluate((svg) => svg.querySelector("polyline")?.getAttribute("points") ?? "")
     )
       .split(" ")
       .filter(Boolean);
     expect(points).toHaveLength(Math.min(history.monthly.length, 8));
+
+    await listRow.click();
+    await expect(buyer).toHaveURL(new RegExp(`/items/${item.id}$`));
+    await expect(listRow).toHaveAttribute("aria-current", "page");
+    const record = buyer.getByTestId("item-detail");
+    await expect(record.getByRole("heading", { name: item.name })).toBeVisible();
+    // The chart draws one bar per month (the last eight) and names the API's numbers.
+    const chart = record.getByTestId("price-chart");
+    await expect(chart.locator("rect")).toHaveCount(Math.min(history.monthly.length, 8));
+    await expect(chart).toHaveAttribute("aria-label", /0\.520\. Baseline 0\.\d{3}\.$/);
   });
 
   test("blocked observation shows its reasons, not a number", async ({ buyer, adminApi }) => {
@@ -189,8 +203,8 @@ test.describe("suppliers-items", () => {
     expect(blocked.unresolved_reasons).toEqual(["pack_unconfirmed"]);
 
     await buyer.goto(`/items/${item.id}`);
-    const row = buyer.getByRole("row", { name: /Crestline/ });
-    const cell = row.getByText("blocked", { exact: true });
+    const row = buyer.getByTestId("item-detail").getByRole("row", { name: /Crestline/ });
+    const cell = row.getByText("not compared", { exact: true });
     await expect(cell).toBeVisible();
     // The reason code reaches the screen as a sentence, never as the raw code.
     await expect(row).toContainText("The pack size is not confirmed.");
@@ -217,12 +231,15 @@ test.describe("suppliers-items", () => {
       (await blockedCrestlineQuote(adminApi, item));
 
     await admin.goto(`/items/${item.id}`);
-    const units = admin.getByLabel("Units per pack for case");
+    const record = admin.getByTestId("item-detail");
+    const units = record.getByLabel("Units per pack for case");
+    // The field holds the size the pack was created with; a size nobody knew is typed here.
     if (casePack.units_per_pack === null) await units.fill("1000");
-    await admin.getByRole("button", { name: "Confirm" }).click();
-    await expect(admin.getByText(/case = 1,000/)).toBeVisible();
-    // An unconfirmed pack says its prices are not compared; the line goes once the confirm lands.
-    await expect(admin.getByText(/so its prices are not compared/)).toHaveCount(0);
+    else await expect(units).toHaveValue("1000");
+    await record.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(record.getByText("case = 1,000 each")).toBeVisible();
+    // An unconfirmed pack says whose prices it holds back; the line goes once the confirm lands.
+    await expect(record.getByText("not confirmed", { exact: true })).toHaveCount(0);
     const updated = await adminApi.json<{ packs: Pack[] }>("GET", `/items/${item.id}`);
     expect(updated.packs.find((pack) => pack.id === casePack.id)?.confirmed).toBe(true);
 
@@ -236,8 +253,8 @@ test.describe("suppliers-items", () => {
     expect(resolved.normalized_unit_price).toBe("0.470000");
 
     await admin.reload();
-    const row = admin.getByRole("row", { name: /Crestline/ });
-    await expect(row.getByText("blocked", { exact: true })).toHaveCount(0);
+    const row = admin.getByTestId("item-detail").getByRole("row", { name: /Crestline/ });
+    await expect(row.getByText("not compared", { exact: true })).toHaveCount(0);
     await expect(row).toContainText("0.47");
   });
 });

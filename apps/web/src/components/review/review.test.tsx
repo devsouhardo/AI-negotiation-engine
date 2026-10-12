@@ -247,7 +247,7 @@ describe("answers", () => {
 
   function answer(item: ReviewItem) {
     const onResolve = vi.fn();
-    const view = renderWithQuery(<ResolveAction item={item} onResolve={onResolve} sourceHref="/source" />);
+    const view = renderWithQuery(<ResolveAction item={item} onResolve={onResolve} />);
     return { onResolve, view };
   }
 
@@ -312,8 +312,93 @@ describe("answers", () => {
     expect(onResolve).toHaveBeenLastCalledWith({ action: "acknowledge" });
   });
 
-  it("an unmapped supplier item links to the screen that maps it", () => {
-    answer(review("item_match", { subject_type: "catalog_item" }));
-    expect(screen.getByRole("link", { name: "Map this item" })).toHaveAttribute("href", "/source");
+  const LINE = "55555555-5555-7555-8555-555555555555";
+  const OLIVE = "66666666-6666-7666-8666-666666666666";
+  const CANOLA = "77777777-7777-7777-8777-777777777777";
+  const match = review("item_match", {
+    subject_type: "catalog_item",
+    subject_id: LINE,
+    subject_summary: "Olive oil 6 x 1l · Apex",
+    reason: "Canonical item match confidence 0.8100 is below 0.9200",
+    payload: { candidates: [{ canonical_item_id: OLIVE, name: "Olive oil", score: 0.81 }] },
+  });
+
+  function serveItems(): void {
+    const olivePack = { ...gloves.packs[0], id: "pack-olive-case", pack_name: "case", units_per_pack: "6.000000" };
+    mocks.GET.mockImplementation((path: string) => {
+      if (path === "/items")
+        return Promise.resolve({
+          data: {
+            items: [
+              { ...gloves, id: OLIVE, name: "Olive oil", base_unit: "l", packs: [olivePack] },
+              { ...gloves, id: CANOLA, name: "Canola oil", base_unit: "l", packs: [] },
+            ],
+          },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+  }
+
+  it("an item match takes a candidate with the item's confirmed pack, or another item with a new pack", async () => {
+    serveItems();
+    const { onResolve } = answer(match);
+
+    expect(screen.getByRole("radio", { name: /^Olive oil/ })).toBeChecked();
+    expect(screen.getByText("match 0.81")).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "case (6 l)", selected: true })).toBeInTheDocument();
+    // Pack questions are found by this label; an item match never carries it.
+    expect(screen.queryByLabelText(/Units per pack/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Same item: Olive oil" }));
+    expect(onResolve).toHaveBeenLastCalledWith({
+      action: "link_item",
+      canonical_item_id: OLIVE,
+      item_pack_id: "pack-olive-case",
+    });
+
+    fireEvent.click(screen.getByRole("radio", { name: "Another of your items" }));
+    fireEvent.change(screen.getByLabelText("Which item"), { target: { value: CANOLA } });
+    fireEvent.change(screen.getByLabelText("Supplier's pack"), { target: { value: "__new_pack__" } });
+    const same = screen.getByRole("button", { name: "Same item: Canola oil" });
+    expect(same).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("New pack name"), { target: { value: "half case" } });
+    fireEvent.change(screen.getByLabelText("Units in one pack"), { target: { value: "3" } });
+    fireEvent.click(same);
+    expect(onResolve).toHaveBeenLastCalledWith({
+      action: "link_item",
+      canonical_item_id: CANOLA,
+      new_pack: { pack_name: "half case", units_per_pack: "3" },
+    });
+  });
+
+  it("an item match can create the item, named after the supplier's line", () => {
+    serveItems();
+    const { onResolve } = answer(match);
+
+    fireEvent.click(screen.getByRole("radio", { name: "A new item" }));
+    expect(screen.getByLabelText("New item name")).toHaveValue("Olive oil 6 x 1l");
+    fireEvent.change(screen.getByLabelText("New item name"), { target: { value: "Olive oil, extra virgin" } });
+    fireEvent.change(screen.getByLabelText("Base unit"), { target: { value: "l" } });
+    fireEvent.change(screen.getByLabelText("New pack name"), { target: { value: "case" } });
+    fireEvent.change(screen.getByLabelText("Units in one pack"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Olive oil, extra virgin and match" }));
+    expect(onResolve).toHaveBeenLastCalledWith({
+      action: "link_item",
+      create_item: { name: "Olive oil, extra virgin", base_unit: "l", pack_name: "case", units_per_pack: "6" },
+    });
+  });
+
+  it("Not this drops a candidate and keeps the question open", async () => {
+    serveItems();
+    mocks.POST.mockResolvedValue({ data: {} });
+    const { onResolve } = answer(match);
+
+    fireEvent.click(screen.getByRole("button", { name: "Not this: Olive oil" }));
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/catalog-items/{catalog_item_id}/reject-candidate", {
+        params: { path: { catalog_item_id: LINE } },
+        body: { canonical_item_id: OLIVE },
+      });
+    });
+    expect(onResolve).not.toHaveBeenCalled();
   });
 });

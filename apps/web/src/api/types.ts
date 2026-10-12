@@ -197,6 +197,9 @@ export interface paths {
     /**
      * List Unmapped Catalog Items
      * @description Catalog items with no canonical item, each with its open match review (#672).
+     *
+     *     ``candidate_item_id`` keeps only the lines whose open match question proposes
+     *     that canonical item: the "Is this the same item?" suggestions on Items (#792).
      */
     get: operations["list_unmapped_catalog_items_catalog_items_unmapped_get"];
     put?: never;
@@ -241,6 +244,29 @@ export interface paths {
      * @description Link a catalog item to a picked or newly created canonical item and its pack (#672, #759).
      */
     post: operations["map_catalog_item_route_catalog_items__catalog_item_id__map_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/catalog-items/{catalog_item_id}/reject-candidate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reject Candidate
+     * @description Not this: drop one proposed item from a supplier line's open match question (#792).
+     *
+     *     The question stays open with its other candidates, so Check can still match
+     *     the line; nothing is linked. Saying it again changes nothing.
+     */
+    post: operations["reject_candidate_catalog_items__catalog_item_id__reject_candidate_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -923,7 +949,9 @@ export interface paths {
     };
     /**
      * Get Item
-     * @description Return one canonical item with its packs.
+     * @description Return one canonical item with its packs, baseline and supplier count, as listed.
+     *
+     *     Each confirmed pack also carries who confirmed it, by name.
      */
     get: operations["get_item_items__item_id__get"];
     /**
@@ -2784,6 +2812,17 @@ export interface components {
       raw: string;
       /** Recipient */
       recipient: string;
+    };
+    /**
+     * CandidateReject
+     * @description The canonical item a supplier line is not ("Not this").
+     */
+    CandidateReject: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
     };
     /**
      * CanonicalItemCreate
@@ -4897,6 +4936,8 @@ export interface components {
       confirmed_at: string | null;
       /** Confirmed By */
       confirmed_by: string | null;
+      /** Confirmed By Name */
+      confirmed_by_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -5028,6 +5069,9 @@ export interface components {
     /**
      * LinkItemAction
      * @description Link a catalog row to a chosen item or explicitly create one first.
+     *
+     *     A chosen item takes the supplier's pack too, as the mapping endpoint does
+     *     (#759, #792): one of its packs (``item_pack_id``) or a new one (``new_pack``).
      */
     LinkItemAction: {
       /**
@@ -5038,6 +5082,9 @@ export interface components {
       /** Canonical Item Id */
       canonical_item_id?: string | null;
       create_item?: components["schemas"]["NewCanonicalItem"] | null;
+      /** Item Pack Id */
+      item_pack_id?: string | null;
+      new_pack?: components["schemas"]["NewPack"] | null;
     };
     /**
      * MailboxOut
@@ -7636,6 +7683,7 @@ export interface components {
         | "/items/$id"
         | "/negotiations/$id"
         | "/opportunities"
+        | "/review"
         | "/savings";
       /** Search */
       search: {
@@ -8645,7 +8693,9 @@ export interface operations {
   };
   list_unmapped_catalog_items_catalog_items_unmapped_get: {
     parameters: {
-      query?: never;
+      query?: {
+        candidate_item_id?: string | null;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -8659,6 +8709,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UnmappedCatalogItemOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Client error */
@@ -8756,6 +8815,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  reject_candidate_catalog_items__catalog_item_id__reject_candidate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        catalog_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CandidateReject"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnmappedCatalogItemOut"];
         };
       };
       /** @description Validation Error */
@@ -10761,7 +10873,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["CanonicalItemOut"];
+          "application/json": components["schemas"]["CanonicalItemListOut"];
         };
       };
       /** @description Validation Error */

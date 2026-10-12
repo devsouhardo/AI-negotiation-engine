@@ -387,6 +387,8 @@ async def _link_item(
         canonical_item_id=action.canonical_item_id,
         create_item=action.create_item,
         actor=actor,
+        item_pack_id=action.item_pack_id,
+        new_pack=action.new_pack,
     )
 
 
