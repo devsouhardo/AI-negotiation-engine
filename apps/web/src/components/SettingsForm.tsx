@@ -60,6 +60,13 @@ export function SettingsForm({
   onSave,
 }: SettingsFormProps): ReactElement {
   const [draft, setDraft] = useState<SettingsDraft>(toDraft(settings));
+  // Re-seed the draft when the server's values change (fresh data replacing a cached copy
+  // restored on reload, or the saved values coming back) without remounting, so "Saved" stays.
+  const [seed, setSeed] = useState(settings);
+  if (seed !== settings) {
+    setSeed(settings);
+    setDraft(toDraft(settings));
+  }
   const [serverMessages, setServerMessages] = useState<FieldMessages>({});
   const [regionMessage, setRegionMessage] = useState<string | null>(null);
   const [formMessage, setFormMessage] = useState<string | null>(null);
