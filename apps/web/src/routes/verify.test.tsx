@@ -100,7 +100,22 @@ describe("verify route", () => {
     render(<Verify />);
 
     expect(routerMocks.navigate).toHaveBeenCalledWith({
-      to: "/",
+      href: "/",
+      replace: true,
+    });
+  });
+
+  it("a followed link that signed the user in continues to the carried next", () => {
+    routerMocks.search.current = { checked: "verified", next: "/policy" };
+    mockedAuthClient.useSession.mockReturnValue({
+      data: { user: { id: "u-1" } },
+      isPending: false,
+    });
+
+    render(<Verify />);
+
+    expect(routerMocks.navigate).toHaveBeenCalledWith({
+      href: "/policy",
       replace: true,
     });
   });
@@ -124,22 +139,20 @@ describe("verify route", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("after sign-up it asks the user to check their email with the address prefilled", () => {
+  it("after sign-up it names the address the link went to and offers a resend", async () => {
     routerMocks.search.current = { email: "a@b.test" };
     mockedAuthClient.useSession.mockReturnValue({
       data: null,
       isPending: false,
     });
+    mockedAuthClient.sendVerificationEmail.mockResolvedValueOnce({ data: {}, error: null });
 
     render(<Verify />);
 
-    expect(
-      screen.getByText("Check your email for a verification link."),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toHaveValue("a@b.test");
-    expect(
-      screen.getByRole("button", { name: "Resend verification email" }),
-    ).toBeInTheDocument();
+    expect(document.body.textContent).toContain("We sent a link to a@b.test. Open it to finish.");
+    expect(screen.queryByLabelText("Email")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("A new verification link was sent.");
   });
 
   // #711 + #666: without an invitation, a resend returns through /verify

@@ -2,21 +2,27 @@ import { useState } from "react";
 
 import type { components } from "@/api/types";
 import { isApiError } from "@/api/client";
-import { AuthError } from "@/components/AuthPage";
+import {
+  authButtonClass,
+  AuthError,
+  AuthFieldFrame,
+  authInputClass,
+  describedBy,
+} from "@/components/AuthPage";
 
 export type ProvisionRequest = components["schemas"]["TenantProvisionRequest"];
 
 // The currencies a week-one customer picks from; any other ISO code can be set later in settings.
 const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "CHF", "SEK", "NOK", "DKK"];
 
-const fieldClass =
-  "border border-line bg-bg px-2.5 py-2 text-sm text-fg outline-none focus:border-acc";
+const RETENTION_ERROR = "Retention must be a whole number of at least 30 days.";
 
 function problemMessage(error: unknown): string {
   if (isApiError(error)) return error.detail ?? error.title;
-  return "Unable to provision the organization";
+  return "Unable to set up the organization.";
 }
 
+/** The owner's week-one choices: base currency, data region and how long data is kept. */
 export function ProvisionTenantForm({
   organizationName,
   onProvision,
@@ -27,6 +33,7 @@ export function ProvisionTenantForm({
   const [currency, setCurrency] = useState("USD");
   const [region, setRegion] = useState<ProvisionRequest["region"]>("us");
   const [retention, setRetention] = useState("365");
+  const [retentionError, setRetentionError] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -34,9 +41,10 @@ export function ProvisionTenantForm({
     setError(null);
     const retentionDays = Number(retention);
     if (!Number.isInteger(retentionDays) || retentionDays < 30) {
-      setError("Retention must be a whole number of at least 30 days.");
+      setRetentionError(RETENTION_ERROR);
       return;
     }
+    setRetentionError(undefined);
     setIsSubmitting(true);
     try {
       await onProvision({
@@ -52,27 +60,29 @@ export function ProvisionTenantForm({
     }
   }
 
+  const currencyHint = "Every saving is shown in it.";
+  const regionHint = "Locks when the first document arrives.";
+  const retentionHint = "30 days or more.";
+
   return (
     <form
       data-testid="provision-tenant"
-      className="grid gap-4"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <p className="text-xs text-mut">
-        Organization <span className="text-fg">{organizationName}</span>
-      </p>
-      <label className="grid gap-1.5 text-xs text-mut" htmlFor="base_currency">
-        Base currency
+      <AuthFieldFrame label="Base currency" htmlFor="base_currency" hint={currencyHint}>
         <select
           id="base_currency"
           value={currency}
+          disabled={isSubmitting}
           onChange={(event) => {
             setCurrency(event.target.value);
           }}
-          className={fieldClass}
+          aria-describedby={describedBy("base_currency", { hint: currencyHint })}
+          className={authInputClass({ locked: isSubmitting })}
         >
           {CURRENCIES.map((code) => (
             <option key={code} value={code}>
@@ -80,43 +90,52 @@ export function ProvisionTenantForm({
             </option>
           ))}
         </select>
-      </label>
-      <label className="grid gap-1.5 text-xs text-mut" htmlFor="region">
-        Region
+      </AuthFieldFrame>
+      <AuthFieldFrame label="Data region" htmlFor="region" hint={regionHint}>
         <select
           id="region"
           value={region}
+          disabled={isSubmitting}
           onChange={(event) => {
-            setRegion(event.target.value as ProvisionRequest["region"]);
+            setRegion(event.target.value === "eu" ? "eu" : "us");
           }}
-          className={fieldClass}
+          aria-describedby={describedBy("region", { hint: regionHint })}
+          className={authInputClass({ locked: isSubmitting })}
         >
           <option value="us">US</option>
           <option value="eu">EU</option>
         </select>
-      </label>
-      <label className="grid gap-1.5 text-xs text-mut" htmlFor="retention_days">
-        Retention (days)
-        <input
-          id="retention_days"
-          type="number"
-          value={retention}
-          onChange={(event) => {
-            setRetention(event.target.value);
-          }}
-          className={fieldClass}
-        />
-      </label>
-      <p className="text-xs text-mut">
-        Region locks after the first document is ingested.
-      </p>
-      <AuthError message={error} />
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg disabled:cursor-wait disabled:opacity-50"
+      </AuthFieldFrame>
+      <AuthFieldFrame
+        label="Keep data for"
+        htmlFor="retention_days"
+        hint={retentionHint}
+        error={retentionError}
       >
-        {isSubmitting ? "Provisioning..." : "Provision organization"}
+        <div className="relative">
+          <input
+            id="retention_days"
+            type="number"
+            min={30}
+            step={1}
+            value={retention}
+            readOnly={isSubmitting}
+            onChange={(event) => {
+              setRetention(event.target.value);
+              if (retentionError) setRetentionError(undefined);
+            }}
+            aria-invalid={retentionError ? true : undefined}
+            aria-describedby={describedBy("retention_days", { hint: retentionHint, error: retentionError })}
+            className={`${authInputClass({ error: Boolean(retentionError), locked: isSubmitting })} pr-12`}
+          />
+          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-[11px] -translate-y-1/2 text-dim">
+            days
+          </span>
+        </div>
+      </AuthFieldFrame>
+      <AuthError message={error} />
+      <button type="submit" disabled={isSubmitting} className={authButtonClass()}>
+        {isSubmitting ? "Setting up..." : "Set up organization"}
       </button>
     </form>
   );

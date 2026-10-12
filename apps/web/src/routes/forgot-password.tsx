@@ -6,6 +6,7 @@ import {
   AuthError,
   AuthField,
   authLinkClass,
+  AuthMessage,
   AuthPage,
 } from "@/components/AuthPage";
 import {
@@ -20,10 +21,13 @@ export const Route = createFileRoute("/forgot-password")({
   component: ForgotPassword,
 });
 
+// The answer is the same whether or not an account exists for the address.
+const SENT = "If an account exists for that email, a reset link was sent.";
+
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
-  const [message, setMessage] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -32,6 +36,17 @@ export function ForgotPassword() {
   useEffect(() => {
     emailRef.current?.focus();
   }, []);
+
+  function showFailure(failure: unknown): void {
+    setSent(false);
+    const err = authError(failure, "Unable to request a password reset.");
+    if (err.field) {
+      setFieldErrors({ [err.field]: err.message });
+      emailRef.current?.focus();
+    } else {
+      setError(err.message);
+    }
+  }
 
   async function submit(): Promise<void> {
     const emailError = validateEmail(email);
@@ -42,7 +57,6 @@ export function ForgotPassword() {
     }
 
     setFieldErrors({});
-    setMessage(null);
     setError(null);
     setIsSubmitting(true);
     try {
@@ -50,33 +64,10 @@ export function ForgotPassword() {
         email,
         redirectTo: "/reset-password",
       });
-      if (response.error) {
-        const err = authError(
-          response.error,
-          "Unable to request a password reset.",
-        );
-        if (err.field) {
-          setFieldErrors({ [err.field]: err.message });
-          emailRef.current?.focus();
-        } else {
-          setError(err.message);
-        }
-      } else {
-        setMessage(
-          "If an account exists for that email, a reset link was sent.",
-        );
-      }
+      if (response.error) showFailure(response.error);
+      else setSent(true);
     } catch (submitError) {
-      const err = authError(
-        submitError,
-        "Unable to request a password reset.",
-      );
-      if (err.field) {
-        setFieldErrors({ [err.field]: err.message });
-        emailRef.current?.focus();
-      } else {
-        setError(err.message);
-      }
+      showFailure(submitError);
     } finally {
       setIsSubmitting(false);
     }
@@ -85,20 +76,21 @@ export function ForgotPassword() {
   return (
     <AuthPage
       title="Reset password"
+      intro={sent ? undefined : "We email you a link to choose a new password."}
       footer={
         <Link className={authLinkClass} to="/sign-in">
-          Return to sign in
+          Back to sign in
         </Link>
       }
     >
       <form
-        className="grid gap-4"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
+        {sent ? <AuthMessage tone="ok">{SENT}</AuthMessage> : null}
         <AuthField
           label="Email"
           name="email"
@@ -107,28 +99,22 @@ export function ForgotPassword() {
           onChange={(val) => {
             setEmail(val);
             if (fieldErrors.email) {
-              setFieldErrors((prev) =>
-                setFieldError(prev, "email", validateEmail(val)),
-              );
+              setFieldErrors((prev) => setFieldError(prev, "email", validateEmail(val)));
             }
           }}
           autoComplete="email"
           autoFocus
           inputRef={emailRef}
           error={fieldErrors.email}
+          locked={isSubmitting}
         />
-        {message ? (
-          <p role="status" className="text-xs text-ok">
-            {message}
-          </p>
-        ) : null}
         <AuthError message={error} />
         <button
           type="submit"
           disabled={isSubmitting}
-          className={`${authButtonClass} disabled:cursor-wait`}
+          className={authButtonClass(sent ? "secondary" : "primary")}
         >
-          {isSubmitting ? "Sending..." : "Send reset link"}
+          {isSubmitting ? "Sending..." : sent ? "Send again" : "Send reset link"}
         </button>
       </form>
     </AuthPage>

@@ -1,22 +1,24 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createRootRoute,
+  Link,
   Outlet,
   useLocation,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
+import { AccountSkeleton } from "@/components/account/AccountSkeleton";
+import { NoOrganization } from "@/components/account/NoOrganization";
+import { NotSetUp } from "@/components/account/NotSetUp";
 import { AppShell } from "@/components/AppShell";
-import { AuthError } from "@/components/AuthPage";
-import { SignOutButton } from "@/components/SignOutButton";
+import { buttonClass } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/states";
 import { authClient, guardState } from "@/lib/auth";
 import { safeNext } from "@/lib/authRedirect";
 import { readBoot, releaseTenantHold, writeBoot } from "@/lib/bootCache";
-import { acceptAndActivate } from "@/lib/invitation";
 import { queryClient } from "@/lib/query";
 import {
   CHROMELESS_PATHS,
@@ -46,12 +48,12 @@ export function RootNotFound() {
   }, []);
 
   return (
-    <section className="text-sm">
-      <h1 className="text-base font-semibold">Page not found</h1>
-      <p className="mt-2 text-xs text-mut">The requested page does not exist.</p>
-      <a className="mt-4 inline-block text-xs underline hover:text-fg" href="/">
+    <section>
+      <h1 className="text-lg font-semibold">Page not found</h1>
+      <p className="mt-0.5 text-xs text-mut">The requested page does not exist.</p>
+      <Link className={`mt-4 ${buttonClass("secondary")}`} to="/">
         Back to Overview
-      </a>
+      </Link>
     </section>
   );
 }
@@ -236,7 +238,7 @@ function OrganizationGate({
     return <>{children}</>;
   }
   if (decision.kind === "no-organization") {
-    return <NotProvisioned />;
+    return <NoOrganization />;
   }
   if (decision.kind === "not-set-up") {
     return <NotSetUp organizationName={organization.data?.name} />;
@@ -295,8 +297,13 @@ function activeOrganizationId(sessionData: object): string | null {
   return typeof session?.activeOrganizationId === "string" ? session.activeOrganizationId : null;
 }
 
-/** The app's shape while the session is checked on a first visit: sidebar, header and rows, no text. */
+/**
+ * The page's shape while the session is checked on a first visit, no text: an account page's
+ * column on the account paths, else the app's sidebar, header and rows.
+ */
 function Loading() {
+  const { pathname } = useLocation();
+  if (CHROMELESS_PATHS.has(pathname) || NO_SHELL_PATHS.has(pathname)) return <AccountSkeleton />;
   return (
     <div role="status" aria-label="Loading" className="flex min-h-screen bg-bg">
       <span className="sr-only">Loading</span>
@@ -318,131 +325,5 @@ function Loading() {
         </div>
       </div>
     </div>
-  );
-}
-
-function roleLabel(role: string): string {
-  if (role === "admin" || role === "owner") return "admin";
-  if (role === "member") return "buyer";
-  return role;
-}
-
-function NotProvisioned() {
-  const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
-  const [acceptingId, setAcceptingId] = useState<string | null>(null);
-
-  const invitationsQuery = useQuery({
-    queryKey: ["user-invitations"],
-    queryFn: async () => {
-      const response = await authClient.organization.listUserInvitations();
-      if (response.error) {
-        throw new Error(response.error.message ?? "Unable to load invitations");
-      }
-      return response.data;
-    },
-    retry: false,
-  });
-
-  const now = new Date();
-  const pendingInvitations = (invitationsQuery.data ?? []).filter((inv) => {
-    return new Date(inv.expiresAt) > now;
-  });
-
-  async function handleAccept(invitationId: string): Promise<void> {
-    setError(null);
-    setAcceptingId(invitationId);
-    try {
-      const errMsg = await acceptAndActivate(invitationId);
-      if (errMsg) {
-        setError(errMsg);
-      } else {
-        await navigate({ to: "/" });
-      }
-    } finally {
-      setAcceptingId(null);
-    }
-  }
-
-  return (
-    <main
-      data-testid="not-provisioned"
-      className="min-h-screen bg-bg p-6 text-sm text-fg"
-    >
-      <h1 className="text-base font-semibold">Organization required</h1>
-      <p className="mt-2 text-xs text-mut">
-        Your account is not provisioned for an organization yet.
-      </p>
-      <AuthError message={error} />
-      {pendingInvitations.length > 0 ? (
-        <section
-          data-testid="pending-invitations"
-          className="mt-6 grid max-w-md gap-3"
-        >
-          <h2 className="text-xs font-semibold text-mut">
-            {pendingInvitations.length === 1
-              ? "You have a pending invitation"
-              : "You have pending invitations"}
-          </h2>
-          <ul className="grid gap-2">
-            {pendingInvitations.map((inv) => (
-              <li
-                key={inv.id}
-                className="flex items-center justify-between border border-line p-3"
-              >
-                <div>
-                  <div className="font-medium text-fg">
-                    {inv.organizationName}
-                  </div>
-                  <div className="text-xs text-mut">{roleLabel(inv.role)}</div>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`Accept invitation to ${inv.organizationName}`}
-                  disabled={acceptingId !== null}
-                  onClick={() => void handleAccept(inv.id)}
-                  className="border border-fg px-3 py-1.5 text-xs text-fg hover:bg-fg hover:text-bg disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {acceptingId === inv.id ? "Accepting..." : "Accept"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <div className="mt-5 flex items-center gap-3">
-        <a
-          className="inline-block border border-fg px-3 py-2 text-xs hover:bg-fg hover:text-bg"
-          href="/create-organization"
-        >
-          Create organization
-        </a>
-        <SignOutButton />
-      </div>
-    </main>
-  );
-}
-
-function NotSetUp({
-  organizationName,
-}: {
-  organizationName?: string | undefined;
-}) {
-  return (
-    <main
-      data-testid="tenant-not-set-up"
-      className="min-h-screen bg-bg p-6 text-sm text-fg"
-    >
-      <h1 className="text-base font-semibold">Organization not set up</h1>
-      <p className="mt-2 text-xs text-mut">
-        Your organization is not set up yet, ask its owner.
-      </p>
-      {organizationName ? (
-        <p className="mt-1 text-xs text-mut">{organizationName}</p>
-      ) : null}
-      <div className="mt-5 flex items-center gap-3">
-        <SignOutButton />
-      </div>
-    </main>
   );
 }

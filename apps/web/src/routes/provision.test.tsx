@@ -66,16 +66,17 @@ describe("Provision", () => {
     render(<Provision />);
 
     const submitButton = screen.getByRole("button", {
-      name: "Provision organization",
+      name: "Set up organization",
     });
     fireEvent.click(submitButton);
 
-    const statusMessage = await screen.findByRole("status");
-    expect(statusMessage).toHaveTextContent(
-      "This organization is already set up. Nothing was changed.",
+    expect(
+      await screen.findByRole("heading", { name: "Harbor is set up" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Nothing was changed. Base currency EUR, region EU, data kept 90 days.",
     );
-    expect(statusMessage).toHaveTextContent("EUR");
-    expect(screen.getByRole("link", { name: "Open setup" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open Setup" })).toHaveAttribute(
       "href",
       "/setup",
     );
@@ -104,7 +105,7 @@ describe("Provision", () => {
     render(<Provision />);
 
     const submitButton = screen.getByRole("button", {
-      name: "Provision organization",
+      name: "Set up organization",
     });
     fireEvent.click(submitButton);
 

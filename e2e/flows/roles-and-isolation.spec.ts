@@ -263,8 +263,8 @@ test.describe("roles and isolation", () => {
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("EUR");
         await page.getByLabel(/region/i).selectOption("eu");
-        await page.getByLabel(/retention/i).fill("90");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByLabel(/keep data for/i).fill("90");
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
         await expect(page.getByTestId("org-name")).toHaveText(orgNameA);
       });
@@ -281,8 +281,8 @@ test.describe("roles and isolation", () => {
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("EUR");
         await page.getByLabel(/region/i).selectOption("eu");
-        await page.getByLabel(/retention/i).fill("90");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByLabel(/keep data for/i).fill("90");
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
         await expect(page.getByTestId("org-name")).toHaveText(orgNameB);
       });

@@ -513,9 +513,18 @@ describe("OrganizationGate", () => {
     renderSignedInAt("/");
 
     const notSetUp = await screen.findByTestId("tenant-not-set-up");
-    expect(notSetUp).toHaveTextContent(
-      "Your organization is not set up yet, ask its owner.",
+    expect(notSetUp).toHaveTextContent("Harbor is not set up yet");
+    expect(notSetUp).toHaveTextContent("Ask them to finish, then reload.");
+
+    // Reload asks the API again instead of reloading the app.
+    const probes = mockedApiClient.GET.mock.calls.length;
+    mockedApiClient.GET.mockRejectedValueOnce(
+      new ApiError(403, "tenant_not_provisioned", "Tenant not provisioned", undefined, undefined, undefined),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => {
+      expect(mockedApiClient.GET.mock.calls.length).toBe(probes + 1);
+    });
 
     const signOut = screen.getByRole("button", { name: "Sign out" });
     fireEvent.click(signOut);
@@ -581,15 +590,20 @@ describe("OrganizationGate", () => {
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
-  it("no organization shows Organization required with sign-out", () => {
+  it("no organization and nothing waiting offers Create organization and sign-out", async () => {
     mockedAuthClient.useActiveOrganization.mockReturnValue({
       data: null,
       isPending: false,
     });
+    mockedAuthClient.organization.listUserInvitations.mockResolvedValueOnce({ data: [], error: null });
 
     renderSignedInAt("/");
 
     expect(screen.getByTestId("not-provisioned")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You are not in an organization" })).toBeInTheDocument();
+    expect(
+      await screen.findByText("Ask a colleague to invite you, or create your own organization."),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Create organization" }),
     ).toBeInTheDocument();

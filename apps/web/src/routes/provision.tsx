@@ -2,12 +2,13 @@ import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 
 import type { components } from "@/api/types";
-import { authLinkClass, AuthPage } from "@/components/AuthPage";
+import { authButtonClass, authLinkClass, AuthPage } from "@/components/AuthPage";
 import {
   ProvisionTenantForm,
   type ProvisionRequest,
 } from "@/components/ProvisionTenantForm";
 import { SignOutButton } from "@/components/SignOutButton";
+import { Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { authClient } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
@@ -20,7 +21,8 @@ export const Route = createFileRoute("/provision")({
 
 // The step after /create-organization: the owner picks the week-one settings and the API creates the
 // tenant for the session's active organization. The API reads the organization from the verified JWT,
-// never from this form; the name sent here is only the tenant's display name.
+// never from this form; the name sent here is only the tenant's display name. A new tenant lands on
+// Home, whose first-day state puts "Add documents" one click away.
 export function Provision() {
   const navigate = useNavigate();
   const organization = authClient.useActiveOrganization();
@@ -38,51 +40,63 @@ export function Provision() {
     await navigate({ to: "/" });
   }
 
+  const footer = (
+    <>
+      <Link className={authLinkClass} to="/create-organization">
+        Create a different organization
+      </Link>
+      <span aria-hidden="true">·</span>
+      <SignOutButton />
+    </>
+  );
+
+  if (alreadyProvisioned) {
+    return (
+      <AuthPage
+        title={`${alreadyProvisioned.name} is set up`}
+        intro={
+          <span role="status">
+            Nothing was changed. Base currency {alreadyProvisioned.base_currency}, region{" "}
+            {alreadyProvisioned.region.toUpperCase()}, data kept {alreadyProvisioned.retention_days} days.
+          </span>
+        }
+      >
+        <Link className={authButtonClass()} to="/setup">
+          Open Setup
+        </Link>
+      </AuthPage>
+    );
+  }
+
+  if (organization.isPending) {
+    return (
+      <AuthPage title="Set up organization" footer={footer}>
+        <div role="status" aria-label="Loading the organization" className="grid gap-3.5">
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} className="h-[38px] w-full rounded-lg" />
+          ))}
+        </div>
+      </AuthPage>
+    );
+  }
+
+  if (!organization.data) {
+    return (
+      <AuthPage
+        title="Set up organization"
+        intro="There is no active organization to set up. Create one first."
+        footer={<SignOutButton />}
+      >
+        <Link className={authButtonClass()} to="/create-organization">
+          Create organization
+        </Link>
+      </AuthPage>
+    );
+  }
+
   return (
-    <AuthPage
-      title="Set up organization"
-      footer={
-        <div className="flex items-center gap-3">
-          <Link className={authLinkClass} to="/create-organization">
-            Create a different organization
-          </Link>
-          <SignOutButton />
-        </div>
-      }
-    >
-      {alreadyProvisioned ? (
-        <div role="status" className="grid gap-3 text-xs text-mut">
-          <p className="text-fg">
-            This organization is already set up. Nothing was changed.
-          </p>
-          <p>
-            Base currency {alreadyProvisioned.base_currency}, region{" "}
-            {alreadyProvisioned.region.toUpperCase()}, retention{" "}
-            {alreadyProvisioned.retention_days} days
-          </p>
-          <div>
-            <Link
-              className="inline-block border border-fg px-3 py-2 text-xs text-fg hover:bg-fg hover:text-bg"
-              to="/setup"
-            >
-              Open setup
-            </Link>
-          </div>
-        </div>
-      ) : organization.isPending ? (
-        <p role="status" className="text-xs text-mut">
-          Loading
-        </p>
-      ) : organization.data ? (
-        <ProvisionTenantForm
-          organizationName={organization.data.name}
-          onProvision={provision}
-        />
-      ) : (
-        <p className="text-xs text-mut">
-          No active organization. Create one first.
-        </p>
-      )}
+    <AuthPage title={`Set up ${organization.data.name}`} footer={footer}>
+      <ProvisionTenantForm organizationName={organization.data.name} onProvision={provision} />
     </AuthPage>
   );
 }

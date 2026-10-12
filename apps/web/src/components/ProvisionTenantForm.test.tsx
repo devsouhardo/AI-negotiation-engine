@@ -12,10 +12,11 @@ describe("ProvisionTenantForm", () => {
     );
 
     expect(screen.getByTestId("provision-tenant")).toBeInTheDocument();
-    expect(screen.getByText("Fjord")).toBeInTheDocument();
     expect(screen.getByLabelText(/base currency/i)).toHaveValue("USD");
     expect(screen.getByLabelText(/region/i)).toHaveValue("us");
-    expect(screen.getByLabelText(/retention/i)).toHaveValue(365);
+    expect(screen.getByLabelText(/region/i)).toHaveAccessibleDescription("Locks when the first document arrives.");
+    expect(screen.getByLabelText(/keep data for/i)).toHaveValue(365);
+    expect(screen.getByLabelText(/keep data for/i)).toHaveAccessibleDescription("30 days or more.");
   });
 
   it("sends the organization name and the week-one choices", async (): Promise<void> => {
@@ -30,10 +31,10 @@ describe("ProvisionTenantForm", () => {
     fireEvent.change(screen.getByLabelText(/region/i), {
       target: { value: "eu" },
     });
-    fireEvent.change(screen.getByLabelText(/retention/i), {
+    fireEvent.change(screen.getByLabelText(/keep data for/i), {
       target: { value: "90" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /provision/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up organization" }));
 
     await waitFor(() => {
       expect(onProvision).toHaveBeenCalledWith({
@@ -51,13 +52,15 @@ describe("ProvisionTenantForm", () => {
       <ProvisionTenantForm organizationName="Fjord" onProvision={onProvision} />,
     );
 
-    fireEvent.change(screen.getByLabelText(/retention/i), {
+    fireEvent.change(screen.getByLabelText(/keep data for/i), {
       target: { value: "10" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /provision/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up organization" }));
 
     expect(onProvision).not.toHaveBeenCalled();
-    expect(screen.getByText(/at least 30 days/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/keep data for/i)).toHaveAccessibleDescription(
+      "Retention must be a whole number of at least 30 days.",
+    );
   });
 
   it("shows the problem detail when the API refuses", async (): Promise<void> => {
@@ -77,7 +80,7 @@ describe("ProvisionTenantForm", () => {
       <ProvisionTenantForm organizationName="Fjord" onProvision={onProvision} />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /provision/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up organization" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Only the organization owner can provision its tenant",

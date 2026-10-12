@@ -47,7 +47,7 @@ test.describe("fresh tenant", () => {
         await page.getByRole("button", { name: /create/i }).click();
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("USD");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
       });
 
