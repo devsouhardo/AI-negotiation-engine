@@ -96,6 +96,7 @@ const PATHS = [
   "/documents",
   "/documents/$id/map",
   "/setup",
+  "/setup/email",
   "/setup/mailboxes",
   "/suppliers",
 ];
@@ -261,6 +262,11 @@ describe("AppShell navigation and accessibility", () => {
     );
     expect(primaryNav().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     unmount2();
+
+    const { unmount: unmountEmail } = await renderShellAt("/setup/email");
+    expect(screen.getByRole("link", { name: "Setup" })).toHaveAttribute("aria-current", "page");
+    expect(primaryNav().querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    unmountEmail();
 
     await renderShellAt("/");
     expect(within(primaryNav()).getByRole("link", { name: "Home" })).toHaveAttribute(

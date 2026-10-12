@@ -183,7 +183,8 @@ export function JourneyNav({ onNavigate }: { onNavigate: () => void }): ReactEle
         <Group key={label} label={label}>
           <div className="grid gap-0.5">
             {links.map(([text, to]) => {
-              const on = to === "/setup" ? pathname === to : isOn(pathname, [to]);
+              // Setup covers its Supplier email page; Mailboxes has its own link.
+              const on = to === "/setup" ? pathname === to || pathname === "/setup/email" : isOn(pathname, [to]);
               return (
                 <Link key={to} to={to} activeOptions={EXACT} aria-current={on ? "page" : undefined} className={linkClass(on)} onClick={onNavigate}>
                   {text}
