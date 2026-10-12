@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FilterTabs } from "./FilterTabs";
+import { ListDetail } from "./ListDetail";
 import { ErrorState, EmptyState, SkeletonRows } from "./states";
 import { ProgressBar, StatusDot, StepTrack } from "./status";
 import { StepTimeline, formatDuration } from "./StepTimeline";
@@ -88,5 +90,46 @@ describe("states", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Showing what loaded before.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("FilterTabs", () => {
+  it("presses the active tab, colors only a non-zero toned count, and reports undefined for All", () => {
+    const onChange = vi.fn();
+    render(
+      <FilterTabs
+        tabs={[
+          { id: undefined, label: "All", count: 20 },
+          { id: "not_cited", label: "Not cited", count: 16 },
+          { id: "below", label: "Below minimum", count: 1, tone: "need" },
+        ]}
+        active="not_cited"
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Not cited 16" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("1")).toHaveClass("text-need");
+    expect(screen.getByText("20")).toHaveClass("text-dim");
+    fireEvent.click(screen.getByRole("button", { name: "All 20" }));
+    expect(onChange).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("ListDetail", () => {
+  it("shows the placeholder until a record is selected, then the record with a phone back button", () => {
+    const onBack = vi.fn();
+    const { rerender } = render(
+      <ListDetail list={<p>rows</p>} detail={null} placeholder="Pick a supplier." backLabel="Suppliers" onBack={onBack} />,
+    );
+    expect(screen.getByText("Pick a supplier.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Suppliers/ })).toBeNull();
+
+    rerender(
+      <ListDetail list={<p>rows</p>} detail={<p>Apex</p>} placeholder="Pick a supplier." backLabel="Suppliers" onBack={onBack} />,
+    );
+    expect(screen.getByText("Apex")).toBeInTheDocument();
+    expect(screen.getByText("rows").parentElement).toHaveClass("hidden");
+    fireEvent.click(screen.getByRole("button", { name: "‹ Suppliers" }));
+    expect(onBack).toHaveBeenCalled();
   });
 });
