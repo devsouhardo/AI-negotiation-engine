@@ -33,6 +33,8 @@ vi.mock("@/lib/auth", () => ({
   },
 }));
 
+// The organization switch (bootCache) resets the API token; keep the real client and its auth listener out.
+vi.mock("@/lib/apiClient", () => ({ resetSessionToken: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: unknown) => ({
     ...(opts as object),
@@ -63,6 +65,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => routerMocks.navigate,
 }));
 
+import { releaseTenantHold } from "@/lib/bootCache";
 import { forgetInvitationAttempts } from "@/lib/invitation";
 
 import { AcceptInvitation } from "./accept-invitation";
@@ -81,10 +84,12 @@ function renderWithQuery(ui: React.ReactNode) {
 }
 
 describe("AcceptInvitation", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     forgetInvitationAttempts();
     vi.clearAllMocks();
     routerMocks.search.current = {};
+    // An accept switches organization, which holds every query until the gate (not rendered) releases it.
+    await releaseTenantHold(new QueryClient(), false);
   });
 
   it("missing id: shows error and no actions", () => {

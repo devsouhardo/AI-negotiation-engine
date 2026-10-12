@@ -6,6 +6,9 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { resetSessionToken } from "./apiClient";
+import { authClient } from "./auth";
+
 /**
  * What this tab last rendered, so a reload paints the app shell and the last data at
  * once while auth and the API answer in the background (#770). Lives in sessionStorage:
@@ -123,4 +126,22 @@ export async function releaseTenantHold(client: QueryClient, stale: boolean): Pr
     client.clear();
   }
   onlineManager.setOnline(navigator.onLine);
+}
+
+/**
+ * The only way the app changes the active organization (organization menu, a new organization,
+ * an accepted invitation). From the moment it is active every token is minted for it, so every
+ * query is held and the previous tenant's cache dropped before anything can render or refetch;
+ * the gate releases the hold once it knows the new tenant. Returns Better Auth's error, if any;
+ * nothing is held then.
+ */
+export async function switchOrganization(client: QueryClient, organizationId: string) {
+  const { error } = await authClient.organization.setActive({ organizationId });
+  if (error) return error;
+  resetSessionToken();
+  holdUntilTenantConfirmed();
+  clearBoot();
+  await client.cancelQueries();
+  client.clear();
+  return null;
 }

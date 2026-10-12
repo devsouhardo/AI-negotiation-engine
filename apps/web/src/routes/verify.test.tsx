@@ -17,6 +17,8 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
   authClient: mockedAuthClient,
 }));
 
+// The organization switch (bootCache) resets the API token; keep the real client and its auth listener out.
+vi.mock("@/lib/apiClient", () => ({ resetSessionToken: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: unknown) => ({
     ...(opts as object),

@@ -22,6 +22,8 @@ vi.mock("@/lib/auth", () => ({
   },
 }));
 
+// The organization switch (bootCache) resets the API token; keep the real client and its auth listener out.
+vi.mock("@/lib/apiClient", () => ({ resetSessionToken: vi.fn() }));
 import {
   acceptAndActivate,
   forgetInvitationAttempts,

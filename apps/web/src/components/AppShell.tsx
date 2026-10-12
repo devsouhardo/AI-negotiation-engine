@@ -3,9 +3,8 @@ import type { ReactNode, RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
-import { resetSessionToken } from "@/lib/apiClient";
 import { authClient, authErrorMessage } from "@/lib/auth";
-import { holdUntilTenantConfirmed, readBoot } from "@/lib/bootCache";
+import { readBoot, switchOrganization } from "@/lib/bootCache";
 
 import { JourneyNav, PhoneBar } from "./JourneyNav";
 
@@ -110,20 +109,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     setOrganizationError(null);
     try {
-      const response = await authClient.organization.setActive({
-        organizationId,
-      });
-      if (response.error) {
+      const error = await switchOrganization(queryClient, organizationId);
+      if (error) {
         setOrganizationError(
-          authErrorMessage(response.error, "Unable to switch organization"),
+          authErrorMessage(error, "Unable to switch organization"),
         );
         return;
       }
-      resetSessionToken();
-      // Hold every query until the gate confirms the new tenant: an unprovisioned one answers 403.
-      holdUntilTenantConfirmed();
-      await queryClient.cancelQueries();
-      queryClient.clear();
       setOrganizationMenuOpen(false);
       setNavOpen(false);
       await navigate({ to: "/" });
