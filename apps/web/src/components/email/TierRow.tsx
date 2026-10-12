@@ -1,73 +1,28 @@
 import type { ReactElement, ReactNode } from "react";
 
 import { StatusDot, type Tone } from "@/components/ui/status";
-import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
-
-export type TierRowStatus = "connected" | "not_configured" | "pending" | "error";
 
 export type TierRowProps = {
-  label: string;
+  order: number;
   title: string;
-  status: TierRowStatus;
-  detail: string;
-  lastSyncedAt?: string | null;
-  error?: string | null;
+  /** Amber only when this row carries the button that resolves it. */
+  tone: Tone;
+  status: string;
+  detail?: ReactNode;
   action?: ReactNode;
 };
 
-const STATUS_LABELS: Record<TierRowStatus, string> = {
-  connected: "connected",
-  not_configured: "not configured",
-  pending: "pending",
-  error: "error",
-};
-
-/** Pending is amber only when this row carries the button that resolves it. */
-function tone(status: TierRowStatus, actionable: boolean): Tone {
-  if (status === "connected") return "ok";
-  if (status === "error") return "bad";
-  return status === "pending" && actionable ? "need" : "idle";
-}
-
-export function TierRow({
-  label,
-  title,
-  status,
-  detail,
-  lastSyncedAt,
-  error,
-  action,
-}: TierRowProps): ReactElement {
-  const timezone = useTenantTimezone();
+/** One way supplier mail reaches APRON, numbered in the order APRON prefers it. */
+export function TierRow({ order, title, tone, status, detail, action }: TierRowProps): ReactElement {
   return (
-    <tr className="border-b border-mut/20">
-      <td className="py-2.5 pr-4 font-mono text-xs text-mut whitespace-nowrap">
-        {label}
+    <tr className="border-b border-line/50 align-top">
+      <td className="py-2 pr-2.5 text-mut">{order}</td>
+      <td className="py-2 pr-2.5">{title}</td>
+      <td className="whitespace-nowrap py-2 pr-2.5">
+        <StatusDot tone={tone}>{status}</StatusDot>
       </td>
-      <td className="py-2.5 pr-4 text-xs font-medium text-fg whitespace-nowrap">
-        {title}
-      </td>
-      <td className="py-2.5 pr-4 text-xs whitespace-nowrap">
-        <StatusDot tone={tone(status, action !== undefined)}>
-          {STATUS_LABELS[status]}
-        </StatusDot>
-      </td>
-      <td className="py-2.5 pr-4 text-xs text-mut">
-        <span>{detail}</span>
-        {lastSyncedAt && (
-          <span className="ml-2 text-dim text-[11px]">
-            (last sync: {formatTenantDateTime(lastSyncedAt, timezone)})
-          </span>
-        )}
-        {error && (
-          <span className="ml-2 text-bad text-[11px]">
-            ({error})
-          </span>
-        )}
-      </td>
-      <td className="py-2.5 text-right whitespace-nowrap">
-        {action}
-      </td>
+      <td className="py-2 pr-2.5 text-mut">{detail}</td>
+      <td className="whitespace-nowrap py-2 text-right">{action}</td>
     </tr>
   );
 }
