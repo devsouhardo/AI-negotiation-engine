@@ -130,19 +130,40 @@ class NewCanonicalItem(BaseModel):
         return self
 
 
+class NewPack(BaseModel):
+    """A pack a person types for an existing canonical item; the units confirm it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pack_name: str = Field(min_length=1)
+    units_per_pack: Numeric18_6 = Field(gt=0)
+
+
 class LinkItemAction(BaseModel):
-    """Link a catalog row to a chosen item or explicitly create one first."""
+    """Link a catalog row to a chosen item or explicitly create one first.
+
+    A chosen item takes the supplier's pack too, as the mapping endpoint does
+    (#759, #792): one of its packs (``item_pack_id``) or a new one (``new_pack``).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["link_item"]
     canonical_item_id: UUID | None = None
+    item_pack_id: UUID | None = None
+    new_pack: NewPack | None = None
     create_item: NewCanonicalItem | None = None
 
     @model_validator(mode="after")
     def exactly_one_target(self) -> "LinkItemAction":
         if (self.canonical_item_id is None) == (self.create_item is None):
             raise ValueError("choose canonical_item_id or create_item, but not both")
+        if self.item_pack_id is not None and self.new_pack is not None:
+            raise ValueError("choose item_pack_id or new_pack, but not both")
+        if self.create_item is not None and (
+            self.item_pack_id is not None or self.new_pack is not None
+        ):
+            raise ValueError("a created item takes its pack from create_item")
         return self
 
 
@@ -197,6 +218,7 @@ __all__ = [
     "LinkItemAction",
     "MarkSenderTrustedAction",
     "NewCanonicalItem",
+    "NewPack",
     "NoticeSentAction",
     "RemoveClaimAction",
     "ResolveAction",

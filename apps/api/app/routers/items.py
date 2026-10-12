@@ -5,7 +5,7 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import ColumnElement, func, select, true, union
+from sqlalchemy import ColumnElement, Select, func, select, true, union
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -20,9 +20,11 @@ from app.models.item import CanonicalItem, CatalogItem, ItemPack
 from app.models.price_observation import PriceObservation
 from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.models.supplier import Supplier
+from app.models.tenant import AppUser
 from app.rules.baseline import NoBaseline
 from app.schemas.base import QueryDatetime
 from app.schemas.item import (
+    CandidateReject,
     CanonicalItemCreate,
     CanonicalItemListOut,
     CanonicalItemOut,
@@ -313,15 +315,40 @@ async def list_items(
     )
 
 
-@router.get("/items/{item_id}", response_model=CanonicalItemOut)
+async def _user_names(session: AsyncSession, user_ids: set[UUID]) -> dict[UUID, str]:
+    """A display name per app_user id: name, then email (as approvals show people)."""
+
+    if not user_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(AppUser.id, AppUser.name, AppUser.email).where(AppUser.id.in_(user_ids))
+        )
+    ).all()
+    return {user_id: name or str(email) for user_id, name, email in rows}
+
+
+@router.get("/items/{item_id}", response_model=CanonicalItemListOut)
 async def get_item(
     item_id: UUID,
     _: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-) -> CanonicalItem:
-    """Return one canonical item with its packs."""
+) -> CanonicalItemListOut:
+    """Return one canonical item with its packs, baseline and supplier count, as listed.
 
-    return await _item_or_404(session, item_id)
+    Each confirmed pack also carries who confirmed it, by name.
+    """
+
+    item = await _item_or_404(session, item_id)
+    counts = await _supplier_counts(session, [item.id])
+    out = await _listed_item(session, item, counts.get(item.id, 0), datetime.now(UTC).date())
+    names = await _user_names(
+        session, {pack.confirmed_by for pack in out.packs if pack.confirmed_by is not None}
+    )
+    for pack in out.packs:
+        if pack.confirmed_by is not None:
+            pack.confirmed_by_name = names.get(pack.confirmed_by)
+    return out
 
 
 @router.put("/items/{item_id}", response_model=CanonicalItemOut)
@@ -334,9 +361,17 @@ async def update_item(
     """Update a canonical item's mutable fields and refresh a changed name vector."""
 
     item = await _item_or_404(session, item_id)
+    name_changed = payload.name is not None and payload.name != item.name
+    if name_changed:
+        existing = await session.scalar(
+            select(CanonicalItem).where(
+                CanonicalItem.name == payload.name, CanonicalItem.id != item.id
+            )
+        )
+        if existing is not None:
+            raise _item_conflict(existing)
     before = snapshot(item)
     item.declared_annual_volume = payload.declared_annual_volume
-    name_changed = payload.name is not None and payload.name != item.name
     if payload.name is not None:
         item.name = payload.name
     if name_changed:
@@ -531,12 +566,39 @@ def _candidates(payload: dict[str, object] | None) -> list[MatchCandidate]:
     return [MatchCandidate.model_validate(candidate) for candidate in raw]
 
 
+def _unmapped_out(
+    item: CatalogItem, supplier_name: str, review: ReviewItem | None
+) -> UnmappedCatalogItemOut:
+    return UnmappedCatalogItemOut(
+        id=item.id,
+        supplier_id=item.supplier_id,
+        supplier_name=supplier_name,
+        supplier_sku=item.supplier_sku,
+        description=item.description,
+        review_item_id=review.id if review is not None else None,
+        candidates=_candidates(review.payload if review is not None else None),
+    )
+
+
+def _open_match_reviews() -> Select[tuple[ReviewItem]]:
+    return select(ReviewItem).where(
+        ReviewItem.kind == ReviewKind.ITEM_MATCH.value,
+        ReviewItem.subject_type == "catalog_item",
+        ReviewItem.status == ReviewStatus.OPEN.value,
+    )
+
+
 @router.get("/catalog-items/unmapped", response_model=list[UnmappedCatalogItemOut])
 async def list_unmapped_catalog_items(
     _: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
+    candidate_item_id: Annotated[UUID | None, Query()] = None,
 ) -> list[UnmappedCatalogItemOut]:
-    """Catalog items with no canonical item, each with its open match review (#672)."""
+    """Catalog items with no canonical item, each with its open match review (#672).
+
+    ``candidate_item_id`` keeps only the lines whose open match question proposes
+    that canonical item: the "Is this the same item?" suggestions on Items (#792).
+    """
 
     rows = (
         await session.execute(
@@ -547,32 +609,79 @@ async def list_unmapped_catalog_items(
         )
     ).all()
     reviews = {
-        review.subject_id: review
-        for review in (
-            await session.scalars(
-                select(ReviewItem).where(
-                    ReviewItem.kind == ReviewKind.ITEM_MATCH.value,
-                    ReviewItem.subject_type == "catalog_item",
-                    ReviewItem.status == ReviewStatus.OPEN.value,
-                )
-            )
-        ).all()
+        review.subject_id: review for review in (await session.scalars(_open_match_reviews())).all()
     }
-    result: list[UnmappedCatalogItemOut] = []
-    for item, supplier_name in rows:
-        review = reviews.get(item.id)
-        result.append(
-            UnmappedCatalogItemOut(
-                id=item.id,
-                supplier_id=item.supplier_id,
-                supplier_name=supplier_name,
-                supplier_sku=item.supplier_sku,
-                description=item.description,
-                review_item_id=review.id if review is not None else None,
-                candidates=_candidates(review.payload if review is not None else None),
-            )
+    result = [
+        _unmapped_out(item, supplier_name, reviews.get(item.id)) for item, supplier_name in rows
+    ]
+    if candidate_item_id is None:
+        return result
+    return [
+        row
+        for row in result
+        if any(candidate.canonical_item_id == candidate_item_id for candidate in row.candidates)
+    ]
+
+
+@router.post(
+    "/catalog-items/{catalog_item_id}/reject-candidate", response_model=UnmappedCatalogItemOut
+)
+async def reject_candidate(
+    catalog_item_id: UUID,
+    payload: CandidateReject,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> UnmappedCatalogItemOut:
+    """Not this: drop one proposed item from a supplier line's open match question (#792).
+
+    The question stays open with its other candidates, so Check can still match
+    the line; nothing is linked. Saying it again changes nothing.
+    """
+
+    row = (
+        await session.execute(
+            select(CatalogItem, Supplier.name)
+            .join(Supplier, Supplier.id == CatalogItem.supplier_id)
+            .where(CatalogItem.id == catalog_item_id)
         )
-    return result
+    ).first()
+    if row is None:
+        raise NotFound(f"Catalog item {catalog_item_id} was not found")
+    item, supplier_name = row
+    review = await session.scalar(_open_match_reviews().where(ReviewItem.subject_id == item.id))
+    if review is None:
+        raise Conflict(
+            f"Catalog item {catalog_item_id} has no open match question",
+            type="review_not_open",
+            title="No open match question for this line",
+        )
+    raw = (review.payload or {}).get("candidates")
+    candidates = raw if isinstance(raw, list) else []
+    kept = [
+        candidate
+        for candidate in candidates
+        if not (
+            isinstance(candidate, dict)
+            and candidate.get("canonical_item_id") == str(payload.canonical_item_id)
+        )
+    ]
+    if len(kept) != len(candidates):
+        # ponytail: the next match run (after an import) rewrites the candidates and may
+        # propose this item again; keep rejected ids in the payload if that bites.
+        before = snapshot(review)
+        review.payload = {**(review.payload or {}), "candidates": kept}
+        await session.flush()
+        await audit(
+            session,
+            action="review.candidate_rejected",
+            entity_type="review_item",
+            entity_id=review.id,
+            before=cast("dict[str, object]", before),
+            after=cast("dict[str, object]", snapshot(review)),
+            actor=principal,
+        )
+        await session.flush()
+    return _unmapped_out(item, supplier_name, review)
 
 
 @router.post("/catalog-items/{catalog_item_id}/map", response_model=CatalogItemOut)

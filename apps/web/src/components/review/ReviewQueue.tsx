@@ -169,6 +169,12 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
       if (item.subject_link?.route === "/items/$id") {
         void queryClient.invalidateQueries({ queryKey: ["item", item.subject_link.params.id] });
       }
+      // A matched supplier line leaves Items' count and joins an item's prices.
+      if (item.kind === "item_match") {
+        void queryClient.invalidateQueries({ queryKey: ["catalog-items"] });
+        void queryClient.invalidateQueries({ queryKey: ["items"] });
+        void queryClient.invalidateQueries({ queryKey: ["price-history"] });
+      }
     },
   });
 

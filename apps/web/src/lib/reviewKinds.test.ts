@@ -104,7 +104,7 @@ describe("describeReview per kind", () => {
       { source: "supplier", label: "Crestline Distribution item", text: "Gloves nitrile M" },
       { source: "yours", label: "Closest of your items", text: "Nitrile gloves, medium; Vinyl gloves" },
     ]);
-    expect(match.answers.map((answer) => answer.action)).toEqual(["map_item", "discard"]);
+    expect(match.answers.map((answer) => answer.action)).toEqual(["link_item", "discard"]);
   });
 
   it("low confidence reads per reason: a reply, a scan, skipped lines", () => {

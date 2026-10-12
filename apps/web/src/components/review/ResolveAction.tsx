@@ -9,11 +9,14 @@ import { apiClient } from "@/lib/apiClient";
 import { formatNumber } from "@/lib/format";
 import { describeReview, type ReviewAnswer } from "@/lib/reviewKinds";
 
+import { ItemMatchAnswer } from "./ItemMatchAnswer";
+
 type ReviewItem = components["schemas"]["ReviewItemOut"];
 export type ResolvePayload =
   | components["schemas"]["ConfirmPackAction"]
   | components["schemas"]["ConfirmTaxAction"]
   | components["schemas"]["AttributeSupplierAction"]
+  | components["schemas"]["LinkItemAction"]
   | components["schemas"]["AcknowledgeAction"]
   | components["schemas"]["NoticeSentAction"]
   | components["schemas"]["ClassifyReplyManualAction"]
@@ -21,7 +24,6 @@ export type ResolvePayload =
 
 export type ResolveActionProps = {
   item: ReviewItem;
-  sourceHref: string;
   onResolve: (payload: ResolvePayload) => void;
   disabled?: boolean;
   /** The pack asked about and the item's base unit, once the item has loaded. */
@@ -42,7 +44,6 @@ const CONTROL =
  */
 export function ResolveAction({
   item,
-  sourceHref,
   onResolve,
   disabled = false,
   pack,
@@ -190,12 +191,8 @@ export function ResolveAction({
       }
       case "classify_reply":
         return <ClassifyReplyForm idPrefix={item.id} onClassify={onResolve} disabled={disabled} />;
-      case "map_item":
-        return (
-          <a className={look} href={sourceHref}>
-            {answer.label}
-          </a>
-        );
+      case "link_item":
+        return <ItemMatchAnswer item={item} onResolve={onResolve} disabled={disabled} />;
       case "acknowledge":
         return (
           <button
@@ -268,7 +265,10 @@ export function ResolveAction({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {answers.map((answer, index) => (
-        <div key={answer.action}>{render(answer, index === 0 && answer.action !== "discard")}</div>
+        // An item match is a whole form, so it takes the row and Dismiss wraps under it.
+        <div key={answer.action} className={answer.action === "link_item" ? "w-full" : undefined}>
+          {render(answer, index === 0 && answer.action !== "discard")}
+        </div>
       ))}
     </div>
   );

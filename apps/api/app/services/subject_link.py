@@ -80,11 +80,11 @@ async def _catalog_item(session: AsyncSession, subject_id: UUID) -> SubjectLink 
     catalog_item = await session.get(CatalogItem, subject_id)
     if catalog_item is None:
         return None
-    # A mapped one opens its canonical item (#759); an unmapped one is mapped
-    # from the /items form (#672).
+    # A mapped one opens its canonical item (#759); an unmapped one is matched
+    # in Check, one question at a time (#792).
     if catalog_item.canonical_item_id is not None:
         return _link("/items/$id", {"id": str(catalog_item.canonical_item_id)})
-    return _link("/items", search={"map": str(subject_id)})
+    return _link("/review", search={"review_kind": "item_match"})
 
 
 async def _contract(session: AsyncSession, subject_id: UUID) -> SubjectLink | None:
