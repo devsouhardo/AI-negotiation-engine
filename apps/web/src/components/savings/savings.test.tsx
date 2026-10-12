@@ -255,7 +255,8 @@ describe("savings by item", () => {
   });
 
   it("on a phone each saving is a card with its track, figure and price move", () => {
-    render(<EventsTable events={[event, asked]} timezone="UTC" />);
+    const identified = { ...asked, id: "identified-1", status: "identified" as const, target_price: null, agreed_price: null };
+    render(<EventsTable events={[event, asked, identified]} timezone="UTC" />);
 
     const card = screen.getByTestId(`savings-event-card-${event.id}`);
     expect(card).toHaveTextContent("Stretch film 500mm");
@@ -264,5 +265,6 @@ describe("savings by item", () => {
     expect(screen.getByTestId(`savings-event-card-${asked.id}`)).toHaveTextContent(
       "Asked Aug 27, 2026 · 4.850 to 4.600",
     );
+    expect(screen.getByTestId("savings-event-card-identified-1")).toHaveTextContent(/· baseline 4\.850$/u);
   });
 });

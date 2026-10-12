@@ -129,7 +129,11 @@ const plural = (count: number, word: string): string => `${String(count)} ${word
 /** The phone card's price line: "4.850 to 4.680 · seen on 3 invoices" or "Asked Oct 12, 2026 · 4.700 to 4.550". */
 function priceMove(event: SavingsEvent, timezone: string | undefined): string {
   const latest = event.realized_price ?? event.agreed_price ?? event.target_price;
-  const move = `${formatPrice(event.baseline_price)} to ${latest === null ? "none" : formatPrice(latest)}`;
+  // An identified saving has no later price on the event yet: name the baseline alone.
+  const move =
+    latest === null
+      ? `baseline ${formatPrice(event.baseline_price)}`
+      : `${formatPrice(event.baseline_price)} to ${formatPrice(latest)}`;
   if (event.status === "realized") return `${move} · seen on ${plural(event.invoice_ids.length, "invoice")}`;
   const at = event.status === "cancelled" ? null : event[REACHED_AT[event.status]];
   return `${label(event.status)}${at === null ? "" : ` ${formatTenantDay(at, timezone)}`} · ${move}`;
