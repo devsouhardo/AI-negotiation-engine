@@ -125,6 +125,24 @@ describe("SettingsForm", () => {
     unmount();
   });
 
+  it("keeps Saved and takes the server's values when the saved settings come back", async (): Promise<void> => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <SettingsForm settings={createSettings()} readOnly={false} onSave={onSave} />,
+    );
+    fireEvent.change(screen.getByDisplayValue("365"), { target: { value: "180" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByTestId("saved")).toBeInTheDocument();
+
+    rerender(
+      <SettingsForm settings={createSettings({ retention_days: 180, timezone: "Europe/Paris" })} readOnly={false} onSave={onSave} />,
+    );
+    expect(screen.getByTestId("saved")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("180")).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveValue("Europe/Paris");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   it("422 problem details maps to the field message", async (): Promise<void> => {
     const settings = createSettings();
     const onSave = vi.fn((): Promise<void> => {

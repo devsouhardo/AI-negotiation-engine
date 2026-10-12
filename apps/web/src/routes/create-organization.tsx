@@ -16,6 +16,8 @@ import {
   setFieldError,
   validateRequired,
 } from "@/lib/auth";
+import { switchOrganization } from "@/lib/bootCache";
+import { queryClient } from "@/lib/query";
 
 export const Route = createFileRoute("/create-organization")({
   component: CreateOrganization,
@@ -73,13 +75,12 @@ export function CreateOrganization() {
         return;
       }
       // Make the new organization the active one explicitly: the session cookie cache can still carry
-      // the old (empty) active organization, and /provision provisions whatever is active.
-      const active = await authClient.organization.setActive({
-        organizationId: response.data.id,
-      });
-      if (active.error) {
+      // the old (empty) active organization, and /provision provisions whatever is active. The switch
+      // also drops the previous organization's cache, which this tab may still hold.
+      const activeError = await switchOrganization(queryClient, response.data.id);
+      if (activeError) {
         const err = authError(
-          active.error,
+          activeError,
           "Unable to open the new organization.",
         );
         if (err.field) {

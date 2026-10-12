@@ -1,17 +1,19 @@
 import type { ReactNode } from "react";
 import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -74,17 +76,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     await importOriginal<typeof import("@tanstack/react-router")>();
   return { ...actual, useNavigate: () => mocked.navigate };
 });
-// The gate (not rendered here) releases the switch's hold; these tests only check it is taken.
-const hold = vi.hoisted(() => ({ holdUntilTenantConfirmed: vi.fn() }));
-vi.mock("@/lib/bootCache", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/bootCache")>()),
-  holdUntilTenantConfirmed: hold.holdUntilTenantConfirmed,
-}));
 vi.mock("@/lib/apiClient", () => ({
   resetSessionToken: mocked.resetSessionToken,
   // The journey sidebar's live sentences; empty answers leave them as placeholders.
   apiClient: { GET: () => Promise.resolve({ data: undefined }) },
 }));
+
+import { releaseTenantHold } from "@/lib/bootCache";
 
 import { AppShell } from "./AppShell";
 
@@ -158,6 +156,9 @@ function Probe({
     </div>
   );
 }
+
+// The gate (not rendered here) releases a switch's hold; never leave one behind for the next test.
+afterEach(() => releaseTenantHold(new QueryClient(), false));
 
 beforeEach(() => {
   mocked.navigate.mockReset();
@@ -413,13 +414,15 @@ describe("organization switch", () => {
     await waitFor(() => {
       expect(screen.queryByText("Apex Packaging")).toBeNull();
     });
-    // The cleared cache empties the page first; the new org's refetch follows a tick later.
+    expect(mocked.navigate).toHaveBeenCalledWith({ to: "/" });
+    expect(mocked.resetSessionToken).toHaveBeenCalledTimes(1);
+    // The cleared cache empties the page; the refetch waits for the gate to confirm the new tenant.
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(fetchSuppliers).toHaveBeenCalledTimes(1);
+    await act(() => releaseTenantHold(client, false));
     await waitFor(() => {
       expect(fetchSuppliers).toHaveBeenCalledTimes(2);
     });
-    expect(mocked.navigate).toHaveBeenCalledWith({ to: "/" });
-    expect(mocked.resetSessionToken).toHaveBeenCalledTimes(1);
-    expect(hold.holdUntilTenantConfirmed).toHaveBeenCalled();
 
     const resetOrder = mocked.resetSessionToken.mock.invocationCallOrder[0];
     const secondFetchOrder = fetchSuppliers.mock.invocationCallOrder[1];
