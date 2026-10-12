@@ -22,11 +22,14 @@ from app.schemas.supplier import (
     ContactOut,
     Page,
     SupplierCreate,
+    SupplierList,
     SupplierOut,
     SupplierPatch,
+    SupplierPrice,
 )
 from app.services.audit import audit, snapshot
-from app.services.supplier_profile import SupplierProfile, profile
+from app.services.supplier_prices import supplier_prices
+from app.services.supplier_profile import SupplierProfile, overview, profile
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
@@ -184,6 +187,37 @@ async def create_supplier(
     )
     await session.flush()
     return supplier
+
+
+# Declared before /suppliers/{supplier_id}, which would otherwise read "overview" as an id.
+@router.get("/overview", response_model=SupplierList)
+async def list_supplier_overview(
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    as_of: date | None = None,
+) -> SupplierList:
+    """Every supplier with its 12-month spend, items and contract, biggest spend first.
+
+    ``below_minimum`` compares the score with the policy minimum, so the list's filters
+    and colors never decide a threshold in the browser.
+    """
+
+    return await overview(session, as_of if as_of is not None else datetime.now(UTC).date())
+
+
+@router.get("/{supplier_id}/prices", response_model=list[SupplierPrice])
+async def list_supplier_prices(
+    supplier_id: UUID,
+    _: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> list[SupplierPrice]:
+    """Each item this supplier priced, with its latest price as quoted and per base unit.
+
+    The per-unit price is the stored normalized value, or null with the reasons it is not
+    comparable yet (an unconfirmed pack carries the pack id to confirm).
+    """
+
+    return await supplier_prices(session, supplier_id)
 
 
 @router.get("/{supplier_id}", response_model=SupplierOut)

@@ -1,12 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+}));
 
-import { ContractsPage } from "./contracts.index";
+import { ContractsPage } from "@/components/contracts/ContractsPage";
 
 const SUPPLIER_A = "11111111-1111-7111-8111-111111111111";
 const SUPPLIER_B = "22222222-2222-7222-8222-222222222222";
@@ -17,7 +21,7 @@ function renderPage(): ReturnType<typeof render> {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ContractsPage />
+      <ContractsPage selectedId={undefined} search={{}} onSearchChange={vi.fn()} onBack={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -27,9 +31,8 @@ describe("contracts upload", () => {
     mocks.GET.mockReset();
     mocks.POST.mockReset();
     mocks.GET.mockImplementation((path: string) => {
-      if (path === "/contracts") {
-        return Promise.resolve({ data: { items: [] } });
-      }
+      if (path === "/settings/display") return Promise.resolve({ data: { timezone: "UTC" } });
+      if (path === "/contracts") return Promise.resolve({ data: { items: [] } });
       if (path === "/suppliers") {
         return Promise.resolve({
           data: {
@@ -49,9 +52,11 @@ describe("contracts upload", () => {
 
     expect(screen.getByRole("status", { name: "Loading contracts" })).toBeInTheDocument();
     expect(await screen.findByText("No contracts yet.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Upload a contract" }));
+    const [header, empty] = screen.getAllByRole("button", { name: "Upload contract" });
+    expect(header).toBeDefined();
+    fireEvent.click(empty as HTMLElement);
     expect(screen.getByLabelText("Upload file")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Upload a contract" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close upload" })).toBeInTheDocument();
   });
 
   it("supplier picker renders with the tenant's suppliers, upload disabled until chosen", async () => {

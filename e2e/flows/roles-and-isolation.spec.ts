@@ -44,14 +44,13 @@ test.describe("roles and isolation", () => {
     const policy = await buyerApi.expectProblem("PUT", "/policy", 403, { max_concession_pct: "5" });
     expect(policy.type).toBe("forbidden");
 
-    // Do-not-cite is an admin control: the checkbox is there but disabled, and the API refuses the buyer.
+    // Do-not-cite is an admin control: the switch is there but locked, and the API refuses the buyer.
     const suppliers = await buyerApi.json<Page<Supplier>>("GET", "/suppliers");
     const apex = suppliers.items.find((s) => s.name.startsWith("Apex"));
     if (!apex) throw new Error("seeded Apex Packaging supplier not found");
-    await buyer.goto("/suppliers");
-    await expect(buyer.getByRole("checkbox", { name: /do not cite/i }).first()).toBeDisabled();
     await buyer.goto(`/suppliers/${apex.id}`);
-    await expect(buyer.getByRole("checkbox", { name: `Do not cite ${apex.name}` })).toBeDisabled();
+    await expect(buyer.getByRole("switch", { name: `Do not cite ${apex.name}` })).toBeDisabled();
+    await expect(buyer.getByText(/Only an admin can change this\./)).toBeVisible();
     const dnc = await buyerApi.expectProblem("PATCH", `/suppliers/${apex.id}`, 403, { do_not_cite: !apex.do_not_cite });
     expect(dnc.type).toBe("forbidden");
     expect((await buyerApi.json<Supplier>("GET", `/suppliers/${apex.id}`)).do_not_cite).toBe(apex.do_not_cite);
@@ -94,8 +93,10 @@ test.describe("roles and isolation", () => {
     await lowRisk.click();
     await expect(save).toBeEnabled();
 
-    await admin.goto("/suppliers");
-    await expect(admin.getByRole("checkbox", { name: /do not cite/i }).first()).toBeEnabled();
+    const apex = (await adminApi.json<Page<Supplier>>("GET", "/suppliers")).items.find((s) => s.name.startsWith("Apex"));
+    if (!apex) throw new Error("seeded Apex Packaging supplier not found");
+    await admin.goto(`/suppliers/${apex.id}`);
+    await expect(admin.getByRole("switch", { name: `Do not cite ${apex.name}` })).toBeEnabled();
 
     await admin.goto("/setup");
     await expect(admin.getByLabel(/base currency/i)).toBeEnabled();

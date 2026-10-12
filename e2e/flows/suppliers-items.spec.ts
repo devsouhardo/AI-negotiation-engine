@@ -126,31 +126,53 @@ test.describe("suppliers-items", () => {
     expect(listed.items.map((s) => s.id)).toEqual([created.id]);
   });
 
+  test("a supplier opens beside the list with its prices, and its link selects it", async ({ buyer, buyerApi }) => {
+    const apex = await supplierNamed(buyerApi, "Apex");
+
+    await buyer.goto("/suppliers");
+    await buyer.getByRole("row", { name: /Apex Packaging/ }).getByRole("link").click();
+    await expect(buyer).toHaveURL(new RegExp(`/suppliers/${apex.id}$`));
+    await expect(buyer.getByRole("row", { name: /Apex Packaging/ })).toHaveAttribute("aria-current", "true");
+    await expect(buyer.getByRole("heading", { name: apex.name, exact: true })).toBeVisible();
+    await expect(buyer.getByText(/score · your minimum is \d+/)).toBeVisible();
+    // The new supplier price read: each item's latest price, per unit as stored.
+    const prices = buyer.getByRole("region", { name: `Prices from ${apex.name}` });
+    await expect(prices.getByRole("row", { name: /Nitrile gloves/ })).toContainText(/0\.52\d? each/);
+    await expect(buyer.getByRole("region", { name: "Documents" })).toBeVisible();
+
+    // A deep link opens the same view with the supplier selected.
+    await buyer.goto(`/suppliers/${apex.id}`);
+    await expect(buyer.getByRole("row", { name: /Apex Packaging/ })).toHaveAttribute("aria-current", "true");
+    await expect(buyer.getByRole("heading", { name: apex.name, exact: true })).toBeVisible();
+  });
+
   test("admin toggles Apex do-not-cite", async ({ admin, adminApi }) => {
     const apex = await supplierNamed(adminApi, "Apex");
 
-    await admin.goto("/suppliers");
-    const apexRow = admin.getByRole("row", { name: /Apex/ });
-    const toggle = apexRow.getByRole("checkbox");
+    await admin.goto(`/suppliers/${apex.id}`);
+    const toggle = admin.getByRole("switch", { name: `Do not cite ${apex.name}` });
     await expect(toggle).toBeChecked({ checked: apex.do_not_cite });
-    // The checkbox is controlled by the server's value: it flips only once the PATCH succeeds and the
-    // list refetches, so click and wait for the new state rather than check()/uncheck().
+    await expect(admin.getByText(/Admins can change it; each change is written to the audit log\./)).toBeVisible();
+    // The switch shows the server's value: it flips only once the PATCH succeeds, so click and wait
+    // for the new state rather than check()/uncheck().
     await toggle.click();
     await expect(toggle).toBeChecked({ checked: !apex.do_not_cite });
-    await expect(
-      apexRow.getByText(/Audit note: applies to supplier-facing messages/),
-    ).toBeVisible();
     const updated = await supplierNamed(adminApi, "Apex");
     expect(updated.do_not_cite).toBe(!apex.do_not_cite);
+    // The list's Not cited marker follows the saved value.
+    const row = admin.getByRole("row", { name: /Apex Packaging/ });
+    if (updated.do_not_cite) await expect(row).toContainText("not cited");
+    else await expect(row).not.toContainText("not cited");
   });
 
   test("buyer sees do-not-cite but cannot toggle it", async ({ buyer, buyerApi }) => {
     const apex = await supplierNamed(buyerApi, "Apex");
 
-    await buyer.goto("/suppliers");
-    const toggle = buyer.getByRole("row", { name: /Apex/ }).getByRole("checkbox");
+    await buyer.goto(`/suppliers/${apex.id}`);
+    const toggle = buyer.getByRole("switch", { name: `Do not cite ${apex.name}` });
     await expect(toggle).toBeChecked({ checked: apex.do_not_cite });
     await expect(toggle).toBeDisabled();
+    await expect(buyer.getByText(/Only an admin can change this\./)).toBeVisible();
 
     await buyerApi.expectProblem("PATCH", `/suppliers/${apex.id}`, 403, {
       do_not_cite: !apex.do_not_cite,

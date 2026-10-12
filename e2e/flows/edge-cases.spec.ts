@@ -58,15 +58,23 @@ test.describe("edge cases", () => {
       // Deliberate: every route below asks the API for an id that does not exist in the caller's tenant.
       allow(404, /^\/(suppliers|items|negotiations|opportunities|contracts|documents|rfqs)(\/|$)/);
       allow(422, /^\/(suppliers|items|negotiations|contracts|documents|rfqs|compare)(\/|$)/);
+      // Suppliers and contracts open their record beside the list, so an old link says so in the record.
+      for (const [route, noun] of [
+        [`/suppliers/${MISSING_ID}`, "supplier"],
+        ["/suppliers/not-a-uuid", "supplier"],
+        [`/contracts/${MISSING_ID}`, "contract"],
+        ["/contracts/not-a-uuid", "contract"],
+      ] as const) {
+        await buyer.goto(route);
+        await expect(buyer.getByText(`This ${noun} is not in your workspace.`)).toBeVisible();
+        await expect(buyer.getByRole("link", { name: `Back to ${noun}s` })).toBeVisible();
+        await expect(buyer.getByTestId("app-shell")).toBeVisible();
+      }
       const detailRoutes = [
-        `/suppliers/${MISSING_ID}`,
-        "/suppliers/not-a-uuid",
         `/items/${MISSING_ID}`,
         "/items/not-a-uuid",
         `/negotiations/${MISSING_ID}`,
         "/negotiations/not-a-uuid",
-        `/contracts/${MISSING_ID}`,
-        "/contracts/not-a-uuid",
         `/documents/${MISSING_ID}/map`,
         "/documents/not-a-uuid/map",
         "/compare?rfqId=not-a-uuid",
@@ -87,9 +95,8 @@ test.describe("edge cases", () => {
       const apex = (await buyerApi.json<{ items: Array<{ id: string; name: string }> }>("GET", "/suppliers")).items.find((s) => s.name.startsWith("Apex"));
       if (apex === undefined) throw new Error("Seed supplier Apex was not found");
       await otherAdmin.goto(`/suppliers/${apex.id}`);
-      await expect(otherAdmin.getByRole("alert")).toHaveText("Not found");
-      await expect(otherAdmin.getByRole("heading", { name: "Not found" })).toBeVisible();
-      await expect(otherAdmin.getByRole("link", { name: /^Back to / })).toBeVisible();
+      await expect(otherAdmin.getByText("This supplier is not in your workspace.")).toBeVisible();
+      await expect(otherAdmin.getByRole("link", { name: "Back to suppliers" })).toBeVisible();
       await expect(otherAdmin.getByText(apex.name)).toHaveCount(0);
     });
 
@@ -114,6 +121,8 @@ test.describe("edge cases", () => {
       const created = await adminApi.json<{ id: string; name: string }>("POST", "/suppliers", { name: `${name}   ` });
       expect(created.name.trim()).toBe(name);
       await admin.goto("/suppliers");
+      // A new supplier has no spend yet, so it sits in the folded group a search opens.
+      await admin.getByLabel("Search suppliers").fill(name);
       await expect(admin.getByRole("row", { name: new RegExp(name) })).toBeVisible();
       await adminApi.expectProblem("POST", "/suppliers", 422, { name: "   " });
       await adminApi.expectProblem("POST", "/suppliers", 422, { name: "x".repeat(300) });
