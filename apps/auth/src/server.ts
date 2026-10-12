@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server"
 
-import { createApp } from "./app.js"
+import { createApp, type InvitationPreview } from "./app.js"
 import { auth, pool } from "./auth.js"
 import { env } from "./env.js"
 
@@ -17,12 +17,26 @@ async function deleteUser(email: string): Promise<void> {
   )
 }
 
+// The public invitation preview: only a pending invitation that has not expired answers.
+async function invitationPreview(id: string): Promise<InvitationPreview | null> {
+  const r = await pool.query<InvitationPreview>(
+    `select o.name as "organizationName", u.email as "inviterEmail", i.role
+       from invitation i
+       join organization o on o.id = i."organizationId"
+       join "user" u on u.id = i."inviterId"
+      where i.id = $1 and i.status = 'pending' and i."expiresAt" > now()`,
+    [id],
+  )
+  return r.rows[0] ?? null
+}
+
 const app = createApp({
   handler: (req) => auth.handler(req),
   ping: async () => {
     await pool.query("select 1")
   },
   deleteUser,
+  invitationPreview,
   isProduction: env.isProduction,
 })
 

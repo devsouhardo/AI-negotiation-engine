@@ -26,6 +26,7 @@ const deps = {
   handler: async () => new Response("auth", { status: 200 }),
   ping: async () => {},
   deleteUser: async () => {},
+  invitationPreview: async () => null,
 }
 
 describe("email", () => {

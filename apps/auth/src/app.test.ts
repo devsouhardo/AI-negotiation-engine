@@ -25,6 +25,7 @@ const deps = {
   handler: async () => new Response("auth", { status: 200 }),
   ping: async () => {},
   deleteUser: async () => {},
+  invitationPreview: async () => null,
 }
 
 describe("app", () => {
@@ -203,6 +204,43 @@ describe("app", () => {
     })
     expect(signInRes.status).toBe(200)
   })
+})
+
+describe("invitation preview", () => {
+  const preview = { organizationName: "Harbor Fresh Foods", inviterEmail: "admin@harborfresh.test", role: "member" }
+
+  it("answers a pending invitation's organization, inviter and role without a session", async () => {
+    const id = crypto.randomUUID()
+    const invitationPreview = vi.fn(async () => preview)
+    const handler = vi.fn(async () => new Response("auth", { status: 200 }))
+    const app = createApp({ ...deps, handler, invitationPreview, isProduction: true })
+
+    const res = await app.request(`/api/auth/invitation-preview?id=${id}`)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(preview)
+    expect(invitationPreview).toHaveBeenCalledWith(id)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it("is a 404 for an invitation that is unknown, expired, accepted or cancelled", async () => {
+    const app = createApp({ ...deps, invitationPreview: async () => null, isProduction: true })
+
+    const res = await app.request(`/api/auth/invitation-preview?id=${crypto.randomUUID()}`)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toMatchObject({ code: "INVITATION_NOT_FOUND" })
+  })
+
+  it.each(["", "not-a-uuid", "%00", "0f0e0d0c-0b0a-4908-8706-05040302010"])(
+    "rejects a missing or malformed id (%j) with a 400 before any query",
+    async (id) => {
+      const invitationPreview = vi.fn(async () => preview)
+      const app = createApp({ ...deps, invitationPreview, isProduction: true })
+
+      const res = await app.request(`/api/auth/invitation-preview?id=${id}`)
+      expect(res.status).toBe(400)
+      expect(invitationPreview).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe("password reset", () => {

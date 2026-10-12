@@ -1,12 +1,17 @@
 import { Hono } from "hono"
 
 import { lastMail, trackMail, type MailKind } from "./email.js"
-import { hasNul, invalidIdField } from "./ids.js"
+import { hasNul, invalidIdField, isUuid } from "./ids.js"
+
+// What a signed-out invitee may see before signing in: who invited them, to what, as which role.
+export type InvitationPreview = { organizationName: string; inviterEmail: string; role: string }
 
 type Deps = {
   handler: (req: Request) => Promise<Response>
   ping: () => Promise<void>
   deleteUser: (email: string) => Promise<void>
+  // A pending, unexpired invitation by id, or null for anything else.
+  invitationPreview: (id: string) => Promise<InvitationPreview | null>
   isProduction: boolean
 }
 
@@ -28,7 +33,7 @@ async function jsonBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 // The HTTP surface, separated from the Better Auth instance so it can be built in tests without a database.
-export function createApp({ handler, ping, deleteUser, isProduction }: Deps) {
+export function createApp({ handler, ping, deleteUser, invitationPreview, isProduction }: Deps) {
   const app = new Hono()
 
   app.get("/healthz", async (c) => {
@@ -63,6 +68,16 @@ export function createApp({ handler, ping, deleteUser, isProduction }: Deps) {
     const field = invalidIdField(c.req.path, { ...c.req.query(), ...(await jsonBody(c.req.raw)) })
     if (field) return c.json({ code: "INVALID_ID", message: `${field} is not a valid id.` }, 400)
     await next()
+  })
+
+  // Better Auth's get-invitation needs the invitee's session, so the sign-in and accept pages could not say which
+  // organization a signed-out visitor is joining. The id is an unguessable UUID from the invitation email.
+  app.get("/api/auth/invitation-preview", async (c) => {
+    const id = c.req.query("id") ?? ""
+    if (!isUuid(id)) return c.json({ code: "INVALID_ID", message: "id is not a valid id." }, 400)
+    const preview = await invitationPreview(id)
+    if (!preview) return c.json({ code: "INVITATION_NOT_FOUND", message: "This invitation is no longer valid." }, 404)
+    return c.json(preview)
   })
 
   app.all("/api/auth/*", async (c) => {
