@@ -7361,6 +7361,8 @@ export interface components {
       agreed_savings: string | null;
       /** Approval Id */
       approval_id: string | null;
+      /** Approved By */
+      approved_by: string | null;
       /** Asked At */
       asked_at: string | null;
       /**
@@ -7459,6 +7461,20 @@ export interface components {
      */
     SavingsStage: "identified" | "asked" | "agreed" | "realized" | "cancelled";
     /**
+     * SavingsStageCounts
+     * @description How many savings events each stage figure sums, under the same filters.
+     */
+    SavingsStageCounts: {
+      /** Agreed */
+      agreed: number;
+      /** Asked */
+      asked: number;
+      /** Identified */
+      identified: number;
+      /** Realized */
+      realized: number;
+    };
+    /**
      * SavingsSummary
      * @description Independent funnel amounts, never a cross-stage aggregate.
      */
@@ -7467,12 +7483,15 @@ export interface components {
       agreed: string | null;
       /** Asked */
       asked: string | null;
+      counts: components["schemas"]["SavingsStageCounts"];
       /** Currency */
       currency: string;
       /** Identified */
       identified: string | null;
       /** Identified Probable */
       identified_probable: string | null;
+      /** Other Periods */
+      other_periods: number;
       period: components["schemas"]["SavingsPeriod"];
       /** Realized */
       realized: string | null;

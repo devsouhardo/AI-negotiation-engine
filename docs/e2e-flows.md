@@ -20,8 +20,8 @@ Every user flow the product has, who performs it, the preconditions, the steps, 
 | Opportunities | buyer | `flows/opportunities.spec.ts` | Unverified shows no number; evidence chain calc string; dismiss with reason audited; no pallet opportunity | 093, 098 |
 | Negotiation state machine | buyer, admin | `flows/negotiation.spec.ts`, `flows/journey.spec.ts` | Target outside policy rejected; fabricated claim blocked; do-not-cite effect; buyer cannot approve high; counter, accept, close won 6,240; close lost cancels | 100 to 113 |
 | Approvals | admin, buyer | `flows/approvals.spec.ts` | Approve medium; reject requires note; requester cannot approve own high | 107, 114 |
-| Policy and autonomy | admin, buyer | `flows/policy.spec.ts` | 5% concession shows draft impact; level 3 disabled without gates; buyer read-only | 100, 112, 115 |
-| Savings | buyer, admin | `flows/savings.spec.ts` | Four figures, no total; SE-77 realized with invoice; realized cannot be set by API | 116 to 118, 121 |
+| Policy and autonomy | admin, buyer | `flows/policy.spec.ts` | 5% concession shows draft impact and is named unsaved until Discard; a level waits for Save; level 3 disabled without gates; buyer read-only | 100, 112, 115 |
+| Savings | buyer, admin | `flows/savings.spec.ts` | Four figures with counts, no total; SE-77 realized with invoice; an empty period counts savings elsewhere; presets and a backwards period; realized cannot be set by API | 116 to 118, 121 |
 | Weekly digest | buyer | `flows/digest.spec.ts` | Preview lists five and the waiting block; opt-out persists | 120, 123 |
 | AI activity and audit | buyer | `flows/activity.spec.ts` | Quarantined run blocked; tool matrix never for create_po; audit deep link | 124, 125 |
 | Tenant export and delete | admin, buyer | `flows/tenant-export-delete.spec.ts` | Export manifest; delete without export 409; buyer 403 | 029 |

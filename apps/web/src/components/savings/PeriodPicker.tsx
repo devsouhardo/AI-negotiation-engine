@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
-import { isInverted } from "@/lib/savingsPeriod";
+import { FilterTabs } from "@/components/ui/FilterTabs";
+import { isInverted, type PeriodPreset } from "@/lib/savingsPeriod";
 
 export type SavingsPeriodSelection = {
   from: string;
@@ -9,48 +10,56 @@ export type SavingsPeriodSelection = {
 
 export type PeriodPickerProps = {
   value: SavingsPeriodSelection;
+  presets: readonly PeriodPreset[];
   onChange: (value: SavingsPeriodSelection) => void;
 };
 
-export function PeriodPicker({
-  value,
-  onChange,
-}: PeriodPickerProps): ReactElement {
+const ERROR_ID = "savings-period-error";
+
+/** Period presets beside the From and To months. A backwards period errors on the fields only. */
+export function PeriodPicker({ value, presets, onChange }: PeriodPickerProps): ReactElement {
   const inverted = isInverted(value);
+  const active = presets.find((preset) => preset.period.from === value.from && preset.period.to === value.to);
+  const input = `rounded-md border bg-bg px-2 py-1 text-[11.5px] text-fg ${inverted ? "border-bad" : "border-line"}`;
   return (
-    <fieldset className="flex flex-wrap items-end gap-3 text-xs">
+    <fieldset className="text-xs">
       <legend className="sr-only">Savings period</legend>
-      <label className="grid gap-1 text-mut">
-        From month
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterTabs
+          tabs={presets.map(({ id, label }) => ({ id, label }))}
+          active={active?.id}
+          onChange={(id) => {
+            const preset = presets.find((one) => one.id === id);
+            if (preset !== undefined) onChange(preset.period);
+          }}
+        />
         <input
           type="month"
           aria-label="From month"
           aria-invalid={inverted}
-          max={value.to === "" ? undefined : value.to}
+          aria-describedby={inverted ? ERROR_ID : undefined}
           value={value.from}
           onChange={(event) => {
             onChange({ ...value, from: event.currentTarget.value });
           }}
-          className="border border-line bg-sur px-2 py-1 text-fg"
+          className={input}
         />
-      </label>
-      <label className="grid gap-1 text-mut">
-        To month
+        <span className="text-dim">to</span>
         <input
           type="month"
           aria-label="To month"
           aria-invalid={inverted}
-          min={value.from === "" ? undefined : value.from}
+          aria-describedby={inverted ? ERROR_ID : undefined}
           value={value.to}
           onChange={(event) => {
             onChange({ ...value, to: event.currentTarget.value });
           }}
-          className="border border-line bg-sur px-2 py-1 text-fg"
+          className={input}
         />
-      </label>
+      </div>
       {inverted ? (
-        <p role="alert" className="text-bad">
-          From month must not be after To month.
+        <p id={ERROR_ID} role="alert" className="mt-1 text-[11.5px] text-bad">
+          Pick a From month on or before the To month.
         </p>
       ) : null}
     </fieldset>

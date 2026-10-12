@@ -8,11 +8,13 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from app.db.tenant import with_tenant
+from app.models.approval import Approval, ApprovalStatus
 from app.models.item import CanonicalItem
+from app.models.negotiation import RiskTier
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
-from app.models.tenant import Tenant
+from app.models.tenant import AppUser, Tenant
 from app.models.tenant_settings import TenantSettings
 from app.schemas.savings import SavingsEventRead, SavingsSummary
 from sqlalchemy import update
@@ -222,6 +224,8 @@ def test_schema_has_no_total_field() -> None:
         "currency",
         "period",
         "unavailable",
+        "counts",
+        "other_periods",
     }
 
 
@@ -433,6 +437,97 @@ async def test_missing_fx_rate_is_unavailable_not_zero(
     assert row["identified"] is None
     assert row["agreed"] is None
     assert Decimal(row["realized"]) == Decimal("0")
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_each_stage_and_the_events_in_other_periods(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Each stage counts the savings it sums; an empty period counts those elsewhere (#793)."""
+
+    tenant, supplier, item, observation_id = await _tenant(db, "counts")
+    async with with_tenant(db, tenant.id):
+        for status in (SavingsStage.IDENTIFIED, SavingsStage.ASKED, SavingsStage.REALIZED):
+            await _event(db, tenant, supplier, item, observation_id, status=status, identified="10")
+        await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="5",
+            confidence="probable",
+        )
+    headers = _headers(auth_headers, tenant)
+
+    summary = "/savings/summary?from={}&to={}"
+    q3 = (await client.get(summary.format("2026-07-01", "2026-09-30"), headers=headers)).json()
+    q1 = (await client.get(summary.format("2026-01-01", "2026-03-31"), headers=headers)).json()
+
+    # Probable is not counted with verified identified, like its amount.
+    assert q3["counts"] == {"identified": 3, "asked": 2, "agreed": 1, "realized": 1}
+    assert q3["other_periods"] == 0
+    assert q1["counts"] == {"identified": 0, "asked": 0, "agreed": 0, "realized": 0}
+    assert q1["other_periods"] == 4
+
+
+@pytest.mark.asyncio
+async def test_events_name_who_approved(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The savings list names the approver, not an approval id (#793)."""
+
+    tenant, supplier, item, observation_id = await _tenant(db, "approver")
+    suffix = uuid4().hex[:10]
+    user = AppUser(auth_user_id=f"savings-approver-{suffix}", email=f"lena-{suffix}@example.test")
+    user.name = "Lena Fischer"
+    db.add(user)
+    await db.commit()
+    async with with_tenant(db, tenant.id):
+        approved = await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.AGREED,
+            identified="10",
+            agreed="10",
+        )
+        approval = Approval.new(
+            tenant_id=tenant.id,
+            subject_type="negotiation_message",
+            subject_id=uuid4(),
+            risk_tier=RiskTier.MEDIUM,
+            requested_by=user.id,
+            reason="ask",
+            status=ApprovalStatus.APPROVED,
+            decided_by=user.id,
+            decided_at=datetime(2026, 9, 10, tzinfo=UTC),
+        )
+        db.add(approval)
+        await db.flush()
+        approved.approval_id = approval.id
+        unapproved = await _event(
+            db,
+            tenant,
+            supplier,
+            item,
+            observation_id,
+            status=SavingsStage.IDENTIFIED,
+            identified="10",
+        )
+        approved_id, unapproved_id = str(approved.id), str(unapproved.id)
+
+    rows = (await client.get("/savings/events", headers=_headers(auth_headers, tenant))).json()
+
+    by_id = {row["id"]: row["approved_by"] for row in rows}
+    assert by_id == {approved_id: "Lena Fischer", unapproved_id: None}
 
 
 COVERS = [

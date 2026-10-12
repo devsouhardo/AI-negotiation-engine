@@ -12,6 +12,8 @@ export type PolicyDraft = {
   allow_volume_commitments: boolean;
   auto_send_low_risk: boolean;
   medium_requires_approval: boolean;
+  /** Saved through `PUT /settings`, not `PUT /policy`. */
+  autonomy_level: number;
 };
 
 export type DraftField = keyof PolicyDraft;
@@ -25,10 +27,11 @@ export function toDraft(policy: Policy): PolicyDraft {
     allow_volume_commitments: policy.allow_volume_commitments,
     auto_send_low_risk: policy.auto_send_low_risk,
     medium_requires_approval: policy.medium_requires_approval,
+    autonomy_level: policy.autonomy_level,
   };
 }
 
-/** The whole policy as `PUT /policy` and `POST /policy/dry-run` take it. */
+/** The limits as `PUT /policy` and `POST /policy/dry-run` take them; the level is not one. */
 export function policyBody(draft: PolicyDraft): PolicyUpdate {
   return {
     max_concession_pct: String(draft.max_concession_pct),
@@ -41,6 +44,7 @@ export function policyBody(draft: PolicyDraft): PolicyUpdate {
   };
 }
 
-export function sameDraft(a: PolicyDraft, b: PolicyDraft): boolean {
-  return (Object.keys(a) as DraftField[]).every((key) => a[key] === b[key]);
+/** Every field whose draft value differs from the saved one, in form order. */
+export function changedFields(draft: PolicyDraft, saved: PolicyDraft): DraftField[] {
+  return (Object.keys(draft) as DraftField[]).filter((key) => draft[key] !== saved[key]);
 }
