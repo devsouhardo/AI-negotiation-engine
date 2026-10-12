@@ -85,19 +85,31 @@ function canBootShell(pathname: string, orgId: string | null | undefined): boole
   return boot !== null && (orgId === undefined || boot.orgId === orgId);
 }
 
+/**
+ * The path of the page the Outlet renders: its deepest match. During a client navigation the
+ * location, the resolved location and the matches change at different moments, and the matches
+ * can already be the target's while the resolved location is still the previous page. A gate must
+ * decide for what is about to mount. Index matches end in "/" ("/suppliers/"); that is dropped.
+ */
+function useRenderedPath(): string {
+  return useRouterState({
+    select: (state) => {
+      const path = state.matches.at(-1)?.pathname ?? state.location.pathname;
+      return path.length > 1 ? path.replace(/\/$/u, "") : path;
+    },
+  });
+}
+
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const location = useLocation();
   const navigate = useNavigate();
 
   const isPublic = PUBLIC_PATHS.has(location.pathname);
-  // While a navigation is pending, location is already the target but the Outlet still
-  // renders the previous match. Redirecting a signed-out /policy visit to /sign-in would
-  // otherwise mount /policy for that window and fire its API reads, whose 401 signs out and
-  // navigates again. Render signed-out children only once the rendered match is public too.
-  const renderedPath = useRouterState({
-    select: (state) => (state.resolvedLocation ?? state.location).pathname,
-  });
+  // Redirecting a signed-out /policy visit to /sign-in must not mount /policy for a frame and fire
+  // its API reads, whose 401 signs out and navigates again: render signed-out children only when
+  // the page the Outlet renders is public too.
+  const renderedPath = useRenderedPath();
   const renderPublic = isPublic && PUBLIC_PATHS.has(renderedPath);
   const next = safeNext(location.href);
 
@@ -140,8 +152,10 @@ function OrganizationGate({
   children: ReactNode;
 }) {
   const organization = authClient.useActiveOrganization();
-  const location = useLocation();
   const navigate = useNavigate();
+  // Decide for the page the Outlet is about to render (see useRenderedPath): deciding for the old
+  // path let /verify's "render" mount Home for a user with no organization, and its tenant reads 403.
+  const pathname = useRenderedPath();
 
   const guard = guardState(
     { data: sessionData, isPending: false },
@@ -151,21 +165,21 @@ function OrganizationGate({
   // loads (#770). The page itself waits for membership: it may read role and tenant data.
   const sessionOrgId = activeOrganizationId(sessionData);
   const booted =
-    guard === "loading" && sessionOrgId !== null && canBootShell(location.pathname, sessionOrgId);
+    guard === "loading" && sessionOrgId !== null && canBootShell(pathname, sessionOrgId);
   const orgId = organization.data?.id ?? null;
   const state = guard;
 
   const shouldProbe =
     state === "ready" &&
-    !CHROMELESS_PATHS.has(location.pathname) &&
-    location.pathname !== "/create-organization";
+    !CHROMELESS_PATHS.has(pathname) &&
+    pathname !== "/create-organization";
 
   const tenantQuery = useTenantStatus(shouldProbe ? orgId : null);
 
   const tenantStatus: TenantStatus | "pending" | "error" = !shouldProbe
     ? "pending"
     : tenantQuery.isPending
-      ? orgId !== null && canBootShell(location.pathname, orgId)
+      ? orgId !== null && canBootShell(pathname, orgId)
         ? "provisioned"
         : "pending"
       : tenantQuery.isError
@@ -174,7 +188,7 @@ function OrganizationGate({
 
   const decision = gateDecision({
     state,
-    pathname: location.pathname,
+    pathname: pathname,
     tenant: tenantStatus,
     isOwner: undefined,
   });
@@ -223,7 +237,7 @@ function OrganizationGate({
     return (
       <OwnerGate
         state={state}
-        pathname={location.pathname}
+        pathname={pathname}
         organizationName={organization.data?.name}
       >
         {children}

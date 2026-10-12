@@ -22,6 +22,8 @@ const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   pathname: { current: "/" },
   href: { current: "/" },
+  // The deepest match's path when a navigation has moved the matches ahead of the location.
+  renderedPath: { current: null as string | null },
 }));
 const mockedApiClient = vi.hoisted(() => ({
   GET: vi.fn(),
@@ -51,8 +53,12 @@ vi.mock("@tanstack/react-router", () => ({
   useRouterState: ({
     select,
   }: {
-    select: (state: { location: { pathname: string } }) => unknown;
-  }) => select({ location: { pathname: routerMocks.pathname.current } }),
+    select: (state: { location: { pathname: string }; matches: Array<{ pathname: string }> }) => unknown;
+  }) =>
+    select({
+      location: { pathname: routerMocks.pathname.current },
+      matches: [{ pathname: routerMocks.renderedPath.current ?? routerMocks.pathname.current }],
+    }),
   // AppShell (rendered via SessionGate once signed in) renders router Links.
   // Render a plain anchor that forwards ordinary DOM props and drops the
   // router-only ones (activeProps, inactiveProps, activeOptions, preload, ...).
@@ -82,6 +88,7 @@ import { RootNotFound, SessionGate } from "./__root";
 // The gate writes a boot record once a tenant is confirmed; start every test without one.
 beforeEach(() => {
   sessionStorage.clear();
+  routerMocks.renderedPath.current = null;
 });
 
 // SessionGate renders the real AppShell once signed in, and AppShell reads a
@@ -588,6 +595,18 @@ describe("OrganizationGate", () => {
 
     expect(await screen.findByText("gate child")).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("decides for the page about to mount, not the page being left", () => {
+    // /verify moving on to /: the matches are already /'s while the location is still /verify.
+    // Deciding for /verify would mount Home for a user in no organization.
+    mockedAuthClient.useActiveOrganization.mockReturnValue({ data: null, isPending: false });
+    mockedAuthClient.organization.listUserInvitations.mockResolvedValueOnce({ data: [], error: null });
+    routerMocks.renderedPath.current = "/";
+
+    renderSignedInAt("/verify");
+
+    expect(screen.getByTestId("not-provisioned")).toBeInTheDocument();
   });
 
   it("no organization and nothing waiting offers Create organization and sign-out", async () => {
