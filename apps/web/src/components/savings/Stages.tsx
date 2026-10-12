@@ -55,7 +55,7 @@ export function Stages({ summary, caption }: { summary: SavingsSummary; caption:
           const value = summary[key];
           const count = summary.counts[key];
           const zero = value !== null && Number(value) === 0;
-          const tone = value === null ? "text-mut" : zero ? "text-[#4a4a4a]" : key === "realized" ? "text-ok" : "";
+          const tone = value === null ? "text-mut" : zero ? "text-dim" : key === "realized" ? "text-ok" : "";
           return (
             <Fragment key={key}>
               {index > 0 ? <Arrow /> : null}
