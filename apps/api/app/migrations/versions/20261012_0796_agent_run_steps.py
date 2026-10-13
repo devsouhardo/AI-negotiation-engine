@@ -49,11 +49,17 @@ def upgrade() -> None:
     )
     op.add_column("agent_action", sa.Column("duration_ms", sa.Integer(), nullable=True))
     # A cross-tenant backfill, so it bypasses the statement guard the way every
-    # migration data step does (see ``app/migrations/README.md``).
+    # migration data step does (see ``app/migrations/README.md``). Production
+    # migrates as the table's owner, apron_migrate, which FORCE ROW LEVEL SECURITY
+    # still filters: with no tenant set the UPDATE would match no row. Lifting
+    # FORCE for this one statement, inside the migration's transaction, lets the
+    # owner see every tenant's runs; it is back before the transaction commits.
     previous = os.environ.get("ALLOW_UNSCOPED")
     os.environ["ALLOW_UNSCOPED"] = "1"
     try:
+        op.execute("ALTER TABLE agent_run NO FORCE ROW LEVEL SECURITY")
         op.execute(_BACKFILL)
+        op.execute("ALTER TABLE agent_run FORCE ROW LEVEL SECURITY")
     finally:
         if previous is None:
             os.environ.pop("ALLOW_UNSCOPED", None)
