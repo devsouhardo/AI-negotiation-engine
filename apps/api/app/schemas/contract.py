@@ -155,7 +155,10 @@ class ContractCreate(BaseModel):
 
 
 class ContractConstraintUseOut(BaseModel):
-    """An opportunity or deterministic rule that consumes a contract clause."""
+    """An opportunity or deterministic rule that consumes a contract clause.
+
+    An opportunity's label is its item's name (#798); a rule's is the rule's name.
+    """
 
     type: Literal["opportunity", "rule"]
     id: UUID | None = None
@@ -202,6 +205,10 @@ class ContractOut(BaseModel):
     updated_at: datetime
     days_to_expiry: int | None
     renewal_notice_missed: bool
+    # The last day to give notice against an accepted auto-renewal clause (#798).
+    renewal_notice_due: date | None
+    # Active and inside the expiry alert's window (app/rules/contract_dates.py).
+    expiring_soon: bool
     expiry_status: ExpiryStatus
     renewed_until: date | None
 

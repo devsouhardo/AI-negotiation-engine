@@ -166,6 +166,9 @@ async def test_persists_quote_lines_with_spans(
     assert document.status == DocumentStatus.EXTRACTED.value
     [quote] = await _rows(db, tenant, SupplierQuote)
     assert quote.document_id == document.id
+    # The file named its supplier, and the document records how it matched (#784).
+    assert document.supplier_id == quote.supplier_id
+    assert document.meta["supplier_match"] == "file"
     assert quote.currency == "USD"
     assert quote.status == "extracted"
     lines = sorted(await _rows(db, tenant, QuoteLine), key=lambda row: row.line_no)

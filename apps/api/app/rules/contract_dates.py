@@ -83,11 +83,17 @@ ExpiryStatus = Literal["active", "expired", "auto_renewed"]
 
 @dataclass(frozen=True)
 class ExpiryState:
-    """Where a contract stands against its expiry date on one day."""
+    """Where a contract stands against its expiry date on one day.
+
+    ``notice_due`` is the last day to give notice against an auto-renewal (#798), and
+    ``expiring_soon`` puts an active contract inside the expiry alert's window.
+    """
 
     status: ExpiryStatus
     renewed_until: date | None
     notice_missed: bool
+    notice_due: date | None = None
+    expiring_soon: bool = False
 
 
 def _non_negative_int(value: object) -> int | None:
@@ -132,18 +138,32 @@ def expiry_state(
     if expires_at is None:
         return ExpiryState(status="active", renewed_until=None, notice_missed=False)
 
-    notice_missed = notice_days is not None and today > expires_at - timedelta(days=notice_days)
+    notice_due = None if notice_days is None else expires_at - timedelta(days=notice_days)
+    notice_missed = notice_due is not None and today > notice_due
     if today <= expires_at:
-        return ExpiryState(status="active", renewed_until=None, notice_missed=notice_missed)
+        return ExpiryState(
+            status="active",
+            renewed_until=None,
+            notice_missed=notice_missed,
+            notice_due=notice_due,
+            expiring_soon=(expires_at - today).days <= EXPIRY_WINDOW_DAYS,
+        )
     if notice_days is None or term_months is None:
-        return ExpiryState(status="expired", renewed_until=None, notice_missed=notice_missed)
+        return ExpiryState(
+            status="expired", renewed_until=None, notice_missed=notice_missed, notice_due=notice_due
+        )
 
     renewed_until = expires_at
     terms = 0
     while renewed_until < today:
         terms += 1
         renewed_until = _add_months(expires_at, term_months * terms)
-    return ExpiryState(status="auto_renewed", renewed_until=renewed_until, notice_missed=True)
+    return ExpiryState(
+        status="auto_renewed",
+        renewed_until=renewed_until,
+        notice_missed=True,
+        notice_due=notice_due,
+    )
 
 
 __all__ = ["Alert", "ExpiryState", "ExpiryStatus", "alerts_for", "expiry_state"]

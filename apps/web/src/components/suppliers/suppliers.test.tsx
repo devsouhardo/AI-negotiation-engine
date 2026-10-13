@@ -139,6 +139,8 @@ function document(overrides: Partial<Document> & Pick<Document, "id">): Document
     storage_key: "k",
     filename: "file.pdf",
     display_name: "file.pdf",
+    supplier_match: null,
+    columns_to_map: null,
     mime: "application/pdf",
     size: 10,
     sha256: "a".repeat(64),

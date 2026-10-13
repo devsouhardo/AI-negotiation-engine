@@ -1,6 +1,7 @@
 """Stage selection, status tracking, and enqueueing for document pipelines."""
 
 import hashlib
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
@@ -226,17 +227,25 @@ async def start_pipeline(
     document: Document,
     *,
     force: bool = False,
+    keep: Collection[str] = (),
 ) -> Job | None:
-    """Enqueue the next document stage once, or start a new forced run."""
+    """Enqueue the next document stage once, or start a new forced run.
+
+    A forced run clears the recorded stages except the completed ones named in ``keep``,
+    which it does not repeat (a kind change keeps parse, sender_check and embed).
+    """
     current_pipeline = _pipeline(document)
     has_started = bool(current_pipeline) or _PIPELINE_DIGEST_KEY in document.meta
     if has_started and not force:
         return None
     if force:
         digest = hashlib.sha256(f"{document.sha256}:{uuid4()}".encode()).hexdigest()
+        kept = {stage: _stage_entry(document, stage) for stage in keep}
         document.meta = {
             **document.meta,
-            "pipeline": {},
+            "pipeline": {
+                stage: entry for stage, entry in kept.items() if entry.get("status") == "completed"
+            },
             _PIPELINE_DIGEST_KEY: digest,
         }
     else:

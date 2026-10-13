@@ -179,6 +179,7 @@ async def test_verified_sender_sets_supplier_and_continues(
         assert verdict.status == "verified"
         assert doc.sender_status == "verified"
         assert doc.supplier_id == meridian.id
+        assert doc.meta["supplier_match"] == "sender_domain"
 
         # Classification is the pipeline's next stage, not enqueued here too (#595).
         job = await session.scalar(
@@ -253,6 +254,7 @@ async def test_mark_trusted_resolution_reprocesses(
         assert doc.status == DocumentStatus.RECEIVED.value
         assert doc.sender_status == "verified"
         assert doc.supplier_id == apex.id
+        assert doc.meta["supplier_match"] == "buyer"
 
         # Verify new SupplierContact was inserted
         contact = await session.scalar(

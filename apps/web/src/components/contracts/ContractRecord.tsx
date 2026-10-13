@@ -1,4 +1,4 @@
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
@@ -10,6 +10,7 @@ import { StatusDot, StepTrack } from "@/components/ui/status";
 import { useNow } from "@/components/ui/StepTimeline";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
+import { openOriginal, originalFailure } from "@/lib/documentOriginal";
 import { documentGroup, isInFlight, rowStatus } from "@/lib/documentPipeline";
 import { failureReason, refreshFailed } from "@/lib/staleNote";
 import { useTenantTimezone } from "@/lib/tenantTime";
@@ -41,13 +42,18 @@ function dateLine(contract: Contract): string {
   return `${range} · expires in ${days === 1 ? "1 day" : `${days.toString()} days`}`;
 }
 
-/** What follows "Renewal notice window missed.", from the stored renewal clause. */
+/** What follows "Renewal notice window missed.": when notice was due (#798), then what happens next. */
 function renewalSentence(contract: Contract): string {
+  const due = contract.renewal_notice_due === null ? null : `Notice was due ${contractDay(contract.renewal_notice_due)}.`;
+  return [due, renewalOutcome(contract)].filter((part) => part !== null).join(" ");
+}
+
+function renewalOutcome(contract: Contract): string | null {
   if (contract.expiry_status === "auto_renewed" && contract.renewed_until !== null)
     return `It renewed to ${contractDay(contract.renewed_until)}.`;
   const renewal = contract.constraints.find((constraint) => constraint.kind === "renewal" && !constraint.needs_review);
   const term = renewal?.value.term_months;
-  if (contract.expires_at === null || typeof term !== "number") return "";
+  if (contract.expires_at === null || typeof term !== "number") return null;
   return `It renews for ${term.toString()} more months on ${contractDay(contract.expires_at)}.`;
 }
 
@@ -61,7 +67,7 @@ function UsedBy({ uses }: { uses: readonly Use[] }): ReactElement {
           {index > 0 ? " · " : null}
           {use.type === "opportunity" && typeof use.id === "string" ? (
             <Link to="/opportunities" search={{ id: use.id }} className="underline underline-offset-2 hover:text-fg">
-              a saving
+              saving on {use.label}
             </Link>
           ) : (
             use.label
@@ -73,6 +79,10 @@ function UsedBy({ uses }: { uses: readonly Use[] }): ReactElement {
 }
 
 function Term({ constraint, documentId }: { constraint: Constraint; documentId: string | null }): ReactElement {
+  // The stored file at the clause's page (#798), through the document's short-lived link (#784).
+  const original = useMutation({
+    mutationFn: (id: string) => openOriginal(id, constraint.page),
+  });
   const where = [
     constraint.clause_ref === null ? null : `§${constraint.clause_ref}`,
     constraint.page === null ? null : `page ${constraint.page.toString()}`,
@@ -83,15 +93,23 @@ function Term({ constraint, documentId }: { constraint: Constraint; documentId: 
         <b className="font-semibold">{KIND_LABEL[constraint.kind]}</b>
         {where.length > 0 ? <span className="font-mono text-[11px] text-dim">{where.join(" · ")}</span> : null}
         {documentId === null ? null : (
-          <Link
-            to="/documents"
-            search={{ selected: documentId }}
-            className="ml-auto text-[11px] underline decoration-[#555] underline-offset-2"
+          <button
+            type="button"
+            className="ml-auto text-[11px] underline decoration-[#555] underline-offset-2 disabled:opacity-40"
+            disabled={original.isPending}
+            onClick={() => {
+              original.mutate(documentId);
+            }}
           >
             Open at this clause
-          </Link>
+          </button>
         )}
       </div>
+      {original.isError ? (
+        <p role="alert" className="mt-1 text-[11px] text-bad">
+          {originalFailure(original.error)}
+        </p>
+      ) : null}
       <blockquote className="mt-1.5 border-l-2 border-[#444] bg-[#0b0b0b] px-2.5 py-1.5 leading-relaxed text-[#e5e5e5]">
         {constraint.clause_text}
       </blockquote>

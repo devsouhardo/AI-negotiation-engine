@@ -14,7 +14,7 @@ from app.db.base import uuid7
 from app.db.guard import current_tenant_id
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.jobs.queue import enqueue
-from app.models.document import Document, DocumentStatus, set_status_and_audit
+from app.models.document import Document, DocumentStatus, SupplierMatch, set_status_and_audit
 from app.models.item import CatalogItem, ItemPack
 from app.models.negotiation import Negotiation, NegotiationMessage
 from app.models.opportunity import Opportunity
@@ -230,6 +230,7 @@ async def _attribute_supplier(
     if supplier is None:
         raise NotFound(f"Supplier {action.supplier_id} was not found")
     document.supplier_id = supplier.id
+    document.meta = {**document.meta, "supplier_match": SupplierMatch.BUYER.value}
     await session.flush()
 
 
@@ -250,6 +251,7 @@ async def _mark_sender_trusted(
 
     document.sender_status = "verified"
     document.supplier_id = supplier.id
+    document.meta = {**document.meta, "supplier_match": SupplierMatch.BUYER.value}
     await set_status_and_audit(
         session,
         document,

@@ -135,3 +135,23 @@ def test_review_pending_renewal_clause_is_ignored_after_expiry() -> None:
 
     assert state.status == "expired"
     assert state.notice_missed is False
+
+
+def test_notice_due_and_expiring_soon_follow_the_alert_windows() -> None:
+    """The record says when notice was due and whether expiry is near (#798)."""
+
+    constraints = [_Constraint(kind="renewal", value={"auto": True, "notice_days": 60})]
+
+    near = expiry_state(date(2026, 11, 10), constraints, date(2026, 10, 12))
+    edge = expiry_state(date(2026, 11, 26), [], date(2026, 10, 12))
+    far = expiry_state(date(2026, 11, 27), [], date(2026, 10, 12))
+    expired = expiry_state(date(2026, 10, 1), constraints, date(2026, 10, 12))
+
+    assert (near.notice_due, near.notice_missed, near.expiring_soon) == (
+        date(2026, 9, 11),
+        True,
+        True,
+    )
+    assert (edge.notice_due, edge.expiring_soon) == (None, True)
+    assert far.expiring_soon is False
+    assert (expired.notice_due, expired.expiring_soon) == (date(2026, 8, 2), False)

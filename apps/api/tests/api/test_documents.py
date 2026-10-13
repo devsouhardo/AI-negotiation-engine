@@ -1,6 +1,8 @@
 """Document and document chunk persistence, API, and RLS tests."""
 
+import os
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -8,6 +10,8 @@ import pytest
 import pytest_asyncio
 from app.config import Settings
 from app.db.tenant import with_tenant
+from app.integrations.storage import Storage, get_storage
+from app.models.audit import AuditLog
 from app.models.document import (
     Document,
     DocumentChunk,
@@ -23,7 +27,8 @@ from app.models.job import Job
 from app.models.review import ReviewItem, ReviewKind
 from app.models.tenant import Tenant
 from app.services.review import route_to_review
-from sqlalchemy import select
+from fastapi import FastAPI
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -289,6 +294,9 @@ COVERS = [
     "DELETE /documents/{document_id}",
     "GET /documents",
     "GET /documents/counts",
+    "GET /documents/{document_id}",
+    "GET /documents/{document_id}/original",
+    "PATCH /documents/{document_id}",
     "POST /documents/{document_id}/retry",
 ]
 
@@ -516,3 +524,228 @@ async def test_retry_refuses_a_held_or_finished_document(
 
     assert response.status_code == 409
     assert response.json()["type"] == "document_not_retryable"
+
+
+_DONE = {"status": "completed"}
+
+
+@pytest.mark.asyncio
+async def test_change_kind_reads_the_document_again_from_classify(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """A buyer's new kind sticks, and the pipeline reruns from classify keeping parse and embed."""
+
+    tenant = await _tenant(db, "kind-change")
+    stages = {"parse": _DONE, "classify": _DONE, "embed": _DONE, "extract": _DONE}
+    document = await _stopped_document(db, tenant, DocumentStatus.REVIEW, {"pipeline": stages})
+    async with with_tenant(db, tenant.id):
+        await route_to_review(
+            db,
+            kind=ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,
+            subject_type="document",
+            subject_id=document.id,
+            reason="classification_confidence",
+        )
+        await db.commit()
+
+    response = await client.patch(
+        f"/documents/{document.id}",
+        json={"kind": "quote"},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["kind"], body["status"], body["meta"]["kind_source"]) == (
+        "quote",
+        "parsed",
+        "user",
+    )
+    pipeline = body["meta"]["pipeline"]
+    assert {stage: entry["status"] for stage, entry in pipeline.items()} == {
+        "parse": "completed",
+        "embed": "completed",
+        "classify": "queued",
+    }
+    async with with_tenant(db, tenant.id):
+        job = await db.scalar(
+            select(Job).where(
+                Job.name == "classify_document",
+                Job.payload["document_id"].astext == str(document.id),
+            )
+        )
+        review = await db.scalar(select(ReviewItem).where(ReviewItem.subject_id == document.id))
+        audit_row = await db.scalar(
+            select(AuditLog).where(
+                AuditLog.entity_id == document.id, AuditLog.action == "document.kind"
+            )
+        )
+    assert job is not None
+    assert review is not None
+    assert review.status == "dismissed"
+    assert audit_row is not None
+    assert audit_row.actor_id is not None
+    assert audit_row.before is not None
+    assert audit_row.before["kind"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_change_kind_before_classify_only_records_the_choice(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "kind-early")
+    document = await _stopped_document(db, tenant, DocumentStatus.RECEIVED, {})
+
+    response = await client.patch(
+        f"/documents/{document.id}",
+        json={"kind": "contract"},
+        headers=auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["kind"], body["status"], body["meta"]) == (
+        "contract",
+        "received",
+        {"kind_source": "user"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_change_kind_refusals(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Held, read or imported files keep their kind; a busy one waits; the kind fits the file."""
+
+    tenant = await _tenant(db, "kind-refused")
+    held = await _stopped_document(db, tenant, DocumentStatus.QUARANTINED, {})
+    read = await _stopped_document(db, tenant, DocumentStatus.EXTRACTED, {})
+    busy = await _stopped_document(db, tenant, DocumentStatus.CLASSIFIED, {})
+    sheet = await _stopped_document(db, tenant, DocumentStatus.CLASSIFIED, {})
+    async with with_tenant(db, tenant.id):
+        sheet.mime = "text/csv"
+        mapping = ImportMapping(
+            tenant_id=tenant.id, name="PO", template="po", column_map={}, tax_convention="exclusive"
+        )
+        db.add(mapping)
+        await db.flush()
+        db.add(
+            ImportRun(
+                tenant_id=tenant.id, document_id=sheet.id, mapping_id=mapping.id, status="done"
+            )
+        )
+        db.add(
+            Job.new(
+                name="embed_document",
+                payload={"document_id": str(busy.id)},
+                idempotency_key=f"embed:{busy.id}",
+                tenant_id=tenant.id,
+            )
+        )
+        await db.flush()
+        await db.execute(
+            update(Job).where(Job.idempotency_key == f"embed:{busy.id}").values(status="running")
+        )
+        await db.commit()
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    # Read before the first refusal: its rollback expires every loaded row.
+    held_id, read_id, busy_id, sheet_id = held.id, read.id, busy.id, sheet.id
+
+    async def patch(document_id: UUID, kind: str) -> tuple[int, str]:
+        response = await client.patch(
+            f"/documents/{document_id}", json={"kind": kind}, headers=headers
+        )
+        return response.status_code, str(response.json().get("type", ""))
+
+    assert await patch(held_id, "quote") == (409, "document_kind_locked")
+    assert await patch(read_id, "invoice") == (409, "document_kind_locked")
+    assert await patch(sheet_id, "item_list") == (409, "document_kind_locked")
+    assert await patch(busy_id, "invoice") == (409, "document_busy")
+    assert await patch(busy_id, "po") == (422, "kind_mime_mismatch")
+    assert (await patch(busy_id, "email"))[0] == 422
+
+
+@pytest.fixture
+def storage(app: FastAPI) -> Storage:
+    client = Storage(
+        endpoint=os.environ.get("STORAGE_ENDPOINT", "http://localhost:9000"),
+        bucket=os.environ.get("STORAGE_BUCKET", "apron-test"),
+        access_key=os.environ.get("STORAGE_ACCESS_KEY", "apron"),
+        secret_key=os.environ.get("STORAGE_SECRET_KEY", "apronapron"),
+    )
+    app.dependency_overrides[get_storage] = lambda: client
+    return client
+
+
+@pytest.mark.asyncio
+async def test_open_original_returns_a_short_lived_presigned_link(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+    storage: Storage,
+) -> None:
+    tenant = await _tenant(db, "original")
+    data = b"%PDF-1.4 original"
+    stored = await _stopped_document(db, tenant, DocumentStatus.EXTRACTED, {})
+    removed = await _stopped_document(db, tenant, DocumentStatus.EXTRACTED, {})
+    missing = await _stopped_document(db, tenant, DocumentStatus.EXTRACTED, {})
+    foreign = await _stopped_document(db, tenant, DocumentStatus.EXTRACTED, {})
+    async with with_tenant(db, tenant.id):
+        for document in (stored, removed, missing):
+            document.storage_key = f"t/{tenant.id}/doc/{uuid4()}/quote.pdf"
+        foreign.storage_key = f"t/{uuid4()}/doc/{uuid4()}/quote.pdf"
+        removed.raw_deleted_at = datetime.now(UTC)
+        await db.commit()
+    storage.put_bytes(stored.storage_key, data, "application/pdf")
+    storage.put_bytes(foreign.storage_key, data, "application/pdf")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    refusals = ((removed.id, 410), (missing.id, 404), (foreign.id, 404))
+
+    response = await client.get(f"/documents/{stored.id}/original", headers=headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert datetime.fromisoformat(body["expires_at"]) <= datetime.now(UTC) + timedelta(minutes=5)
+    async with httpx.AsyncClient() as plain:
+        fetched = await plain.get(body["url"])
+    assert fetched.status_code == 200
+    assert fetched.content == data
+    assert fetched.headers["content-disposition"].startswith("inline")
+
+    for document_id, status in refusals:
+        refused = await client.get(f"/documents/{document_id}/original", headers=headers)
+        assert refused.status_code == status, document_id
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_spreadsheet_says_how_many_columns_to_map(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Required fields its headers do not fill by name, as the mapping screen first shows them."""
+
+    tenant = await _tenant(db, "columns-to-map")
+    columns = ["PO Number", "Order Date", "Supplier", "Description", "Qty", "Unit Price"]
+    chosen = await _stopped_document(
+        db, tenant, DocumentStatus.CLASSIFIED, {"kind_source": "user", "columns": columns}
+    )
+    detected = await _stopped_document(db, tenant, DocumentStatus.CLASSIFIED, {"columns": columns})
+    async with with_tenant(db, tenant.id):
+        for document in (chosen, detected):
+            document.mime, document.kind = "text/csv", DocumentKind.PO.value
+        await db.commit()
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    body = (await client.get(f"/documents/{chosen.id}", headers=headers)).json()
+    other = (await client.get(f"/documents/{detected.id}", headers=headers)).json()
+
+    # supplier_name ("Supplier"), quantity ("Qty") and currency (no column, no default).
+    assert body["columns_to_map"] == 3
+    assert other["columns_to_map"] is None

@@ -242,6 +242,7 @@ async def test_finalize_with_supplier_id_stores_it(
 
     assert response.status_code == 201
     assert response.json()["supplier_id"] == supplier["id"]
+    assert response.json()["supplier_match"] == "buyer"
     del storage
 
 

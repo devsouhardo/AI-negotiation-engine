@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "@/api/types";
 import { withRouter } from "@/test/router";
 
-const mocks = vi.hoisted(() => ({ GET: vi.fn(), DELETE: vi.fn(), role: "admin" }));
+const mocks = vi.hoisted(() => ({ GET: vi.fn(), DELETE: vi.fn(), PATCH: vi.fn(), role: "admin" }));
 
-vi.mock("@/lib/apiClient", () => ({ apiClient: { GET: mocks.GET, DELETE: mocks.DELETE } }));
+vi.mock("@/lib/apiClient", () => ({ apiClient: { GET: mocks.GET, DELETE: mocks.DELETE, PATCH: mocks.PATCH } }));
 vi.mock("@/lib/auth", () => ({
   useRole: () => mocks.role,
   isAdmin: (role: string | undefined) => role === "admin",
@@ -33,6 +33,8 @@ function documentFixture(overrides: Partial<Document> = {}): Document {
     storage_key: "tenant/documents/quote.pdf",
     filename: "quote.pdf",
     display_name: "quote.pdf",
+    supplier_match: null,
+    columns_to_map: null,
     mime: "application/pdf",
     size: 120,
     sha256: "a".repeat(64),
@@ -122,6 +124,8 @@ function serve({ documents = () => [held, sheet, reading, done], detail }: Api =
     }
     if (path === "/documents/counts") return Promise.resolve({ data: counts });
     if (path === "/documents/{document_id}") return Promise.resolve({ data: detail });
+    if (path === "/documents/{document_id}/original")
+      return Promise.resolve({ data: { url: "https://storage.example/quote.pdf?sig", expires_at: "2026-09-14T00:05:00Z" } });
     if (path === "/imports") return Promise.resolve({ data: [] });
     if (path === "/suppliers") return Promise.resolve({ data: { items: [], total: 0, limit: 200, offset: 0 } });
     if (path === "/review")
@@ -284,6 +288,7 @@ describe("document detail", () => {
   beforeEach(() => {
     mocks.GET.mockReset();
     mocks.DELETE.mockReset();
+    mocks.PATCH.mockReset();
     mocks.role = "admin";
   });
 
@@ -348,6 +353,64 @@ describe("document detail", () => {
     renderWithQuery(<DocumentDetail documentId="held" onSelect={vi.fn()} onClose={vi.fn()} />);
     expect(await screen.findByText("An admin can remove it.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    // A held file keeps its type.
+    expect(screen.queryByRole("button", { name: "Change type" })).toBeNull();
+  });
+
+  it("says how the supplier matched, changes the type, and opens the original in a new tab", async () => {
+    mocks.PATCH.mockResolvedValue({});
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    serve({
+      detail: {
+        ...documentFixture({
+          kind: "invoice",
+          status: "review",
+          supplier_id: "55555555-5555-7555-8555-555555555555",
+          supplier_match: "sender_domain",
+        }),
+        children: [],
+        chunks_count: 0,
+      },
+    });
+    renderWithQuery(<DocumentDetail documentId={documentId} onSelect={vi.fn()} onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/· matched by sender domain/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Change type" }));
+    const picker = screen.getByRole("form", { name: "Change type" });
+    // A PDF can be a quote, an invoice or a contract, nothing a spreadsheet would be.
+    expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Quote",
+      "Invoice",
+      "Contract",
+    ]);
+    expect(within(picker).getByRole("button", { name: "Change" })).toBeDisabled();
+    fireEvent.change(within(picker).getByRole("combobox", { name: "Type" }), { target: { value: "quote" } });
+    fireEvent.click(within(picker).getByRole("button", { name: "Change" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("form", { name: "Change type" })).toBeNull();
+    });
+    expect(mocks.PATCH).toHaveBeenCalledWith("/documents/{document_id}", {
+      params: { path: { document_id: documentId } },
+      body: { kind: "quote" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open original" }));
+    await waitFor(() => {
+      expect(tab.location.href).toBe("https://storage.example/quote.pdf?sig");
+    });
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener).toBeNull();
+    open.mockRestore();
+  });
+
+  it("a spreadsheet waiting for its mapping says how many columns are left", async () => {
+    serve({ detail: { ...sheet, columns_to_map: 2, children: [], chunks_count: 0 } });
+    renderWithQuery(<DocumentDetail documentId="sheet" onSelect={vi.fn()} onClose={vi.fn()} />);
+
+    expect(await screen.findByRole("link", { name: "Map 2 columns" })).toHaveAttribute("href", "/documents/sheet/map");
+    expect(screen.getByText("2 required fields have no column yet. Map them and the import starts.")).toBeInTheDocument();
   });
 });
 

@@ -1,6 +1,8 @@
 """Contract and contract-constraint API tests."""
 
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
@@ -10,7 +12,11 @@ from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
 from app.models.audit import AuditLog
+from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
+from app.models.item import CanonicalItem
+from app.models.opportunity import Opportunity
 from app.models.tenant import Tenant
+from app.services import evidence as evidence_service
 from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -200,6 +206,80 @@ async def test_contract_carries_supplier_name_and_label(
     assert unreferenced.json()["label"] == "Contract with Apex Packaging Co, effective 2026-10-06"
     listed = await client.get("/contracts", headers=headers)
     assert {row["supplier_name"] for row in listed.json()["items"]} == {"Apex Packaging Co"}
+
+
+@pytest.mark.asyncio
+async def test_contract_says_when_notice_was_due_and_names_what_uses_a_term(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """The notice due date, the expiring-soon flag, and an opportunity named by its item (#798)."""
+
+    tenant = await _tenant(db, "uses")
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+    supplier = await _supplier(client, headers)
+    today = datetime.now(UTC).date()
+    expires = today + timedelta(days=29)
+    created = (
+        await client.post(
+            "/contracts",
+            headers=headers,
+            json={
+                "supplier_id": supplier["id"],
+                "reference": "CON-11",
+                "effective_at": (today - timedelta(days=300)).isoformat(),
+                "expires_at": expires.isoformat(),
+                "constraints": _constraints(),
+            },
+        )
+    ).json()
+    adjustment = next(c for c in created["constraints"] if c["kind"] == "price_adjustment")
+    async with with_tenant(db, tenant.id):
+        item = CanonicalItem.new(
+            tenant_id=tenant.id, name="Nitrile gloves, medium", base_unit="each"
+        )
+        db.add(item)
+        await db.flush()
+        opportunity = Opportunity.new(
+            tenant_id=tenant.id,
+            kind="contract_breach",
+            supplier_id=UUID(cast("str", supplier["id"])),
+            alternative_type="contract",
+            alternative_id=UUID(created["id"]),
+            confidence="verified",
+            currency="USD",
+            annual_volume=Decimal(1000),
+            dedupe_key="breach:gloves",
+            last_scanned_at=datetime.now(UTC),
+            canonical_item_id=item.id,
+        )
+        db.add(opportunity)
+        await db.flush()
+        evidence = await evidence_service.create(
+            db,
+            source_type=EvidenceSourceType.CONTRACT_CONSTRAINT,
+            source_id=UUID(adjustment["id"]),
+            quoted_text=adjustment["clause_text"],
+        )
+        await evidence_service.link(
+            db,
+            subject_type=EvidenceSubjectType.OPPORTUNITY,
+            subject_id=opportunity.id,
+            evidence_id=evidence.id,
+            role=EvidenceRole.CONTRACT,
+        )
+        await db.flush()
+
+    body = (await client.get(f"/contracts/{created['id']}", headers=headers)).json()
+
+    assert body["renewal_notice_due"] == (expires - timedelta(days=60)).isoformat()
+    assert (body["renewal_notice_missed"], body["expiring_soon"]) == (True, True)
+    uses = next(c for c in body["constraints"] if c["kind"] == "price_adjustment")["used_by"]
+    assert [(use["type"], use["label"]) for use in uses] == [
+        ("opportunity", "Nitrile gloves, medium"),
+        ("rule", "Contract breach detector"),
+    ]
 
 
 @pytest.mark.asyncio

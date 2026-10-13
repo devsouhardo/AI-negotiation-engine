@@ -111,12 +111,6 @@ export function termSummary(constraint: Constraint, supplierName: string): strin
   return valueWords(constraint, supplierName) ?? constraint.clause_text;
 }
 
-/** Inside the 45-day expiry window of app/rules/contract_dates.py (EXPIRY_WINDOW_DAYS); the API sends no flag for it. */
-export function expiringSoon(contract: Contract): boolean {
-  const days = contract.days_to_expiry;
-  return contract.expiry_status === "active" && days !== null && days >= 0 && days <= 45;
-}
-
 export function termsToReview(contract: Contract): number {
   return contract.constraints.filter((constraint) => constraint.needs_review).length;
 }
