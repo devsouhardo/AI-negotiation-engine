@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { testRouter, withRouter } from "@/test/router";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 
@@ -35,14 +37,17 @@ const lostOpportunity = {
   evidence_chain: [],
 };
 
-function renderPage(): void {
+function renderPage(router = testRouter("/opportunities")): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(
-    <QueryClientProvider client={queryClient}>
-      <OpportunitiesPage />
-    </QueryClientProvider>,
+    withRouter(
+      <QueryClientProvider client={queryClient}>
+        <OpportunitiesPage />
+      </QueryClientProvider>,
+      router,
+    ),
   );
 }
 
@@ -75,11 +80,12 @@ describe("opportunities route deep link", () => {
         return Promise.resolve({ data: { items: [lostOpportunity] } });
       throw new Error(`Unexpected GET ${path}`);
     });
-    renderPage();
+    const router = testRouter("/opportunities");
+    renderPage(router);
 
-    expect(
-      await screen.findByText(lostOpportunity.title, { exact: false }),
-    ).toBeInTheDocument();
+    const title = await screen.findByText(lostOpportunity.title, {
+      exact: false,
+    });
     expect(
       screen.queryByRole("status", { name: "Loading opportunity" }),
     ).not.toBeInTheDocument();
@@ -88,6 +94,12 @@ describe("opportunities route deep link", () => {
         "Select an opportunity to see why APRON trusts the number.",
       ),
     ).toBeInTheDocument();
+
+    // Selecting a row moves the search in place, without reloading the app.
+    fireEvent.click(title);
+    await waitFor(() => {
+      expect(router.state.location.href).toBe(`/opportunities?id=${LOST}`);
+    });
   });
 
   it("renders the not-found alert for a missing id with no open opportunities", async () => {

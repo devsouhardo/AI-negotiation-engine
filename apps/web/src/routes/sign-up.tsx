@@ -51,39 +51,43 @@ export function SignUp() {
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const refs = { name: nameRef, email: emailRef, password: passwordRef };
 
   useEffect(() => {
     nameRef.current?.focus();
   }, []);
 
+  function showFailure(failure: unknown): void {
+    const err = authError(failure, "Unable to create account.");
+    if (err.field) {
+      setFieldErrors({ [err.field]: err.message });
+      refs[err.field].current?.focus();
+    } else {
+      setError(err.message);
+    }
+  }
+
   async function submit(): Promise<void> {
+    const errors: AuthFieldErrors = {};
     const nameError = validateRequired(name, "Enter your name.");
     const emailError = validateEmail(email);
     const passwordError = validatePassword(password, { isNew: true });
-    const errors: AuthFieldErrors = {};
     if (nameError) errors.name = nameError;
     if (emailError) errors.email = emailError;
     if (passwordError) errors.password = passwordError;
 
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      if (errors.name) nameRef.current?.focus();
-      else if (errors.email) emailRef.current?.focus();
-      else if (errors.password) passwordRef.current?.focus();
+    setFieldErrors(errors);
+    setError(null);
+    const first = (["name", "email", "password"] as const).find((field) => errors[field]);
+    if (first) {
+      refs[first].current?.focus();
       return;
     }
 
-    setFieldErrors({});
-    setError(null);
-    const trimmedName = name.trim();
-    if (trimmedName.length === 0 || trimmedName.length > 100) {
-      setError("Enter your name.");
-      return;
-    }
     setIsSubmitting(true);
     try {
       const response = await authClient.signUp.email({
-        name: trimmedName,
+        name: name.trim(),
         email,
         password,
         // An invited user lands on /accept-invitation after verifying; otherwise
@@ -96,15 +100,7 @@ export function SignUp() {
             : `${VERIFY_CALLBACK_URL}&next=${encodeURIComponent(next)}`,
       });
       if (response.error) {
-        const err = authError(response.error, "Unable to create account.");
-        if (err.field) {
-          setFieldErrors({ [err.field]: err.message });
-          if (err.field === "name") nameRef.current?.focus();
-          else if (err.field === "email") emailRef.current?.focus();
-          else passwordRef.current?.focus();
-        } else {
-          setError(err.message);
-        }
+        showFailure(response.error);
         return;
       }
       await navigate({
@@ -115,15 +111,7 @@ export function SignUp() {
         },
       });
     } catch (submitError) {
-      const err = authError(submitError, "Unable to create account.");
-      if (err.field) {
-        setFieldErrors({ [err.field]: err.message });
-        if (err.field === "name") nameRef.current?.focus();
-        else if (err.field === "email") emailRef.current?.focus();
-        else passwordRef.current?.focus();
-      } else {
-        setError(err.message);
-      }
+      showFailure(submitError);
     } finally {
       setIsSubmitting(false);
     }
@@ -132,32 +120,25 @@ export function SignUp() {
   return (
     <AuthPage
       title="Create account"
+      intro={
+        invitation
+          ? "Create an account with the email address the invitation was sent to."
+          : undefined
+      }
       footer={
         <>
           <span>Already have an account?</span>
           <Link
             className={authLinkClass}
             to="/sign-in"
-            search={
-              invitation
-                ? { invitation }
-                : next === undefined
-                  ? {}
-                  : { next }
-            }
+            search={invitation ? { invitation } : next === undefined ? {} : { next }}
           >
             Sign in
           </Link>
         </>
       }
     >
-      {invitation ? (
-        <p className="mb-4 text-xs text-mut">
-          Create an account with the email address the invitation was sent to.
-        </p>
-      ) : null}
       <form
-        className="grid gap-4"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -172,11 +153,7 @@ export function SignUp() {
             setName(val);
             if (fieldErrors.name) {
               setFieldErrors((prev) =>
-                setFieldError(
-                  prev,
-                  "name",
-                  validateRequired(val, "Enter your name."),
-                ),
+                setFieldError(prev, "name", validateRequired(val, "Enter your name.")),
               );
             }
           }}
@@ -185,6 +162,7 @@ export function SignUp() {
           maxLength={100}
           inputRef={nameRef}
           error={fieldErrors.name}
+          locked={isSubmitting}
         />
         <AuthField
           label="Email"
@@ -194,14 +172,13 @@ export function SignUp() {
           onChange={(val) => {
             setEmail(val);
             if (fieldErrors.email) {
-              setFieldErrors((prev) =>
-                setFieldError(prev, "email", validateEmail(val)),
-              );
+              setFieldErrors((prev) => setFieldError(prev, "email", validateEmail(val)));
             }
           }}
           autoComplete="email"
           inputRef={emailRef}
           error={fieldErrors.email}
+          locked={isSubmitting}
         />
         <AuthField
           label="Password"
@@ -212,11 +189,7 @@ export function SignUp() {
             setPassword(val);
             if (fieldErrors.password) {
               setFieldErrors((prev) =>
-                setFieldError(
-                  prev,
-                  "password",
-                  validatePassword(val, { isNew: true }),
-                ),
+                setFieldError(prev, "password", validatePassword(val, { isNew: true })),
               );
             }
           }}
@@ -224,13 +197,10 @@ export function SignUp() {
           hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters.`}
           inputRef={passwordRef}
           error={fieldErrors.password}
+          locked={isSubmitting}
         />
         <AuthError message={error} />
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className={`${authButtonClass} disabled:cursor-wait`}
-        >
+        <button type="submit" disabled={isSubmitting} className={authButtonClass()}>
           {isSubmitting ? "Creating account..." : "Create account"}
         </button>
       </form>

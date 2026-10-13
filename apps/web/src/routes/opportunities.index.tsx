@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
@@ -59,6 +59,7 @@ function DetailSkeleton(): ReactElement {
 
 export function OpportunitiesPage(): ReactElement {
   const { id } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const [confidence, setConfidence] = useState<Confidence | "">("");
   const [kind, setKind] = useState<Kind | "">("");
@@ -139,13 +140,15 @@ export function OpportunitiesPage(): ReactElement {
       { params: { path: { opportunity_id: id } } },
     );
     if (data === undefined) throw new Error("The API returned no negotiation");
-    window.location.assign(`/negotiations/${data.id}`);
+    // In-place navigation keeps the cache, so refresh what starting a negotiation changed.
+    for (const queryKey of [["opportunities"], ["opportunity"], ["negotiations"], ["home"]]) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+    await navigate({ to: "/negotiations/$id", params: { id: data.id } });
   }
 
   function select(idToSelect: string): void {
-    window.location.assign(
-      `/opportunities?id=${encodeURIComponent(idToSelect)}`,
-    );
+    void navigate({ to: "/opportunities", search: { id: idToSelect } });
   }
 
   const opportunities = listQuery.data ?? [];
@@ -257,9 +260,9 @@ export function OpportunitiesPage(): ReactElement {
                 Clear filters
               </button>
             ) : (
-              <a className={buttonClass("secondary")} href="/compare">
+              <Link className={buttonClass("secondary")} to="/compare">
                 Compare quotes
-              </a>
+              </Link>
             )
           }
         />

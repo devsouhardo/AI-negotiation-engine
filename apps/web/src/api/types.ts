@@ -26,6 +26,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/activity/counts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Activity Counts
+     * @description How many runs and audit rows the tenant has, unfiltered, for the tab labels.
+     */
+    get: operations["activity_counts_activity_counts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/activity/runs": {
     parameters: {
       query?: never;
@@ -197,6 +217,9 @@ export interface paths {
     /**
      * List Unmapped Catalog Items
      * @description Catalog items with no canonical item, each with its open match review (#672).
+     *
+     *     ``candidate_item_id`` keeps only the lines whose open match question proposes
+     *     that canonical item: the "Is this the same item?" suggestions on Items (#792).
      */
     get: operations["list_unmapped_catalog_items_catalog_items_unmapped_get"];
     put?: never;
@@ -241,6 +264,29 @@ export interface paths {
      * @description Link a catalog item to a picked or newly created canonical item and its pack (#672, #759).
      */
     post: operations["map_catalog_item_route_catalog_items__catalog_item_id__map_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/catalog-items/{catalog_item_id}/reject-candidate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reject Candidate
+     * @description Not this: drop one proposed item from a supplier line's open match question (#792).
+     *
+     *     The question stays open with its other candidates, so Check can still match
+     *     the line; nothing is linked. Saying it again changes nothing.
+     */
+    post: operations["reject_candidate_catalog_items__catalog_item_id__reject_candidate_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -923,7 +969,9 @@ export interface paths {
     };
     /**
      * Get Item
-     * @description Return one canonical item with its packs.
+     * @description Return one canonical item with its packs, baseline and supplier count, as listed.
+     *
+     *     Each confirmed pack also carries who confirmed it, by name.
      */
     get: operations["get_item_items__item_id__get"];
     /**
@@ -2251,6 +2299,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/suppliers/overview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Supplier Overview
+     * @description Every supplier with its 12-month spend, items and contract, biggest spend first.
+     *
+     *     ``below_minimum`` compares the score with the policy minimum, so the list's filters
+     *     and colors never decide a threshold in the browser.
+     */
+    get: operations["list_supplier_overview_suppliers_overview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/suppliers/{supplier_id}": {
     parameters: {
       query?: never;
@@ -2293,6 +2364,29 @@ export interface paths {
      * @description Create a normalized supplier contact and audit the mutation.
      */
     post: operations["create_contact_suppliers__supplier_id__contacts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/suppliers/{supplier_id}/prices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Supplier Prices
+     * @description Each item this supplier priced, with its latest price as quoted and per base unit.
+     *
+     *     The per-unit price is the stored normalized value, or null with the reasons it is not
+     *     comparable yet (an unconfirmed pack carries the pack id to confirm).
+     */
+    get: operations["list_supplier_prices_suppliers__supplier_id__prices_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2617,6 +2711,16 @@ export interface components {
       tool: string;
     };
     /**
+     * ActivityCounts
+     * @description Every run and every audit row the tenant has, for the screen's tab labels.
+     */
+    ActivityCounts: {
+      /** Audit */
+      audit: number;
+      /** Runs */
+      runs: number;
+    };
+    /**
      * ApprovalApproveRequest
      * @description An approval's note is optional, unlike a rejection's.
      */
@@ -2721,6 +2825,8 @@ export interface components {
       action: string;
       /** Actor Id */
       actor_id: string | null;
+      /** Actor Name */
+      actor_name?: string | null;
       /** Actor Type */
       actor_type: string;
       /** After */
@@ -2784,6 +2890,17 @@ export interface components {
       raw: string;
       /** Recipient */
       recipient: string;
+    };
+    /**
+     * CandidateReject
+     * @description The canonical item a supplier line is not ("Not this").
+     */
+    CandidateReject: {
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
     };
     /**
      * CanonicalItemCreate
@@ -3870,7 +3987,9 @@ export interface components {
      */
     DigestPreviewOut: {
       /** From Address */
-      from_address: string;
+      from_address: string | null;
+      /** Has Content */
+      has_content: boolean;
       /** Html */
       html: string;
       /** Subject */
@@ -3891,10 +4010,14 @@ export interface components {
     DigestSettingsOut: {
       /** Digest Opt Out */
       digest_opt_out: boolean;
+      /** Next Send At */
+      next_send_at: string | null;
       /** Send Test Available */
       send_test_available: boolean;
       /** Tenant Digest Enabled */
       tenant_digest_enabled: boolean;
+      /** To */
+      to: string;
     };
     /**
      * DiscardAction
@@ -3916,6 +4039,27 @@ export interface components {
     DismissRequest: {
       /** Reason */
       reason: string;
+    };
+    /**
+     * DoNotCiteChange
+     * @description The latest change to a supplier's Do not cite, read from the audit log.
+     *
+     *     ``contract``: a confidential contract turned it on; ``person``: someone set it
+     *     (``actor_name``); ``system``: APRON created the supplier with it on.
+     */
+    DoNotCiteChange: {
+      /** Actor Name */
+      actor_name: string | null;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "contract" | "person" | "system";
     };
     /**
      * DocumentColumnsRead
@@ -4897,6 +5041,8 @@ export interface components {
       confirmed_at: string | null;
       /** Confirmed By */
       confirmed_by: string | null;
+      /** Confirmed By Name */
+      confirmed_by_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -5028,6 +5174,9 @@ export interface components {
     /**
      * LinkItemAction
      * @description Link a catalog row to a chosen item or explicitly create one first.
+     *
+     *     A chosen item takes the supplier's pack too, as the mapping endpoint does
+     *     (#759, #792): one of its packs (``item_pack_id``) or a new one (``new_pack``).
      */
     LinkItemAction: {
       /**
@@ -5038,6 +5187,9 @@ export interface components {
       /** Canonical Item Id */
       canonical_item_id?: string | null;
       create_item?: components["schemas"]["NewCanonicalItem"] | null;
+      /** Item Pack Id */
+      item_pack_id?: string | null;
+      new_pack?: components["schemas"]["NewPack"] | null;
     };
     /**
      * MailboxOut
@@ -7243,6 +7395,20 @@ export interface components {
      */
     Role: "admin" | "buyer";
     /**
+     * RunCounts
+     * @description Runs per result under the job and time filters, ignoring the result filter (#794).
+     */
+    RunCounts: {
+      /** All */
+      all: number;
+      /** Blocked */
+      blocked: number;
+      /** Error */
+      error: number;
+      /** Ok */
+      ok: number;
+    };
+    /**
      * RunJobsResponse
      * @description How many jobs this drain actually ran.
      */
@@ -7289,11 +7455,16 @@ export interface components {
       /** Subject Id */
       subject_id: string | null;
       subject_link: components["schemas"]["SubjectLink"] | null;
+      /** Subject Name */
+      subject_name: string | null;
+      /** Subject Source */
+      subject_source: string | null;
       /** Subject Type */
       subject_type: string | null;
     };
     /** RunPage */
     RunPage: {
+      counts: components["schemas"]["RunCounts"];
       /** Items */
       items: components["schemas"]["RunOut"][];
       /** Limit */
@@ -7361,6 +7532,8 @@ export interface components {
       agreed_savings: string | null;
       /** Approval Id */
       approval_id: string | null;
+      /** Approved By */
+      approved_by: string | null;
       /** Asked At */
       asked_at: string | null;
       /**
@@ -7459,6 +7632,20 @@ export interface components {
      */
     SavingsStage: "identified" | "asked" | "agreed" | "realized" | "cancelled";
     /**
+     * SavingsStageCounts
+     * @description How many savings events each stage figure sums, under the same filters.
+     */
+    SavingsStageCounts: {
+      /** Agreed */
+      agreed: number;
+      /** Asked */
+      asked: number;
+      /** Identified */
+      identified: number;
+      /** Realized */
+      realized: number;
+    };
+    /**
      * SavingsSummary
      * @description Independent funnel amounts, never a cross-stage aggregate.
      */
@@ -7467,12 +7654,15 @@ export interface components {
       agreed: string | null;
       /** Asked */
       asked: string | null;
+      counts: components["schemas"]["SavingsStageCounts"];
       /** Currency */
       currency: string;
       /** Identified */
       identified: string | null;
       /** Identified Probable */
       identified_probable: string | null;
+      /** Other Periods */
+      other_periods: number;
       period: components["schemas"]["SavingsPeriod"];
       /** Realized */
       realized: string | null;
@@ -7636,6 +7826,7 @@ export interface components {
         | "/items/$id"
         | "/negotiations/$id"
         | "/opportunities"
+        | "/review"
         | "/savings";
       /** Search */
       search: {
@@ -7656,6 +7847,47 @@ export interface components {
       name: string;
       /** Notes */
       notes?: string | null;
+    };
+    /**
+     * SupplierList
+     * @description Every supplier, biggest spend in the base currency first.
+     */
+    SupplierList: {
+      /** Base Currency */
+      base_currency: string;
+      /** Items */
+      items: components["schemas"]["SupplierListRow"][];
+      /** Score Minimum */
+      score_minimum: number;
+    };
+    /**
+     * SupplierListRow
+     * @description One supplier on the Suppliers list, with what its filters and sorting read.
+     */
+    SupplierListRow: {
+      /** Below Minimum */
+      below_minimum: boolean;
+      /** Contract Count */
+      contract_count: number;
+      /** Contract Reference */
+      contract_reference: string | null;
+      /** Do Not Cite */
+      do_not_cite: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Count */
+      item_count: number;
+      /** Name */
+      name: string;
+      /** Score */
+      score: string | null;
+      /** Spend 12M */
+      spend_12m: {
+        [key: string]: string;
+      };
     };
     /**
      * SupplierOut
@@ -7711,6 +7943,65 @@ export interface components {
       notes?: string | null;
     };
     /**
+     * SupplierPrice
+     * @description A supplier's latest price for one item: as quoted, and per base unit once comparable.
+     */
+    SupplierPrice: {
+      /** Base Unit */
+      base_unit: string;
+      /**
+       * Canonical Item Id
+       * Format: uuid
+       */
+      canonical_item_id: string;
+      /** Currency */
+      currency: string;
+      /** Document Id */
+      document_id: string | null;
+      /** Item Name */
+      item_name: string;
+      normalization_status: components["schemas"]["NormalizationStatus"];
+      /** Normalized Unit Price */
+      normalized_unit_price: string | null;
+      /**
+       * Observation Id
+       * Format: uuid
+       */
+      observation_id: string;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      pack: components["schemas"]["SupplierPricePack"] | null;
+      /** Quoted Price */
+      quoted_price: string;
+      /** Quoted Unit */
+      quoted_unit: string;
+      source_type: components["schemas"]["SourceType"];
+      /** Trend */
+      trend: string[];
+      /** Unresolved Reasons */
+      unresolved_reasons: string[];
+    };
+    /**
+     * SupplierPricePack
+     * @description The pack a price was quoted in, and whether a person confirmed its size.
+     */
+    SupplierPricePack: {
+      /** Confirmed */
+      confirmed: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Pack Name */
+      pack_name: string;
+      /** Units Per Pack */
+      units_per_pack: string | null;
+    };
+    /**
      * SupplierProfile
      * @description The deterministic, tenant-scoped supplier profile response.
      */
@@ -7719,6 +8010,7 @@ export interface components {
       contacts: components["schemas"]["Contact"][];
       /** Contracts */
       contracts: components["schemas"]["ContractSummary"][];
+      do_not_cite_change: components["schemas"]["DoNotCiteChange"] | null;
       /** Invoice Count 12M */
       invoice_count_12m: number;
       /** Item Count */
@@ -8196,6 +8488,44 @@ export interface operations {
       };
     };
   };
+  activity_counts_activity_counts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActivityCounts"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   list_runs_activity_runs_get: {
     parameters: {
       query?: {
@@ -8645,7 +8975,9 @@ export interface operations {
   };
   list_unmapped_catalog_items_catalog_items_unmapped_get: {
     parameters: {
-      query?: never;
+      query?: {
+        candidate_item_id?: string | null;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -8659,6 +8991,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UnmappedCatalogItemOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Client error */
@@ -8756,6 +9097,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  reject_candidate_catalog_items__catalog_item_id__reject_candidate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        catalog_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CandidateReject"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnmappedCatalogItemOut"];
         };
       };
       /** @description Validation Error */
@@ -10761,7 +11155,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["CanonicalItemOut"];
+          "application/json": components["schemas"]["CanonicalItemListOut"];
         };
       };
       /** @description Validation Error */
@@ -14607,6 +15001,55 @@ export interface operations {
       };
     };
   };
+  list_supplier_overview_suppliers_overview_get: {
+    parameters: {
+      query?: {
+        as_of?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   get_supplier_suppliers__supplier_id__get: {
     parameters: {
       query?: never;
@@ -14780,6 +15223,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ContactOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  list_supplier_prices_suppliers__supplier_id__prices_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierPrice"][];
         };
       };
       /** @description Validation Error */

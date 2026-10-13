@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { StatusDot, type Tone } from "@/components/ui/status";
-import { subjectHref } from "@/lib/subjectLink";
+import { subjectLinkOptions } from "@/lib/subjectLink";
 import { apiClient } from "@/lib/apiClient";
 import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
 
@@ -113,9 +114,9 @@ function DecidedRow({ approval, timezone }: { approval: Approval; timezone: stri
       className="grid gap-x-4 gap-y-0.5 border-b border-line/60 py-2.5 text-xs sm:grid-cols-[1fr_auto]"
     >
       <div className="min-w-0">
-        <a className="hover:underline" href={subjectHref(approval, "/approvals")}>
+        <Link className="hover:underline" {...subjectLinkOptions(approval, { to: "/approvals" })}>
           {approval.subject_summary ?? "An ask to a supplier"}
-        </a>
+        </Link>
         <p className="text-[11px] text-dim">
           {approval.risk_tier} risk · requested by {approval.requested_by_name} ·{" "}
           <span>{formatTenantDateTime(approval.created_at, timezone)}</span>

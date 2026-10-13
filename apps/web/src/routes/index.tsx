@@ -1,12 +1,12 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
-import { AlsoNeedsYou } from "@/components/overview/AlsoNeedsYou";
+import { AlsoNeedsYou, NeedsYou } from "@/components/overview/AlsoNeedsYou";
 import { DealsInMotion } from "@/components/overview/DealsInMotion";
-import type { Deal } from "@/components/overview/deals";
+import { waitsOnYou, type Deal } from "@/components/overview/deals";
 import { FilesWorking } from "@/components/overview/FilesWorking";
 import { FirstDay } from "@/components/overview/FirstDay";
 import { Kpis, KpisSkeleton } from "@/components/overview/Kpis";
@@ -46,30 +46,43 @@ function SignedInOverview(): ReactElement {
   return <OverviewPage {...(tenantName === undefined ? {} : { tenantName })} />;
 }
 
-// This route remains public so Google's OAuth consent screen can open it.
+// What APRON keeps to with a connected mailbox, as the Google OAuth review reads it.
+const PROMISES = [
+  { title: "Read only mailbox", line: "APRON reads one folder you choose. It never sends mail from it." },
+  { title: "Your records only", line: "What it reads becomes your own procurement records, nothing else." },
+  { title: "People decide", line: "Every high-impact action waits for a named person." },
+] as const;
+
+// This route remains public so Google's OAuth consent screen can open it: it says what APRON is
+// and links the privacy policy.
 export function Index(): ReactElement {
   return (
-    <main className="mx-auto max-w-2xl p-4 text-sm leading-relaxed">
-      <h1 className="text-base font-semibold">APRON</h1>
-      <p className="mt-2 text-mut">
-        APRON is a procurement negotiation service operated by Ledgercross. It
-        collects supplier quotes from the documents a buyer uploads and from the
-        mailbox folder a buyer connects, extracts structured pricing facts,
-        compares them under the buyer&apos;s own rules, and routes every
-        high-impact action to a named human approver.
+    <main className="mx-auto max-w-[652px] px-4 py-16 text-[13px] leading-relaxed">
+      <p className="mb-[26px] font-mono text-xs font-bold tracking-[0.12em]">APRON</p>
+      <h1 className="mb-2.5 text-2xl font-semibold tracking-[-0.01em]">
+        Procurement negotiation, with a person approving every big step
+      </h1>
+      <p className="mb-[18px] text-mut">
+        APRON is a procurement negotiation service operated by Ledgercross. It reads supplier quotes
+        from the documents a buyer uploads and from the mailbox folder a buyer connects, turns them into
+        checked prices, compares them under the buyer&apos;s own rules, and routes every high-impact
+        action to a named approver.
       </p>
-      <p className="mt-2 text-mut">
-        A connected mailbox is read only. APRON reads the folder the buyer
-        chooses, never sends mail from it, and uses what it reads only to
-        produce that buyer&apos;s own procurement records.
-      </p>
-      <nav className="mt-5 flex gap-4 text-xs">
-        <a className="underline" href="/privacy">
-          Privacy policy
-        </a>
-        <a className="underline" href="/sign-in">
+      <ul className="mb-[22px] grid gap-px overflow-hidden rounded-[10px] border border-line bg-line sm:grid-cols-3">
+        {PROMISES.map((promise) => (
+          <li key={promise.title} className="bg-bg px-3.5 py-3">
+            <p className="font-semibold">{promise.title}</p>
+            <p className="text-xs text-mut">{promise.line}</p>
+          </li>
+        ))}
+      </ul>
+      <nav aria-label="Get started" className="flex gap-2.5">
+        <Link className={buttonClass("primary")} to="/sign-in">
           Sign in
-        </a>
+        </Link>
+        <Link className={buttonClass("secondary")} to="/privacy">
+          Privacy policy
+        </Link>
       </nav>
     </main>
   );
@@ -116,18 +129,38 @@ const workingDocumentsQuery = queryOptions({
 });
 
 const ADD_DOCUMENTS = (
-  <a href="/documents/upload" className={buttonClass("primary")}>
+  <Link to="/documents/upload" className={buttonClass("primary")}>
     Add documents
-  </a>
+  </Link>
 );
 
-/** Home: the four savings stages, every deal on its journey, and what else waits on you. */
+// Tailwind's md: below it the phone bar shows and Home follows the phone mock (#786).
+const WIDE = "(min-width: 48rem)";
+
+function subscribeWide(onChange: () => void): () => void {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => {
+    query.removeEventListener("change", onChange);
+  };
+}
+
+/** True at md and wider, following the window as it resizes. */
+function useWide(): boolean {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches);
+}
+
+/**
+ * Home: the four savings stages, every deal on its journey, and what else waits on you.
+ * A phone reads one merged Needs you list first, then files working, the other deals and the stages.
+ */
 export function OverviewPage({
   tenantName,
 }: {
   tenantName?: string;
 } = {}): ReactElement {
   const timezone = useTenantTimezone();
+  const wide = useWide();
   const summary = useQuery(savingsSummaryQuery);
   const deals = useQuery(dealsQuery);
   const approvals = useQuery(pendingApprovalsQuery);
@@ -143,7 +176,97 @@ export function OverviewPage({
   const firstDay = deals.data?.length === 0 && counts.data?.total === 0;
   // Review items and approvals a deal already shows are not repeated below it.
   const inDeals = new Set((deals.data ?? []).flatMap((deal) => [deal.review_item_id, deal.approval_id]));
+  const otherReviews = reviews.data?.filter((review) => !inDeals.has(review.id));
+  const otherApprovals = approvals.data?.filter((approval) => !inDeals.has(approval.id));
   const needsYouFailed = reviews.isError || approvals.isError;
+  // A phone lists the deals waiting on you under Needs you, so its Deals in motion keeps the rest.
+  const motion = (deals.data ?? []).filter((deal) => wide || !waitsOnYou(deal));
+
+  const kpis = (
+    <section aria-labelledby="overview-kpis-heading">
+      <h2 id="overview-kpis-heading" className="sr-only">
+        Savings KPIs
+      </h2>
+      {summary.isPending ? <KpisSkeleton /> : null}
+      {summary.data ? <Kpis summary={summary.data} /> : null}
+      {summary.isError ? (
+        <ErrorState
+          message={errorTitle(summary.error, "The savings summary could not be loaded.")}
+          onRetry={() => void summary.refetch()}
+          stale={summary.data !== undefined}
+        />
+      ) : null}
+    </section>
+  );
+
+  // Left out on a phone when every deal already sits under Needs you.
+  const dealsInMotion =
+    wide || motion.length > 0 || deals.data === undefined || deals.data.length === 0 ? (
+      <DealsInMotion deals={motion}>
+        {deals.isPending ? <SkeletonRows rows={4} columns={4} label="Loading deals" /> : null}
+        {deals.isError ? (
+          <ErrorState
+            message={errorTitle(deals.error, "Deals could not be loaded.")}
+            onRetry={() => void deals.refetch()}
+            stale={deals.data !== undefined}
+          />
+        ) : null}
+        {deals.data?.length === 0 ? (
+          <EmptyState
+            title="Nothing in motion yet"
+            reason="A deal appears here once APRON finds a saving, a question it will not guess, or a negotiation in your documents."
+            actions={ADD_DOCUMENTS}
+          />
+        ) : null}
+      </DealsInMotion>
+    ) : null;
+
+  const needsYouHeading = wide ? "Also needs you" : "Needs you";
+  const needsYou = (
+    <div>
+      {deals.data && otherReviews && otherApprovals ? (
+        wide ? (
+          <AlsoNeedsYou reviews={otherReviews} approvals={otherApprovals} />
+        ) : (
+          <NeedsYou deals={deals.data} reviews={otherReviews} approvals={otherApprovals} />
+        )
+      ) : (
+        <section aria-label={needsYouHeading}>
+          <h2 className="text-sm font-semibold">{needsYouHeading}</h2>
+          {needsYouFailed || deals.isError ? null : (
+            <SkeletonRows rows={2} columns={3} label="Loading what needs you" />
+          )}
+        </section>
+      )}
+      {needsYouFailed ? (
+        <ErrorState
+          message={errorTitle(reviews.error ?? approvals.error, "What needs you could not be loaded.")}
+          onRetry={() => {
+            void reviews.refetch();
+            void approvals.refetch();
+          }}
+          stale={reviews.data !== undefined && approvals.data !== undefined}
+        />
+      ) : null}
+    </div>
+  );
+
+  const files = (
+    <div>
+      {working.isPending ? (
+        <SkeletonRows rows={2} columns={2} label="Loading files" />
+      ) : (
+        <FilesWorking documents={working.data ?? []} total={counts.data?.working ?? working.data?.length ?? 0} />
+      )}
+      {working.isError ? (
+        <ErrorState
+          message={errorTitle(working.error, "Files could not be loaded.")}
+          onRetry={() => void working.refetch()}
+          stale={working.data !== undefined}
+        />
+      ) : null}
+    </div>
+  );
 
   return (
     <div className="grid max-w-[1500px] gap-7">
@@ -158,89 +281,26 @@ export function OverviewPage({
         {ADD_DOCUMENTS}
       </header>
 
-      <section aria-labelledby="overview-kpis-heading">
-        <h2 id="overview-kpis-heading" className="sr-only">
-          Savings KPIs
-        </h2>
-        {summary.isPending ? <KpisSkeleton /> : null}
-        {summary.data ? <Kpis summary={summary.data} /> : null}
-        {summary.isError ? (
-          <ErrorState
-            message={errorTitle(summary.error, "The savings summary could not be loaded.")}
-            onRetry={() => void summary.refetch()}
-            stale={summary.data !== undefined}
-          />
-        ) : null}
-      </section>
-
       {firstDay ? (
-        <FirstDay />
+        <>
+          {kpis}
+          <FirstDay />
+        </>
+      ) : wide ? (
+        <>
+          {kpis}
+          {dealsInMotion}
+          <div className="grid gap-7 lg:grid-cols-2">
+            {needsYou}
+            {files}
+          </div>
+        </>
       ) : (
         <>
-          <DealsInMotion deals={deals.data ?? []}>
-            {deals.isPending ? <SkeletonRows rows={4} columns={4} label="Loading deals" /> : null}
-            {deals.isError ? (
-              <ErrorState
-                message={errorTitle(deals.error, "Deals could not be loaded.")}
-                onRetry={() => void deals.refetch()}
-                stale={deals.data !== undefined}
-              />
-            ) : null}
-            {deals.data?.length === 0 ? (
-              <EmptyState
-                title="Nothing in motion yet"
-                reason="A deal appears here once APRON finds a saving, a question it will not guess, or a negotiation in your documents."
-                actions={ADD_DOCUMENTS}
-              />
-            ) : null}
-          </DealsInMotion>
-
-          <div className="grid gap-7 lg:grid-cols-2">
-            <div>
-              {deals.data && reviews.data && approvals.data ? (
-                <AlsoNeedsYou
-                  reviews={reviews.data.filter((review) => !inDeals.has(review.id))}
-                  approvals={approvals.data.filter((approval) => !inDeals.has(approval.id))}
-                />
-              ) : (
-                <section aria-labelledby="also-needs-you-heading">
-                  <h2 id="also-needs-you-heading" className="text-sm font-semibold">
-                    Also needs you
-                  </h2>
-                  {needsYouFailed ? null : (
-                    <SkeletonRows rows={2} columns={3} label="Loading what needs you" />
-                  )}
-                </section>
-              )}
-              {needsYouFailed ? (
-                <ErrorState
-                  message={errorTitle(reviews.error ?? approvals.error, "What needs you could not be loaded.")}
-                  onRetry={() => {
-                    void reviews.refetch();
-                    void approvals.refetch();
-                  }}
-                  stale={reviews.data !== undefined && approvals.data !== undefined}
-                />
-              ) : null}
-            </div>
-            <div>
-              {working.isPending ? (
-                <SkeletonRows rows={2} columns={2} label="Loading files" />
-              ) : (
-                <FilesWorking
-                  documents={working.data ?? []}
-                  total={counts.data?.working ?? working.data?.length ?? 0}
-                />
-              )}
-              {working.isError ? (
-                <ErrorState
-                  message={errorTitle(working.error, "Files could not be loaded.")}
-                  onRetry={() => void working.refetch()}
-                  stale={working.data !== undefined}
-                />
-              ) : null}
-            </div>
-          </div>
+          {needsYou}
+          {files}
+          {dealsInMotion}
+          {kpis}
         </>
       )}
     </div>

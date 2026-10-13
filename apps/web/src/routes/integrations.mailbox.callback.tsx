@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { isApiError } from "@/api/client";
@@ -91,12 +91,9 @@ function MailboxCallback() {
             : "The mailbox could not be connected."}
         </p>
       )}
-      <a
-        className="mt-5 inline-block underline text-xs"
-        href="/setup/mailboxes"
-      >
+      <Link className="mt-5 inline-block text-xs underline underline-offset-2" to="/setup/mailboxes">
         Back to mailboxes
-      </a>
+      </Link>
     </div>
   );
 }

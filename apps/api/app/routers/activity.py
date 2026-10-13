@@ -28,6 +28,7 @@ from app.models.item import CanonicalItem
 from app.models.negotiation import Negotiation
 from app.models.opportunity import Opportunity
 from app.models.supplier import Supplier
+from app.models.tenant import AppUser
 from app.schemas.base import QueryDatetime
 from app.schemas.subject_link import SubjectLink
 from app.services.subject_link import subject_link
@@ -58,6 +59,10 @@ class RunOut(BaseModel):
     reason: str | None
     subject_type: str | None
     subject_id: UUID | None
+    # What a person calls the subject (a file name, a supplier and item), and for a
+    # document how it arrived (upload, email, gmail, graph, csv); null when unknown (#794).
+    subject_name: str | None
+    subject_source: str | None
     subject_link: SubjectLink | None
     input_tokens: int
     output_tokens: int
@@ -68,11 +73,32 @@ class RunOut(BaseModel):
     actions: list[ActionOut]
 
 
+class RunCounts(BaseModel):
+    """Runs per result under the job and time filters, ignoring the result filter (#794)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    all: int
+    ok: int
+    blocked: int
+    error: int
+
+
 class RunPage(BaseModel):
     items: list[RunOut]
     total: int
     limit: int
     offset: int
+    counts: RunCounts
+
+
+class ActivityCounts(BaseModel):
+    """Every run and every audit row the tenant has, for the screen's tab labels."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    runs: int
+    audit: int
 
 
 class AuditOut(BaseModel):
@@ -81,6 +107,8 @@ class AuditOut(BaseModel):
     id: UUID
     actor_type: str
     actor_id: UUID | None
+    # A person's name (else email) on a user row; null on APRON's own rows (#794).
+    actor_name: str | None = None
     action: str
     entity_type: str
     entity_id: UUID | None
@@ -158,11 +186,19 @@ async def _entity_name(  # noqa: PLR0911 -- one branch per named entity type
     return ", ".join(names) or None
 
 
+async def _actor_name(session: AsyncSession, row: AuditLog) -> str | None:
+    if row.actor_type != "user" or row.actor_id is None:
+        return None
+    user = await session.get(AppUser, row.actor_id)
+    return None if user is None else user.name or user.email
+
+
 async def _audit_out(session: AsyncSession, row: AuditLog) -> AuditOut:
     return AuditOut(
         id=row.id,
         actor_type=row.actor_type,
         actor_id=row.actor_id,
+        actor_name=await _actor_name(session, row),
         action=row.action,
         entity_type=row.entity_type,
         entity_id=row.entity_id,
@@ -176,6 +212,13 @@ async def _audit_out(session: AsyncSession, row: AuditLog) -> AuditOut:
     )
 
 
+async def _subject_source(session: AsyncSession, run: AgentRun) -> str | None:
+    if run.subject_type != "document" or run.subject_id is None:
+        return None
+    document = await session.get(Document, run.subject_id)
+    return None if document is None else document.source
+
+
 async def _run_out(session: AsyncSession, run: AgentRun) -> RunOut:
     return RunOut(
         id=run.id,
@@ -187,6 +230,12 @@ async def _run_out(session: AsyncSession, run: AgentRun) -> RunOut:
         reason=run.error,
         subject_type=run.subject_type,
         subject_id=run.subject_id,
+        subject_name=(
+            None
+            if run.subject_type is None
+            else await _entity_name(session, run.subject_type, run.subject_id)
+        ),
+        subject_source=await _subject_source(session, run),
         subject_link=await subject_link(session, run.subject_type, run.subject_id),
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
@@ -234,13 +283,25 @@ async def list_runs(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
     filters = [AgentRun.tenant_id == principal.tenant_id]
     if kind is not None:
         filters.append(AgentRun.kind.startswith(kind, autoescape=True))
+    filters += _window(AgentRun.created_at, from_, to)
+    by_status = dict(
+        (
+            await session.execute(
+                select(AgentRun.status, func.count()).where(*filters).group_by(AgentRun.status)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    counts = RunCounts(
+        all=sum(by_status.values()),
+        ok=by_status.get("ok", 0),
+        blocked=by_status.get("blocked", 0),
+        error=by_status.get("error", 0),
+    )
     if status is not None:
         filters.append(AgentRun.status == status)
-    filters += _window(AgentRun.created_at, from_, to)
-
-    total = int(
-        await session.scalar(select(func.count()).select_from(AgentRun).where(*filters)) or 0
-    )
+    total = counts.all if status is None else by_status.get(status, 0)
     runs = (
         await session.scalars(
             select(AgentRun)
@@ -256,7 +317,24 @@ async def list_runs(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
         total=total,
         limit=limit,
         offset=offset,
+        counts=counts,
     )
+
+
+@router.get("/counts", response_model=ActivityCounts)
+async def activity_counts(
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ActivityCounts:
+    """How many runs and audit rows the tenant has, unfiltered, for the tab labels."""
+
+    runs = await session.scalar(
+        select(func.count()).select_from(AgentRun).where(AgentRun.tenant_id == principal.tenant_id)
+    )
+    audit = await session.scalar(
+        select(func.count()).select_from(AuditLog).where(AuditLog.tenant_id == principal.tenant_id)
+    )
+    return ActivityCounts(runs=int(runs or 0), audit=int(audit or 0))
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)

@@ -126,31 +126,53 @@ test.describe("suppliers-items", () => {
     expect(listed.items.map((s) => s.id)).toEqual([created.id]);
   });
 
+  test("a supplier opens beside the list with its prices, and its link selects it", async ({ buyer, buyerApi }) => {
+    const apex = await supplierNamed(buyerApi, "Apex");
+
+    await buyer.goto("/suppliers");
+    await buyer.getByRole("row", { name: /Apex Packaging/ }).getByRole("link").click();
+    await expect(buyer).toHaveURL(new RegExp(`/suppliers/${apex.id}$`));
+    await expect(buyer.getByRole("row", { name: /Apex Packaging/ })).toHaveAttribute("aria-current", "true");
+    await expect(buyer.getByRole("heading", { name: apex.name, exact: true })).toBeVisible();
+    await expect(buyer.getByText(/score · your minimum is \d+/)).toBeVisible();
+    // The new supplier price read: each item's latest price, per unit as stored.
+    const prices = buyer.getByRole("region", { name: `Prices from ${apex.name}` });
+    await expect(prices.getByRole("row", { name: /Nitrile gloves/ })).toContainText(/0\.52\d? each/);
+    await expect(buyer.getByRole("region", { name: "Documents" })).toBeVisible();
+
+    // A deep link opens the same view with the supplier selected.
+    await buyer.goto(`/suppliers/${apex.id}`);
+    await expect(buyer.getByRole("row", { name: /Apex Packaging/ })).toHaveAttribute("aria-current", "true");
+    await expect(buyer.getByRole("heading", { name: apex.name, exact: true })).toBeVisible();
+  });
+
   test("admin toggles Apex do-not-cite", async ({ admin, adminApi }) => {
     const apex = await supplierNamed(adminApi, "Apex");
 
-    await admin.goto("/suppliers");
-    const apexRow = admin.getByRole("row", { name: /Apex/ });
-    const toggle = apexRow.getByRole("checkbox");
+    await admin.goto(`/suppliers/${apex.id}`);
+    const toggle = admin.getByRole("switch", { name: `Do not cite ${apex.name}` });
     await expect(toggle).toBeChecked({ checked: apex.do_not_cite });
-    // The checkbox is controlled by the server's value: it flips only once the PATCH succeeds and the
-    // list refetches, so click and wait for the new state rather than check()/uncheck().
+    await expect(admin.getByText(/Admins can change it; each change is written to the audit log\./)).toBeVisible();
+    // The switch shows the server's value: it flips only once the PATCH succeeds, so click and wait
+    // for the new state rather than check()/uncheck().
     await toggle.click();
     await expect(toggle).toBeChecked({ checked: !apex.do_not_cite });
-    await expect(
-      apexRow.getByText(/Audit note: applies to supplier-facing messages/),
-    ).toBeVisible();
     const updated = await supplierNamed(adminApi, "Apex");
     expect(updated.do_not_cite).toBe(!apex.do_not_cite);
+    // The list's Not cited marker follows the saved value.
+    const row = admin.getByRole("row", { name: /Apex Packaging/ });
+    if (updated.do_not_cite) await expect(row).toContainText("not cited");
+    else await expect(row).not.toContainText("not cited");
   });
 
   test("buyer sees do-not-cite but cannot toggle it", async ({ buyer, buyerApi }) => {
     const apex = await supplierNamed(buyerApi, "Apex");
 
-    await buyer.goto("/suppliers");
-    const toggle = buyer.getByRole("row", { name: /Apex/ }).getByRole("checkbox");
+    await buyer.goto(`/suppliers/${apex.id}`);
+    const toggle = buyer.getByRole("switch", { name: `Do not cite ${apex.name}` });
     await expect(toggle).toBeChecked({ checked: apex.do_not_cite });
     await expect(toggle).toBeDisabled();
+    await expect(buyer.getByText(/Only an admin can change this\./)).toBeVisible();
 
     await buyerApi.expectProblem("PATCH", `/suppliers/${apex.id}`, 403, {
       do_not_cite: !apex.do_not_cite,
@@ -158,7 +180,10 @@ test.describe("suppliers-items", () => {
     expect((await supplierNamed(buyerApi, "Apex")).do_not_cite).toBe(apex.do_not_cite);
   });
 
-  test("item price history shows the monthly medians as a sparkline", async ({ buyer, buyerApi }) => {
+  test("an item opens beside the list and charts its monthly medians against the baseline", async ({
+    buyer,
+    buyerApi,
+  }) => {
     const item = await gloves(buyerApi);
     const history = await buyerApi.json<PriceHistory>(
       "GET",
@@ -168,16 +193,27 @@ test.describe("suppliers-items", () => {
     expect(history.monthly.length).toBeGreaterThan(1);
     expect(history.monthly.at(-1)?.median).toBe("0.520000");
 
-    await buyer.goto(`/items/${item.id}`);
-    const sparkline = buyer.getByTestId("sparkline");
-    await expect(sparkline).toBeVisible();
-    // The screen plots the last eight monthly medians, one point each.
+    await buyer.goto("/items");
+    const listRow = buyer.getByRole("link", { name: new RegExp(`^${item.name}`) });
+    // The list's trend plots the last eight monthly medians, one point each.
     const points = (
-      await sparkline.evaluate((svg) => svg.querySelector("polyline")?.getAttribute("points") ?? "")
+      await listRow
+        .getByTestId("sparkline")
+        .evaluate((svg) => svg.querySelector("polyline")?.getAttribute("points") ?? "")
     )
       .split(" ")
       .filter(Boolean);
     expect(points).toHaveLength(Math.min(history.monthly.length, 8));
+
+    await listRow.click();
+    await expect(buyer).toHaveURL(new RegExp(`/items/${item.id}$`));
+    await expect(listRow).toHaveAttribute("aria-current", "page");
+    const record = buyer.getByTestId("item-detail");
+    await expect(record.getByRole("heading", { name: item.name })).toBeVisible();
+    // The chart draws one bar per month (the last eight) and names the API's numbers.
+    const chart = record.getByTestId("price-chart");
+    await expect(chart.locator("rect")).toHaveCount(Math.min(history.monthly.length, 8));
+    await expect(chart).toHaveAttribute("aria-label", /0\.520\. Baseline 0\.\d{3}\.$/);
   });
 
   test("blocked observation shows its reasons, not a number", async ({ buyer, adminApi }) => {
@@ -189,8 +225,8 @@ test.describe("suppliers-items", () => {
     expect(blocked.unresolved_reasons).toEqual(["pack_unconfirmed"]);
 
     await buyer.goto(`/items/${item.id}`);
-    const row = buyer.getByRole("row", { name: /Crestline/ });
-    const cell = row.getByText("blocked", { exact: true });
+    const row = buyer.getByTestId("item-detail").getByRole("row", { name: /Crestline/ });
+    const cell = row.getByText("not compared", { exact: true });
     await expect(cell).toBeVisible();
     // The reason code reaches the screen as a sentence, never as the raw code.
     await expect(row).toContainText("The pack size is not confirmed.");
@@ -217,12 +253,15 @@ test.describe("suppliers-items", () => {
       (await blockedCrestlineQuote(adminApi, item));
 
     await admin.goto(`/items/${item.id}`);
-    const units = admin.getByLabel("Units per pack for case");
+    const record = admin.getByTestId("item-detail");
+    const units = record.getByLabel("Units per pack for case");
+    // The field holds the size the pack was created with; a size nobody knew is typed here.
     if (casePack.units_per_pack === null) await units.fill("1000");
-    await admin.getByRole("button", { name: "Confirm" }).click();
-    await expect(admin.getByText(/case = 1,000/)).toBeVisible();
-    // An unconfirmed pack says its prices are not compared; the line goes once the confirm lands.
-    await expect(admin.getByText(/so its prices are not compared/)).toHaveCount(0);
+    else await expect(units).toHaveValue("1000");
+    await record.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(record.getByText("case = 1,000 each")).toBeVisible();
+    // An unconfirmed pack says whose prices it holds back; the line goes once the confirm lands.
+    await expect(record.getByText("not confirmed", { exact: true })).toHaveCount(0);
     const updated = await adminApi.json<{ packs: Pack[] }>("GET", `/items/${item.id}`);
     expect(updated.packs.find((pack) => pack.id === casePack.id)?.confirmed).toBe(true);
 
@@ -236,8 +275,8 @@ test.describe("suppliers-items", () => {
     expect(resolved.normalized_unit_price).toBe("0.470000");
 
     await admin.reload();
-    const row = admin.getByRole("row", { name: /Crestline/ });
-    await expect(row.getByText("blocked", { exact: true })).toHaveCount(0);
+    const row = admin.getByTestId("item-detail").getByRole("row", { name: /Crestline/ });
+    await expect(row.getByText("not compared", { exact: true })).toHaveCount(0);
     await expect(row).toContainText("0.47");
   });
 });

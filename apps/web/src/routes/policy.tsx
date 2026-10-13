@@ -5,12 +5,22 @@ import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
-import { PolicyHeading, PolicyScreen, PolicySkeleton } from "@/components/policy/PolicyScreen";
-import { ErrorState } from "@/components/ui/states";
+import {
+  PolicyHeading,
+  PolicyScreen,
+  PolicySkeleton,
+} from "@/components/policy/PolicyScreen";
 import type { PolicyDraft } from "@/components/policy/policyDraft";
-import { policyBody, sameDraft, toDraft } from "@/components/policy/policyDraft";
+import {
+  changedFields,
+  policyBody,
+  toDraft,
+} from "@/components/policy/policyDraft";
+import { ErrorState } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
+import { failureReason, refreshFailed } from "@/lib/staleNote";
+import { useTenantTimezone } from "@/lib/tenantTime";
 
 type Policy = components["schemas"]["NegotiationPolicyRead"];
 
@@ -18,17 +28,17 @@ export const Route = createFileRoute("/policy")({
   component: PolicyPage,
 });
 
-function errorTitle(error: unknown, fallback: string): string {
-  if (isApiError(error)) return error.title;
-  if (error instanceof Error && error.message.trim() !== "") return error.message;
-  return fallback;
-}
-
 const DRY_RUN_DEBOUNCE_MS = 300;
 
+/**
+ * The negotiation policy. Every edit, the autonomy level included, stays a draft named at
+ * the top until Save: limits go to `PUT /policy`, the level to `PUT /settings`. The open
+ * drafts are re-checked against the unsaved limits as they move.
+ */
 export function PolicyPage(): ReactElement {
   const role = useRole();
   const readOnly = !isAdmin(role);
+  const timezone = useTenantTimezone();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<PolicyDraft | null>(null);
   const [debounced, setDebounced] = useState<PolicyDraft | null>(null);
@@ -63,46 +73,59 @@ export function PolicyPage(): ReactElement {
     };
   }, [values]);
 
+  // Keyed by the limits alone: moving the level does not re-check the open drafts.
+  const dryRunBody = debounced === null ? null : policyBody(debounced);
   const dryRun = useQuery({
-    queryKey: ["policy-dry-run", debounced],
-    enabled: debounced !== null,
+    queryKey: ["policy-dry-run", dryRunBody],
+    enabled: dryRunBody !== null,
     queryFn: async () => {
-      if (debounced === null) return [];
-      const { data } = await apiClient.POST("/policy/dry-run", { body: policyBody(debounced) });
+      if (dryRunBody === null) return [];
+      const { data } = await apiClient.POST("/policy/dry-run", {
+        body: dryRunBody,
+      });
       if (data === undefined) throw new Error("The API returned no dry run");
       return data;
     },
   });
 
   const saveMutation = useMutation({
-    mutationFn: async (values: PolicyDraft) => {
-      const { data } = await apiClient.PUT("/policy", { body: policyBody(values) });
-      if (data === undefined) throw new Error("The API returned no policy");
-      return data;
-    },
-    onSuccess: (saved) => {
-      setSaveError(null);
-      setDraft(null);
-      queryClient.setQueryData(["policy"], saved);
-    },
-    onError: (error) => {
-      setSaveError(errorTitle(error, "The policy could not be saved"));
-    },
-  });
-
-  const levelMutation = useMutation({
-    mutationFn: async (level: number) => {
-      const { data } = await apiClient.PUT("/settings", { body: { autonomy_level: level } });
-      if (data === undefined) throw new Error("The API returned no settings");
-      return data;
+    mutationFn: async ({
+      next,
+      base,
+    }: {
+      next: PolicyDraft;
+      base: PolicyDraft;
+    }) => {
+      const changed = changedFields(next, base);
+      if (changed.some((field) => field !== "autonomy_level")) {
+        const { data } = await apiClient.PUT("/policy", {
+          body: policyBody(next),
+        });
+        if (data === undefined) throw new Error("The API returned no policy");
+        // Stored at once: if the level then fails, the limits still read as saved.
+        queryClient.setQueryData(["policy"], data);
+      }
+      if (changed.includes("autonomy_level")) {
+        const { data } = await apiClient.PUT("/settings", {
+          body: { autonomy_level: next.autonomy_level },
+        });
+        if (data === undefined) throw new Error("The API returned no settings");
+        queryClient.setQueryData<Policy>(["policy"], (old) =>
+          old === undefined
+            ? old
+            : { ...old, autonomy_level: data.autonomy_level },
+        );
+        void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      }
     },
     onSuccess: () => {
       setSaveError(null);
-      void queryClient.invalidateQueries({ queryKey: ["policy"] });
-      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      setDraft(null);
     },
     onError: (error) => {
-      setSaveError(errorTitle(error, "The autonomy level could not be changed"));
+      setSaveError(
+        `The policy could not be saved: ${isApiError(error) ? error.title : "the change was not applied"}.`,
+      );
     },
   });
 
@@ -116,7 +139,7 @@ export function PolicyPage(): ReactElement {
       <div className="max-w-5xl">
         <PolicyHeading />
         <ErrorState
-          message={`Couldn't load the policy: ${errorTitle(policyQuery.error, "no answer from the API")}.`}
+          message={`Couldn't load the policy: ${failureReason(policyQuery.error)}.`}
           onRetry={() => void policyQuery.refetch()}
         />
       </div>
@@ -126,39 +149,51 @@ export function PolicyPage(): ReactElement {
   const policy = policyQuery.data;
   const base = stored ?? toDraft(policy);
   return (
-    <>
-      {policyQuery.isError ? (
-        <ErrorState
-          message={`Couldn't refresh the policy: ${errorTitle(policyQuery.error, "no answer from the API")}.`}
-          stale
-          onRetry={() => void policyQuery.refetch()}
-        />
-      ) : null}
-      <PolicyScreen
-        policy={policy}
-        draft={values ?? base}
-        readOnly={readOnly}
-        impact={dryRun.data}
-        impactPending={dryRun.isFetching}
-        dirty={draft !== null && !sameDraft(draft, base)}
-        saving={saveMutation.isPending}
-        saveError={saveError}
-        onDraftChange={(field, value) => {
-          setDraft((previous) => ({ ...(previous ?? base), [field]: value }));
-        }}
-        onSave={() => {
-          if (draft === null || saving.current) return;
-          saving.current = true;
-          saveMutation.mutate(draft, {
+    <PolicyScreen
+      notice={
+        policyQuery.isError ? (
+          <ErrorState
+            message={refreshFailed(
+              "the policy",
+              policyQuery.error,
+              policyQuery.dataUpdatedAt,
+              timezone,
+            )}
+            onRetry={() => void policyQuery.refetch()}
+          />
+        ) : null
+      }
+      policy={policy}
+      draft={values ?? base}
+      saved={base}
+      readOnly={readOnly}
+      impact={dryRun.data}
+      impactError={
+        dryRun.isError
+          ? `Couldn't check open drafts: ${failureReason(dryRun.error)}.`
+          : null
+      }
+      saving={saveMutation.isPending}
+      saveError={saveError}
+      onDraftChange={(field, value) => {
+        setDraft((previous) => ({ ...(previous ?? base), [field]: value }));
+      }}
+      onDiscard={() => {
+        setDraft(null);
+        setSaveError(null);
+      }}
+      onSave={() => {
+        if (draft === null || saving.current) return;
+        saving.current = true;
+        saveMutation.mutate(
+          { next: draft, base },
+          {
             onSettled: () => {
               saving.current = false;
             },
-          });
-        }}
-        onSelectLevel={(level) => {
-          levelMutation.mutate(level);
-        }}
-      />
-    </>
+          },
+        );
+      }}
+    />
   );
 }

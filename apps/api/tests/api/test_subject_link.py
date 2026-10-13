@@ -166,7 +166,7 @@ async def test_every_subject_type_links_to_a_web_route(db: AsyncSession) -> None
         ("item", ids["item"]): f"/items/{ids['item']}",
         ("canonical_item", ids["item"]): f"/items/{ids['item']}",
         ("item_pack", ids["pack"]): f"/items/{ids['item']}",
-        ("catalog_item", ids["catalog"]): f"/items?map={ids['catalog']}",
+        ("catalog_item", ids["catalog"]): "/review?review_kind=item_match",
         ("catalog_item", ids["mapped_catalog"]): f"/items/{ids['item']}",
         ("contract", ids["contract"]): f"/contracts/{ids['contract']}",
         ("contract_constraint", ids["constraint"]): f"/contracts/{ids['contract']}",

@@ -2,71 +2,56 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 
+import { checkedBy, mayState, toolLabel, type MayState } from "./words";
+
 type ToolRule = components["schemas"]["ToolRuleOut"];
 
-export type MatrixState = "yes" | "via_control_plane" | "never";
-
-/** Three colour states straight from the API's two fields: a tool the agent may
- *  call freely, one it may call only through a control-plane precondition, one never. */
-export function matrixState(rule: ToolRule): MatrixState {
-  if (!rule.agent_may_call) return "never";
-  return rule.requires === "" ? "yes" : "via_control_plane";
-}
-
-const STATE_TEXT: Record<MatrixState, string> = {
+const MAY_TEXT: Record<MayState, string> = {
   yes: "yes",
-  via_control_plane: "via control plane",
+  after_approval: "after approval",
   never: "never",
 };
 
-// A permission is not a running state, so the middle case is plain text, never yellow.
-const STATE_CLASS: Record<MatrixState, string> = {
-  yes: "text-ok",
-  via_control_plane: "text-fg",
+// After approval waits on a person (amber); never is held for good (red).
+const MAY_CLASS: Record<MayState, string> = {
+  yes: "text-fg",
+  after_approval: "text-need",
   never: "text-bad",
 };
 
-export type ToolsMatrixProps = {
-  rules: ToolRule[];
-};
-
-export function ToolsMatrix({ rules }: ToolsMatrixProps): ReactElement {
+/** What the AI may do, in the API's code order, as actions in words: no tool codes. */
+export function ToolsMatrix({ rules }: { rules: ToolRule[] }): ReactElement {
   return (
-    // Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable).
-    <div className="overflow-x-auto" tabIndex={0} aria-label="Tool permissions">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="text-left text-mut">
-            <th className="py-1 pr-3 font-normal">Tool</th>
-            <th className="py-1 pr-3 font-normal">Agent may call</th>
-            <th className="py-1 font-normal">Requires</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rules.map((rule) => {
-            const state = matrixState(rule);
-            return (
-              <tr
-                key={rule.tool}
-                data-testid={`tool-row-${rule.tool}`}
-                className="border-t border-line/60 align-top"
-              >
-                <td className="py-1.5 pr-3 font-mono">{rule.tool}</td>
-                <td className="py-1.5 pr-3">
-                  <span data-state={state} className={STATE_CLASS[state]}>
-                    {STATE_TEXT[state]}
-                  </span>
-                </td>
-                <td className="py-1.5 text-mut">
-                  {rule.requires === ""
-                    ? "none (read-only, produces facts)"
-                    : rule.requires}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="mt-3">
+      <p className="mb-2 text-xs text-mut">What the AI may do. Fixed in code; nothing the AI writes can change it.</p>
+      {/* Focusable so a keyboard can scroll the table sideways (axe scrollable-region-focusable). */}
+      <div className="overflow-x-auto" tabIndex={0} aria-label="What the AI may do">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-left text-[11px] text-dim">
+              <th className="py-1.5 pr-3 font-normal">Action</th>
+              <th className="py-1.5 pr-3 font-normal">AI may</th>
+              <th className="py-1.5 font-normal">Checked by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rules.map((rule) => {
+              const state = mayState(rule);
+              return (
+                <tr key={rule.tool} data-testid={`tool-row-${rule.tool}`} className="border-t border-[#161616] align-top">
+                  <td className="py-1.5 pr-3">{toolLabel(rule.tool)}</td>
+                  <td className="whitespace-nowrap py-1.5 pr-3">
+                    <span data-state={state} className={MAY_CLASS[state]}>
+                      {MAY_TEXT[state]}
+                    </span>
+                  </td>
+                  <td className="py-1.5 text-mut">{checkedBy(rule)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -20,6 +20,10 @@ const routerMocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({
   authClient: mockedAuthClient,
+  authErrorCode: (err: unknown) =>
+    typeof err === "object" && err !== null && "code" in err && typeof err.code === "string"
+      ? err.code
+      : undefined,
   authErrorMessage: (err: unknown, fallback: string) => {
     if (
       typeof err === "object" &&
@@ -113,17 +117,55 @@ describe("AcceptInvitation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("signed out: offers Sign in and Create account carrying the invitation id and never calls accept", () => {
+  it("signed out: names the organization and inviter from the public preview", async () => {
+    mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: false });
+    routerMocks.search.current = { id: "inv-1" };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ organizationName: "Harbor Fresh Foods", inviterEmail: "admin@harborfresh.test", role: "member" }),
+        { status: 200 },
+      ),
+    );
+
+    renderWithQuery(<AcceptInvitation />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Join Harbor Fresh Foods" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "admin@harborfresh.test invited you as a buyer. Sign in or create an account with the address the invitation was sent to.",
+      ),
+    ).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledWith("/api/auth/invitation-preview?id=inv-1");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?invitation=inv-1");
+  });
+
+  it("signed out with an invitation that is no longer valid says so", async () => {
+    mockedAuthClient.useSession.mockReturnValue({ data: null, isPending: false });
+    routerMocks.search.current = { id: "inv-1" };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 404 }));
+
+    renderWithQuery(<AcceptInvitation />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This invitation is no longer valid. Ask the person who invited you to send a new one.",
+    );
+    expect(screen.queryByRole("link", { name: "Create account" })).toBeNull();
+  });
+
+  it("signed out without a preview: offers Sign in and Create account carrying the invitation id and never calls accept", async () => {
     mockedAuthClient.useSession.mockReturnValue({
       data: null,
       isPending: false,
     });
     routerMocks.search.current = { id: "inv-1" };
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     renderWithQuery(<AcceptInvitation />);
 
     expect(
-      screen.getByText(/You have been invited to an organization on APRON/i),
+      await screen.findByText(/You have been invited to an organization on APRON/i),
     ).toBeInTheDocument();
     expect(screen.queryByText("Unauthorized")).not.toBeInTheDocument();
 
@@ -169,8 +211,11 @@ describe("AcceptInvitation", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/admin@harborfresh\.test invited you to join Harbor Fresh Foods as buyer/i),
+        screen.getByText(
+          "admin@harborfresh.test invited you as a buyer. Buyers review, draft and approve medium-risk asks.",
+        ),
       ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Join Harbor Fresh Foods" })).toBeInTheDocument();
     });
 
     const acceptBtn = screen.getByRole("button", { name: "Accept invitation" });
@@ -223,7 +268,7 @@ describe("AcceptInvitation", () => {
     });
   });
 
-  it("not the recipient: explains and offers Sign out", async () => {
+  it("not the recipient: explains and offers Sign out and switch", async () => {
     mockedAuthClient.useSession.mockReturnValue({
       data: { user: { email: "wrong@harborfresh.test" } },
       isPending: false,
@@ -240,14 +285,20 @@ describe("AcceptInvitation", () => {
     renderWithQuery(<AcceptInvitation />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("This invitation is for a different email address."),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "This invitation is for a different email address. You are signed in as wrong@harborfresh.test.",
+      );
     });
 
-    const signOutBtn = screen.getByRole("button", { name: "Sign out" });
-    fireEvent.click(signOutBtn);
-    expect(mockedAuthClient.signOut).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out and switch" }));
+    await waitFor(() => {
+      expect(mockedAuthClient.signOut).toHaveBeenCalled();
+      expect(routerMocks.navigate).toHaveBeenCalledWith({
+        to: "/sign-in",
+        search: { invitation: "inv-1" },
+        replace: true,
+      });
+    });
   });
 
   it("invalid or expired invitation: explains", async () => {
@@ -268,7 +319,9 @@ describe("AcceptInvitation", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("This invitation is no longer valid."),
+        screen.getByText(
+          "This invitation is no longer valid. Ask the person who invited you to send a new one.",
+        ),
       ).toBeInTheDocument();
     });
   });

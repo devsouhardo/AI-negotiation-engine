@@ -1,7 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
+import { routerWrapper } from "@/test/router";
+
+// The detail's buttons are router Links.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: routerWrapper() });
 
 import { OpportunityDetail } from "./OpportunityDetail";
 import { OpportunityTable } from "./OpportunityTable";

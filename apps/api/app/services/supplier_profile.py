@@ -2,14 +2,28 @@
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Date, Numeric, and_, case, cast, func, select, text, true
+from sqlalchemy import (
+    ColumnElement,
+    Date,
+    Numeric,
+    and_,
+    case,
+    cast,
+    func,
+    or_,
+    select,
+    text,
+    true,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.guard import current_tenant_id
 from app.errors import NotFound
+from app.models.audit import AuditLog
 from app.models.contract import ConstraintKind, Contract, ContractConstraint
 from app.models.document import Document, DocumentKind
 from app.models.enums import LineType
@@ -17,8 +31,10 @@ from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CatalogItem
 from app.models.review import ReviewItem, ReviewStatus
 from app.models.supplier import Supplier, SupplierContact
+from app.models.tenant import AppUser
 from app.rules.contract_dates import ExpiryStatus, expiry_state
-from app.schemas.supplier import ContactOut
+from app.schemas.supplier import ContactOut, SupplierList, SupplierListRow
+from app.services.policy import base_currency, get_or_create_policy
 from app.services.supplier_score import supplier_score_history
 
 
@@ -50,6 +66,18 @@ class ContractSummary(BaseModel):
     renewal_notice_missed: bool
 
 
+class DoNotCiteChange(BaseModel):
+    """The latest change to a supplier's Do not cite, read from the audit log.
+
+    ``contract``: a confidential contract turned it on; ``person``: someone set it
+    (``actor_name``); ``system``: APRON created the supplier with it on.
+    """
+
+    source: Literal["contract", "person", "system"]
+    at: datetime
+    actor_name: str | None
+
+
 class SupplierProfile(BaseModel):
     """The deterministic, tenant-scoped supplier profile response."""
 
@@ -62,6 +90,67 @@ class SupplierProfile(BaseModel):
     contacts: list[Contact]
     contracts: list[ContractSummary]
     open_review_items: int
+    do_not_cite_change: DoNotCiteChange | None
+
+
+def _invoice_window(as_of: date) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """Invoices issued in the 12 months up to ``as_of``: the spend window."""
+
+    as_of_sql = cast(as_of, Date)
+    window_start = as_of_sql - text("INTERVAL '12 months'")
+    return Invoice.issued_at >= window_start, Invoice.issued_at <= as_of_sql
+
+
+# Spend is goods and freight lines; tax and fees are not what a supplier is paid for.
+_SPEND_LINES = InvoiceLine.line_type.in_((LineType.GOODS.value, LineType.FREIGHT.value))
+
+
+def _dates_need_review() -> ColumnElement[bool]:
+    """A contract whose dates wait for a person; it is left out of summaries until then."""
+
+    return (
+        select(ContractConstraint.id)
+        .where(
+            ContractConstraint.contract_id == Contract.id,
+            ContractConstraint.kind == ConstraintKind.DATES.value,
+            ContractConstraint.needs_review.is_(True),
+        )
+        .correlate(Contract)
+        .exists()
+    )
+
+
+async def _do_not_cite_change(session: AsyncSession, supplier_id: UUID) -> DoNotCiteChange | None:
+    """The newest audit row that set this supplier's Do not cite: who did it and when."""
+
+    row = (
+        await session.execute(
+            select(AuditLog.action, AuditLog.actor_type, AuditLog.created_at, AppUser.name)
+            .outerjoin(AppUser, AppUser.id == AuditLog.actor_id)
+            .where(
+                AuditLog.entity_type == "supplier",
+                AuditLog.entity_id == supplier_id,
+                or_(
+                    AuditLog.action.in_(("supplier.create", "supplier.do_not_cite")),
+                    and_(
+                        AuditLog.action == "supplier.update",
+                        AuditLog.before["do_not_cite"]
+                        .as_string()
+                        .is_distinct_from(AuditLog.after["do_not_cite"].as_string()),
+                    ),
+                ),
+            )
+            .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return None
+    if row.action == "supplier.do_not_cite":
+        return DoNotCiteChange(source="contract", at=row.created_at, actor_name=None)
+    if row.actor_type == "user":
+        return DoNotCiteChange(source="person", at=row.created_at, actor_name=row.name)
+    return DoNotCiteChange(source="system", at=row.created_at, actor_name=None)
 
 
 async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> SupplierProfile:
@@ -76,13 +165,7 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
     if supplier is None:
         raise NotFound(f"Supplier {supplier_id} was not found")
 
-    as_of_sql = cast(as_of, Date)
-    window_start = as_of_sql - text("INTERVAL '12 months'")
-    invoice_window = (
-        Invoice.supplier_id == supplier_id,
-        Invoice.issued_at >= window_start,
-        Invoice.issued_at <= as_of_sql,
-    )
+    invoice_window = (Invoice.supplier_id == supplier_id, *_invoice_window(as_of))
 
     spend_rows = (
         await session.execute(
@@ -91,10 +174,7 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
                 func.sum(InvoiceLine.quantity * InvoiceLine.unit_price).label("amount"),
             )
             .join(InvoiceLine, InvoiceLine.invoice_id == Invoice.id)
-            .where(
-                *invoice_window,
-                InvoiceLine.line_type.in_((LineType.GOODS.value, LineType.FREIGHT.value)),
-            )
+            .where(*invoice_window, _SPEND_LINES)
             .group_by(Invoice.currency)
         )
     ).all()
@@ -143,16 +223,6 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         ),
         else_=None,
     )
-    dates_need_review = (
-        select(ContractConstraint.id)
-        .where(
-            ContractConstraint.contract_id == Contract.id,
-            ContractConstraint.kind == ConstraintKind.DATES.value,
-            ContractConstraint.needs_review.is_(True),
-        )
-        .correlate(Contract)
-        .exists()
-    )
     contract_rows = (
         await session.execute(
             select(
@@ -170,7 +240,7 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
                     ContractConstraint.needs_review.is_(False),
                 ),
             )
-            .where(Contract.supplier_id == supplier_id, ~dates_need_review)
+            .where(Contract.supplier_id == supplier_id, ~_dates_need_review())
             .group_by(Contract.id, Contract.reference, Contract.effective_at, Contract.expires_at)
             .order_by(Contract.effective_at.desc(), Contract.id.desc())
         )
@@ -252,7 +322,93 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
             for contract in contract_rows
         ],
         open_review_items=open_review_items,
+        do_not_cite_change=await _do_not_cite_change(session, supplier_id),
     )
 
 
-__all__ = ["Contact", "ContractSummary", "SupplierProfile", "SupplierSummary", "profile"]
+async def overview(session: AsyncSession, as_of: date) -> SupplierList:
+    """Every supplier for the Suppliers list, biggest 12-month spend first.
+
+    Spend in the tenant's base currency orders the list; a supplier paid only in other
+    currencies follows, then those with no spend, each group by name. Currencies are
+    never converted or added together.
+    """
+
+    tenant_id = current_tenant_id.get()
+    if tenant_id is None:
+        raise RuntimeError("the supplier overview needs tenant context")
+    currency = await base_currency(session, tenant_id)
+    minimum = (await get_or_create_policy(session, tenant_id)).min_supplier_score
+
+    # ponytail: one response with every supplier; page it when a tenant passes a few hundred.
+    suppliers = (await session.scalars(select(Supplier).order_by(Supplier.name, Supplier.id))).all()
+
+    spend: dict[UUID, dict[str, Decimal]] = {}
+    for supplier_id, invoice_currency, amount in await session.execute(
+        select(
+            Invoice.supplier_id,
+            Invoice.currency,
+            func.sum(InvoiceLine.quantity * InvoiceLine.unit_price),
+        )
+        .join(InvoiceLine, InvoiceLine.invoice_id == Invoice.id)
+        .where(*_invoice_window(as_of), _SPEND_LINES)
+        .group_by(Invoice.supplier_id, Invoice.currency)
+    ):
+        if amount is not None:
+            spend.setdefault(supplier_id, {})[invoice_currency] = amount
+
+    item_counts: dict[UUID, int] = {
+        supplier_id: int(count)
+        for supplier_id, count in await session.execute(
+            select(
+                CatalogItem.supplier_id, func.count(func.distinct(CatalogItem.canonical_item_id))
+            )
+            .where(CatalogItem.canonical_item_id.is_not(None))
+            .group_by(CatalogItem.supplier_id)
+        )
+    }
+
+    # Newest first, so a supplier's first reference is its current contract's.
+    references: dict[UUID, list[str | None]] = {}
+    for supplier_id, reference in await session.execute(
+        select(Contract.supplier_id, Contract.reference)
+        .where(~_dates_need_review())
+        .order_by(Contract.effective_at.desc(), Contract.id.desc())
+    ):
+        references.setdefault(supplier_id, []).append(reference)
+
+    def order(supplier: Supplier) -> tuple[int, Decimal, str]:
+        amounts = spend.get(supplier.id, {})
+        if currency in amounts:
+            return (0, -amounts[currency], supplier.name)
+        return (1 if amounts else 2, Decimal(0), supplier.name)
+
+    return SupplierList(
+        base_currency=currency,
+        score_minimum=minimum,
+        items=[
+            SupplierListRow(
+                id=supplier.id,
+                name=supplier.name,
+                score=supplier.score,
+                do_not_cite=supplier.do_not_cite,
+                below_minimum=supplier.score is not None and supplier.score < minimum,
+                spend_12m=spend.get(supplier.id, {}),
+                item_count=item_counts.get(supplier.id, 0),
+                contract_count=len(references.get(supplier.id, [])),
+                contract_reference=next(iter(references.get(supplier.id, [])), None),
+            )
+            for supplier in sorted(suppliers, key=order)
+        ],
+    )
+
+
+__all__ = [
+    "Contact",
+    "ContractSummary",
+    "DoNotCiteChange",
+    "SupplierProfile",
+    "SupplierSummary",
+    "overview",
+    "profile",
+]

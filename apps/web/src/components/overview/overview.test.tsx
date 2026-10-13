@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
+import { testRouter, withRouter } from "@/test/router";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn() }));
 
@@ -37,6 +38,8 @@ const summary: SavingsSummary = {
   realized: "1632.00",
   currency: "USD",
   period: { from: "2026-10-01", to: "2026-10-31" },
+  counts: { identified: 3, asked: 2, agreed: 1, realized: 1 },
+  other_periods: 0,
 };
 
 function deal(overrides: Partial<Deal> & Pick<Deal, "event" | "stage" | "state" | "action">): Deal {
@@ -116,7 +119,15 @@ function renderWithQuery(ui: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  return render(withRouter(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>));
+}
+
+// Home reads the md breakpoint through matchMedia, which jsdom lacks.
+function setWide(wide: boolean): void {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (media: string) => ({ matches: wide, media, addEventListener() {}, removeEventListener() {} }),
+  });
 }
 
 describe("deal wording and links", () => {
@@ -185,7 +196,11 @@ describe("deal wording and links", () => {
   });
 
   it("each action opens the screen that moves the deal", () => {
-    expect(dealLink(decide)).toEqual({ label: "Decide", href: "/negotiations/n1", variant: "need" });
+    expect(dealLink(decide)).toEqual({
+      label: "Decide",
+      link: { to: "/negotiations/$id", params: { id: "n1" } },
+      variant: "need",
+    });
     expect(
       dealLink(
         deal({
@@ -195,8 +210,8 @@ describe("deal wording and links", () => {
           action: "answer_question",
           review_item_id: "q1",
         }),
-      ).href,
-    ).toBe("/review?id=q1");
+      ).link,
+    ).toEqual({ to: "/review", search: { id: "q1" } });
     expect(
       dealLink(
         deal({
@@ -207,7 +222,11 @@ describe("deal wording and links", () => {
           opportunity_id: "o1",
         }),
       ),
-    ).toEqual({ label: "Start negotiation", href: "/opportunities?id=o1", variant: "primary" });
+    ).toEqual({
+      label: "Start negotiation",
+      link: { to: "/opportunities", search: { id: "o1" } },
+      variant: "primary",
+    });
   });
 
   it("time in stage reads in minutes, hours, then days", () => {
@@ -222,9 +241,11 @@ describe("deal wording and links", () => {
 describe("deal row", () => {
   it("rings the current node by who acts and links the one button", () => {
     render(
-      <ul>
-        <DealRow deal={decide} now={NOW} />
-      </ul>,
+      withRouter(
+        <ul>
+          <DealRow deal={decide} now={NOW} />
+        </ul>,
+      ),
     );
 
     const track = screen.getByRole("img", { name: "Approve, waiting on you" });
@@ -240,19 +261,21 @@ describe("deal row", () => {
 
   it("a done deal is green and shows no age", () => {
     render(
-      <ul>
-        <DealRow
-          deal={deal({
-            stage: "prove",
-            state: "done",
-            event: "realized",
-            action: "view_savings",
-            realized_savings: "1632.00",
-            invoice_count: 1,
-          })}
-          now={NOW}
-        />
-      </ul>,
+      withRouter(
+        <ul>
+          <DealRow
+            deal={deal({
+              stage: "prove",
+              state: "done",
+              event: "realized",
+              action: "view_savings",
+              realized_savings: "1632.00",
+              invoice_count: 1,
+            })}
+            now={NOW}
+          />
+        </ul>,
+      ),
     );
 
     expect(screen.getByText("1,632.00 USD realized")).toHaveClass("text-ok");
@@ -289,13 +312,20 @@ describe("savings stages strip", () => {
 });
 
 describe("also needs you and files working", () => {
-  it("tags held documents and other approvals, each with its button", () => {
-    render(<AlsoNeedsYou reviews={[review]} approvals={[purchaseApproval]} />);
+  it("tags held documents and other approvals, each with a button that navigates in place", async () => {
+    const router = testRouter();
+    render(withRouter(<AlsoNeedsYou reviews={[review]} approvals={[purchaseApproval]} />, router));
 
     expect(screen.getByRole("heading", { name: "Also needs you 2" })).toBeInTheDocument();
     expect(screen.getByText("Held")).toBeInTheDocument();
     expect(screen.getByTestId("needs-you-review-r1")).toHaveAttribute("href", "/review?id=r1");
     expect(screen.getByTestId("needs-you-approval-po1")).toHaveAttribute("href", "/approvals");
+
+    // A router Link moves the app's history; a plain <a href> would reload the page.
+    fireEvent.click(screen.getByTestId("needs-you-review-r1"));
+    await waitFor(() => {
+      expect(router.state.location.href).toBe("/review?id=r1");
+    });
   });
 
   it("maps each pipeline stage's status to one track segment", () => {
@@ -311,6 +341,7 @@ describe("also needs you and files working", () => {
 describe("home page", () => {
   beforeEach(() => {
     mocks.GET.mockReset();
+    setWide(true);
   });
 
   it("a first-day tenant sees stage 1 lit and what unlocks the others", async () => {
@@ -351,6 +382,58 @@ describe("home page", () => {
     expect(await screen.findByText("Your decision: ask 4.550/unit")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Also needs you 2" })).toBeInTheDocument();
     expect(screen.getAllByTestId("needs-you-approval-a1")).toHaveLength(1);
+  });
+
+  it("a phone reads one Needs you list first, as in the phone mock", async () => {
+    setWide(false);
+    const answer = deal({
+      key: "deal:answer",
+      stage: "check",
+      state: "waiting_on_you",
+      event: "pack_unknown",
+      action: "answer_question",
+      review_item_id: "q1",
+      supplier_name: "Crestline Distribution",
+    });
+    const ready = deal({
+      stage: "find",
+      state: "ready",
+      event: "saving_found",
+      action: "start_negotiation",
+      opportunity_id: "o1",
+    });
+    mockApi({
+      "/savings/summary": summary,
+      "/home/deals": [decide, ready, answer],
+      "/approvals": [{ ...purchaseApproval, id: "a1", subject_type: "negotiation_message" }, purchaseApproval],
+      "/review": [review],
+      "/documents/counts": { total: 9, working: 0, needs_you: 0, held: 1, failed: 0, done: 8 },
+      "/documents": { items: [], total: 0, limit: 4, offset: 0 },
+    });
+    renderWithQuery(<OverviewPage />);
+
+    // Deals waiting on you in the API's order, then the approvals and questions no deal shows.
+    const needsYou = await screen.findByRole("region", { name: "Needs you 4" });
+    expect(within(needsYou).getAllByRole("listitem").map((card) => card.textContent)).toEqual([
+      "DecideYour decision: ask 4.550/unitStretch film 500mm x 300m 17mu · Bluepeak LogisticsDecide",
+      "AnswerHow many units are in one pack?Stretch film 500mm x 300m 17mu · Crestline DistributionAnswer",
+      "DecideApprove: a purchase orderDecide",
+      "HeldIs this email really from the supplier it names?Review",
+    ]);
+    expect(screen.getAllByTestId("needs-you-approval-a1")).toHaveLength(1);
+    expect(screen.getByTestId("needs-you-approval-a1")).toHaveAttribute("href", "/negotiations/n1");
+
+    // Then files, the deals that do not wait on you, and the savings stages.
+    await screen.findByRole("heading", { name: "Files working 0" });
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Home",
+      "Needs you 4",
+      "Files working 0",
+      "Deals in motion",
+      "Savings KPIs",
+    ]);
+    expect(screen.getByTestId("deal-action-deal:saving_found")).toHaveTextContent("Start negotiation");
+    expect(screen.queryByRole("heading", { name: /Also needs you/ })).not.toBeInTheDocument();
   });
 
   it("a failed block says so with a retry and leaves the others standing", async () => {

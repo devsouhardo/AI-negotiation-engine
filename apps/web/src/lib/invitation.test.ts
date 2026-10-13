@@ -26,8 +26,10 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/apiClient", () => ({ resetSessionToken: vi.fn() }));
 import {
   acceptAndActivate,
+  fetchInvitationPreview,
   forgetInvitationAttempts,
   invitationCallbackURL,
+  invitedAs,
   validateInvitationSearch,
 } from "./invitation";
 
@@ -109,5 +111,41 @@ describe("acceptAndActivate", () => {
     expect(await acceptAndActivate("inv-1")).toBeNull();
 
     expect(mockedAuthClient.organization.acceptInvitation).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("fetchInvitationPreview", () => {
+  const preview = { organizationName: "Harbor Fresh Foods", inviterEmail: "admin@harborfresh.test", role: "member" };
+
+  function answer(status: number, body: unknown) {
+    return vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+  }
+
+  it("reads the public preview for the id", async () => {
+    const fetchSpy = answer(200, preview);
+    expect(await fetchInvitationPreview("inv 1")).toEqual(preview);
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/invitation-preview?id=inv%201");
+  });
+
+  it("is null when the invitation is unknown, used, expired or malformed", async () => {
+    answer(404, { code: "INVITATION_NOT_FOUND" });
+    expect(await fetchInvitationPreview("inv-1")).toBeNull();
+    answer(400, { code: "INVALID_ID" });
+    expect(await fetchInvitationPreview("x")).toBeNull();
+  });
+
+  it("throws when the service fails or answers something else", async () => {
+    answer(502, {});
+    await expect(fetchInvitationPreview("inv-1")).rejects.toThrow();
+    answer(200, { organizationName: "Harbor" });
+    await expect(fetchInvitationPreview("inv-1")).rejects.toThrow();
+  });
+});
+
+describe("invitedAs", () => {
+  it("names the role in words with what it may do", () => {
+    expect(invitedAs("member")).toEqual({ role: "a buyer", may: "Buyers review, draft and approve medium-risk asks." });
+    expect(invitedAs("admin").role).toBe("an admin");
+    expect(invitedAs("owner").role).toBe("an admin");
   });
 });

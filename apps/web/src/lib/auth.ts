@@ -187,11 +187,17 @@ export function validateRequired(
   return undefined;
 }
 
-// Better Auth answers a rate-limited request with 429 and X-Retry-After in seconds.
-export function rateLimitMessage(retryAfter: string | null): string {
+// Better Auth answers a rate-limited request with 429 and X-Retry-After in seconds. A missing or
+// nonsense header (#669) is null: the wait is unknown.
+export function retryAfterSeconds(retryAfter: string | null): number | null {
   const seconds =
     retryAfter !== null && /^\d+$/.test(retryAfter) ? Number(retryAfter) : NaN;
-  if (seconds >= 1 && seconds <= 3600) {
+  return seconds >= 1 && seconds <= 3600 ? seconds : null;
+}
+
+export function rateLimitMessage(retryAfter: string | null): string {
+  const seconds = retryAfterSeconds(retryAfter);
+  if (seconds !== null) {
     return `Too many attempts. Try again in ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`;
   }
   return "Too many attempts. Try again later.";

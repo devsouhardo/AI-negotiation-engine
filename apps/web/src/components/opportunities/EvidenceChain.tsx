@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
@@ -80,12 +81,13 @@ export function EvidenceChain({
               {item.document_id === null ? null : (
                 <>
                   {" · "}
-                  <a
+                  <Link
                     className="text-mut underline hover:text-fg"
-                    href={`/documents?highlight=${encodeURIComponent(item.document_id)}`}
+                    to="/documents"
+                    search={{ highlight: item.document_id }}
                   >
                     Open document
-                  </a>
+                  </Link>
                 </>
               )}
             </p>

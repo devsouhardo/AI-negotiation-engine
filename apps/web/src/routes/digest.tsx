@@ -5,11 +5,13 @@ import type { ReactElement } from "react";
 
 import { isApiError } from "@/api/client";
 import type { components } from "@/api/types";
-import { DigestFrame } from "@/components/digest/DigestFrame";
-import { DigestSettings } from "@/components/digest/DigestSettings";
+import { DigestFrame, DigestFrameSkeleton } from "@/components/digest/DigestFrame";
+import { DigestSettings, type SendTestState } from "@/components/digest/DigestSettings";
 import { ErrorState, Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
+import { failureReason, loadedClock, refreshFailed } from "@/lib/staleNote";
+import { useTenantTimezone } from "@/lib/tenantTime";
 
 type Preview = components["schemas"]["DigestPreviewOut"];
 type Settings = components["schemas"]["DigestSettingsOut"];
@@ -24,10 +26,12 @@ function errorTitle(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Weekly digest: your own switch and test send beside a preview that reads like the email. */
 export function DigestPage(): ReactElement {
   const role = useRole();
+  const timezone = useTenantTimezone();
   const queryClient = useQueryClient();
-  const [sendTestState, setSendTestState] = useState<string | null>(null);
+  const [sendTestState, setSendTestState] = useState<SendTestState>(null);
 
   const previewQuery = useQuery({
     queryKey: ["digest-preview"],
@@ -55,7 +59,7 @@ export function DigestPage(): ReactElement {
       if (data === undefined) throw new Error("The API returned no digest settings");
       return data;
     },
-    // Optimistic: the checkbox is controlled, so it must flip on the click, not on the response.
+    // Optimistic: the note under the switch follows the click, not the response.
     onMutate: (digestOptOut) => {
       const previous = queryClient.getQueryData<Settings>(["digest-settings"]);
       if (previous !== undefined) {
@@ -82,11 +86,11 @@ export function DigestPage(): ReactElement {
       if (data === undefined) throw new Error("The API returned no send result");
       return data;
     },
-    onSuccess: (sent) => {
-      setSendTestState(`Sent to ${sent.to}`);
+    onSuccess: () => {
+      setSendTestState({ tone: "ok", text: `Sent at ${loadedClock(Date.now(), timezone)}` });
     },
     onError: (error) => {
-      setSendTestState(errorTitle(error, "The test digest could not be sent"));
+      setSendTestState({ tone: "bad", text: errorTitle(error, "The test digest could not be sent") });
     },
   });
 
@@ -95,63 +99,70 @@ export function DigestPage(): ReactElement {
   }, []);
 
   return (
-    <div className="max-w-4xl">
-      <h1 className="text-lg font-semibold mb-1">Weekly digest</h1>
-      <p className="text-xs text-mut mb-4">
-        Every Monday at 07:00 each buyer gets this summary in their own inbox. It never goes to
-        a supplier. Below is exactly what you will receive.
+    <section aria-labelledby="digest-heading" className="max-w-5xl">
+      <h1 id="digest-heading" className="text-lg font-semibold">
+        Weekly digest
+      </h1>
+      <p className="mt-0.5 text-xs text-mut">
+        Every Monday at 07:00 each buyer gets this in their own inbox. It never goes to a supplier.
       </p>
-      <div className="border border-line p-4 mb-6">
-        {settingsQuery.isPending ? (
-          <div role="status" aria-label="Loading your digest settings" className="grid gap-3">
-            <Skeleton className="h-3 w-48" />
-            <Skeleton className="h-2.5 w-56 max-w-full" />
-          </div>
-        ) : null}
-        {settingsQuery.isError ? (
-          <ErrorState
-            message={`Couldn't load your digest settings: ${errorTitle(settingsQuery.error, "no answer from the API")}.`}
-            stale={settingsQuery.data !== undefined}
-            onRetry={() => void settingsQuery.refetch()}
-          />
-        ) : null}
-        {settingsQuery.data ? (
-          <DigestSettings
-            settings={settingsQuery.data}
-            isAdmin={isAdmin(role)}
-            onOptOut={(value) => {
-              optOutMutation.mutate(value);
-            }}
-            onSendTest={() => {
-              sendTestMutation.mutate();
-            }}
-            sendTestState={sendTestState}
-          />
-        ) : null}
-        {optOutMutation.isError ? (
-          <p role="alert" className="text-xs text-bad mt-2">
-            {errorTitle(optOutMutation.error, "The setting could not be saved")}
-          </p>
-        ) : null}
-      </div>
-      {previewQuery.isPending ? (
-        <div role="status" aria-label="Building the preview" className="border border-line">
-          <div className="grid gap-2 border-b border-line p-3">
-            {["w-56", "w-48", "w-72", "w-24"].map((width) => (
-              <Skeleton key={width} className={`h-2.5 max-w-full ${width}`} />
-            ))}
-          </div>
-          <div className="h-[640px]" />
+      <div className="mt-4 grid items-start gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="rounded-[10px] border border-line px-3.5 py-3">
+          {settingsQuery.isError ? (
+            <ErrorState
+              message={
+                settingsQuery.data === undefined
+                  ? `Couldn't load your digest settings: ${failureReason(settingsQuery.error)}.`
+                  : refreshFailed("your digest settings", settingsQuery.error, settingsQuery.dataUpdatedAt, timezone)
+              }
+              onRetry={() => void settingsQuery.refetch()}
+            />
+          ) : null}
+          {settingsQuery.isPending ? (
+            <div role="status" aria-label="Loading your digest settings" className="grid gap-2">
+              <Skeleton className="h-2.5 w-3/5" />
+              <Skeleton className="h-2 w-4/5" />
+            </div>
+          ) : null}
+          {settingsQuery.data ? (
+            <DigestSettings
+              settings={settingsQuery.data}
+              isAdmin={isAdmin(role)}
+              timezone={timezone}
+              onReceive={(receive) => {
+                optOutMutation.mutate(!receive);
+              }}
+              onSendTest={() => {
+                sendTestMutation.mutate();
+              }}
+              sending={sendTestMutation.isPending}
+              sendTestState={sendTestState}
+            />
+          ) : null}
+          {optOutMutation.isError ? (
+            <p role="alert" className="mt-2 text-xs text-bad">
+              {errorTitle(optOutMutation.error, "The setting could not be saved")}
+            </p>
+          ) : null}
         </div>
-      ) : null}
-      {previewQuery.isError ? (
-        <ErrorState
-          message={`Couldn't build the preview: ${errorTitle(previewQuery.error, "no answer from the API")}.`}
-          stale={previewQuery.data !== undefined}
-          onRetry={() => void previewQuery.refetch()}
-        />
-      ) : null}
-      {previewQuery.data ? <DigestFrame preview={previewQuery.data} /> : null}
-    </div>
+
+        <div className="min-w-0">
+          {previewQuery.isError ? (
+            <div className="mb-2.5">
+              <ErrorState
+                message={
+                  previewQuery.data === undefined
+                    ? `Couldn't build the preview: ${failureReason(previewQuery.error)}.`
+                    : `Couldn't rebuild the preview: ${failureReason(previewQuery.error)}. Showing the one built at ${loadedClock(previewQuery.dataUpdatedAt, timezone)}.`
+                }
+                onRetry={() => void previewQuery.refetch()}
+              />
+            </div>
+          ) : null}
+          {previewQuery.isPending ? <DigestFrameSkeleton /> : null}
+          {previewQuery.data ? <DigestFrame preview={previewQuery.data} /> : null}
+        </div>
+      </div>
+    </section>
   );
 }

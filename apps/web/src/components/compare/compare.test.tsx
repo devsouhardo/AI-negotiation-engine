@@ -2,12 +2,13 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { components } from "@/api/types";
+import { withRouter } from "@/test/router";
 
 import { CompareTable } from "./CompareTable";
 import { InputsTable } from "./InputsTable";
 import { TrapNote } from "./TrapNote";
 import {
-  checkHref,
+  checkSearch,
   deltaWords,
   noBestWords,
   normalizationSteps,
@@ -181,12 +182,14 @@ function review(kind: ReviewItem["kind"], itemId: string): ReviewItem {
 
 function renderTable(normalizedView = true): void {
   render(
-    <CompareTable
-      baseUnit="each"
-      comparison={comparison}
-      normalized={normalizedView}
-      checkHref={(kind) => `/review?kind=${kind}`}
-    />,
+    withRouter(
+      <CompareTable
+        baseUnit="each"
+        comparison={comparison}
+        normalized={normalizedView}
+        checkSearch={(kind) => ({ id: `q-${kind}` })}
+      />,
+    ),
   );
 }
 
@@ -299,11 +302,11 @@ describe("comparison words", () => {
       review("item_match", ITEM),
       review("pack_unresolved", ITEM),
     ];
-    expect(checkHref(reviews, "pack_unresolved", ITEM)).toBe(
-      "/review?id=review-pack_unresolved",
-    );
-    expect(checkHref(reviews, "pack_unresolved", "another-item")).toBe(
-      "/review",
+    expect(checkSearch(reviews, "pack_unresolved", ITEM)).toEqual({
+      id: "review-pack_unresolved",
+    });
+    expect(checkSearch(reviews, "pack_unresolved", "another-item")).toEqual(
+      {},
     );
   });
 });
@@ -340,7 +343,7 @@ describe("quote comparison table", () => {
     expect(crest).toHaveTextContent("Can't compare yet");
     expect(
       within(crest).getByRole("link", { name: "Answer in Check" }),
-    ).toHaveAttribute("href", "/review?kind=pack_unresolved");
+    ).toHaveAttribute("href", "/review?id=q-pack_unresolved");
     const deltaRow = screen.getByTestId("blocked-row-Delta Gloves GmbH");
     expect(deltaRow).toHaveTextContent("Not comparable");
     expect(within(deltaRow).queryByRole("link")).toBeNull();

@@ -77,13 +77,13 @@ test.describe("documents-import", () => {
     // Required targets unmapped: nothing can start.
     const start = admin.getByRole("button", { name: /^start import$/i });
     await expect(start).toBeDisabled();
-    await mapping.mapColumn("po_number", "PO Number");
-    await mapping.mapColumn("ordered_at", "Order Date");
-    await mapping.mapColumn("supplier_name", "Vendor");
-    await mapping.mapColumn("description", "Description");
-    await mapping.mapColumn("quantity", "Qty");
-    await mapping.mapColumn("unit_price", "Rate");
-    await mapping.mapColumn("currency", "Currency");
+    await mapping.mapColumn("PO number", "PO Number");
+    await mapping.mapColumn("Order date", "Order Date");
+    await mapping.mapColumn("Supplier name", "Vendor");
+    await mapping.mapColumn("Description", "Description");
+    await mapping.mapColumn("Quantity", "Qty");
+    await mapping.mapColumn("Unit price", "Rate");
+    await mapping.mapColumn("Currency", "Currency");
     // Every column mapped, but prices cannot be imported until the tax convention is confirmed.
     await expect(admin.getByText("Choose a tax convention to continue.")).toBeVisible();
     await expect(start).toBeDisabled();

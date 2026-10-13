@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode, SyntheticEvent } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { components } from "@/api/types";
@@ -136,9 +136,9 @@ function PageHeading({
   return (
     <div>
       <nav aria-label="Breadcrumb" className="text-[11px] text-dim">
-        <a href="/documents" className="hover:text-fg">
+        <Link to="/documents" className="hover:text-fg">
           Documents
-        </a>
+        </Link>
         {filename === null ? null : (
           <>
             {" · "}

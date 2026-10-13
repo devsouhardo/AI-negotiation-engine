@@ -78,20 +78,31 @@ test.describe("contracts", () => {
     buyer,
   }) => {
     await buyer.goto("/contracts");
-    const contract = buyer.getByRole("row", { name: /CON-11/ });
-    await expect(contract).toContainText(/cap.*3%/i);
-    await expect(contract).toContainText(/expires in \d+d/i);
-    await expect(contract).toContainText("sets do-not-cite on supplier");
-    await expect(contract).toContainText(/notice window missed/i);
+    const row = buyer.getByTestId("contract-row").filter({ hasText: "CON-11" });
+    await expect(row).toContainText(/Expires .+ · \d+ days?/);
+    await expect(row).toContainText("notice window missed");
     await expect(
-      buyer.getByRole("heading", { name: "Constraints in use" }),
+      buyer.getByRole("button", { name: /^Expiring in 45 days \d+$/ }),
     ).toBeVisible();
-    await expect(buyer.getByText("Contract breach detector")).toBeVisible();
-    await contract.getByRole("link", { name: "CON-11" }).click();
+    await row.getByRole("link").click();
+    await expect(buyer).toHaveURL(/\/contracts\/[0-9a-f-]+$/);
+    await expect(row).toHaveAttribute("aria-current", "true");
+
+    // The contract beside the list: dates, the missed notice, the terms grid and every term as written.
+    await expect(buyer.getByText(/expires in \d+ days?/)).toBeVisible();
+    await expect(buyer.getByRole("note")).toContainText(
+      "Renewal notice window missed.",
+    );
+    await expect(buyer.getByText("CPI-linked, at most 3%")).toBeVisible();
     await expect(
-      buyer.getByRole("heading", { name: "Constraints in use" }),
+      buyer.getByText("Pricing confidential, so Apex Packaging Co is never cited"),
     ).toBeVisible();
-    await expect(buyer.getByText("CPI-linked, max 3%")).toBeVisible();
+    const terms = buyer.getByRole("region", { name: "Terms APRON checks" });
+    const adjustment = terms
+      .locator("li")
+      .filter({ hasText: /price adjustment/i });
+    await expect(adjustment).toContainText("CPI-linked, max 3%");
+    await expect(adjustment).toContainText("Used by: Contract breach detector");
   });
 
   test("upload creates constraints with clause evidence", async ({
@@ -138,7 +149,8 @@ test.describe("contracts", () => {
     expect(contract.supplier_id).toBe(upload.supplierId);
 
     await contracts.openContract(contract.id);
-    const adjustment = buyer
+    const terms = buyer.getByRole("region", { name: "Terms APRON checks" });
+    const adjustment = terms
       .locator("li")
       .filter({ hasText: /price adjustment/i });
     await expect(adjustment).toContainText(
@@ -146,10 +158,10 @@ test.describe("contracts", () => {
     );
     await expect(adjustment).toContainText(/page \d+/i);
     await expect(
-      adjustment.getByRole("link", { name: "Open document" }),
-    ).toHaveAttribute("href", `/documents?highlight=${upload.documentId}`);
+      adjustment.getByRole("link", { name: "Open at this clause" }),
+    ).toHaveAttribute("href", `/documents?selected=${upload.documentId}`);
 
-    const paymentTerms = buyer
+    const paymentTerms = terms
       .locator("li")
       .filter({ hasText: /payment terms/i });
     await expect(paymentTerms).toContainText("Invoices are payable Net 45.");

@@ -52,25 +52,25 @@ describe("reset password route", () => {
   });
 
   it.each(["INVALID_TOKEN", "TOKEN_EXPIRED"])(
-    "a reused or expired reset link (?error=%s) says the link expired and offers a new one",
+    "a reused or expired reset link (?error=%s) says the link expired and offers only a new one",
     (error) => {
       routerMocks.search.current = { error };
       render(<ResetPassword />);
 
       const alert = screen.getByRole("alert");
-      expect(alert).toHaveTextContent(/expired or was already used/i);
+      expect(alert).toHaveTextContent(/invalid or has expired/i);
       expect(alert).not.toHaveTextContent(/missing a token/i);
 
-      const link = screen.getByRole("link", { name: "Send a new link" });
+      const link = screen.getByRole("link", { name: "Request a new link" });
       expect(link).toHaveAttribute("href", "/forgot-password");
 
       expect(
-        screen.getByRole("button", { name: "Reset password" }),
-      ).toBeDisabled();
+        screen.queryByRole("button", { name: "Reset password" }),
+      ).not.toBeInTheDocument();
     },
   );
 
-  it("a tampered token rejected on submit shows the expired message with Send a new link", async () => {
+  it("a tampered token rejected on submit shows the expired message with Request a new link", async () => {
     routerMocks.search.current = { token: "t" };
     mockedAuthClient.resetPassword.mockResolvedValue({
       data: null,
@@ -85,10 +85,10 @@ describe("reset password route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/expired or was already used/i);
+    expect(alert).toHaveTextContent(/invalid or has expired/i);
     expect(alert.textContent).not.toBe("Invalid token");
 
-    const link = screen.getByRole("link", { name: "Send a new link" });
+    const link = screen.getByRole("link", { name: "Request a new link" });
     expect(link).toHaveAttribute("href", "/forgot-password");
   });
 
@@ -117,7 +117,7 @@ describe("reset password route", () => {
       "Unable to reset password.",
     );
     expect(
-      screen.queryByRole("link", { name: "Send a new link" }),
+      screen.queryByRole("link", { name: "Request a new link" }),
     ).not.toBeInTheDocument();
   });
 
@@ -148,10 +148,10 @@ describe("reset password route", () => {
     render(<ResetPassword />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "This reset link is missing a token.",
+      "This reset link is missing a token. Request a new one.",
     );
     expect(
-      screen.getByRole("button", { name: "Reset password" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Reset password" }),
+    ).not.toBeInTheDocument();
   });
 });

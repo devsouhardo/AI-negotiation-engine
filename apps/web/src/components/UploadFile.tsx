@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import type { DragEvent, ReactElement } from "react";
 
@@ -318,12 +319,13 @@ function UploadRow({
         />
       ) : null}
       {state.status === "done" && state.message !== undefined ? (
-        <a
+        <Link
           className="col-span-2 mt-1 text-mut underline underline-offset-2"
-          href={`/documents?highlight=${encodeURIComponent(state.document.id)}`}
+          to="/documents"
+          search={{ highlight: state.document.id }}
         >
           {state.message}
-        </a>
+        </Link>
       ) : null}
       {state.status === "error" ? (
         <div className="col-span-2 mt-1.5 border-l-2 border-bad bg-[#0e0606] px-3 py-2">

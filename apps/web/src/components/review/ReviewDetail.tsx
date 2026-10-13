@@ -35,6 +35,7 @@ const OPEN_LABEL: Record<SubjectLink["route"], string> = {
   "/items/$id": "Open the item",
   "/negotiations/$id": "Open the negotiation",
   "/opportunities": "Open the opportunity",
+  "/review": "Open in Check",
   "/savings": "Open savings",
 };
 
@@ -96,7 +97,8 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
   ];
   const askedPack = catalog.data?.packs?.find((pack) => pack.id === item.subject_id);
   const answered = answeredSentence(item.resolution);
-  const mapsHere = described.answers.some((answer) => answer.action === "map_item");
+  // An item match is answered right here, so it needs no link away.
+  const mapsHere = described.answers.some((answer) => answer.action === "link_item");
 
   return (
     <article
@@ -156,7 +158,6 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
           <div className="mt-4">
             <ResolveAction
               item={item}
-              sourceHref={sourceHref}
               onResolve={onResolve}
               disabled={disabled}
               pack={{ name: askedPack?.pack_name ?? null, unit: catalog.data?.base_unit ?? null }}

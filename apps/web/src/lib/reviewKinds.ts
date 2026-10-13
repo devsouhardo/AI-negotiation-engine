@@ -67,14 +67,14 @@ const BLOCKS_BY_SUBJECT: Partial<Record<string, ReviewBlocks>> = {
 /** supplier = text a supplier wrote (untrusted, shown as quoted data); yours = your own records; check = what APRON's check found. */
 export type ReviewEvidence = { source: "supplier" | "yours" | "check"; label: string; text: string };
 
-/** One answer the detail offers; each maps to a typed review action (or, for map_item, the screen that does it). */
+/** One answer the detail offers; each maps to a typed review action. */
 export type ReviewAnswerAction =
   | "confirm_pack"
   | "tax_excluded"
   | "tax_included"
   | "attribute_supplier"
   | "classify_reply"
-  | "map_item"
+  | "link_item"
   | "acknowledge"
   | "notice_sent"
   | "discard";
@@ -101,7 +101,7 @@ const LABELS: Record<ReviewAnswerAction, string> = {
   tax_included: "Price includes tax at this rate",
   attribute_supplier: "It is from this supplier",
   classify_reply: "Classify reply",
-  map_item: "Map this item",
+  link_item: "Same item",
   acknowledge: "Acknowledge and clear the alert",
   notice_sent: "Record notice sent",
   discard: "Dismiss with this reason",
@@ -135,7 +135,7 @@ function days(count: string): string {
 }
 
 /** The API joins a supplier item or contract to its supplier as "subject · supplier". */
-function splitSummary(summary: string | null): { head: string | null; supplier: string | null } {
+export function splitSummary(summary: string | null): { head: string | null; supplier: string | null } {
   if (summary === null) return { head: null, supplier: null };
   const at = summary.lastIndexOf(" · ");
   return at === -1
@@ -306,8 +306,8 @@ export function describeReview(item: ReviewFacts): ReviewDescription {
             ...(head === null ? [] : [{ source: "supplier" as const, label: `${supplier ?? "Supplier"} item`, text: head }]),
             ...(candidates.length === 0 ? [] : [{ source: "yours" as const, label: "Closest of your items", text: candidates.join("; ") }]),
           ],
-          answers: [answer("map_item"), answer("discard")],
-          after: "Once it is mapped on the Items screen, its prices join your comparisons and this question closes.",
+          answers: [answer("link_item"), answer("discard")],
+          after: "Its prices join your comparisons under the item you pick, and this question closes. Nothing is sent to anyone.",
         };
       }
       case "sender_mismatch": {

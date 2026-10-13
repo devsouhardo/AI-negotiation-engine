@@ -6,10 +6,11 @@ import { deleteUser, outboxLink, testEmail } from "../helpers/auth";
 import { env } from "../helpers/env";
 import { DocumentsPage } from "./pages/documents";
 import { MappingPage } from "./pages/mapping";
+import { ReviewPage } from "./pages/review";
 
-// #672: a tenant that starts empty (not the seed) imports a PO export, sees every supplier line wait in the
-// "Unmapped supplier items" list with a "map this item" review item, maps both lines to one canonical item
-// through the /items form, and then sees both suppliers' prices normalized side by side on that item.
+// #672, #792: a tenant that starts empty (not the seed) imports a PO export, sees Items count both supplier
+// lines as not matched, follows "Match in Check", answers one "Which of your items is this?" question per
+// line, and then sees both suppliers' prices normalized side by side on that item.
 // Nothing is created automatically: the canonical item exists only because the owner typed it (#228).
 // The item is kept in litres while both suppliers price per bottle, so the second supplier normalizes only
 // because picking the existing item also picks its confirmed pack (#759).
@@ -27,7 +28,7 @@ function apiFor(page: Page): Api {
 }
 
 test.describe("fresh tenant", () => {
-  test("an empty tenant imports, maps its items and reaches a cross-supplier price view", async ({ browser }) => {
+  test("an empty tenant imports, matches its lines in Check and reaches a cross-supplier price view", async ({ browser }) => {
     const email = testEmail(unique("fresh"));
     const context = await browser.newContext({ baseURL: env.webUrl });
     try {
@@ -47,7 +48,7 @@ test.describe("fresh tenant", () => {
         await page.getByRole("button", { name: /create/i }).click();
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("USD");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
       });
 
@@ -57,13 +58,13 @@ test.describe("fresh tenant", () => {
         await documents.goto();
         await documents.upload(CSV);
         await documents.waitForMapRedirect();
-        await mapping.mapColumn("po_number", "PO Number");
-        await mapping.mapColumn("ordered_at", "Order Date");
-        await mapping.mapColumn("supplier_name", "Vendor");
-        await mapping.mapColumn("description", "Description");
-        await mapping.mapColumn("quantity", "Qty");
-        await mapping.mapColumn("unit_price", "Rate");
-        await mapping.mapColumn("currency", "Currency");
+        await mapping.mapColumn("PO number", "PO Number");
+        await mapping.mapColumn("Order date", "Order Date");
+        await mapping.mapColumn("Supplier name", "Vendor");
+        await mapping.mapColumn("Description", "Description");
+        await mapping.mapColumn("Quantity", "Qty");
+        await mapping.mapColumn("Unit price", "Rate");
+        await mapping.mapColumn("Currency", "Currency");
         await mapping.chooseTaxConvention("exclusive");
         await mapping.setMappingName(unique("fresh-po"));
         await mapping.startImport();
@@ -72,35 +73,48 @@ test.describe("fresh tenant", () => {
         await api.runJobs();
       });
 
-      await test.step("both lines wait unmapped, each with a 'map this item' review item", async () => {
+      await test.step("both lines wait unmapped, each with an open item-match question", async () => {
         const unmapped = await api.json<Unmapped[]>("GET", "/catalog-items/unmapped");
         expect(unmapped.map((row) => row.description).sort()).toEqual([SECOND, FIRST].sort());
         expect(unmapped.every((row) => row.review_item_id !== null)).toBe(true);
         const review = await api.json<Review[]>("GET", "/review?kind=item_match");
         expect(review.filter((r) => r.status === "open" && r.subject_type === "catalog_item")).toHaveLength(2);
-
-        await page.goto("/review");
-        await expect(page.getByRole("link", { name: "Map this item" }).first()).toBeVisible();
       });
 
-      await test.step("map the first line by creating a canonical item, the second by picking it", async () => {
+      await test.step("Items counts the two lines and sends them to Check", async () => {
         await page.goto("/items");
-        await expect(page.getByRole("heading", { name: "Unmapped supplier items (2)" })).toBeVisible();
-        const first = page.getByRole("form", { name: `Map ${FIRST}` });
-        await first.getByLabel(`Canonical item for ${FIRST}`).selectOption({ label: "Create a new canonical item" });
-        await first.getByLabel(`New item name for ${FIRST}`).fill("Olive oil, extra virgin");
-        await first.getByLabel(`Base unit for ${FIRST}`).fill("l");
-        await first.getByLabel(`Pack name for ${FIRST}`).fill("1 l bottle");
-        await first.getByLabel(`Units per pack for ${FIRST}`).fill("1");
-        await first.getByRole("button", { name: "Map" }).click();
-        await expect(page.getByRole("heading", { name: "Unmapped supplier items (1)" })).toBeVisible();
+        await expect(page.getByText("2 supplier lines are not matched to an item")).toBeVisible();
+        await page.getByRole("link", { name: "Match in Check" }).click();
+        await expect(page).toHaveURL(/\/review\?review_kind=item_match/);
+        await expect(page.getByText(/Showing item match questions/)).toBeVisible();
+      });
 
-        const second = page.getByRole("form", { name: `Map ${SECOND}` });
-        await second.getByLabel(`Canonical item for ${SECOND}`).selectOption({ label: "Olive oil, extra virgin" });
-        await expect(second.getByLabel(`Pack for ${SECOND}`).locator("option:checked")).toHaveText("1 l bottle (1 l)");
-        await second.getByRole("button", { name: "Map" }).click();
-        await expect(page.getByRole("heading", { name: /Unmapped supplier items/ })).toHaveCount(0);
+      await test.step("Check matches the first line to a new item, the second to that item and its pack", async () => {
+        const review = new ReviewPage(page);
+        const detail = review.detail();
+        await review.row(new RegExp(FIRST)).click();
+        await expect(detail.getByRole("heading", { name: new RegExp(FIRST) })).toBeVisible();
+        // Pack questions are found by "Units per pack"; an item match never carries it (pages/review.ts).
+        await expect(detail.getByLabel("Units per pack")).toHaveCount(0);
+        await detail.getByRole("radio", { name: "A new item" }).check();
+        await detail.getByLabel("New item name").fill("Olive oil, extra virgin");
+        await detail.getByLabel("Base unit").fill("l");
+        await detail.getByLabel("New pack name").fill("1 l bottle");
+        await detail.getByLabel("Units in one pack").fill("1");
+        await detail.getByRole("button", { name: "Create Olive oil, extra virgin and match" }).click();
+        await expect(review.row(new RegExp(FIRST))).toHaveCount(0);
+
+        await review.row(new RegExp(SECOND)).click();
+        await expect(detail.getByRole("heading", { name: new RegExp(SECOND) })).toBeVisible();
+        await detail.getByRole("radio", { name: "Another of your items" }).check();
+        await detail.getByLabel("Which item").selectOption({ label: "Olive oil, extra virgin" });
+        await expect(detail.getByLabel("Supplier's pack").locator("option:checked")).toHaveText("1 l bottle (1 l)");
+        await detail.getByRole("button", { name: "Same item: Olive oil, extra virgin" }).click();
+        await expect(review.row(new RegExp(SECOND))).toHaveCount(0);
         await api.runJobs();
+
+        await page.goto("/items");
+        await expect(page.getByText(/supplier lines? (is|are) not matched to an item/)).toHaveCount(0);
       });
 
       await test.step("the mapping review items resolved and both suppliers' prices compare on one item", async () => {
@@ -116,8 +130,12 @@ test.describe("fresh tenant", () => {
         expect(history.observations.every((o) => o.normalization_status === "normalized")).toBe(true);
 
         await page.goto(`/items/${item.id}`);
-        await expect(page.getByText("Fresh Olive Traders").first()).toBeVisible();
-        await expect(page.getByText("Coast Pantry Supply").first()).toBeVisible();
+        const record = page.getByTestId("item-detail");
+        await expect(record.getByRole("heading", { name: "Olive oil, extra virgin" })).toBeVisible();
+        await expect(record.getByText("1 l bottle = 1 l")).toBeVisible();
+        await expect(record.getByRole("row", { name: /Fresh Olive Traders/ })).toBeVisible();
+        await expect(record.getByRole("row", { name: /Coast Pantry Supply/ })).toBeVisible();
+        await expect(record.getByText("not compared", { exact: true })).toHaveCount(0);
       });
     } finally {
       await context.close();

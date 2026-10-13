@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactElement } from "react";
 
 import { isApiError, isNotFoundError } from "@/api/client";
@@ -9,7 +9,7 @@ import { CompareTable } from "@/components/compare/CompareTable";
 import { TrapNote } from "@/components/compare/TrapNote";
 import {
   baselineSourceWords,
-  checkHref,
+  checkSearch,
   isZero,
 } from "@/components/compare/words";
 import { NotFoundState } from "@/components/NotFoundState";
@@ -105,7 +105,8 @@ async function loadComparison(
 }
 
 type PickerOption = {
-  href: string;
+  key: string;
+  search: CompareSearch;
   label: string;
   quotes: number;
   detail: string | null;
@@ -145,14 +146,16 @@ async function loadPicker(): Promise<{
     rfqs: rfqs.data.items
       .filter((rfq) => rfq.status !== "closed")
       .map((rfq) => ({
-        href: `/compare?rfqId=${rfq.id}`,
+        key: rfq.id,
+        search: { rfqId: rfq.id },
         label: rfq.title,
         quotes: live.filter((quote) => quote.rfq_id === rfq.id).length,
         detail: RFQ_STATUS[rfq.status],
       })),
     items: items.data.items
       .map((item) => ({
-        href: `/compare?itemId=${item.id}`,
+        key: item.id,
+        search: { itemId: item.id },
         label: item.name,
         quotes: quotesFor(item.id),
         detail: null,
@@ -169,13 +172,13 @@ function quoteCount(count: number): string {
 function Breadcrumb(): ReactElement {
   return (
     <nav aria-label="Breadcrumb" className="text-[11px] text-dim">
-      <a className="hover:text-fg" href="/opportunities">
+      <Link className="hover:text-fg" to="/opportunities">
         Find
-      </a>
+      </Link>
       {" · "}
-      <a className="hover:text-fg" href="/compare">
+      <Link className="hover:text-fg" to="/compare">
         Quote comparison
-      </a>
+      </Link>
     </nav>
   );
 }
@@ -198,12 +201,12 @@ function PickerList({
         <ul className="mt-1 text-xs">
           {options.map((option) => (
             <li
-              key={option.href}
+              key={option.key}
               className="flex animate-rise items-baseline justify-between gap-4 border-b border-line/60 py-2.5"
             >
-              <a href={option.href} className="font-medium hover:underline">
+              <Link to="/compare" search={option.search} className="font-medium hover:underline">
                 {option.label}
-              </a>
+              </Link>
               <span className="shrink-0 text-mut">
                 {quoteCount(option.quotes)}
                 {option.detail === null ? "" : ` · ${option.detail}`}
@@ -247,9 +250,9 @@ function ComparePicker(): ReactElement {
           title="Nothing to compare yet"
           reason="A comparison needs supplier quotes. Bring in a quote, or send an RFQ and APRON reads the replies."
           actions={
-            <a className={buttonClass("primary")} href="/documents/upload">
+            <Link className={buttonClass("primary")} to="/documents/upload">
               Bring in quotes
-            </a>
+            </Link>
           }
         />
       ) : (
@@ -429,9 +432,9 @@ export function ComparePage(): ReactElement {
           title="No quotes for this item yet"
           reason="Quotes appear here once APRON has read them. Bring in a supplier quote to compare it with what you pay now."
           actions={
-            <a className={buttonClass("primary")} href="/documents/upload">
+            <Link className={buttonClass("primary")} to="/documents/upload">
               Bring in a quote
-            </a>
+            </Link>
           }
         />
       ) : (
@@ -439,7 +442,7 @@ export function ComparePage(): ReactElement {
           comparison={comparison}
           normalized={normalized}
           baseUnit={baseUnit}
-          checkHref={(kind) => checkHref(reviews, kind, item.id)}
+          checkSearch={(kind) => checkSearch(reviews, kind, item.id)}
         />
       )}
 

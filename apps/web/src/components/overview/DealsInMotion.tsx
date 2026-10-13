@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 
 import { buttonClass } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import type { Tone } from "@/components/ui/status";
 import { useNow } from "@/components/ui/StepTimeline";
 
 import { DealTrack } from "./DealTrack";
-import { STAGES, STATE_TONE, STATE_WORDS, ageLabel, dealLink, dealSentence } from "./deals";
+import { STAGES, STATE_TONE, STATE_WORDS, ageLabel, dealLink, dealSentence, dealTestId } from "./deals";
 import type { Deal, DealTone } from "./deals";
 
 // Desktop: who, track, sentence, button; the stage header shares the columns so names sit over nodes.
@@ -64,17 +65,9 @@ export function DealRow({ deal, now }: { deal: Deal; now: number }): ReactElemen
         </p>
       </div>
       <div className="lg:text-right">
-        <a
-          href={link.href}
-          className={buttonClass(link.variant, "sm")}
-          data-testid={
-            deal.action === "decide" && deal.approval_id
-              ? `needs-you-approval-${deal.approval_id}`
-              : `deal-action-${deal.key}`
-          }
-        >
+        <Link {...link.link} className={buttonClass(link.variant, "sm")} data-testid={dealTestId(deal)}>
           {link.label}
-        </a>
+        </Link>
       </div>
     </li>
   );

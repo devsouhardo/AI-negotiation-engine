@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ReactElement } from "react";
 
@@ -28,9 +29,13 @@ function Recipient({ supplierId }: { supplierId: string }): ReactElement {
   return (
     <span>
       No email on file.{" "}
-      <a className="text-fg underline decoration-dim underline-offset-2" href={`/suppliers/${supplierId}`}>
+      <Link
+        className="text-fg underline decoration-dim underline-offset-2"
+        to="/suppliers/$id"
+        params={{ id: supplierId }}
+      >
         Add a contact
-      </a>
+      </Link>
     </span>
   );
 }

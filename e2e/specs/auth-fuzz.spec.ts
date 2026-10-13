@@ -23,6 +23,8 @@ const ENDPOINTS: Endpoint[] = [
   { method: "GET", path: "/organization/list-invitations", field: "organizationId" },
   { method: "GET", path: "/organization/list-members", field: "organizationId" },
   { method: "POST", path: "/revoke-session", field: "token" },
+  // Public: what a signed-out invitee sees before signing in.
+  { method: "GET", path: "/invitation-preview", field: "id" },
 ];
 
 const UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";

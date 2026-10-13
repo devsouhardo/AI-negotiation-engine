@@ -28,7 +28,7 @@ test.describe("onboarding and users", () => {
     try {
       const orgId = await organizationIdByName(cookie, env.orgName);
       const tenant = (await adminApi.json<Me>("GET", "/me")).tenant_id;
-      const invitedText = new RegExp(`${email.replace(/[.+]/g, "\\$&")}\\s*invited`);
+      const invitationRow = admin.getByTestId(/^invitation-row-/).filter({ hasText: email });
       // Captured while the invitee is still a member (memberIdByEmail fails once they are removed); the audit
       // rows for the promotion and the removal carry this member id as their entity.
       let memberId = "";
@@ -38,7 +38,8 @@ test.describe("onboarding and users", () => {
         const form = admin.getByRole("form", { name: "Invite member" });
         await form.getByLabel("Email").fill(email);
         await form.getByRole("button", { name: "Invite" }).click();
-        await expect(admin.getByText(invitedText)).toBeVisible();
+        await expect(invitationRow).toContainText("Invited");
+        await expect(invitationRow).toContainText(/expires \w+ \d+/);
         // The mailed link points at the pending invitation the auth service holds.
         expect(await outboxLink(email, "invitation")).toBe(await invitationUrl(cookie, orgId, email));
       });
@@ -74,14 +75,17 @@ test.describe("onboarding and users", () => {
         expect(await invitee.json<Me>("GET", "/me")).toMatchObject({ tenant_id: tenant, role: "buyer" });
       });
 
-      await test.step("admin promotes the buyer from the setup list, with a confirmation", async () => {
+      await test.step("admin promotes the buyer from the setup list in one click", async () => {
         await admin.goto("/setup");
         // The accepted invitation no longer shows as "invited" next to the member row (dogfood X1 comment).
-        await expect(admin.getByText(invitedText)).toHaveCount(0);
+        await expect(invitationRow).toHaveCount(0);
         memberId = await memberIdByEmail(cookie, orgId, email);
         const row = admin.getByTestId(`member-row-${memberId}`);
+        await expect(row).toContainText("Buyer");
+        // A role change is reversible and audited, so it needs no confirmation (#795).
         await row.getByRole("button", { name: "Make admin" }).click();
-        await row.getByRole("button", { name: "Confirm" }).click();
+        await expect(row.getByRole("button", { name: "Make buyer" })).toBeVisible();
+        await expect(row).toContainText("Admin");
         await page.reload();
         await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
         await expect(page.getByText(/only an admin can change policy/i)).toHaveCount(0);
@@ -97,7 +101,10 @@ test.describe("onboarding and users", () => {
         await admin.goto("/setup");
         const row = admin.getByTestId(`member-row-${memberId}`);
         await row.getByRole("button", { name: "Remove" }).click();
-        await row.getByRole("button", { name: "Confirm" }).click();
+        // Nothing happens on one click: the row asks first.
+        await expect(row).toContainText("Remove? They lose access now.");
+        await row.getByRole("button", { name: "Remove" }).click();
+        await expect(row).toHaveCount(0);
         await page.reload();
         await expect(page.getByTestId("not-provisioned")).toBeVisible();
         await invitee.expectProblem("GET", "/me", 403);
@@ -131,7 +138,7 @@ test.describe("onboarding and users", () => {
         const form = admin.getByRole("form", { name: "Invite member" });
         await form.getByLabel("Email").fill(email);
         await form.getByRole("button", { name: "Invite" }).click();
-        await expect(admin.getByText(new RegExp(`${email.replace(/[.+]/g, "\\$&")}\\s*invited`))).toBeVisible();
+        await expect(admin.getByTestId(/^invitation-row-/).filter({ hasText: email })).toContainText("Invited");
       });
 
       const page = await context.newPage();
@@ -196,8 +203,8 @@ test.describe("onboarding and users", () => {
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("EUR");
         await page.getByLabel(/region/i).selectOption("eu");
-        await page.getByLabel(/retention/i).fill("90");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByLabel(/keep data for/i).fill("90");
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
         await expect(page.getByTestId("org-name")).toHaveText(orgName);
       });

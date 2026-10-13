@@ -12,8 +12,9 @@ import httpx
 from app.db.tenant import with_tenant
 from app.models.agent import AgentAction, AgentRun
 from app.models.audit import AuditLog
+from app.models.document import Document
 from app.models.supplier import Supplier
-from app.models.tenant import Tenant
+from app.models.tenant import AppUser, Tenant
 from app.tools.permissions import TOOL_MATRIX
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -237,6 +238,110 @@ async def test_audit_rows_name_and_link_their_entity(
     assert row["entity_name"] == "Apex Packaging Co"
 
 
+async def test_runs_name_their_subject_and_count_by_status(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """A run names its subject and how it arrived; the status tabs get counts (#794)."""
+
+    tenant = await _tenant(db, "subject")
+    async with with_tenant(db, tenant.id):
+        document = Document.new(
+            tenant_id=tenant.id,
+            storage_key="activity/invoice.pdf",
+            filename="invoice_apex.pdf",
+            mime="application/pdf",
+            sha256=uuid.uuid4().hex,
+            source="email",
+            kind="invoice",
+            status="quarantined",
+            meta={},
+        )
+        db.add(document)
+        await db.flush()
+        held = _run(
+            tenant.id, kind="classify_document", status="blocked", error="sender unverified"
+        )
+        held.subject_id = document.id
+        db.add(held)
+        await db.flush()
+    await _seed_runs(db, tenant)
+    headers = _headers(tenant, auth_headers)
+
+    body = (await client.get("/activity/runs", headers=headers)).json()
+    named = next(row for row in body["items"] if row["kind"] == "classify_document")
+    assert named["subject_name"] == "invoice_apex.pdf"
+    assert named["subject_source"] == "email"
+    # A subject with no row behind it stays unnamed rather than guessed.
+    unnamed = next(row for row in body["items"] if row["kind"] == "extract_quote")
+    assert (unnamed["subject_name"], unnamed["subject_source"]) == (None, None)
+    assert body["counts"] == {"all": 3, "ok": 1, "blocked": 2, "error": 0}
+
+    # Counts follow the job filter but not the status filter, so every status tab keeps its number.
+    filtered = await client.get(
+        "/activity/runs",
+        params={"kind": "classify_document", "status": "ok"},
+        headers=headers,
+    )
+    assert filtered.json()["total"] == 0
+    assert filtered.json()["counts"] == {"all": 1, "ok": 0, "blocked": 1, "error": 0}
+
+
+async def test_counts_cover_every_run_and_audit_row(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "counts")
+    await _seed_runs(db, tenant)
+    async with with_tenant(db, tenant.id):
+        db.add(
+            AuditLog.new(
+                tenant.id,
+                actor_type="system",
+                action="document.status",
+                entity_type="document",
+                entity_id=uuid.uuid4(),
+            )
+        )
+        await db.flush()
+
+    response = await client.get("/activity/counts", headers=_headers(tenant, auth_headers))
+    assert response.status_code == 200, response.text
+    assert response.json() == {"runs": 2, "audit": 1}
+
+
+async def test_audit_rows_name_their_actor(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """The Who column reads a person's name; APRON's own rows carry none (#794)."""
+
+    tenant = await _tenant(db, "actor")
+    suffix = uuid.uuid4().hex[:10]
+    person = AppUser(
+        auth_user_id=f"activity-actor-{suffix}",
+        email=f"lena+{suffix}@example.test",
+        name="Lena Fischer",
+    )
+    db.add(person)
+    await db.flush()
+    await db.commit()
+    async with with_tenant(db, tenant.id):
+        for index, (actor_type, actor_id) in enumerate((("user", person.id), ("system", None))):
+            db.add(
+                AuditLog.new(
+                    tenant.id,
+                    actor_type=actor_type,
+                    actor_id=actor_id,
+                    action="policy.update",
+                    entity_type="negotiation_policy",
+                    entity_id=uuid.uuid4(),
+                    created_at=datetime(2026, 9, 2 - index, tzinfo=UTC),
+                )
+            )
+        await db.flush()
+
+    body = (await client.get("/activity/audit", headers=_headers(tenant, auth_headers))).json()
+    assert [row["actor_name"] for row in body["items"]] == ["Lena Fischer", None]
+
+
 async def test_tools_matrix_matches_code(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -325,6 +430,7 @@ async def test_out_of_range_query_values_are_422_not_500(
 
 COVERS = [
     "GET /activity/audit",
+    "GET /activity/counts",
     "GET /activity/runs",
     "GET /activity/runs/{run_id}",
     "GET /activity/tools",

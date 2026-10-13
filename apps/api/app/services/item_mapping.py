@@ -18,8 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.principal import Principal
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.item import CanonicalItem, CatalogItem, ItemPack
-from app.schemas.item import NewPack
-from app.schemas.review import NewCanonicalItem
+from app.schemas.review import NewCanonicalItem, NewPack
 from app.services.audit import Actor, audit, snapshot
 from app.services.item_matching import link
 from app.services.items import confirm_pack

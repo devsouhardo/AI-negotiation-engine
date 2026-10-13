@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { buttonClass } from "@/components/ui/button";
@@ -43,9 +44,9 @@ export function FirstDay(): ReactElement {
                 <p className="mt-1 text-mut">
                   Upload a quote, a PO export or your item list, or forward supplier emails.
                 </p>
-                <a href="/documents/upload" className={`mt-3 ${buttonClass("primary", "sm")}`}>
+                <Link to="/documents/upload" className={`mt-3 ${buttonClass("primary", "sm")}`}>
                   Add documents
-                </a>
+                </Link>
               </>
             ) : (
               <p className="mt-2">{UNLOCKS[stage]}</p>

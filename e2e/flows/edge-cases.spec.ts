@@ -47,7 +47,7 @@ test.describe("edge cases", () => {
         ["/negotiations", /no negotiations yet/i],
         ["/documents", /no documents yet/i],
         ["/review", /nothing to check/i],
-        ["/savings", /no savings events yet/i],
+        ["/savings", /no savings yet/i],
       ] as const) {
         await otherAdmin.goto(route);
         await expect(otherAdmin.getByRole("main").getByText(text)).toBeVisible();
@@ -58,15 +58,23 @@ test.describe("edge cases", () => {
       // Deliberate: every route below asks the API for an id that does not exist in the caller's tenant.
       allow(404, /^\/(suppliers|items|negotiations|opportunities|contracts|documents|rfqs)(\/|$)/);
       allow(422, /^\/(suppliers|items|negotiations|contracts|documents|rfqs|compare)(\/|$)/);
+      // Suppliers and contracts open their record beside the list, so an old link says so in the record.
+      for (const [route, noun] of [
+        [`/suppliers/${MISSING_ID}`, "supplier"],
+        ["/suppliers/not-a-uuid", "supplier"],
+        [`/contracts/${MISSING_ID}`, "contract"],
+        ["/contracts/not-a-uuid", "contract"],
+      ] as const) {
+        await buyer.goto(route);
+        await expect(buyer.getByText(`This ${noun} is not in your workspace.`)).toBeVisible();
+        await expect(buyer.getByRole("link", { name: `Back to ${noun}s` })).toBeVisible();
+        await expect(buyer.getByTestId("app-shell")).toBeVisible();
+      }
       const detailRoutes = [
-        `/suppliers/${MISSING_ID}`,
-        "/suppliers/not-a-uuid",
         `/items/${MISSING_ID}`,
         "/items/not-a-uuid",
         `/negotiations/${MISSING_ID}`,
         "/negotiations/not-a-uuid",
-        `/contracts/${MISSING_ID}`,
-        "/contracts/not-a-uuid",
         `/documents/${MISSING_ID}/map`,
         "/documents/not-a-uuid/map",
         "/compare?rfqId=not-a-uuid",
@@ -87,9 +95,8 @@ test.describe("edge cases", () => {
       const apex = (await buyerApi.json<{ items: Array<{ id: string; name: string }> }>("GET", "/suppliers")).items.find((s) => s.name.startsWith("Apex"));
       if (apex === undefined) throw new Error("Seed supplier Apex was not found");
       await otherAdmin.goto(`/suppliers/${apex.id}`);
-      await expect(otherAdmin.getByRole("alert")).toHaveText("Not found");
-      await expect(otherAdmin.getByRole("heading", { name: "Not found" })).toBeVisible();
-      await expect(otherAdmin.getByRole("link", { name: /^Back to / })).toBeVisible();
+      await expect(otherAdmin.getByText("This supplier is not in your workspace.")).toBeVisible();
+      await expect(otherAdmin.getByRole("link", { name: "Back to suppliers" })).toBeVisible();
       await expect(otherAdmin.getByText(apex.name)).toHaveCount(0);
     });
 
@@ -114,6 +121,8 @@ test.describe("edge cases", () => {
       const created = await adminApi.json<{ id: string; name: string }>("POST", "/suppliers", { name: `${name}   ` });
       expect(created.name.trim()).toBe(name);
       await admin.goto("/suppliers");
+      // A new supplier has no spend yet, so it sits in the folded group a search opens.
+      await admin.getByLabel("Search suppliers").fill(name);
       await expect(admin.getByRole("row", { name: new RegExp(name) })).toBeVisible();
       await adminApi.expectProblem("POST", "/suppliers", 422, { name: "   " });
       await adminApi.expectProblem("POST", "/suppliers", 422, { name: "x".repeat(300) });
@@ -131,7 +140,7 @@ test.describe("edge cases", () => {
           input.dispatchEvent(new Event("input", { bubbles: true }));
         }, typed);
         await expect(slider).toHaveValue(shown);
-        await expect(admin.getByText(`${shown}% of quoted price`)).toBeVisible();
+        await expect(admin.getByTestId("policy-limit-max_concession_pct")).toContainText(`${shown}%`);
       }
       // The API is the real boundary: out-of-range and non-numeric limits are problem details, nothing stored.
       await adminApi.expectProblem("PUT", "/policy", 422, { max_concession_pct: "150" });
@@ -197,13 +206,13 @@ test.describe("edge cases", () => {
       await expect(admin).toHaveURL(new RegExp(`/documents/${documentId}/map$`));
 
       await admin.getByLabel("Template").selectOption("invoice");
-      await mapping.mapColumn("invoice_number", "Invoice Number");
-      await mapping.mapColumn("issued_at", "Invoice Date");
-      await mapping.mapColumn("supplier_name", "Vendor");
-      await mapping.mapColumn("description", "Description");
-      await mapping.mapColumn("quantity", "Qty");
-      await mapping.mapColumn("unit_price", "Rate");
-      await mapping.mapColumn("currency", "Currency");
+      await mapping.mapColumn("Invoice number", "Invoice Number");
+      await mapping.mapColumn("Issue date", "Invoice Date");
+      await mapping.mapColumn("Supplier name", "Vendor");
+      await mapping.mapColumn("Description", "Description");
+      await mapping.mapColumn("Quantity", "Qty");
+      await mapping.mapColumn("Unit price", "Rate");
+      await mapping.mapColumn("Currency", "Currency");
       await mapping.chooseTaxConvention("exclusive");
       const mappingName = "Draft persistence test mapping";
       await mapping.setMappingName(mappingName);
@@ -212,13 +221,13 @@ test.describe("edge cases", () => {
       await admin.reload();
 
       await expect(admin.getByLabel("Template")).toHaveValue("invoice");
-      await expect(admin.getByLabel("Map invoice_number", { exact: true })).toHaveValue("Invoice Number");
-      await expect(admin.getByLabel("Map issued_at", { exact: true })).toHaveValue("Invoice Date");
-      await expect(admin.getByLabel("Map supplier_name", { exact: true })).toHaveValue("Vendor");
-      await expect(admin.getByLabel("Map description", { exact: true })).toHaveValue("Description");
-      await expect(admin.getByLabel("Map quantity", { exact: true })).toHaveValue("Qty");
-      await expect(admin.getByLabel("Map unit_price", { exact: true })).toHaveValue("Rate");
-      await expect(admin.getByLabel("Map currency", { exact: true })).toHaveValue("Currency");
+      await expect(admin.getByLabel("Map Invoice number", { exact: true })).toHaveValue("Invoice Number");
+      await expect(admin.getByLabel("Map Issue date", { exact: true })).toHaveValue("Invoice Date");
+      await expect(admin.getByLabel("Map Supplier name", { exact: true })).toHaveValue("Vendor");
+      await expect(admin.getByLabel("Map Description", { exact: true })).toHaveValue("Description");
+      await expect(admin.getByLabel("Map Quantity", { exact: true })).toHaveValue("Qty");
+      await expect(admin.getByLabel("Map Unit price", { exact: true })).toHaveValue("Rate");
+      await expect(admin.getByLabel("Map Currency", { exact: true })).toHaveValue("Currency");
       await expect(admin.getByRole("radio", { name: /^exclusive\b/i })).toBeChecked();
       await expect(admin.getByLabel("Mapping name")).toHaveValue(mappingName);
       await expect(admin.getByRole("button", { name: /^start import$/i })).toBeEnabled();
@@ -448,7 +457,7 @@ test.describe("edge cases", () => {
       const { base_currency } = await adminApi.json<{ base_currency: string }>("GET", "/settings");
       expect((await buyerApi.json<{ currency: string }>("GET", "/savings/summary")).currency).toBe(base_currency);
       await buyer.goto("/savings");
-      await expect(buyer.getByText(`${base_currency} /yr equivalent`, { exact: false })).toBeVisible();
+      await expect(buyer.getByText(`${base_currency} a year`, { exact: false })).toBeVisible();
     });
 
     test("dates render in the tenant timezone", async ({ buyer, buyerApi, adminApi }) => {
@@ -481,8 +490,9 @@ test.describe("edge cases", () => {
           timeStyle: "short",
           timeZone: timezone,
         }).format(new Date(run.created_at));
-        await buyer.goto("/activity");
-        await expect(buyer.getByTestId(`run-row-${run.id}`).getByText(runExpected)).toBeVisible();
+        // The list shows a clock time or a day; the open run says its full tenant date and time.
+        await buyer.goto(`/activity?run=${run.id}`);
+        await expect(buyer.getByTestId("run-detail")).toContainText(runExpected);
       }
 
       // Restore, matching the setup.spec.ts precedent of leaving shared tenant state clean.

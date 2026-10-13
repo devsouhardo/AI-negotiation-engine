@@ -1,3 +1,5 @@
+import type { LinkOptions } from "@tanstack/react-router";
+
 import type { components } from "@/api/types";
 
 export type SubjectLink = components["schemas"]["SubjectLink"];
@@ -11,4 +13,13 @@ export function subjectHref(
   fallback: string,
 ): string {
   return subject.subject_link?.href ?? fallback;
+}
+
+/** The same screen as router `Link` props, so following it navigates in place (#786). */
+export function subjectLinkOptions(
+  subject: { subject_link: SubjectLink | null },
+  fallback: LinkOptions,
+): LinkOptions {
+  const link = subject.subject_link;
+  return link === null ? fallback : { to: link.route, params: link.params, search: link.search };
 }

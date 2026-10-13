@@ -10,9 +10,9 @@ const members = [
 ];
 
 const invitations = [
-  { id: "i-pending", email: "pending@b.test", role: "member", status: "pending" },
-  { id: "i-accepted", email: "accepted@b.test", role: "member", status: "accepted" },
-  { id: "i-canceled", email: "canceled@b.test", role: "admin", status: "canceled" },
+  { id: "i-pending", email: "pending@b.test", role: "member", status: "pending", expiresAt: "2026-10-17T12:00:00Z" },
+  { id: "i-accepted", email: "accepted@b.test", role: "member", status: "accepted", expiresAt: "2026-10-17T12:00:00Z" },
+  { id: "i-canceled", email: "canceled@b.test", role: "admin", status: "canceled", expiresAt: "2026-10-17T12:00:00Z" },
 ];
 
 function noopActions(): PeopleActions {
@@ -35,15 +35,25 @@ function renderPanel(overrides?: Partial<Parameters<typeof PeoplePanel>[0]>) {
 }
 
 describe("PeoplePanel", () => {
-  it("admin sees the invite form", () => {
+  it("lists each member with email and role, and marks the signed-in one", () => {
     renderPanel();
-    const form = screen.getByRole("form", { name: "Invite member" });
-    expect(form).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    const self = screen.getByTestId("member-row-m-self");
+    expect(self).toHaveTextContent("Signed In");
+    expect(self).toHaveTextContent("self@b.test");
+    expect(self).toHaveTextContent("Admin");
+    expect(self).toHaveTextContent("you");
+    expect(screen.getByTestId("member-row-m-owner")).toHaveTextContent("Owner");
+    expect(screen.getByTestId("member-row-m-buyer")).toHaveTextContent("Buyer");
+  });
+
+  it("admin sees the invite row", () => {
+    renderPanel();
+    expect(screen.getByRole("form", { name: "Invite member" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveAttribute("placeholder", "name@b.test");
     expect(screen.getByRole("button", { name: "Invite" })).toBeInTheDocument();
   });
 
-  it("buyer does not see the invite form or any management action", () => {
+  it("buyer does not see the invite row or any management action", () => {
     renderPanel({ canManage: false });
     expect(screen.queryByRole("form", { name: "Invite member" })).not.toBeInTheDocument();
     for (const name of ["Invite", "Make admin", "Make buyer", "Remove", "Resend", "Cancel"]) {
@@ -51,9 +61,12 @@ describe("PeoplePanel", () => {
     }
   });
 
-  it("lists only pending invitations", () => {
+  it("lists only pending invitations, with when they expire", () => {
     renderPanel();
-    expect(screen.getByText(/pending@b\.test/)).toBeInTheDocument();
+    const row = screen.getByTestId("invitation-row-i-pending");
+    expect(row).toHaveTextContent("Invited");
+    expect(row).toHaveTextContent("pending@b.test");
+    expect(row).toHaveTextContent(/expires Oct 1[78]/);
     expect(screen.queryByText(/accepted@b\.test/)).not.toBeInTheDocument();
     expect(screen.queryByText(/canceled@b\.test/)).not.toBeInTheDocument();
   });
@@ -64,36 +77,31 @@ describe("PeoplePanel", () => {
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     await waitFor(() => {
-      expect(actions.invite).toHaveBeenCalledTimes(1);
+      expect(actions.invite).toHaveBeenCalledWith("new@b.test", "admin");
     });
-    expect(actions.invite).toHaveBeenCalledWith("new@b.test", "admin");
   });
 
-  it("promote needs a confirmation", async () => {
+  it("a role change is one click", async () => {
     const actions = renderPanel();
-    const row = screen.getByTestId("member-row-m-buyer");
-    fireEvent.click(within(row, "Make admin"));
-    expect(actions.changeRole).not.toHaveBeenCalled();
-    fireEvent.click(within(row, "Confirm"));
+    fireEvent.click(within(screen.getByTestId("member-row-m-buyer"), "Make admin"));
     await waitFor(() => {
       expect(actions.changeRole).toHaveBeenCalledWith("m-buyer", "admin");
     });
   });
 
-  it("a confirmation can be cancelled without acting", () => {
-    const actions = renderPanel();
-    const row = screen.getByTestId("member-row-m-buyer");
-    fireEvent.click(within(row, "Make admin"));
-    fireEvent.click(within(row, "Cancel"));
-    expect(actions.changeRole).not.toHaveBeenCalled();
-  });
-
-  it("remove needs a confirmation", async () => {
+  it("remove asks first in place, and Keep does nothing", async () => {
     const actions = renderPanel();
     const row = screen.getByTestId("member-row-m-buyer");
     fireEvent.click(within(row, "Remove"));
+    expect(row).toHaveTextContent("Remove? They lose access now.");
     expect(actions.remove).not.toHaveBeenCalled();
-    fireEvent.click(within(row, "Confirm"));
+
+    fireEvent.click(within(row, "Keep"));
+    expect(row).not.toHaveTextContent("Remove?");
+    expect(actions.remove).not.toHaveBeenCalled();
+
+    fireEvent.click(within(row, "Remove"));
+    fireEvent.click(within(row, "Remove"));
     await waitFor(() => {
       expect(actions.remove).toHaveBeenCalledWith("m-buyer");
     });
@@ -101,10 +109,8 @@ describe("PeoplePanel", () => {
 
   it("owner and the signed-in user have no role or remove actions", () => {
     renderPanel();
-    const owner = screen.getByTestId("member-row-m-owner");
-    const self = screen.getByTestId("member-row-m-self");
-    for (const row of [owner, self]) {
-      expect(row.querySelector("button")).toBeNull();
+    for (const id of ["m-owner", "m-self"]) {
+      expect(screen.getByTestId(`member-row-${id}`).querySelector("button")).toBeNull();
     }
   });
 
@@ -121,13 +127,23 @@ describe("PeoplePanel", () => {
     });
   });
 
-  it("shows the error when an invite fails", async () => {
+  it("a failed invite says why under the field", async () => {
     const actions = noopActions();
-    actions.invite = vi.fn(() => Promise.reject(new Error("The invitation email could not be sent. Try again later.")));
+    actions.invite = vi.fn(() => Promise.reject(new Error("This person is already a member.")));
     renderPanel({ actions });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@b.test" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "buyer@b.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The invitation email could not be sent. Try again later.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This person is already a member.");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Email")).toHaveValue("buyer@b.test");
+  });
+
+  it("a failed row action is shown", async () => {
+    const actions = noopActions();
+    actions.changeRole = vi.fn(() => Promise.reject(new Error("The role could not be changed.")));
+    renderPanel({ actions });
+    fireEvent.click(within(screen.getByTestId("member-row-m-buyer"), "Make admin"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The role could not be changed.");
   });
 });
 

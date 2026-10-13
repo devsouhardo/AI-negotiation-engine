@@ -39,19 +39,18 @@ test.describe("roles and isolation", () => {
     await expect(buyer.getByText(/only an admin can change policy/i)).toBeVisible();
     await expect(buyer.getByRole("button", { name: /save/i })).toHaveCount(0);
     await expect(buyer.getByLabel(/max price concession ask/i)).toBeDisabled();
-    await expect(buyer.getByLabel(/low risk auto-send/i)).toBeDisabled();
+    await expect(buyer.getByRole("switch", { name: /low risk approved by policy/i })).toBeDisabled();
     await expect(buyer.getByRole("button", { name: /^Level 2:/ })).toBeDisabled();
     const policy = await buyerApi.expectProblem("PUT", "/policy", 403, { max_concession_pct: "5" });
     expect(policy.type).toBe("forbidden");
 
-    // Do-not-cite is an admin control: the checkbox is there but disabled, and the API refuses the buyer.
+    // Do-not-cite is an admin control: the switch is there but locked, and the API refuses the buyer.
     const suppliers = await buyerApi.json<Page<Supplier>>("GET", "/suppliers");
     const apex = suppliers.items.find((s) => s.name.startsWith("Apex"));
     if (!apex) throw new Error("seeded Apex Packaging supplier not found");
-    await buyer.goto("/suppliers");
-    await expect(buyer.getByRole("checkbox", { name: /do not cite/i }).first()).toBeDisabled();
     await buyer.goto(`/suppliers/${apex.id}`);
-    await expect(buyer.getByRole("checkbox", { name: `Do not cite ${apex.name}` })).toBeDisabled();
+    await expect(buyer.getByRole("switch", { name: `Do not cite ${apex.name}` })).toBeDisabled();
+    await expect(buyer.getByText(/Only an admin can change this\./)).toBeVisible();
     const dnc = await buyerApi.expectProblem("PATCH", `/suppliers/${apex.id}`, 403, { do_not_cite: !apex.do_not_cite });
     expect(dnc.type).toBe("forbidden");
     expect((await buyerApi.json<Supplier>("GET", `/suppliers/${apex.id}`)).do_not_cite).toBe(apex.do_not_cite);
@@ -87,15 +86,17 @@ test.describe("roles and isolation", () => {
     // Policy: every control enabled, and an edit arms Save (not clicked: the policy spec owns saving).
     await admin.goto("/policy");
     await expect(admin.getByLabel(/max price concession ask/i)).toBeEnabled();
-    const lowRisk = admin.getByLabel(/low risk auto-send/i);
+    const lowRisk = admin.getByRole("switch", { name: /low risk approved by policy/i });
     await expect(lowRisk).toBeEnabled();
     const save = admin.getByRole("button", { name: /save/i });
     await expect(save).toBeDisabled();
     await lowRisk.click();
     await expect(save).toBeEnabled();
 
-    await admin.goto("/suppliers");
-    await expect(admin.getByRole("checkbox", { name: /do not cite/i }).first()).toBeEnabled();
+    const apex = (await adminApi.json<Page<Supplier>>("GET", "/suppliers")).items.find((s) => s.name.startsWith("Apex"));
+    if (!apex) throw new Error("seeded Apex Packaging supplier not found");
+    await admin.goto(`/suppliers/${apex.id}`);
+    await expect(admin.getByRole("switch", { name: `Do not cite ${apex.name}` })).toBeEnabled();
 
     await admin.goto("/setup");
     await expect(admin.getByLabel(/base currency/i)).toBeEnabled();
@@ -124,13 +125,13 @@ test.describe("roles and isolation", () => {
     await expect(otherAdmin.getByText("No negotiations yet.")).toBeVisible();
 
     await otherAdmin.goto("/savings");
-    await expect(otherAdmin.getByText(/No savings events yet/)).toBeVisible();
+    await expect(otherAdmin.getByText("No savings yet.")).toBeVisible();
     await expect(otherAdmin.getByText("48,200")).toHaveCount(0);
 
     // A Harbor Fresh id typed into the URL resolves to nothing for Nordic: the API answers 404 by design.
     allow(404, new RegExp(`^/suppliers/${apex.id}(/profile)?$`));
     await otherAdmin.goto(`/suppliers/${apex.id}`);
-    await expect(otherAdmin.getByRole("alert").first()).toBeVisible();
+    await expect(otherAdmin.getByText("This supplier is not in your workspace.")).toBeVisible();
     await expect(otherAdmin.getByText(/Apex/)).toHaveCount(0);
   });
 
@@ -263,8 +264,8 @@ test.describe("roles and isolation", () => {
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("EUR");
         await page.getByLabel(/region/i).selectOption("eu");
-        await page.getByLabel(/retention/i).fill("90");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByLabel(/keep data for/i).fill("90");
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
         await expect(page.getByTestId("org-name")).toHaveText(orgNameA);
       });
@@ -281,8 +282,8 @@ test.describe("roles and isolation", () => {
         await page.getByTestId("provision-tenant").waitFor();
         await page.getByLabel(/base currency/i).selectOption("EUR");
         await page.getByLabel(/region/i).selectOption("eu");
-        await page.getByLabel(/retention/i).fill("90");
-        await page.getByRole("button", { name: /provision/i }).click();
+        await page.getByLabel(/keep data for/i).fill("90");
+        await page.getByRole("button", { name: "Set up organization" }).click();
         await expect(page.getByTestId("app-shell")).toBeVisible();
         await expect(page.getByTestId("org-name")).toHaveText(orgNameB);
       });

@@ -5,7 +5,8 @@ import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { buttonClass } from "@/components/ui/button";
-import { StatusDot, StepTrack, type StepState } from "@/components/ui/status";
+import { FilterTabs } from "@/components/ui/FilterTabs";
+import { StatusDot, StepTrack, type StepState, type Tone } from "@/components/ui/status";
 import { useNow } from "@/components/ui/StepTimeline";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
@@ -15,7 +16,7 @@ import {
   ageLabel,
   documentGroup,
   isInFlight,
-  reviewHref,
+  reviewSearch,
   rowStatus,
   tabOf,
   type Document,
@@ -135,17 +136,17 @@ export type DocumentsSearch = {
   highlight?: string | undefined;
 };
 
-const TAB_LIST: ReadonlyArray<{ id: Tab | undefined; label: string; count: (counts: Counts) => number; tone: string }> =
+const TAB_LIST: ReadonlyArray<{ id: Tab | undefined; label: string; count: (counts: Counts) => number; tone?: Tone }> =
   [
-    { id: undefined, label: "All", count: (counts) => counts.total, tone: "text-dim" },
+    { id: undefined, label: "All", count: (counts) => counts.total },
     {
       id: "needs_you",
       label: "Needs you",
       count: (counts) => counts.needs_you + counts.held + counts.failed,
-      tone: "text-need",
+      tone: "need",
     },
-    { id: "working", label: "Working", count: (counts) => counts.working, tone: "text-work" },
-    { id: "done", label: "Done", count: (counts) => counts.done, tone: "text-dim" },
+    { id: "working", label: "Working", count: (counts) => counts.working, tone: "work" },
+    { id: "done", label: "Done", count: (counts) => counts.done },
   ];
 
 const SECTION_LABEL: Record<Tab, string> = { needs_you: "Needs you", working: "Working", done: "Done" };
@@ -249,26 +250,18 @@ export function DocumentsTable({ search, onSearchChange }: DocumentsTableProps):
   return (
     <section aria-label="Documents list" className="min-w-0">
       <div className="relative flex flex-wrap items-center gap-1 border-b border-line px-3 py-2.5">
-        {TAB_LIST.map((tab) => {
-          const active = search.group === tab.id;
-          const count = counts === undefined ? undefined : tab.count(counts);
-          return (
-            <button
-              key={tab.label}
-              type="button"
-              aria-pressed={active}
-              className={`rounded-md px-2.5 py-1 text-[11.5px] transition-colors duration-150 ${active ? "bg-[#1a1a1a] text-fg" : "text-mut hover:text-fg"}`}
-              onClick={() => {
-                onSearchChange({ group: tab.id });
-              }}
-            >
-              {tab.label}
-              {count === undefined ? null : (
-                <span className={`ml-1 font-mono text-[10.5px] ${count > 0 ? tab.tone : "text-dim"}`}>{count}</span>
-              )}
-            </button>
-          );
-        })}
+        <FilterTabs
+          tabs={TAB_LIST.map((tab) => ({
+            id: tab.id,
+            label: tab.label,
+            count: counts === undefined ? undefined : tab.count(counts),
+            tone: tab.tone,
+          }))}
+          active={search.group}
+          onChange={(group) => {
+            onSearchChange({ group });
+          }}
+        />
         <Filters search={search} suppliers={suppliers.data ?? []} onSearchChange={onSearchChange} />
       </div>
 
@@ -349,7 +342,7 @@ export function DocumentsTable({ search, onSearchChange }: DocumentsTableProps):
                     status={status}
                     selected={document.id === selected}
                     age={ageLabel(document.created_at, now, timezone)}
-                    reviewLink={reviewHref(document, openReview.data ?? [])}
+                    review={reviewSearch(document, openReview.data ?? [])}
                     onSelect={() => {
                       onSearchChange({ selected: document.id });
                     }}
@@ -391,14 +384,14 @@ function DocumentRow({
   status,
   selected,
   age,
-  reviewLink,
+  review,
   onSelect,
 }: {
   document: Document;
   status: RowStatus;
   selected: boolean;
   age: string;
-  reviewLink: string;
+  review: { id?: string };
   onSelect: () => void;
 }): ReactElement {
   const name = document.display_name ?? document.filename ?? "Unnamed document";
@@ -434,9 +427,9 @@ function DocumentRow({
             Map columns
           </Link>
         ) : status.action === "review" ? (
-          <a href={reviewLink} className={`mt-1.5 ${buttonClass(status.tone === "need" ? "need" : "secondary", "sm")}`}>
+          <Link to="/review" search={review} className={`mt-1.5 ${buttonClass(status.tone === "need" ? "need" : "secondary", "sm")}`}>
             {document.status === "quarantined" ? "Review sender" : "Review"}
-          </a>
+          </Link>
         ) : null}
       </td>
     </tr>

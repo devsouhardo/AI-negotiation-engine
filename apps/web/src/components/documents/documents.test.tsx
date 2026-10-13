@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
+import { withRouter } from "@/test/router";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), DELETE: vi.fn(), role: "admin" }));
 
@@ -11,13 +12,6 @@ vi.mock("@/lib/apiClient", () => ({ apiClient: { GET: mocks.GET, DELETE: mocks.D
 vi.mock("@/lib/auth", () => ({
   useRole: () => mocks.role,
   isAdmin: (role: string | undefined) => role === "admin",
-}));
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
 }));
 
 import { DocumentDetail } from "./DocumentDetail";
@@ -139,7 +133,7 @@ function serve({ documents = () => [held, sheet, reading, done], detail }: Api =
 
 function renderWithQuery(ui: ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  return render(withRouter(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>));
 }
 
 function only<T>(items: readonly T[]): T {
@@ -183,7 +177,7 @@ describe("documents inbox", () => {
     );
     expect(within(heldRow).getByRole("link", { name: "Review sender" })).toHaveAttribute("href", "/review?id=r1");
     const sheetRow = within(needs).getByRole("row", { name: /po\.csv/ });
-    expect(within(sheetRow).getByRole("link", { name: "Map columns" })).toHaveAttribute("href", "/documents/$id/map");
+    expect(within(sheetRow).getByRole("link", { name: "Map columns" })).toHaveAttribute("href", "/documents/sheet/map");
 
     expect(within(working).getByRole("row", { name: /crestline\.pdf/ })).toHaveTextContent("Queued");
     expect(within(working).getByRole("img", { name: /steps done/ })).toBeInTheDocument();

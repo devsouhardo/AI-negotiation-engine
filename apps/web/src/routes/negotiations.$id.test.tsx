@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
 import { ADMIN, approval, message, negotiation } from "@/components/negotiation/testFixtures";
+import { withRouter } from "@/test/router";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() }));
 
@@ -39,9 +40,11 @@ function renderPage(): void {
   vi.spyOn(Route, "useParams").mockReturnValue({ id: "neg-1" });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <NegotiationWorkspacePage />
-    </QueryClientProvider>,
+    withRouter(
+      <QueryClientProvider client={client}>
+        <NegotiationWorkspacePage />
+      </QueryClientProvider>,
+    ),
   );
 }
 
