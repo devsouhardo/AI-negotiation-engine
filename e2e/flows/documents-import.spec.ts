@@ -74,8 +74,8 @@ test.describe("documents-import", () => {
       source: "upload",
     });
 
-    // Required targets unmapped: nothing can start.
-    const start = admin.getByRole("button", { name: /^start import$/i });
+    // Required targets unmapped: nothing can start. The button names every data row in the file.
+    const start = admin.getByRole("button", { name: `Start import · ${fmt(ROWS_TOTAL)} rows`, exact: true });
     await expect(start).toBeDisabled();
     await mapping.mapColumn("PO number", "PO Number");
     await mapping.mapColumn("Order date", "Order Date");
@@ -118,6 +118,8 @@ test.describe("documents-import", () => {
       `${fmt(firstRun.inserted)} new · ${fmt(firstRun.updated)} updated · ${fmt(firstRun.skipped)} skipped · ${fmt(REJECTED)} rejected`,
     );
     await expect(detail.getByText("Download rejected rows")).toBeVisible();
+    // A purchase order import adds prices, so the success line links to them.
+    await expect(detail.getByRole("link", { name: "See new price history" })).toBeVisible();
   });
 
   test("quarantined email row links to its review item", async ({ buyer, buyerApi }) => {
@@ -206,7 +208,7 @@ test.describe("documents-import", () => {
     await expect(buyer).toHaveURL(new RegExp(`/documents/${csvId}/map$`));
 
     // The buyer reuses the saved mapping; picking it still leaves the tax convention to confirm.
-    const start = buyer.getByRole("button", { name: /^start import$/i });
+    const start = buyer.getByRole("button", { name: /^start import/i });
     await expect(start).toBeDisabled();
     await buyer.getByLabel("Saved mapping").selectOption({ label: mappingName });
     await expect(buyer.getByText("Suggested mapping shown.", { exact: false })).toBeVisible();

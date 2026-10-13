@@ -1,11 +1,10 @@
 """Build the per-row validation report for one import run and its rejected CSV.
 
-Counts and reasons are computed from ``import_row`` directly rather than
-trusted off the ``import_run`` counters, which are only synced every few
-hundred rows while a run is still in progress. The rejected CSV is generated
-on demand by re-reading the source document through the tabular parser and
-streaming only the rows whose outcome was rejected, so a large file is never
-held in memory at once.
+Counts come from the run's own counters, which the import commits as it
+advances; reasons and rejected samples come from ``import_row``. The rejected
+CSV is generated on demand by re-reading the source document through the
+tabular parser and streaming only the rows whose outcome was rejected, so a
+large file is never held in memory at once.
 """
 
 import csv
@@ -24,6 +23,7 @@ from app.config import get_settings
 from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import parse as parse_tabular
 from app.models.document import Document
+from app.models.import_mapping import ImportMapping, Template
 from app.models.import_run import ImportRow, ImportRowOutcome, ImportRun
 from app.models.job import Job
 
@@ -40,11 +40,16 @@ class RejectedSample(BaseModel):
 
 
 class ImportReport(BaseModel):
-    """The validation report a buyer sees for one import run."""
+    """The validation report a buyer sees for one import run.
+
+    ``template`` is the mapping's: a ``po`` or ``invoice`` import adds prices, an
+    ``item_master`` import adds only items.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     status: str
+    template: Template
     counts: dict[str, int]
     by_reason: dict[str, int]
     started_at: datetime | None
@@ -85,11 +90,15 @@ async def _sample_rejections(session: AsyncSession, import_run_id: UUID) -> list
 
 
 async def _status(session: AsyncSession, run: ImportRun) -> str:
-    if run.job_id is not None:
-        job = await session.get(Job, run.job_id)
-        if job is not None:
-            return job.status
-    return run.status
+    """The job's status until it finishes; then the run's, which says how the import ended.
+
+    A file that will not parse fails the run but finishes the job (#782).
+    """
+
+    job = await session.get(Job, run.job_id) if run.job_id is not None else None
+    if job is None or job.status == "done":
+        return run.status
+    return job.status
 
 
 def _duration_ms(started_at: datetime | None, finished_at: datetime | None) -> int | None:
@@ -113,8 +122,14 @@ async def report(session: AsyncSession, run: ImportRun) -> ImportReport:
         "skipped": run.skipped,
         "rejected": run.rejected,
     }
+    template = (
+        await session.execute(
+            select(ImportMapping.template).where(ImportMapping.id == run.mapping_id)
+        )
+    ).scalar_one()
     return ImportReport(
         status=await _status(session, run),
+        template=Template(template),
         counts=counts,
         by_reason=await _reason_counts(session, run.id),
         started_at=run.started_at,
