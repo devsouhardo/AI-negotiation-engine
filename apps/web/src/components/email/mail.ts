@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { isApiError } from "@/api/client";
+import { ingestAddressQuery } from "@/components/documents/DocumentsTable";
 import { apiClient } from "@/lib/apiClient";
 import { STATE_KEY } from "@/routes/integrations.mailbox.callback";
 
@@ -15,14 +16,8 @@ export function isSyncOff(error: unknown): boolean {
 
 /** The workspace's forwarding address; any member may read it (/settings is admin-only). */
 export function useIngestAddress() {
-  return useQuery({
-    queryKey: ["ingest-address"],
-    queryFn: async () => {
-      const { data } = await apiClient.GET("/ingest/address");
-      return data?.ingest_address ?? null;
-    },
-    retry: false,
-  });
+  // The documents screens cache the whole response under this key; select the address from it.
+  return useQuery({ ...ingestAddressQuery, select: (data) => data?.ingest_address ?? null });
 }
 
 /** The tenant's mailbox connections, newest first. A disconnected one is history, not a mailbox, so it is left out. */
