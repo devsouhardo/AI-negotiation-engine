@@ -15,7 +15,8 @@ export interface paths {
     };
     /**
      * List Audit
-     * @description The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity.
+     * @description The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity,
+     *     ``entity_name`` finds records by what a person calls them.
      */
     get: operations["list_audit_activity_audit_get"];
     put?: never;
@@ -2690,25 +2691,6 @@ export interface components {
        * @enum {string}
        */
       action: "acknowledge";
-    };
-    /** ActionOut */
-    ActionOut: {
-      /** Allowed */
-      allowed: boolean;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Reason */
-      reason: string | null;
-      /** Tool */
-      tool: string;
     };
     /**
      * ActivityCounts
@@ -7418,8 +7400,18 @@ export interface components {
     };
     /** RunOut */
     RunOut: {
-      /** Actions */
-      actions: components["schemas"]["ActionOut"][];
+      /** Allowed Tools */
+      allowed_tools: string[];
+      /** Block Code */
+      block_code:
+        | (
+            | "sender_unverified"
+            | "document_instruction"
+            | "firewall"
+            | "baseline_outlier"
+            | "model_refused"
+          )
+        | null;
       /** Cost Usd */
       cost_usd: string | null;
       /**
@@ -7452,6 +7444,8 @@ export interface components {
       request_id: string;
       /** Status */
       status: string;
+      /** Steps */
+      steps: components["schemas"]["StepOut"][];
       /** Subject Id */
       subject_id: string | null;
       subject_link: components["schemas"]["SubjectLink"] | null;
@@ -7802,6 +7796,36 @@ export interface components {
      * @enum {string}
      */
     SourceType: "invoice" | "po" | "quote" | "catalog" | "csv";
+    /**
+     * StepOut
+     * @description One step of a run in the order it started: the model call or a tool (#796).
+     */
+    StepOut: {
+      /** Allowed */
+      allowed: boolean;
+      /** Cost Usd */
+      cost_usd: string | null;
+      /** Duration Ms */
+      duration_ms: number | null;
+      /** Input Tokens */
+      input_tokens: number | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "model" | "tool";
+      /** Name */
+      name: string;
+      /** Output Tokens */
+      output_tokens: number | null;
+      /** Reason */
+      reason: string | null;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+    };
     /**
      * SubjectLink
      * @description A web route, its path params and search, plus the rendered href.
@@ -8438,6 +8462,7 @@ export interface operations {
       query?: {
         entity_type?: string | null;
         entity_id?: string | null;
+        entity_name?: string | null;
         action?: string | null;
         from?: string | null;
         to?: string | null;

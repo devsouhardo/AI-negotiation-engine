@@ -28,43 +28,47 @@ const or = new Intl.ListFormat("en", { type: "disjunction" });
 
 type Step = { key: string; mark: "done" | "held"; label: string; detail?: string; time?: string; took?: string };
 
-/** The model call, then each tool it asked for, then the check that stopped it if one did. */
+/** Each step in the order it started (the model call among the tools), then the check that stopped it if one did. */
 function runSteps(run: Run, timezone: string | undefined): Step[] {
-  const cost = run.cost_usd === null ? "cost not known" : formatMoney(run.cost_usd, "USD");
-  const steps: Step[] = [
-    {
-      key: "model",
-      mark: "done",
-      label: `Asked the AI to ${lowerFirst(jobLabel(run.kind))}`,
-      detail: `${formatNumber(run.input_tokens.toString())} tokens in, ${formatNumber(run.output_tokens.toString())} out · ${cost}`,
-      time: formatTenantClock(run.created_at, timezone),
-      took: runSeconds(run.duration_ms),
-    },
-    ...run.actions.map(
-      (action): Step => ({
-        key: action.id,
-        mark: action.allowed ? "done" : "held",
-        label: toolLabel(action.tool),
-        ...(action.allowed ? {} : { detail: denialText(action.reason) }),
-        time: formatTenantClock(action.created_at, timezone),
-      }),
-    ),
-  ];
+  const steps = run.steps.map((step, index): Step => {
+    const timing = {
+      time: formatTenantClock(step.started_at, timezone),
+      ...(step.duration_ms === null ? {} : { took: runSeconds(step.duration_ms) }),
+    };
+    if (step.kind === "model") {
+      const cost = step.cost_usd === null ? "cost not known" : formatMoney(step.cost_usd, "USD");
+      return {
+        key: `${index.toString()}-model`,
+        mark: "done",
+        label: `Asked the AI to ${lowerFirst(jobLabel(step.name))}`,
+        detail: `${formatNumber((step.input_tokens ?? 0).toString())} tokens in, ${formatNumber((step.output_tokens ?? 0).toString())} out · ${cost}`,
+        ...timing,
+      };
+    }
+    return {
+      key: `${index.toString()}-${step.name}`,
+      mark: step.allowed ? "done" : "held",
+      label: toolLabel(step.name),
+      ...(step.allowed ? {} : { detail: denialText(step.reason) }),
+      ...timing,
+    };
+  });
   if (run.status === "blocked") {
-    steps.push({ key: "check", mark: "held", label: safetyCheck(run.reason).step, detail: run.reason ?? "" });
+    steps.push({ key: "check", mark: "held", label: safetyCheck(run.block_code).step, detail: run.reason ?? "" });
   } else if (run.status === "error") {
     steps.push({ key: "error", mark: "held", label: "Stopped with an error", detail: run.reason ?? "" });
   }
   return steps;
 }
 
-/** What the permission list let this run do, in words: fixed in code, not by the model. */
-function couldUse(run: Run, rules: readonly ToolRule[]): string {
-  const asked = [...new Set(run.actions.map((action) => lowerFirst(toolLabel(action.tool))))];
-  const after = rules.filter((rule) => mayState(rule) === "after_approval").map((rule) => lowerFirst(toolLabel(rule.tool)));
-  const never = rules.filter((rule) => mayState(rule) === "never").map((rule) => lowerFirst(toolLabel(rule.tool)));
+/** What this run's job may use on its own (fixed in code), then what only a person can let it do. */
+function couldUse(run: Run, rules: readonly ToolRule[] | undefined): string {
+  const tools = run.allowed_tools.map((tool) => lowerFirst(toolLabel(tool)));
+  const after = (rules ?? []).filter((rule) => mayState(rule) === "after_approval").map((rule) => lowerFirst(toolLabel(rule.tool)));
+  const never = (rules ?? []).filter((rule) => mayState(rule) === "never").map((rule) => lowerFirst(toolLabel(rule.tool)));
+  const own = and.format(tools);
   return [
-    asked.length === 0 ? "It asked for no tools." : `It asked to ${and.format(asked)}.`,
+    tools.length === 0 ? "It may use no tools." : `${own.charAt(0).toUpperCase()}${own.slice(1)}.`,
     after.length === 0 ? "" : `It can ${and.format(after)} only after a person approves.`,
     never.length === 0 ? "" : `It can never ${or.format(never)}.`,
   ]
@@ -81,8 +85,8 @@ export type RunDetailProps = {
 
 /**
  * One AI run: the job and what it worked on, and for a blocked run which safety check
- * held it and the button a person needs. Every step with its clock time, and the tokens,
- * cost and time the API recorded for the run.
+ * held it and the button a person needs. Every step with its start and how long it took,
+ * the model step's tokens and cost, and what the job may use from the registry in code.
  */
 export function RunDetail({ run, rules, timezone }: RunDetailProps): ReactElement {
   const held = run.status === "blocked" || run.status === "error";
@@ -106,7 +110,7 @@ export function RunDetail({ run, rules, timezone }: RunDetailProps): ReactElemen
           </p>
           {run.status === "blocked" && run.subject_link !== null ? (
             <RecordLink link={run.subject_link} className={buttonClass("secondary", "sm")}>
-              {safetyCheck(run.reason).action}
+              {safetyCheck(run.block_code).action}
             </RecordLink>
           ) : null}
         </div>
@@ -120,7 +124,7 @@ export function RunDetail({ run, rules, timezone }: RunDetailProps): ReactElemen
 
       <div className="mt-1.5 flex flex-wrap justify-between gap-2 border-t border-[#1a1a1a] pt-2 text-[11px] text-dim">
         <span>
-          {runSeconds(run.duration_ms)} in all · {run.cost_usd === null ? "cost not known" : formatMoney(run.cost_usd, "USD")}
+          {runSeconds(run.steps.reduce((total, step) => total + (step.duration_ms ?? 0), 0))} in all · {run.cost_usd === null ? "cost not known" : formatMoney(run.cost_usd, "USD")}
         </span>
         {subject === null ? null : (
           <Link
@@ -141,7 +145,7 @@ export function RunDetail({ run, rules, timezone }: RunDetailProps): ReactElemen
           What it could use
           <span className="text-[11px] font-normal text-dim">fixed in code</span>
         </h3>
-        <p className="mt-1.5 text-xs text-mut">{rules === undefined ? "Loading the permission list." : couldUse(run, rules)}</p>
+        <p className="mt-1.5 text-xs text-mut">{couldUse(run, rules)}</p>
       </section>
     </article>
   );

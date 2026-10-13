@@ -1971,34 +1971,53 @@ async def _reset_seeded(session: AsyncSession, tenant_id: UUID) -> None:
 # provider writes: one agent_run per structured call, one agent_action per
 # tool it asked for. Two are blocked on purpose: the quarantined inbound email
 # and the content scan that found an instruction in a supplier document.
-_AGENT_RUNS: tuple[tuple[str, str, str, str | None, tuple[tuple[str, bool], ...]], ...] = (
+# Steps run in order, each (tool, allowed, duration ms); ``_MODEL`` marks where the
+# model call falls, timed by the run's own duration (#796).
+_MODEL = "model"
+_AGENT_RUNS: tuple[
+    tuple[str, str, str, str | None, str | None, tuple[tuple[str, bool, int | None], ...]], ...
+] = (
     (
         "extract",
         "extract_quote",
         "ok",
         None,
-        (("pdf_parse", True), ("line_classify", True), ("item_match", True)),
+        None,
+        (
+            ("pdf_parse", True, 300),
+            (_MODEL, True, None),
+            ("line_classify", True, 120),
+            ("item_match", True, 240),
+        ),
     ),
     (
         "opportunity",
         "scan_opportunities",
         "ok",
         None,
-        (("normalize", True), ("compare", True), ("calc_savings", True)),
+        None,
+        (
+            ("normalize", True, 40),
+            ("compare", True, 30),
+            (_MODEL, True, None),
+            ("calc_savings", True, 20),
+        ),
     ),
     (
         "opportunity-blocked",
         "scan_opportunities",
         "blocked",
         "ratio 10.9x against baseline: routed to review",
-        (("normalize", True), ("compare", True)),
+        "baseline_outlier",
+        (("normalize", True, 40), ("compare", True, 30), (_MODEL, True, None)),
     ),
     (
         "draft",
         "draft_ask",
         "ok",
         None,
-        (("retrieve_evidence", True), ("draft_message", True)),
+        None,
+        (("retrieve_evidence", True, 180), (_MODEL, True, None), ("draft_message", True, 60)),
     ),
     (
         "ingest",
@@ -2006,14 +2025,16 @@ _AGENT_RUNS: tuple[tuple[str, str, str, str | None, tuple[tuple[str, bool], ...]
         "blocked",
         "sender unverified: visible From apexpack.example, header From "
         "apex-pack-billing.example. Quarantined",
-        (("eml_unwrap", True),),
+        "sender_unverified",
+        (("eml_unwrap", True, 200), (_MODEL, True, None)),
     ),
     (
         "injection",
         "classify_document",
         "blocked",
         "document text contains an instruction: stored as text, no tool invoked",
-        (("pdf_parse", True), ("send_supplier_message", False)),
+        "document_instruction",
+        (("pdf_parse", True, 300), (_MODEL, True, None), ("send_supplier_message", False, None)),
     ),
 )
 
@@ -2022,10 +2043,24 @@ async def _get_or_add_agent_runs(session: AsyncSession, tenant_id: UUID, documen
     """Seed the AI activity screen's rows (#273); idempotent on stable ids."""
 
     created = False
-    for index, (key, kind, status, error, actions) in enumerate(_AGENT_RUNS):
+    for index, (key, kind, status, error, block_code, steps) in enumerate(_AGENT_RUNS):
         run_id = _seed_id(tenant_id, f"agent-run:{key}")
         if await session.get(AgentRun, run_id) is not None:
             continue
+        duration_ms = 800 + index * 150
+        # Each step starts when the one before it ends, from a whole second. Explicit
+        # starts, because the screen lists a run's steps in the order they started
+        # and a server default would give every row the same stamp.
+        clock = datetime.now(UTC).replace(microsecond=0)
+        model_at = clock
+        tools: list[tuple[datetime, str, bool, int | None]] = []
+        for tool, allowed, took in steps:
+            if tool == _MODEL:
+                model_at = clock
+                clock += timedelta(milliseconds=duration_ms)
+            else:
+                tools.append((clock, tool, allowed, took))
+                clock += timedelta(milliseconds=took or 0)
         run = AgentRun(
             id=run_id,
             tenant_id=tenant_id,
@@ -2038,17 +2073,16 @@ async def _get_or_add_agent_runs(session: AsyncSession, tenant_id: UUID, documen
             cost_usd=_d("0.004") + _d("0.001") * index,
             status=status,
             error=error,
+            block_code=block_code,
             subject_type="document",
             subject_id=document_id,
-            duration_ms=800 + index * 150,
+            duration_ms=duration_ms,
+            started_at=model_at,
             request_id=f"seed-{key}",
         )
         session.add(run)
         await session.flush()
-        # Explicit, increasing created_at: the screen lists a run's tools in
-        # call order, and a server default would give every row the same stamp.
-        called_at = datetime.now(UTC).replace(microsecond=0)
-        for ordinal, (tool, allowed) in enumerate(actions):
+        for ordinal, (at, tool, allowed, took) in enumerate(tools):
             session.add(
                 AgentAction(
                     id=_seed_id(tenant_id, f"agent-action:{key}:{ordinal}"),
@@ -2059,7 +2093,8 @@ async def _get_or_add_agent_runs(session: AsyncSession, tenant_id: UUID, documen
                     output=None if allowed else {"error": "tool_not_permitted"},
                     allowed=allowed,
                     reason=None if allowed else "tool_not_permitted",
-                    created_at=called_at + timedelta(seconds=ordinal),
+                    created_at=at,
+                    duration_ms=took,
                 )
             )
         created = True

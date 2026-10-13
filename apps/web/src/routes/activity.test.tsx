@@ -21,6 +21,7 @@ const run = (id: string, kind: string, status: string) => ({
   prompt_version: "v1",
   status,
   reason: status === "blocked" ? "sender unverified: quarantined" : null,
+  block_code: status === "blocked" ? "sender_unverified" : null,
   subject_type: "document",
   subject_id: "doc-1",
   subject_name: "Invoice from Apex Packaging",
@@ -32,7 +33,8 @@ const run = (id: string, kind: string, status: string) => ({
   duration_ms: 1400,
   request_id: "req",
   created_at: "2026-10-12T10:12:02Z",
-  actions: [],
+  steps: [],
+  allowed_tools: ["eml_unwrap", "pdf_parse"],
 });
 
 const RUNS = [run("run-1", "extract_quote", "ok"), run("run-2", "classify_document", "blocked")];
@@ -85,7 +87,7 @@ describe("AI activity screen", () => {
     const detail = await screen.findByTestId("run-detail");
     expect(within(detail).getByRole("heading", { name: "Identify a document" })).toBeInTheDocument();
     expect(within(detail).getByRole("note")).toHaveTextContent("Blocked by a safety check.");
-    expect(await within(detail).findByText("It asked for no tools. It can never create a purchase order.")).toBeInTheDocument();
+    expect(await within(detail).findByText("Unwrap an email and read a PDF. It can never create a purchase order.")).toBeInTheDocument();
 
     fireEvent.click(within(await screen.findByTestId("run-row-run-1")).getByRole("button"));
     expect(await screen.findByRole("heading", { name: "Read a quote" })).toBeInTheDocument();

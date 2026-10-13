@@ -14,32 +14,39 @@ type AuditRow = components["schemas"]["AuditOut"];
 export type AuditFilter = {
   entity_type?: string;
   entity_id?: string;
+  /** What a person calls the record: a supplier, item or file name, a contract reference (#796). */
+  entity_name?: string;
 };
+
+const KEYS = ["entity_type", "entity_id", "entity_name"] as const;
 
 /** The audit tab's filter comes from the URL so other screens can deep link
  *  (`/activity?tab=audit&entity_type=negotiation&entity_id=<id>`). */
 export function auditFilterFromSearch(search: Record<string, unknown>): AuditFilter {
   const filter: AuditFilter = {};
-  if (typeof search.entity_type === "string" && search.entity_type !== "") filter.entity_type = search.entity_type;
-  if (typeof search.entity_id === "string" && search.entity_id !== "") filter.entity_id = search.entity_id;
+  for (const key of KEYS) {
+    const value = search[key];
+    if (typeof value === "string" && value !== "") filter[key] = value;
+  }
   return filter;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The API takes only a whole entity id; a partial one is never sent. */
+/** The API takes only a whole entity id; anything else typed is a name. */
 export function isEntityId(value: string): boolean {
   return UUID.test(value.trim());
 }
 
 /** Drop a key instead of writing `undefined` (exactOptionalPropertyTypes). */
 export function withFilterValue(filter: AuditFilter, key: keyof AuditFilter, value: string): AuditFilter {
-  const entityType = key === "entity_type" ? value : (filter.entity_type ?? "");
-  const entityId = key === "entity_id" ? value : (filter.entity_id ?? "");
-  const next: AuditFilter = {};
-  if (entityType !== "") next.entity_type = entityType;
-  if (entityId !== "") next.entity_id = entityId;
-  return next;
+  return auditFilterFromSearch({ ...filter, [key]: value });
+}
+
+/** "Find a record" takes a pasted id or a name; either replaces the other. */
+function withFound(filter: AuditFilter, value: string): AuditFilter {
+  const text = value.trim();
+  return auditFilterFromSearch({ entity_type: filter.entity_type, [isEntityId(text) ? "entity_id" : "entity_name"]: text });
 }
 
 export type AuditTableProps = {
@@ -78,21 +85,19 @@ export function AuditTable({ rows, filter, onFilter }: AuditTableProps): ReactEl
         </label>
         <DebouncedInput
           label="Find a record"
-          placeholder="paste its id"
-          value={filter.entity_id ?? ""}
-          accept={isEntityId}
-          hint="enter the full id"
+          placeholder="a name or its id"
+          value={filter.entity_name ?? filter.entity_id ?? ""}
           onCommit={(value) => {
-            onFilter(withFilterValue(filter, "entity_id", value.trim()));
+            onFilter(withFound(filter, value));
           }}
-          className="w-[150px] font-mono"
+          className="w-[150px]"
         />
       </div>
       {rows === undefined ? null : rows.length === 0 ? (
-        filter.entity_type !== undefined || filter.entity_id !== undefined ? (
+        Object.keys(filter).length > 0 ? (
           <EmptyState
             title="Nothing recorded for this record."
-            reason="Nothing happened to it yet, or the id above is off."
+            reason="Nothing happened to it yet, or no record goes by that name."
             actions={
               <button
                 type="button"
