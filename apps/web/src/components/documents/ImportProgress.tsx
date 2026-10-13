@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import type { components } from "@/api/types";
 import { isApiError } from "@/api/client";
 import { buttonClass } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/status";
+import { ProgressBar, StatusDot } from "@/components/ui/status";
 import { apiClient } from "@/lib/apiClient";
 import { downloadFromApi } from "@/lib/download";
 import { formatNumber } from "@/lib/format";
@@ -54,8 +55,9 @@ export type ImportProgressProps = {
 };
 
 /**
- * One import run, polled while it runs: live new, updated, skipped and rejected counts, then
- * how many rows landed with the rejected rows to download, or a failure with its reason.
+ * One import run, polled while it runs: rows done of the file's total on a bar with live new,
+ * updated, skipped and rejected counts, then how many rows landed with the rejected rows to
+ * download and, for prices, a link to them; or a failure with its reason.
  */
 export function ImportProgress({ run }: ImportProgressProps): ReactElement {
   const queryClient = useQueryClient();
@@ -84,6 +86,7 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
   const updated = counts?.updated ?? run.updated;
   const skipped = counts?.skipped ?? run.skipped;
   const rejected = counts?.rejected ?? run.rejected;
+  const processed = inserted + updated + skipped + rejected;
 
   // A finished run changes the imports list (and a failed parse is only on the run row), so
   // refresh it once when this run stops.
@@ -130,6 +133,12 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
   // The file would not parse (the run failed, #782), or the job dead-lettered after its retries.
   const unreadable = status === "failed" || run.status === "failed";
   const failed = unreadable || status === "dead";
+  // A purchase order or invoice import adds prices; an item list adds only items.
+  const addedPrices =
+    report !== undefined &&
+    report.template !== "item_master" &&
+    inserted + updated > 0;
+  const canDownload = rejected > 0 && report !== undefined;
 
   return (
     <div
@@ -160,10 +169,20 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
       ) : isActive(status) ? (
         <>
           <StatusDot tone="work">
-            {rows > 0 ? `Importing · ${count(rows)} rows so far` : "Importing"}
+            {rows > 0
+              ? `Importing · ${count(processed)} of ${count(rows)} rows`
+              : "Importing"}
           </StatusDot>
           {rows > 0 ? (
-            <p className="mt-1 text-mut">{breakdown} so far</p>
+            <>
+              <ProgressBar
+                value={processed}
+                max={rows}
+                label="Rows imported"
+                className="mt-1.5 w-full"
+              />
+              <p className="mt-1 text-mut">{breakdown} so far</p>
+            </>
           ) : null}
         </>
       ) : (
@@ -180,20 +199,29 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
             ) : null}
           </p>
           <p className="mt-1 text-mut">{breakdown}</p>
-          {rejected > 0 && report !== undefined ? (
-            <>
-              <p className="mt-1 text-mut">
-                {rejectedSentence(report.by_reason)} Fix them in the file and
-                upload it again; rows already imported are skipped.
-              </p>
-              <button
-                type="button"
-                className={`mt-2 ${buttonClass("secondary", "sm")}`}
-                onClick={download}
-              >
-                Download rejected rows
-              </button>
-            </>
+          {canDownload ? (
+            <p className="mt-1 text-mut">
+              {rejectedSentence(report.by_reason)} Fix them in the file and
+              upload it again; rows already imported are skipped.
+            </p>
+          ) : null}
+          {canDownload || addedPrices ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {canDownload ? (
+                <button
+                  type="button"
+                  className={buttonClass("secondary", "sm")}
+                  onClick={download}
+                >
+                  Download rejected rows
+                </button>
+              ) : null}
+              {addedPrices ? (
+                <Link to="/items" className={buttonClass("ghost", "sm")}>
+                  See new price history
+                </Link>
+              ) : null}
+            </div>
           ) : null}
         </>
       )}

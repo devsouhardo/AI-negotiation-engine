@@ -216,7 +216,7 @@ test.describe("edge cases", () => {
       await mapping.chooseTaxConvention("exclusive");
       const mappingName = "Draft persistence test mapping";
       await mapping.setMappingName(mappingName);
-      await expect(admin.getByRole("button", { name: /^start import$/i })).toBeEnabled();
+      await expect(admin.getByRole("button", { name: /^start import/i })).toBeEnabled();
 
       await admin.reload();
 
@@ -230,7 +230,7 @@ test.describe("edge cases", () => {
       await expect(admin.getByLabel("Map Currency", { exact: true })).toHaveValue("Currency");
       await expect(admin.getByRole("radio", { name: /^exclusive\b/i })).toBeChecked();
       await expect(admin.getByLabel("Mapping name")).toHaveValue(mappingName);
-      await expect(admin.getByRole("button", { name: /^start import$/i })).toBeEnabled();
+      await expect(admin.getByRole("button", { name: /^start import/i })).toBeEnabled();
     });
 
     test("browser back from a linked screen returns to the list with the same filters", async ({ buyer, buyerApi }) => {

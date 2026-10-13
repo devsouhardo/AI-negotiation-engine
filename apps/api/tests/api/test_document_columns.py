@@ -69,7 +69,7 @@ async def _document(
 
 
 @pytest.mark.asyncio
-async def test_get_document_columns_returns_columns_and_three_sample_rows(
+async def test_get_document_columns_returns_columns_three_sample_rows_and_the_row_count(
     client: httpx.AsyncClient,
     db: AsyncSession,
     auth_headers: Callable[..., dict[str, str]],
@@ -107,6 +107,8 @@ async def test_get_document_columns_returns_columns_and_three_sample_rows(
     assert body["sample"][0]["PO Number"] == "PO-1001"
     assert body["sample"][1]["Vendor"] == "Vendor 2"
     assert body["sample"][2]["Currency"] == "USD"
+    # Every data row in the file, not just the sample, for "Start import · 23 rows".
+    assert body["row_count"] == 23
 
 
 @pytest.mark.asyncio

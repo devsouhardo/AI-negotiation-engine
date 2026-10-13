@@ -389,7 +389,7 @@ async def get_document_columns(
     session: Annotated[AsyncSession, Depends(tenant_session)],
     storage: Annotated[Storage, Depends(get_storage)],
 ) -> DocumentColumnsRead:
-    """Return detected columns and three parsed sample rows for a tabular document."""
+    """Return a tabular document's detected columns, three sample rows and its data row count."""
 
     document = await session.scalar(
         select(Document).where(
@@ -408,7 +408,11 @@ async def get_document_columns(
         )
 
     parsed = await run_in_threadpool(parse_tabular, storage, document.storage_key)
-    return DocumentColumnsRead(columns=parsed.columns, sample=parsed.sample[:3])
+    # Read every row the way an import will, so "Start import · 1,204 rows" matches its run.
+    row_count = await run_in_threadpool(lambda: sum(1 for _ in parsed.rows()))
+    return DocumentColumnsRead(
+        columns=parsed.columns, sample=parsed.sample[:3], row_count=row_count
+    )
 
 
 @router.delete("/documents/{document_id}", status_code=204)

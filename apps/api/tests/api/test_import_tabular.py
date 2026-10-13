@@ -13,7 +13,7 @@ import httpx
 import pytest
 from app.config import Settings
 from app.db.session import get_session
-from app.db.tenant import with_tenant
+from app.db.tenant import current_tenant_id, with_tenant
 from app.integrations.storage import Storage, get_storage
 from app.jobs import import_tabular as _import_job  # noqa: F401 -- registers its handler
 from app.jobs.normalize import normalize_observations
@@ -864,6 +864,87 @@ async def test_unparseable_file_reports_failed_with_its_reason(
     assert report.json()["status"] == ImportStatus.FAILED.value
     assert runs.json()[0]["status"] == ImportStatus.FAILED.value
     assert runs.json()[0]["error"] == "undecodable bytes"
+
+
+async def _committed_counts(
+    engine: AsyncEngine, tenant_id: UUID, run_id: UUID
+) -> tuple[str, int, int]:
+    """Read a run's status, total and processed rows on another connection: only what committed."""
+
+    token = current_tenant_id.set(None)
+    try:
+        async with (
+            AsyncSession(bind=engine, expire_on_commit=False) as observer,
+            with_tenant(observer, tenant_id),
+        ):
+            run = await observer.get(ImportRun, run_id)
+            assert run is not None
+            processed = run.inserted + run.updated + run.skipped + run.rejected
+            return run.status, run.rows_total, processed
+    finally:
+        current_tenant_id.reset(token)
+
+
+@pytest.mark.asyncio
+async def test_running_import_commits_its_total_and_counts_as_it_goes(
+    engine: AsyncEngine, storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#781: GET /imports/{id} reads "8 of 12 rows" while the run's own rows are uncommitted."""
+
+    tenant, _ = await _committed_tenants(engine, "progress")
+    data = (FIXTURES / "import_netsuite_po_three_bad.csv").read_bytes()
+    key = f"t/{tenant.id}/doc/{uuid4()}/progress.csv"
+    storage.put_bytes(key, data, "text/csv")
+    async with (
+        AsyncSession(bind=engine, expire_on_commit=False) as admin,
+        with_tenant(admin, tenant.id),
+    ):
+        document = Document.new(
+            tenant_id=tenant.id,
+            storage_key=key,
+            filename="progress.csv",
+            mime="text/csv",
+            size=len(data),
+            sha256=hashlib.sha256(data + tenant.id.bytes).hexdigest(),
+        )
+        mapping = ImportMapping.new(
+            tenant_id=tenant.id,
+            name=f"progress {uuid4().hex[:8]}",
+            template="po",
+            column_map=_PO_COLUMN_MAP,
+            tax_convention="exclusive",
+        )
+        admin.add_all((document, mapping))
+        await admin.flush()
+        run = ImportRun.new(tenant_id=tenant.id, document_id=document.id, mapping_id=mapping.id)
+        admin.add(run)
+
+    observed: list[tuple[str, int, int]] = []
+    process_row = import_tabular._process_row
+
+    async def observing_process_row(*args: object) -> None:
+        if args[5] in {1, 9}:  # row_index: before the first row, and after the second checkpoint
+            observed.append(await _committed_counts(engine, tenant.id, run.id))
+        await process_row(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(import_tabular, "_PROGRESS_INTERVAL", 4)
+    monkeypatch.setattr(import_tabular, "_process_row", observing_process_row)
+
+    async def no_follow_up_jobs(*_args: object) -> None:
+        """Committed renormalize and matching jobs would outlive this test's tenant."""
+
+    monkeypatch.setattr(import_tabular, "_enqueue_matching", no_follow_up_jobs)
+    monkeypatch.setattr("app.services.normalization.enqueue_renormalize", no_follow_up_jobs)
+
+    async with (
+        AsyncSession(bind=engine, expire_on_commit=False) as worker,
+        with_tenant(worker, tenant.id),
+    ):
+        summary = await run_import(worker, run.id)
+
+    assert observed == [("running", 12, 0), ("running", 12, 8)]
+    assert summary.rows_total == 12
+    assert await _committed_counts(engine, tenant.id, run.id) == ("done", 12, 12)
 
 
 def _po_csv(rows: list[tuple[str, str, str, str]]) -> bytes:

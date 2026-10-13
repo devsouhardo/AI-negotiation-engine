@@ -72,6 +72,7 @@ function importFixture(status = "done"): ImportRun {
 function reportFixture(status: string, rejected: number): ImportReport {
   return {
     status,
+    template: "po",
     counts: { rows: 4, inserted: 2, updated: 0, skipped: 1, rejected },
     by_reason: rejected > 0 ? { bad_number: rejected } : {},
     started_at: "2026-09-14T00:00:00Z",

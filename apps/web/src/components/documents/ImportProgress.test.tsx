@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "@/api/types";
+import { withRouter } from "@/test/router";
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
@@ -33,9 +34,11 @@ function report(
   status: string,
   counts: Record<string, number>,
   byReason = {},
+  template: ImportReport["template"] = "po",
 ): ImportReport {
   return {
     status,
+    template,
     counts,
     by_reason: byReason,
     started_at: null,
@@ -50,9 +53,11 @@ function renderProgress(run: ImportRun = RUN) {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <QueryClientProvider client={queryClient}>
-      <ImportProgress run={run} />
-    </QueryClientProvider>,
+    withRouter(
+      <QueryClientProvider client={queryClient}>
+        <ImportProgress run={run} />
+      </QueryClientProvider>,
+    ),
   );
 }
 
@@ -61,10 +66,10 @@ beforeEach(() => {
 });
 
 describe("import progress", () => {
-  it("shows live counts in the working color while the import runs", async () => {
+  it("shows rows done of the file's total on a bar, with live counts, while the import runs", async () => {
     mocks.GET.mockResolvedValue({
       data: report("running", {
-        rows: 640,
+        rows: 1204,
         inserted: 612,
         updated: 22,
         skipped: 6,
@@ -73,8 +78,11 @@ describe("import progress", () => {
     });
     renderProgress();
 
-    const status = await screen.findByText("Importing · 640 rows so far");
+    const status = await screen.findByText("Importing · 640 of 1,204 rows");
     expect(status.closest("[data-tone]")).toHaveAttribute("data-tone", "work");
+    const bar = screen.getByRole("progressbar", { name: "Rows imported" });
+    expect(bar).toHaveAttribute("aria-valuenow", "640");
+    expect(bar).toHaveAttribute("aria-valuemax", "1204");
     expect(
       screen.getByText("612 new · 22 updated · 6 skipped · 0 rejected so far"),
     ).toBeInTheDocument();
@@ -98,6 +106,26 @@ describe("import progress", () => {
     expect(
       screen.getByRole("button", { name: "Download rejected rows" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See new price history" }),
+    ).toHaveAttribute("href", "/items");
+  });
+
+  it("offers no price history after an item list, which adds items, not prices", async () => {
+    mocks.GET.mockResolvedValue({
+      data: report(
+        "done",
+        { rows: 40, inserted: 40, updated: 0, skipped: 0, rejected: 0 },
+        {},
+        "item_master",
+      ),
+    });
+    renderProgress();
+
+    expect(await screen.findByText("40 rows imported")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "See new price history" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says a file that would not parse failed, with no retry, even before the run list catches up", async () => {

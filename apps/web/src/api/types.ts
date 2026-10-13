@@ -539,7 +539,7 @@ export interface paths {
     };
     /**
      * Get Document Columns
-     * @description Return detected columns and three parsed sample rows for a tabular document.
+     * @description Return a tabular document's detected columns, three sample rows and its data row count.
      */
     get: operations["get_document_columns_documents__document_id__columns_get"];
     put?: never;
@@ -4063,11 +4063,13 @@ export interface components {
     };
     /**
      * DocumentColumnsRead
-     * @description Detected tabular columns and a bounded preview of parsed rows.
+     * @description Detected tabular columns, a bounded preview of parsed rows, and the data row count.
      */
     DocumentColumnsRead: {
       /** Columns */
       columns: string[];
+      /** Row Count */
+      row_count: number;
       /** Sample */
       sample: {
         [key: string]: string | string[] | null;
@@ -4681,6 +4683,9 @@ export interface components {
     /**
      * ImportReport
      * @description The validation report a buyer sees for one import run.
+     *
+     *     ``template`` is the mapping's: a ``po`` or ``invoice`` import adds prices, an
+     *     ``item_master`` import adds only items.
      */
     ImportReport: {
       /** By Reason */
@@ -4701,6 +4706,7 @@ export interface components {
       started_at: string | null;
       /** Status */
       status: string;
+      template: components["schemas"]["Template"];
     };
     /**
      * ImportRunRead

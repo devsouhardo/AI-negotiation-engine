@@ -209,6 +209,8 @@ async def test_report_counts_match_import_rows(db: AsyncSession, storage: Storag
         result = await report(db, run)
 
     assert result.counts == {"rows": 12, "inserted": 9, "updated": 0, "skipped": 0, "rejected": 3}
+    # The mapping's template: a purchase order import is a price source, an item list is not.
+    assert result.template == "po"
 
 
 async def test_reimport_report_counts_skipped_rows(db: AsyncSession, storage: Storage) -> None:
