@@ -495,4 +495,43 @@ async def resolve(
     return item
 
 
-__all__ = ["resolve", "route_to_review"]
+async def reopen(session: AsyncSession, item: ReviewItem, actor: Principal) -> ReviewItem:
+    """Ask a dismissed item-match question again while its supplier line is unmatched (#800).
+
+    Dismissing it left the line with no open question, so nothing would match it.
+    """
+
+    if item.kind != ReviewKind.ITEM_MATCH.value or item.status != ReviewStatus.DISMISSED.value:
+        raise Conflict(
+            f"Review item {item.id} is a {item.status} {item.kind}, not a dismissed item match",
+            type="review_not_reopenable",
+            title="Only a dismissed item match can be asked again",
+        )
+    line = await session.get(CatalogItem, item.subject_id)
+    if line is None or line.canonical_item_id is not None:
+        raise Conflict(
+            f"Supplier line {item.subject_id} is already matched or gone",
+            type="review_subject_matched",
+            title="This supplier line is already matched",
+        )
+    before = snapshot(item)
+    item.status = ReviewStatus.OPEN.value
+    item.resolution = None
+    item.resolved_by = None
+    item.resolved_at = None
+    await session.flush()
+    await session.refresh(item)
+    await audit(
+        session,
+        action="review.reopened",
+        entity_type="review_item",
+        entity_id=item.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(item)),
+        actor=actor,
+    )
+    await session.flush()
+    return item
+
+
+__all__ = ["reopen", "resolve", "route_to_review"]

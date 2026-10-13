@@ -39,26 +39,26 @@ const OPEN_LABEL: Record<SubjectLink["route"], string> = {
   "/savings": "Open savings",
 };
 
-/** Your confirmed packs for a pack question, read from the item the pack belongs to. */
+/** Your confirmed packs for a pack question, and who confirmed each, read from the item the pack belongs to. */
 function packEvidence(item: ReviewItem, catalog: CanonicalItem, timezone: string | undefined): ReviewEvidence[] {
   const packs = catalog.packs ?? [];
-  const confirmed = packs.flatMap((pack) =>
-    pack.confirmed && pack.units_per_pack !== null && pack.id !== item.subject_id
-      ? [
-          {
-            source: "yours" as const,
-            label: "Confirmed pack",
-            text: `1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${catalog.base_unit}${
-              pack.confirmed_at === null ? "" : `, confirmed ${formatTenantDay(pack.confirmed_at, timezone)}`
-            }`,
-          },
-        ]
-      : [],
-  );
+  const confirmed = packs.flatMap((pack) => {
+    if (!pack.confirmed || pack.units_per_pack === null || pack.id === item.subject_id) return [];
+    const by = pack.confirmed_by_name ?? null;
+    const when = pack.confirmed_at === null ? null : formatTenantDay(pack.confirmed_at, timezone);
+    const confirmation = [by === null ? null : `by ${by}`, when].filter((part) => part !== null).join(", ");
+    return [
+      {
+        source: "yours" as const,
+        label: "Confirmed pack",
+        text: `1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${catalog.base_unit}${confirmation === "" ? "" : `, confirmed ${confirmation}`}`,
+      },
+    ];
+  });
   const asked = packs.find((pack) => pack.id === item.subject_id);
   return [
     ...(confirmed.length > 0 ? confirmed : [{ source: "yours" as const, label: "Confirmed packs", text: "None yet" }]),
-    ...(asked === undefined ? [] : [{ source: "yours" as const, label: "Asked about", text: `1 ${asked.pack_name} = not known yet` }]),
+    ...(asked === undefined ? [] : [{ source: "yours" as const, label: "Asked about", text: `1 ${asked.pack_name} = not confirmed yet` }]),
   ];
 }
 
@@ -67,12 +67,14 @@ export type ReviewDetailProps = {
   onResolve: (payload: ResolvePayload) => void;
   disabled: boolean;
   error: string | null;
+  /** Ask a dismissed item match again; offered only on one. */
+  onReopen: () => void;
   /** Phone only: back from one question to the list. */
   onBack: () => void;
 };
 
 /** One question: why APRON stopped, the evidence side by side, the answers and what they change. */
-export function ReviewDetail({ item, onResolve, disabled, error, onBack }: ReviewDetailProps): ReactElement {
+export function ReviewDetail({ item, onResolve, disabled, error, onReopen, onBack }: ReviewDetailProps): ReactElement {
   const described = describeReview(item);
   const timezone = useTenantTimezone();
   const sourceHref = subjectHref(item, "/review");
@@ -95,8 +97,13 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
     ...described.evidence,
     ...(catalog.data === undefined ? [] : packEvidence(item, catalog.data, timezone)),
   ];
-  const askedPack = catalog.data?.packs?.find((pack) => pack.id === item.subject_id);
   const answered = answeredSentence(item.resolution);
+  const alert =
+    error === null ? null : (
+      <p role="alert" className="mt-2 text-xs text-bad">
+        Not saved: {error}
+      </p>
+    );
   // An item match is answered right here, so it needs no link away.
   const mapsHere = described.answers.some((answer) => answer.action === "link_item");
 
@@ -156,18 +163,9 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
       {item.status === "open" ? (
         <>
           <div className="mt-4">
-            <ResolveAction
-              item={item}
-              onResolve={onResolve}
-              disabled={disabled}
-              pack={{ name: askedPack?.pack_name ?? null, unit: catalog.data?.base_unit ?? null }}
-            />
+            <ResolveAction item={item} onResolve={onResolve} disabled={disabled} />
           </div>
-          {error === null ? null : (
-            <p role="alert" className="mt-2 text-xs text-bad">
-              Not saved: {error}
-            </p>
-          )}
+          {alert}
           <p className="mt-4 max-w-2xl rounded-lg border border-dashed border-[#2f2f2f] px-3 py-2.5 text-xs text-mut">
             After you answer: {described.after} Your answer is written to the audit log with your name.
           </p>
@@ -184,6 +182,15 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
           </span>
         </p>
       )}
+      {item.status === "dismissed" && item.kind === "item_match" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-mut">
+          <button type="button" className={buttonClass("secondary", "sm")} disabled={disabled} onClick={onReopen}>
+            Ask again
+          </button>
+          Its supplier line is still not matched, so none of its prices are compared.
+        </div>
+      ) : null}
+      {item.status === "open" ? null : alert}
     </article>
   );
 }

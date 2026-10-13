@@ -11,7 +11,6 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { apiClient } from "@/lib/apiClient";
 import { isAdmin, useRole } from "@/lib/auth";
 import { formatMoney, formatNumber, formatPercent } from "@/lib/format";
-import { openReviewQuery } from "@/lib/journeyQueries";
 import { documentKindText } from "@/lib/reasonCodes";
 import { failureReason, refreshFailed } from "@/lib/staleNote";
 import { formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
@@ -126,7 +125,6 @@ export function SupplierRecord({ supplierId }: { supplierId: string }): ReactEle
   const admin = isAdmin(useRole());
   const query = useQuery(supplierProfileQuery(supplierId));
   const overview = useQuery(supplierOverviewQuery);
-  const openReview = useQuery(openReviewQuery);
 
   const toggle = useMutation({
     mutationFn: async (doNotCite: boolean) => {
@@ -176,9 +174,6 @@ export function SupplierRecord({ supplierId }: { supplierId: string }): ReactEle
   const row = overview.data?.items.find((candidate) => candidate.id === supplierId);
   const minimum = overview.data?.score_minimum;
   const spend = Object.entries(profile.spend_12m);
-  const question = (openReview.data ?? []).find(
-    (item) => item.subject_type === "supplier" && item.subject_id === supplierId,
-  );
 
   return (
     <article aria-labelledby="supplier-heading" className="px-[22px] py-[18px] text-xs">
@@ -252,7 +247,7 @@ export function SupplierRecord({ supplierId }: { supplierId: string }): ReactEle
             {profile.open_review_items > 0 ? (
               <Link
                 to="/review"
-                search={question === undefined ? { subject_type: "supplier" } : { id: question.id }}
+                search={{ review_supplier: supplierId }}
                 className={buttonClass("secondary", "sm")}
               >
                 Answer

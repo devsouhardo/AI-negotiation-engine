@@ -33,7 +33,7 @@ export function isReviewKind(value: string): value is ReviewKind {
 }
 
 /** The review fields a question is written from; the API sends no more than this. */
-export type ReviewFacts = Pick<ReviewItem, "kind" | "reason" | "subject_type" | "subject_summary" | "payload">;
+export type ReviewFacts = Pick<ReviewItem, "kind" | "reason" | "subject_type" | "subject_summary" | "payload" | "names">;
 
 /** What an open question holds up, which is how Check groups its list. */
 export type ReviewBlocks = "comparison" | "document" | "savings" | "negotiation" | "contracts" | "other";
@@ -69,6 +69,7 @@ export type ReviewEvidence = { source: "supplier" | "yours" | "check"; label: st
 
 /** One answer the detail offers; each maps to a typed review action. */
 export type ReviewAnswerAction =
+  | "confirm_proposed_pack"
   | "confirm_pack"
   | "tax_excluded"
   | "tax_included"
@@ -96,6 +97,7 @@ export type ReviewDescription = {
 };
 
 const LABELS: Record<ReviewAnswerAction, string> = {
+  confirm_proposed_pack: "Yes, confirm the proposed size",
   confirm_pack: "Confirm pack size",
   tax_excluded: "Price is before tax",
   tax_included: "Price includes tax at this rate",
@@ -245,6 +247,7 @@ function describeContract(kind: ReviewKind, reason: string, summary: string | nu
  */
 export function describeReview(item: ReviewFacts): ReviewDescription {
   const blocks = BLOCKS_BY_SUBJECT[item.subject_type] ?? "other";
+  const { names } = item;
   const summary = item.subject_summary;
   const reason = item.reason;
   const generic = {
@@ -258,22 +261,32 @@ export function describeReview(item: ReviewFacts): ReviewDescription {
   const described = ((): Omit<ReviewDescription, "blocks"> => {
     switch (item.kind) {
       case "pack_unresolved": {
-        const { head, supplier } = item.subject_type === "catalog_item" ? splitSummary(summary) : { head: summary, supplier: null };
-        const name = head ?? "this item";
+        const { head } = item.subject_type === "catalog_item" ? splitSummary(summary) : { head: summary };
+        const { supplier_name: supplier, item_name: itemName, pack_name: pack, base_unit: unit, proposed_units: proposed } = names;
+        // A supplier item's own description is not one of your items.
+        const yours = itemName ?? (item.subject_type === "catalog_item" ? null : head);
+        const owner = supplier === null ? "" : `${supplier} `;
+        // Units the pack row already holds, unconfirmed: asked as a yes or no.
+        const proposal = proposed !== null && pack !== null && unit !== null ? { pack, unit, units: formatNumber(proposed) } : null;
+        const quoted = names.quote_reference === null ? `${supplier ?? "Supplier"} item` : `${supplier ?? "Supplier"} quote ${names.quote_reference}`;
         return {
-          context: supplier ?? head,
+          context: itemName ?? head,
           question:
-            supplier === null
-              ? `How many units are in one pack of ${name}?`
-              : `How many units are in one ${supplier} pack of ${name}?`,
+            proposal !== null
+              ? `Is 1 ${owner}${proposal.pack} ${proposal.units} ${proposal.unit}?`
+              : `How many units are in one ${owner}${pack ?? "pack"} of ${yours ?? head ?? "this item"}?`,
           why: "A price per pack cannot sit next to the others until APRON knows how many units the pack holds, and APRON never guesses a pack size.",
-          evidence:
-            supplier !== null
-              ? [{ source: "supplier", label: `${supplier} item`, text: name }]
-              : head === null
-                ? []
-                : [{ source: "yours", label: "Your item", text: head }],
-          answers: [answer("confirm_pack"), answer("discard")],
+          evidence: [
+            ...(names.quote_text === null ? [] : [{ source: "supplier" as const, label: quoted, text: names.quote_text }]),
+            ...(yours === null ? [] : [{ source: "yours" as const, label: "Your item", text: yours }]),
+          ],
+          answers: [
+            ...(proposal === null
+              ? []
+              : [answer("confirm_proposed_pack", `Yes, 1 ${proposal.pack} = ${proposal.units} ${proposal.unit}`)]),
+            answer("confirm_pack"),
+            answer("discard"),
+          ],
           after: "APRON recalculates every price quoted in this pack, and the comparisons waiting on it pick them up. Nothing is sent to anyone.",
         };
       }
@@ -314,12 +327,16 @@ export function describeReview(item: ReviewFacts): ReviewDescription {
         const codes = reason.split(",").map((code) => code.trim()).filter((code) => code !== "");
         const checks = codes.map((code) => SENDER_CHECKS[code] ?? words(code));
         const ambiguous = codes.includes("ambiguous_domain");
+        const { supplier_name: claimed, sender_address: address } = names;
         return {
-          context: summary,
-          question: ambiguous ? "Which supplier sent this email?" : "Is this email really from the supplier it names?",
+          context: address === null ? summary : `Sent from ${address}`,
+          question: ambiguous
+            ? "Which supplier sent this email?"
+            : `Is this email really from ${claimed ?? "the supplier it names"}?`,
           why: `${sentence(checks.join(", and "))} ${ambiguous ? "APRON will not pick a supplier for it." : "APRON holds it unread until you decide."}`,
           evidence: [
             ...(summary === null ? [] : [{ source: "supplier" as const, label: "Email subject", text: summary }]),
+            ...(address === null ? [] : [{ source: "supplier" as const, label: "Sent from", text: address }]),
             ...checks.map((check) => ({ source: "check" as const, label: "Sender check", text: sentence(check) })),
           ],
           answers: [answer("attribute_supplier"), answer("discard")],
@@ -372,7 +389,8 @@ export function describeReview(item: ReviewFacts): ReviewDescription {
       case "baseline_changed":
         return {
           ...generic,
-          question: "The baseline moved; the asked saving no longer holds",
+          context: names.supplier_name,
+          question: `${names.item_name ?? "The"} baseline moved; the asked saving no longer holds`,
           why: "The price this negotiation was opened on changed, so the saving it asks for is no longer right. Submitting and sending wait until you have seen it.",
           answers: [answer("acknowledge", "Acknowledge and allow sending"), answer("discard")],
           after: "Acknowledging lets this negotiation be submitted and sent again. Nothing is sent by answering.",
@@ -383,7 +401,8 @@ export function describeReview(item: ReviewFacts): ReviewDescription {
           const [, agreed = "", observed = ""] = prices;
           return {
             ...generic,
-            question: `Invoiced ${observed}, you agreed ${agreed}`,
+            context: names.item_name,
+            question: `${names.supplier_name === null ? "Invoiced" : `${names.supplier_name} invoiced`} ${observed}, you agreed ${agreed}`,
             why: "An invoice came in above the price you agreed, so this saving does not count as realized from it.",
             evidence: [
               { source: "supplier", label: "Invoiced, per unit", text: observed },

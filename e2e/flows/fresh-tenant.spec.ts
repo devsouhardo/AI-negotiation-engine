@@ -104,6 +104,17 @@ test.describe("fresh tenant", () => {
         await detail.getByRole("button", { name: "Create Olive oil, extra virgin and match" }).click();
         await expect(review.row(new RegExp(FIRST))).toHaveCount(0);
 
+        // #800: a dismissed match question is asked again, so its line is never stranded unmatched.
+        await review.row(new RegExp(SECOND)).click();
+        await detail.getByLabel("Dismiss reason").fill("Not sure yet");
+        await detail.getByRole("button", { name: /^Dismiss/ }).click();
+        await expect(review.row(new RegExp(SECOND))).toHaveCount(0);
+        await page.getByLabel("Status filter").selectOption("dismissed");
+        await review.row(new RegExp(SECOND)).click();
+        await detail.getByRole("button", { name: "Ask again" }).click();
+        await expect(page).not.toHaveURL(/review_status=/);
+        await expect(review.row(new RegExp(SECOND))).toBeVisible();
+
         await review.row(new RegExp(SECOND)).click();
         await expect(detail.getByRole("heading", { name: new RegExp(SECOND) })).toBeVisible();
         await detail.getByRole("radio", { name: "Another of your items" }).check();

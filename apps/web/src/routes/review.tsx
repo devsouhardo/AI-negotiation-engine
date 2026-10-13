@@ -15,6 +15,7 @@ export const Route = createFileRoute("/review")({
     if (typeof kind === "string" && isReviewKind(kind)) next.review_kind = kind;
     if (status === "resolved" || status === "dismissed") next.review_status = status;
     if (typeof search.subject_type === "string" && search.subject_type !== "") next.subject_type = search.subject_type;
+    if (typeof search.review_supplier === "string" && search.review_supplier !== "") next.review_supplier = search.review_supplier;
     return next;
   },
   component: Review,

@@ -324,7 +324,7 @@ describe("supplier record", () => {
 
     expect(screen.getByText("56,740.75")).toBeInTheDocument();
     expect(screen.getByText("14")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Answer" })).toHaveAttribute("href", "/review?subject_type=supplier");
+    expect(screen.getByRole("link", { name: "Answer" })).toHaveAttribute("href", `/review?review_supplier=${APEX}`);
     expect(screen.getByText("j.moreno@apexpack.example")).toBeInTheDocument();
     const contracts = screen.getByRole("region", { name: "Contracts" });
     expect(within(contracts).getByRole("link", { name: "CON-11" })).toHaveAttribute("href", "/contracts/con-11");

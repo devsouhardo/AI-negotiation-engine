@@ -29,12 +29,13 @@ from app.models.document import Document, DocumentKind
 from app.models.enums import LineType
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CatalogItem
-from app.models.review import ReviewItem, ReviewStatus
+from app.models.review import ReviewAudience, ReviewItem, ReviewStatus
 from app.models.supplier import Supplier, SupplierContact
 from app.models.tenant import AppUser
 from app.rules.contract_dates import ExpiryStatus, expiry_state
 from app.schemas.supplier import ContactOut, SupplierList, SupplierListRow
 from app.services.policy import base_currency, get_or_create_policy
+from app.services.review_names import review_supplier_id
 from app.services.supplier_score import supplier_score_history
 
 
@@ -272,12 +273,15 @@ async def profile(session: AsyncSession, supplier_id: UUID, as_of: date) -> Supp
         )
     ).first()
 
+    # The questions Check lists for this supplier (#800). ponytail: buyer-audience only,
+    # so a buyer never sees a count with nothing behind it; an admin's missed contract
+    # notices are left out until the profile knows who asks.
     open_review_items = int(
         await session.scalar(
             select(func.count(ReviewItem.id)).where(
-                ReviewItem.subject_type == "supplier",
-                ReviewItem.subject_id == supplier_id,
+                review_supplier_id() == supplier_id,
                 ReviewItem.status == ReviewStatus.OPEN.value,
+                ReviewItem.audience == ReviewAudience.BUYER.value,
             )
         )
         or 0
