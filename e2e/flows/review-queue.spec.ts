@@ -17,6 +17,7 @@ type ReviewItem = {
   resolved_by: string | null;
   resolved_at: string | null;
   subject_summary: string | null;
+  names: { supplier_name: string | null; sender_address: string | null; proposed_units: string | null };
 };
 type Comparison = {
   best: { supplier: { name: string }; normalized: { landed_unit_price: string } | null } | null;
@@ -76,14 +77,16 @@ test.describe("review-queue", () => {
     if (packItem === undefined) throw new Error("No open pack_unresolved review item for the case pack");
     expect(packItem.subject_type).toBe("item_pack");
 
-    // Units per pack is in the item's base unit: 1 case = 10 boxes = 1,000 each.
+    // The seed's case pack holds 1,000 each, unconfirmed (#783): Check asks it as a yes or no,
+    // and the yes confirms the stored units without the screen sending a number.
+    expect(packItem.names.proposed_units).not.toBeNull();
     const review = new ReviewPage(buyer);
     await buyer.goto(`/review?id=${packItem.id}`);
     const row = buyer.getByTestId(`review-row-${packItem.id}`);
     const detail = review.detail();
     await expect(row).toBeVisible();
-    await detail.getByLabel("Units per pack").fill("1000");
-    await resolveFrom(buyer, packItem.id, () => detail.getByRole("button", { name: /^Confirm pack/ }).click());
+    await expect(detail.getByRole("heading", { level: 2 })).toHaveText(/^Is 1 .*case 1,000 each\?$/);
+    await resolveFrom(buyer, packItem.id, () => detail.getByRole("button", { name: "Yes, 1 case = 1,000 each" }).click());
     await expect(row).toBeHidden();
 
     const resolved = await buyerApi.json<ReviewItem>("GET", `/review/${packItem.id}`);
@@ -116,6 +119,7 @@ test.describe("review-queue", () => {
     const row = buyer.getByTestId(`review-row-${mismatch.id}`);
     const detail = review.detail();
     await expect(row).toBeVisible();
+    await expect(detail.getByRole("heading", { level: 2 })).toHaveText("Is this email really from Apex Packaging Co?");
     await expect(detail.getByRole("button", { name: /^Dismiss/ })).toBeDisabled();
     await detail.getByLabel("Dismiss reason").fill("Duplicate of a billed invoice");
     await resolveFrom(buyer, mismatch.id, () => detail.getByRole("button", { name: /^Dismiss/ }).click());

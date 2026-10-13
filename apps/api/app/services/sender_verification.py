@@ -99,6 +99,12 @@ async def verify_document_sender(session: AsyncSession, document_id: UUID) -> Se
             subject_type="document",
             subject_id=document.id,
             reason=reasons_str,
+            # The supplier the email claims to be, so Check can name it (#783).
+            payload=(
+                {"claimed_supplier_id": str(domain_to_supplier[verdict.matched_domain].id)}
+                if verdict.matched_domain in domain_to_supplier
+                else None
+            ),
         )
         await audit(
             session,

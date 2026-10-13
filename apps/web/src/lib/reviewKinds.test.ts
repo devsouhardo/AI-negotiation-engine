@@ -10,14 +10,26 @@ import {
   type ReviewKind,
 } from "./reviewKinds";
 
+const NO_NAMES: ReviewFacts["names"] = {
+  supplier_name: null,
+  item_name: null,
+  base_unit: null,
+  sender_address: null,
+  pack_name: null,
+  proposed_units: null,
+  quote_text: null,
+  quote_reference: null,
+};
+
 function facts(
   kind: ReviewKind,
   subject_type: string,
   reason: string,
   subject_summary: string | null = null,
   payload: ReviewFacts["payload"] = null,
+  names: Partial<ReviewFacts["names"]> = {},
 ): ReviewFacts {
-  return { kind, subject_type, reason, subject_summary, payload };
+  return { kind, subject_type, reason, subject_summary, payload, names: { ...NO_NAMES, ...names } };
 }
 
 const actions = (item: ReviewFacts): string[] =>
@@ -31,21 +43,48 @@ describe("describeReview per kind", () => {
         "catalog_item",
         "Normalization requires review: pack_unconfirmed",
         "Nitrile gloves, medium, case of 10 boxes · Crestline Distribution",
+        null,
+        {
+          supplier_name: "Crestline Distribution",
+          item_name: "Nitrile gloves, medium",
+          base_unit: "each",
+          quote_text: "Nitrile gloves, medium, case of 10 boxes",
+        },
       ),
     );
-    expect(pack.question).toBe(
-      "How many units are in one Crestline Distribution pack of Nitrile gloves, medium, case of 10 boxes?",
-    );
+    expect(pack.question).toBe("How many units are in one Crestline Distribution pack of Nitrile gloves, medium?");
     expect(pack.blocks).toBe("comparison");
-    expect(pack.context).toBe("Crestline Distribution");
+    expect(pack.context).toBe("Nitrile gloves, medium");
     expect(pack.evidence).toEqual([
-      {
-        source: "supplier",
-        label: "Crestline Distribution item",
-        text: "Nitrile gloves, medium, case of 10 boxes",
-      },
+      { source: "supplier", label: "Crestline Distribution item", text: "Nitrile gloves, medium, case of 10 boxes" },
+      { source: "yours", label: "Your item", text: "Nitrile gloves, medium" },
     ]);
     expect(pack.answers.map((answer) => answer.action)).toEqual(["confirm_pack", "discard"]);
+  });
+
+  it("a pack with proposed units asks yes or no, quoting the quote line that names the pack", () => {
+    const pack = describeReview(
+      facts("pack_unresolved", "item_pack", "Normalization requires review: pack_unconfirmed", "Nitrile gloves, medium", null, {
+        supplier_name: "Crestline",
+        item_name: "Nitrile gloves, medium",
+        base_unit: "each",
+        pack_name: "case",
+        proposed_units: "1000.000000",
+        quote_text: "Nitrile gloves medium, case of 10 boxes x 100, 470.00 USD",
+        quote_reference: "SQ-2031-C",
+      }),
+    );
+    expect(pack.question).toBe("Is 1 Crestline case 1,000 each?");
+    expect(pack.context).toBe("Nitrile gloves, medium");
+    expect(pack.evidence).toEqual([
+      { source: "supplier", label: "Crestline quote SQ-2031-C", text: "Nitrile gloves medium, case of 10 boxes x 100, 470.00 USD" },
+      { source: "yours", label: "Your item", text: "Nitrile gloves, medium" },
+    ]);
+    expect(pack.answers).toEqual([
+      { action: "confirm_proposed_pack", label: "Yes, 1 case = 1,000 each" },
+      { action: "confirm_pack", label: "Confirm pack size" },
+      { action: "discard", label: "Dismiss with this reason" },
+    ]);
   });
 
   it("pack on one of your item packs names your item", () => {
@@ -86,6 +125,18 @@ describe("describeReview per kind", () => {
     expect(describeReview(facts("sender_mismatch", "document", "ambiguous_domain")).question).toBe(
       "Which supplier sent this email?",
     );
+  });
+
+  it("sender mismatch names the supplier the email claims and the address it came from", () => {
+    const sender = describeReview(
+      facts("sender_mismatch", "document", "display_name_claims_known_supplier", "Invoice from Apex Packaging", null, {
+        supplier_name: "Apex Packaging Co",
+        sender_address: "billing@apex-pack-billing.example",
+      }),
+    );
+    expect(sender.question).toBe("Is this email really from Apex Packaging Co?");
+    expect(sender.context).toBe("Sent from billing@apex-pack-billing.example");
+    expect(sender.evidence).toContainEqual({ source: "supplier", label: "Sent from", text: "billing@apex-pack-billing.example" });
   });
 
   it("item match names the supplier item and your closest items, without scores", () => {
@@ -178,6 +229,16 @@ describe("describeReview per kind", () => {
     expect(baseline.blocks).toBe("savings");
     expect(baseline.answers.map((answer) => answer.action)).toEqual(["acknowledge", "discard"]);
     expect(baseline.after).toMatch(/submitted and sent/);
+    expect(baseline.question).toBe("The baseline moved; the asked saving no longer holds");
+
+    const named = describeReview(
+      facts("baseline_changed", "opportunity", "Baseline changed", null, null, {
+        supplier_name: "Bluepeak Industrial",
+        item_name: "Stretch film",
+      }),
+    );
+    expect(named.question).toBe("Stretch film baseline moved; the asked saving no longer holds");
+    expect(named.context).toBe("Bluepeak Industrial");
   });
 
   it("an invoice above the agreed price shows both prices as the API wrote them", () => {
@@ -190,6 +251,15 @@ describe("describeReview per kind", () => {
       { source: "supplier", label: "Invoiced, per unit", text: "4.850" },
       { source: "yours", label: "Agreed, per unit", text: "4.680" },
     ]);
+
+    const named = describeReview(
+      facts("other", "savings_event", "agreed_price_not_honoured: agreed 4.680 observed 4.850", null, null, {
+        supplier_name: "Bluepeak Industrial",
+        item_name: "Stretch film",
+      }),
+    );
+    expect(named.question).toBe("Bluepeak Industrial invoiced 4.850, you agreed 4.680");
+    expect(named.context).toBe("Stretch film");
   });
 
   it("no kind puts a code on screen", () => {

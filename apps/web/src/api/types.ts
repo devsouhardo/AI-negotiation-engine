@@ -7116,7 +7116,7 @@ export interface components {
     ReviewAudience: "buyer" | "admin";
     /**
      * ReviewItemOut
-     * @description A review item with SQL-computed age and a related subject summary.
+     * @description A review item with SQL-computed age, a related subject summary and its names.
      */
     ReviewItemOut: {
       /** Age Days */
@@ -7135,6 +7135,7 @@ export interface components {
        */
       id: string;
       kind: components["schemas"]["ReviewKind"];
+      names: components["schemas"]["ReviewNames"];
       /** Payload */
       payload: {
         [key: string]: unknown;
@@ -7190,6 +7191,31 @@ export interface components {
       | "assumption"
       | "baseline_changed"
       | "other";
+    /**
+     * ReviewNames
+     * @description What a question is worded with, read from its subject's stored rows (#783).
+     *
+     *     A field is null when the subject has no such fact. Numbers are stored values;
+     *     the web only words them.
+     */
+    ReviewNames: {
+      /** Base Unit */
+      base_unit: string | null;
+      /** Item Name */
+      item_name: string | null;
+      /** Pack Name */
+      pack_name: string | null;
+      /** Proposed Units */
+      proposed_units: string | null;
+      /** Quote Reference */
+      quote_reference: string | null;
+      /** Quote Text */
+      quote_text: string | null;
+      /** Sender Address */
+      sender_address: string | null;
+      /** Supplier Name */
+      supplier_name: string | null;
+    };
     /**
      * ReviewStatus
      * @description Lifecycle states for a human review item.

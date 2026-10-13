@@ -39,26 +39,26 @@ const OPEN_LABEL: Record<SubjectLink["route"], string> = {
   "/savings": "Open savings",
 };
 
-/** Your confirmed packs for a pack question, read from the item the pack belongs to. */
+/** Your confirmed packs for a pack question, and who confirmed each, read from the item the pack belongs to. */
 function packEvidence(item: ReviewItem, catalog: CanonicalItem, timezone: string | undefined): ReviewEvidence[] {
   const packs = catalog.packs ?? [];
-  const confirmed = packs.flatMap((pack) =>
-    pack.confirmed && pack.units_per_pack !== null && pack.id !== item.subject_id
-      ? [
-          {
-            source: "yours" as const,
-            label: "Confirmed pack",
-            text: `1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${catalog.base_unit}${
-              pack.confirmed_at === null ? "" : `, confirmed ${formatTenantDay(pack.confirmed_at, timezone)}`
-            }`,
-          },
-        ]
-      : [],
-  );
+  const confirmed = packs.flatMap((pack) => {
+    if (!pack.confirmed || pack.units_per_pack === null || pack.id === item.subject_id) return [];
+    const by = pack.confirmed_by_name ?? null;
+    const when = pack.confirmed_at === null ? null : formatTenantDay(pack.confirmed_at, timezone);
+    const confirmation = [by === null ? null : `by ${by}`, when].filter((part) => part !== null).join(", ");
+    return [
+      {
+        source: "yours" as const,
+        label: "Confirmed pack",
+        text: `1 ${pack.pack_name} = ${formatNumber(pack.units_per_pack)} ${catalog.base_unit}${confirmation === "" ? "" : `, confirmed ${confirmation}`}`,
+      },
+    ];
+  });
   const asked = packs.find((pack) => pack.id === item.subject_id);
   return [
     ...(confirmed.length > 0 ? confirmed : [{ source: "yours" as const, label: "Confirmed packs", text: "None yet" }]),
-    ...(asked === undefined ? [] : [{ source: "yours" as const, label: "Asked about", text: `1 ${asked.pack_name} = not known yet` }]),
+    ...(asked === undefined ? [] : [{ source: "yours" as const, label: "Asked about", text: `1 ${asked.pack_name} = not confirmed yet` }]),
   ];
 }
 
@@ -95,7 +95,6 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
     ...described.evidence,
     ...(catalog.data === undefined ? [] : packEvidence(item, catalog.data, timezone)),
   ];
-  const askedPack = catalog.data?.packs?.find((pack) => pack.id === item.subject_id);
   const answered = answeredSentence(item.resolution);
   // An item match is answered right here, so it needs no link away.
   const mapsHere = described.answers.some((answer) => answer.action === "link_item");
@@ -156,12 +155,7 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
       {item.status === "open" ? (
         <>
           <div className="mt-4">
-            <ResolveAction
-              item={item}
-              onResolve={onResolve}
-              disabled={disabled}
-              pack={{ name: askedPack?.pack_name ?? null, unit: catalog.data?.base_unit ?? null }}
-            />
+            <ResolveAction item={item} onResolve={onResolve} disabled={disabled} />
           </div>
           {error === null ? null : (
             <p role="alert" className="mt-2 text-xs text-bad">
