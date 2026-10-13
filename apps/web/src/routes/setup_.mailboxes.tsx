@@ -49,8 +49,9 @@ export function Mailboxes(): ReactElement {
     },
   });
 
-  const syncOff = isSyncOff(mailboxes.error) || isSyncOff(connect.error);
-  const rows = mailboxes.data;
+  // The list says so up front (#797); a call answering feature_disabled says it too.
+  const syncOff = mailboxes.data?.sync_enabled === false || isSyncOff(mailboxes.error) || isSyncOff(connect.error);
+  const rows = mailboxes.data?.items;
   const forwardingAddress = address.data ?? null;
   const copyAddress = forwardingAddress === null ? null : <CopyButton value={forwardingAddress} label="Copy address" />;
 

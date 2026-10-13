@@ -1140,7 +1140,8 @@ export interface paths {
     };
     /**
      * List Mailboxes
-     * @description List the tenant's mailbox connections, newest first, even when sync is disabled.
+     * @description List the tenant's mailbox connections, newest first, even when sync is disabled,
+     *     and say whether this deployment syncs mailboxes.
      */
     get: operations["list_mailboxes_mailboxes_get"];
     put?: never;
@@ -5174,6 +5175,16 @@ export interface components {
       new_pack?: components["schemas"]["NewPack"] | null;
     };
     /**
+     * MailboxList
+     * @description The tenant's mailboxes and whether this deployment syncs mailboxes at all (#797).
+     */
+    MailboxList: {
+      /** Items */
+      items: components["schemas"]["MailboxOut"][];
+      /** Sync Enabled */
+      sync_enabled: boolean;
+    };
+    /**
      * MailboxOut
      * @description A connected mailbox as the API returns it.
      */
@@ -7546,6 +7557,8 @@ export interface components {
       evidence: components["schemas"]["SavingsEvidenceRef"][];
       /** Evidence Ids */
       evidence_ids: string[];
+      /** Found Price */
+      found_price: string | null;
       /**
        * Id
        * Format: uuid
@@ -11625,7 +11638,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["MailboxOut"][];
+          "application/json": components["schemas"]["MailboxList"];
         };
       };
       /** @description Client error */

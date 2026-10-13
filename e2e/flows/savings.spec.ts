@@ -6,6 +6,8 @@ type SavingsEvent = {
   status: string;
   evidence: { role: string; reference: string; date: string; href: string | null }[];
   realized_savings: string | null;
+  baseline_price: string;
+  found_price: string | null;
 };
 
 type SavingsSummary = Record<string, unknown> & {
@@ -146,5 +148,19 @@ test.describe("savings", () => {
     await expect(buyer.getByTestId(`savings-event-row-${identified.id}`)).toContainText(
       "Identified",
     );
+  });
+
+  test("an identified saving on a phone reads the move to the price it was found at", async ({ buyer, buyerApi }) => {
+    // The seed's identified gloves event comes from a cheaper quote, so it carries that quote's price (#797).
+    const events = await buyerApi.json<SavingsEvent[]>("GET", "/savings/events");
+    const found = events.find((event) => event.status === "identified" && event.found_price !== null);
+    if (found?.found_price == null) throw new Error("Seeded identified savings event has no found price");
+    expect(Number(found.found_price)).toBeLessThan(Number(found.baseline_price));
+
+    await buyer.setViewportSize({ width: 390, height: 844 });
+    await buyer.goto("/savings");
+    const move = `${Number(found.baseline_price).toFixed(3)} to ${Number(found.found_price).toFixed(3)}`;
+    await expect(buyer.getByTestId(`savings-event-card-${found.id}`)).toContainText(`Identified`);
+    await expect(buyer.getByTestId(`savings-event-card-${found.id}`)).toContainText(move);
   });
 });

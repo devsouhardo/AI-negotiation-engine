@@ -140,6 +140,10 @@ class SavingsEventRead(BaseModel):
     baseline_date: date
     baseline_source: str
     baseline_price: DisplayPrice
+    # The lower unit price the saving was found at (a cheaper quote or another
+    # supplier's invoice), from its opportunity's evidence; null for kinds whose
+    # evidence is the raised price, or when no opportunity is linked (#797).
+    found_price: DisplayPrice | None
     target_price: Decimal | None
     agreed_price: Decimal | None
     realized_price: Decimal | None

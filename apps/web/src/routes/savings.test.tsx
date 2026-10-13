@@ -57,6 +57,7 @@ function event(id: string, item: string): object {
     baseline_date: "2026-07-02",
     baseline_source: "invoice",
     baseline_price: "4.850000",
+    found_price: null,
     target_price: null,
     agreed_price: null,
     realized_price: null,

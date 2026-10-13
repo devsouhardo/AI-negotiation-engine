@@ -8,7 +8,7 @@ import { STATE_KEY } from "@/routes/integrations.mailbox.callback";
 
 export const MAILBOXES_KEY = ["mailboxes"] as const;
 
-/** NYLAS_ENABLED is false in this deployment: the API answers connect (and, on older builds, the list) with this. */
+/** Connect (and, on older builds, the list) answers this when mailbox sync is off in this deployment. */
 export function isSyncOff(error: unknown): boolean {
   return isApiError(error) && error.type === "feature_disabled";
 }
@@ -25,15 +25,16 @@ export function useIngestAddress() {
   });
 }
 
-/** The tenant's mailbox connections, newest first. A disconnected one is history, not a mailbox, so it is left out. */
+/** The tenant's mailbox connections, newest first, and whether this deployment syncs mailboxes at all.
+ *  A disconnected one is history, not a mailbox, so it is left out. */
 export function useMailboxes() {
   return useQuery({
     queryKey: MAILBOXES_KEY,
     queryFn: async () => {
       const { data } = await apiClient.GET("/mailboxes");
-      return data ?? [];
+      return data ?? { sync_enabled: true, items: [] };
     },
-    select: (mailboxes) => mailboxes.filter((mailbox) => mailbox.status !== "revoked"),
+    select: (list) => ({ ...list, items: list.items.filter((mailbox) => mailbox.status !== "revoked") }),
     retry: false,
   });
 }

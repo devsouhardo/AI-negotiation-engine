@@ -5,6 +5,7 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +36,25 @@ _CALLBACK_PATH = "/integrations/mailbox/callback"
 
 def _redirect_uri(settings: Settings) -> str:
     return f"{settings.WEB_BASE_URL.rstrip('/')}{_CALLBACK_PATH}"
+
+
+class MailboxList(BaseModel):
+    """The tenant's mailboxes and whether this deployment syncs mailboxes at all (#797)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # False when NYLAS_ENABLED is off or Nylas has no credentials here: connect would
+    # answer feature_disabled, so the screens say sync is off before anyone clicks.
+    sync_enabled: bool
+    items: list[MailboxOut]
+
+
+def _sync_enabled(settings: Settings) -> bool:
+    return (
+        settings.NYLAS_ENABLED
+        and settings.NYLAS_CLIENT_ID is not None
+        and settings.NYLAS_API_KEY is not None
+    )
 
 
 def nylas_client(
@@ -156,19 +176,21 @@ async def callback(
     return mailbox
 
 
-@router.get("", response_model=list[MailboxOut])
+@router.get("", response_model=MailboxList)
 async def list_mailboxes(
     _: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
-) -> list[MailboxConnection]:
-    """List the tenant's mailbox connections, newest first, even when sync is disabled."""
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MailboxList:
+    """List the tenant's mailbox connections, newest first, even when sync is disabled,
+    and say whether this deployment syncs mailboxes."""
 
-    return list(
-        (
-            await session.scalars(
-                select(MailboxConnection).order_by(MailboxConnection.created_at.desc())
-            )
-        ).all()
+    rows = await session.scalars(
+        select(MailboxConnection).order_by(MailboxConnection.created_at.desc())
+    )
+    return MailboxList(
+        sync_enabled=_sync_enabled(settings),
+        items=[MailboxOut.model_validate(row) for row in rows],
     )
 
 
