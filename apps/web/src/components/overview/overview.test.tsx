@@ -86,6 +86,8 @@ const review: ReviewItem = {
 };
 
 const purchaseApproval: Approval = {
+  action: "send_ask",
+  agreed_from: null,
   allowed_actions: ["approve", "reject"],
   created_at: "2026-10-11T10:00:00Z",
   decided_at: null,

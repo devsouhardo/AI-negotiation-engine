@@ -26,6 +26,8 @@ export function message(overrides: Partial<Schemas["NegotiationMessageOut"]> = {
 
 export function approval(overrides: Partial<Schemas["ApprovalOut"]> = {}): Schemas["ApprovalOut"] {
   return {
+    action: "send_ask",
+    agreed_from: null,
     allowed_actions: ["approve", "reject"],
     created_at: "2026-10-11T10:06:00Z",
     decided_at: null,
@@ -56,10 +58,12 @@ export function negotiation(overrides: Partial<Schemas["NegotiationDetailOut"]> 
     canonical_item_id: "item-1",
     closed_at: null,
     closed_outcome: null,
+    counter: null,
     created_at: "2026-10-11T10:00:00Z",
     currency: "USD",
     draft_error: null,
     drafting: false,
+    email_subject: "Negotiation ask - ref neg-1",
     evidence_exclusions_count: 0,
     id: "neg-1",
     item_name: "Stretch film 500mm x 300m 17mu",

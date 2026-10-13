@@ -18,6 +18,8 @@ type Approval = components["schemas"]["ApprovalOut"];
 type Policy = components["schemas"]["NegotiationPolicyRead"];
 
 const approval: Approval = {
+  action: "send_ask",
+  agreed_from: null,
   allowed_actions: ["approve", "reject"],
   created_at: "2026-09-05T16:20:00Z",
   decided_at: null,
@@ -186,5 +188,61 @@ describe("approvals", () => {
     const line = screen.getByTestId("approval-row-apr-0");
     expect(line).toHaveTextContent("Approved by Ada Admin");
     expect(within(line).queryByRole("button")).toBeNull();
+  });
+
+  it("an accept of a supplier's counter shows the reply and the price it agrees, not a draft", async () => {
+    const accept = pendingApproval({
+      id: "apr-accept",
+      subject_id: "msg-in-1",
+      action: "accept_counter",
+      agreed_from: "2026-11-01",
+      subject_summary: "Accept Bluepeak Logistics's counter, Stretch film 500mm x 300m 17mu, 4.620 USD",
+    });
+    const reply = message({
+      id: "msg-in-1",
+      direction: "in",
+      status: "received",
+      body: "We can do 4.62 for Q4, delivery unchanged.",
+      classification: { kind: "counter", counter_price: "4.620000" },
+    });
+    mocks.GET.mockImplementation((path: string) => {
+      switch (path) {
+        case "/approvals":
+          return Promise.resolve({ data: [accept] });
+        case "/negotiations/{negotiation_id}":
+          return Promise.resolve({
+            data: negotiation({
+              state: "COUNTER",
+              messages: [message(), reply],
+              counter: {
+                message_id: "msg-in-1",
+                price: "4.620000",
+                pct_from_target: "1.5",
+                accept_needs_approval: true,
+                agreed_from_default: "2026-10-13",
+              },
+            }),
+          });
+        case "/me":
+          return Promise.resolve({ data: { user_id: ADMIN, role: "admin" } });
+        case "/me/permissions":
+          return Promise.resolve({ data: { permissions: ["approval.decide.medium"] } });
+        default:
+          return Promise.resolve({ data: { timezone: "UTC" } });
+      }
+    });
+    render(
+      withRouter(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ApprovalsTable policy={policy} />
+        </QueryClientProvider>,
+      ),
+    );
+
+    const card = await screen.findByTestId("approval-row-apr-accept");
+    expect(await within(card).findByText(/Approving agrees 4\.620\/unit from Nov 1, 2026\./)).toBeVisible();
+    expect(card).toHaveTextContent("We can do 4.62 for Q4, delivery unchanged.");
+    expect(within(card).queryByTestId("draft-body")).toBeNull();
+    expect(within(card).getByRole("button", { name: "Approve" })).toBeEnabled();
   });
 });

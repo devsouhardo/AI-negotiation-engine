@@ -12,6 +12,12 @@ approved` on the linked approval row, not an eleventh state: `approve` is a
 self-loop that leaves `state` unchanged, and the real move to `SENT` happens
 on `send`, gated by `approval_decided` and `send_recorded`.
 
+Accepting a counter waits the same way, without a state of its own (#785): the
+negotiation stays `COUNTER` while the accept's approval row (its subject is the
+supplier's counter message) is pending, and `accept_counter` fires only once
+that row is approved. `reclassify` takes a counter back to `SUPPLIER_RESPONSE`
+so the same classify events read it again.
+
 | From              | Event            | To                | Guard(s)                    |
 |-------------------|------------------|-------------------|------------------------------|
 | INITIATED         | set_target       | TARGET_SET        |                              |
@@ -32,7 +38,8 @@ on `send`, gated by `approval_decided` and `send_recorded`.
 | SUPPLIER_RESPONSE | classify_reject  | REJECT            |                              |
 | SUPPLIER_RESPONSE | close_lost       | CLOSED            |                              |
 | COUNTER           | reassess         | TARGET_SET        | (round + 1)                  |
-| COUNTER           | accept_counter   | ACCEPT            |                              |
+| COUNTER           | accept_counter   | ACCEPT            | approval_decided             |
+| COUNTER           | reclassify       | SUPPLIER_RESPONSE | (a classify event follows)   |
 | COUNTER           | close_lost       | CLOSED            |                              |
 | ACCEPT            | close_won        | CLOSED            |                              |
 | ACCEPT            | close_lost       | CLOSED            |                              |
@@ -69,6 +76,7 @@ class Event(StrEnum):
     CLASSIFY_REJECT = "classify_reject"
     REASSESS = "reassess"
     ACCEPT_COUNTER = "accept_counter"
+    RECLASSIFY = "reclassify"
     CLOSE_WON = "close_won"
     CLOSE_LOST = "close_lost"
     ESCALATE = "escalate"
@@ -97,6 +105,7 @@ TRANSITIONS: dict[tuple[NegotiationState, Event], NegotiationState] = {
     (_S.SUPPLIER_RESPONSE, _E.CLOSE_LOST): _S.CLOSED,
     (_S.COUNTER, _E.REASSESS): _S.TARGET_SET,
     (_S.COUNTER, _E.ACCEPT_COUNTER): _S.ACCEPT,
+    (_S.COUNTER, _E.RECLASSIFY): _S.SUPPLIER_RESPONSE,
     (_S.COUNTER, _E.CLOSE_LOST): _S.CLOSED,
     (_S.ACCEPT, _E.CLOSE_WON): _S.CLOSED,
     (_S.ACCEPT, _E.CLOSE_LOST): _S.CLOSED,
@@ -108,6 +117,8 @@ TRANSITIONS: dict[tuple[NegotiationState, Event], NegotiationState] = {
 _GUARDED_EVENTS: dict[Event, tuple[str, ...]] = {
     Event.SUBMIT: ("firewall_ok",),
     Event.SEND: ("approval_decided", "send_recorded"),
+    # The message is the supplier's counter; its accept approval must be decided (#785).
+    Event.ACCEPT_COUNTER: ("approval_decided",),
 }
 
 

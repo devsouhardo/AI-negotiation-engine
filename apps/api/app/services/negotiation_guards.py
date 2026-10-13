@@ -41,11 +41,16 @@ class DefaultGuards:
         return result is not None and result.get("ok") is True
 
     async def approval_decided(self, message: NegotiationMessage) -> bool:
+        # The latest request decides: a message can carry a rejected or withdrawn
+        # approval before the one that was approved (#785).
         approval = await self._session.scalar(
-            select(Approval).where(
+            select(Approval)
+            .where(
                 Approval.subject_type == "negotiation_message",
                 Approval.subject_id == message.id,
             )
+            .order_by(Approval.created_at.desc(), Approval.id.desc())
+            .limit(1)
         )
         return approval is not None and approval.status in _DECIDED_STATUSES
 

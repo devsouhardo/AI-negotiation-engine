@@ -1,7 +1,7 @@
 """Deterministic recommendations for supplier counteroffers."""
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from app.rules.policy import (
@@ -14,6 +14,7 @@ from app.rules.policy import (
 
 RecommendationAction = Literal["accept", "ask_again", "escalate"]
 _HUNDRED = Decimal("100")
+_PCT_PLACE = Decimal("0.1")
 _DEFAULT_MINOR_UNIT = Decimal("0.01")
 _ROUND_CAP = 3
 
@@ -54,6 +55,18 @@ def currency_minor_unit(currency: str) -> Decimal:
     if currency.upper() in {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}:
         return Decimal("0.001")
     return _DEFAULT_MINOR_UNIT
+
+
+def pct_from_target(price: Decimal, target: Decimal) -> Decimal | None:
+    """``price`` against ``target`` as a signed percentage of the target, one place.
+
+    Positive reads "above your target", negative "below"; ``None`` when there
+    is no positive target to compare with (#785).
+    """
+
+    if target <= 0:
+        return None
+    return ((price - target) / target * _HUNDRED).quantize(_PCT_PLACE, rounding=ROUND_HALF_EVEN)
 
 
 def _policy_floor(reference: Decimal, policy: PolicyLimits) -> Decimal:
@@ -152,4 +165,10 @@ def reassess(  # noqa: PLR0913, PLR0917 -- public rule signature is the issue co
     )
 
 
-__all__ = ["Recommendation", "RecommendationAction", "currency_minor_unit", "reassess"]
+__all__ = [
+    "Recommendation",
+    "RecommendationAction",
+    "currency_minor_unit",
+    "pct_from_target",
+    "reassess",
+]

@@ -1,5 +1,6 @@
 """Approval queue endpoints: list, read, approve, reject."""
 
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, cast
 from uuid import UUID
@@ -38,6 +39,8 @@ async def _subject_summary(session: AsyncSession, approval: Approval) -> str | N
     ask = f"{price(Decimal(str(target)))} {terms['currency']}" if target is not None else "no ask"
     supplier_name = supplier.name if supplier is not None else "unknown supplier"
     item_name = item.name if item is not None else "unknown item"
+    if approvals_service.action_of(approval) == approvals_service.ACCEPT_COUNTER:
+        return f"Accept {supplier_name}'s counter, {item_name}, {ask}"
     return f"{supplier_name}, {item_name}, {ask}"
 
 
@@ -55,6 +58,7 @@ async def serialize_approval(
     session: AsyncSession, approval: Approval, actor: Principal
 ) -> ApprovalOut:
     reasons = cast("list[str]", approval.risk_assessment.get("reasons", []))
+    agreed_from = approval.subject_snapshot.get("agreed_from")
     return ApprovalOut(
         id=approval.id,
         tenant_id=approval.tenant_id,
@@ -72,6 +76,8 @@ async def serialize_approval(
         why_this_tier=reasons,
         subject_summary=await _subject_summary(session, approval),
         subject_link=await subject_link(session, approval.subject_type, approval.subject_id),
+        action=approvals_service.action_of(approval),
+        agreed_from=(None if agreed_from is None else date.fromisoformat(str(agreed_from))),
         allowed_actions=approvals_service.allowed_actions(approval, actor),
         created_at=approval.created_at,
         updated_at=approval.updated_at,
