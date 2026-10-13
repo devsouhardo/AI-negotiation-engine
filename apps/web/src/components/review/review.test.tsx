@@ -238,6 +238,42 @@ describe("check", () => {
     expect(onSearch).toHaveBeenLastCalledWith({ id: pack.id }, { replace: true });
   });
 
+  it("a supplier's Answer shows only that supplier's questions, asked of the API", async () => {
+    serve([{ ...sender, names: { ...NO_NAMES, supplier_name: "Apex Packaging Co" } }]);
+    renderQueue({ review_supplier: SUPPLIER_ID });
+
+    expect(await screen.findByText(/Showing questions about Apex Packaging Co\./)).toBeInTheDocument();
+    expect(mocks.GET).toHaveBeenCalledWith("/review", { params: { query: { status: "open", supplier_id: SUPPLIER_ID } } });
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(onSearch).toHaveBeenLastCalledWith({}, { replace: true });
+  });
+
+  it("a dismissed item match can be asked again and opens as an open question", async () => {
+    const dismissed = review("item_match", {
+      subject_type: "catalog_item",
+      subject_summary: "Olive oil 6 x 1l · Apex",
+      status: "dismissed",
+      resolution: { action: "discard", reason: "Later" },
+    });
+    serve([dismissed, { ...sender, status: "dismissed" }]);
+    mocks.POST.mockResolvedValue({ data: { ...dismissed, status: "open", resolution: null } });
+    renderQueue({ review_status: "dismissed", id: dismissed.id });
+
+    const detail = await screen.findByTestId("review-detail");
+    expect(within(detail).getByText("Dismissed: Later", { exact: false })).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole("button", { name: "Ask again" }));
+
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/review/{item_id}/reopen", { params: { path: { item_id: dismissed.id } } });
+    });
+    await waitFor(() => {
+      expect(onSearch).toHaveBeenLastCalledWith({ id: dismissed.id }, { replace: true });
+    });
+    // Only an item match is asked again: its supplier line has nowhere else to be matched.
+    fireEvent.click(screen.getByTestId(`review-row-${sender.id}`));
+    expect(within(await screen.findByTestId("review-detail")).queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
+
   it("an empty queue says what fills it", async () => {
     serve([]);
     renderQueue();

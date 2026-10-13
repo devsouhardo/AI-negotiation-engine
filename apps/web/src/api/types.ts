@@ -1912,7 +1912,9 @@ export interface paths {
     };
     /**
      * List Review
-     * @description List review items, optionally filtered by lifecycle and subject.
+     * @description List review items, optionally filtered by lifecycle, subject and supplier.
+     *
+     *     ``supplier_id`` keeps the questions about that supplier, the ones each names (#800).
      */
     get: operations["list_review_review_get"];
     put?: never;
@@ -1957,6 +1959,26 @@ export interface paths {
      * @description Dismiss an open review item through the typed discard action.
      */
     post: operations["dismiss_review_review__item_id__dismiss_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/review/{item_id}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reopen Review
+     * @description Ask a dismissed item-match question again while its supplier line is unmatched.
+     */
+    post: operations["reopen_review_review__item_id__reopen_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -13879,6 +13901,7 @@ export interface operations {
         status?: components["schemas"]["ReviewStatus"] | null;
         kind?: components["schemas"]["ReviewKind"] | null;
         subject_type?: string | null;
+        supplier_id?: string | null;
       };
       header?: never;
       path?: never;
@@ -13987,6 +14010,55 @@ export interface operations {
         "application/json": components["schemas"]["DismissRequest"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  reopen_review_review__item_id__reopen_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

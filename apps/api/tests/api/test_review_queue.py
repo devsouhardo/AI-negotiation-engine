@@ -557,9 +557,133 @@ async def test_other_questions_carry_empty_names(
     assert set(names.values()) == {None}
 
 
+@pytest.mark.asyncio
+async def test_supplier_filter_lists_that_suppliers_questions_and_the_profile_counts_them(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "by-supplier")
+    apex = await _supplier(db, tenant, "Apex Packaging Co")
+    bluepeak = await _supplier(db, tenant, "Bluepeak Industrial")
+    line = CatalogItem.new(
+        tenant_id=tenant.id, supplier_id=apex.id, supplier_sku=None, description="Tape 48mm"
+    )
+    contract = Contract.new(
+        tenant_id=tenant.id,
+        supplier_id=bluepeak.id,
+        effective_at=date(2025, 11, 5),
+        expires_at=date(2026, 11, 5),
+        reference="CON-12",
+    )
+    spoof = Document.new(
+        tenant.id,
+        id=uuid4(),
+        storage_key="review/claims-apex.eml",
+        filename="claims-apex.eml",
+        sha256=uuid4().hex,
+        source="email",
+        kind="email",
+    )
+    async with with_tenant(db, tenant.id):
+        db.add_all([line, contract, spoof])
+        await db.flush()
+        claims_apex = await route_to_review(
+            db,
+            kind="sender_mismatch",
+            subject_type="document",
+            subject_id=spoof.id,
+            reason="display_name_claims_known_supplier",
+            payload={"claimed_supplier_id": str(apex.id)},
+        )
+    match = await _review(
+        db, tenant, kind="item_match", subject_type="catalog_item", subject_id=line.id
+    )
+    await _review(
+        db, tenant, kind="contract_expiry", subject_type="contract", subject_id=contract.id
+    )
+    await _review(db, tenant)
+    buyer = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    listed = await client.get("/review", params={"supplier_id": str(apex.id)}, headers=buyer)
+
+    assert listed.status_code == 200
+    assert {row["id"] for row in listed.json()} == {str(match.id), str(claims_apex.id)}
+    assert {row["names"]["supplier_name"] for row in listed.json()} == {"Apex Packaging Co"}
+    profile = await client.get(f"/suppliers/{apex.id}/profile", headers=buyer)
+    assert profile.status_code == 200
+    assert profile.json()["open_review_items"] == 2
+
+
+@pytest.mark.asyncio
+async def test_a_dismissed_item_match_is_asked_again_while_its_line_is_unmatched(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "reopen")
+    apex = await _supplier(db, tenant, "Apex Packaging Co")
+    line = CatalogItem.new(
+        tenant_id=tenant.id, supplier_id=apex.id, supplier_sku=None, description="Tape 48mm"
+    )
+    async with with_tenant(db, tenant.id):
+        db.add(line)
+        await db.flush()
+    # Ids, not rows: a request expires the rows this session loaded.
+    match = (
+        await _review(
+            db, tenant, kind="item_match", subject_type="catalog_item", subject_id=line.id
+        )
+    ).id
+    other = (await _review(db, tenant)).id
+    buyer = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    async def reopen(review_id: UUID) -> httpx.Response:
+        return await client.post(f"/review/{review_id}/reopen", headers=buyer)
+
+    async def dismiss(review_id: UUID) -> None:
+        response = await client.post(
+            f"/review/{review_id}/dismiss", headers=buyer, json={"reason": "Not now"}
+        )
+        assert response.status_code == 200
+
+    assert (await reopen(match)).json()["type"] == "review_not_reopenable"
+    await dismiss(match)
+    await dismiss(other)
+
+    reopened = await reopen(match)
+
+    assert reopened.status_code == 200
+    body = reopened.json()
+    assert (body["status"], body["resolution"], body["resolved_by"]) == ("open", None, None)
+    async with with_tenant(db, tenant.id):
+        audit = await db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "review.reopened", AuditLog.entity_id == match
+            )
+        )
+    assert audit is not None
+    assert (await reopen(other)).json()["type"] == "review_not_reopenable"
+
+    # Matched since it was dismissed: nothing is left to ask.
+    await dismiss(match)
+    item = CanonicalItem.new(tenant_id=tenant.id, name="Packing tape", base_unit="roll")
+    async with with_tenant(db, tenant.id):
+        db.add(item)
+        await db.flush()
+        stored = await db.get(CatalogItem, line.id)
+        assert stored is not None
+        stored.canonical_item_id = item.id
+        await db.flush()
+    matched = await reopen(match)
+    assert matched.status_code == 409
+    assert matched.json()["type"] == "review_subject_matched"
+
+
 COVERS = [
     "GET /review",
     "GET /review/{item_id}",
     "POST /review/{item_id}/dismiss",
+    "POST /review/{item_id}/reopen",
     "POST /review/{item_id}/resolve",
 ]

@@ -92,6 +92,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/review/{item_id}", "item_id"): "review_item",
     ("/review/{item_id}/resolve", "item_id"): "review_item",
     ("/review/{item_id}/dismiss", "item_id"): "review_item",
+    ("/review/{item_id}/reopen", "item_id"): "review_item",
     ("/rfqs/{rfq_id}", "rfq_id"): "rfq",
     ("/rfqs/{rfq_id}/lines", "rfq_id"): "rfq",
     ("/rfqs/{rfq_id}/drafts", "rfq_id"): "rfq",

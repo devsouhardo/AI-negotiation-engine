@@ -201,16 +201,22 @@ async def _item_or_404(session: AsyncSession, item_id: UUID, principal: Principa
 
 
 @router.get("", response_model=list[ReviewItemOut])
-async def list_review(
+async def list_review(  # noqa: PLR0913, PLR0917 -- list filters are the API contract
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: ReviewStatus | None = None,
     kind: ReviewKind | None = None,
     subject_type: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
+    supplier_id: UUID | None = None,
 ) -> list[ReviewItemOut]:
-    """List review items, optionally filtered by lifecycle and subject."""
+    """List review items, optionally filtered by lifecycle, subject and supplier.
+
+    ``supplier_id`` keeps the questions about that supplier, the ones each names (#800).
+    """
 
     filters = _visible_to(principal)
+    if supplier_id is not None:
+        filters.append(_QuestionSupplier.id == supplier_id)
     if status is not None:
         filters.append(ReviewItem.status == status.value)
     if kind is not None:
@@ -265,6 +271,19 @@ async def dismiss_review(
     await review_service.resolve(
         session, item, DiscardAction(action="discard", reason=payload.reason), principal
     )
+    return await _response(session, await _item_or_404(session, item_id, principal))
+
+
+@router.post("/{item_id}/reopen", response_model=ReviewItemOut)
+async def reopen_review(
+    item_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.REVIEW_RESOLVE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ReviewItemOut:
+    """Ask a dismissed item-match question again while its supplier line is unmatched."""
+
+    item, *_ = await _item_or_404(session, item_id, principal)
+    await review_service.reopen(session, item, principal)
     return await _response(session, await _item_or_404(session, item_id, principal))
 
 

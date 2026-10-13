@@ -109,6 +109,27 @@ test.describe("review-queue", () => {
     expect(formatPrice(comparison.best?.normalized?.landed_unit_price ?? null)).toBe("0.470");
   });
 
+  test("a supplier record's Answer opens Check on that supplier's questions", async ({ buyer, buyerApi }) => {
+    const suppliers = await buyerApi.json<{ items: Array<{ id: string; name: string }> }>("GET", "/suppliers?limit=100");
+    const apex = suppliers.items.find((supplier) => supplier.name === "Apex Packaging Co");
+    if (apex === undefined) throw new Error("Seed supplier Apex Packaging Co was not found");
+    // The seed's spoofed invoice claims Apex, so it is one of Apex's questions (#800).
+    const theirs = await buyerApi.json<ReviewItem[]>("GET", `/review?status=open&supplier_id=${apex.id}`);
+    const spoof = theirs.find((candidate) => candidate.subject_summary === "Invoice from Apex Packaging");
+    if (spoof === undefined) throw new Error("The seed's sender mismatch is not listed for Apex Packaging Co");
+    expect(theirs.every((candidate) => candidate.names.supplier_name === "Apex Packaging Co")).toBe(true);
+
+    await buyer.goto(`/suppliers/${apex.id}`);
+    await buyer.getByRole("link", { name: "Answer" }).click();
+    await expect(buyer).toHaveURL(new RegExp(`/review\\?review_supplier=${apex.id}`));
+    await expect(buyer.getByText(/Showing questions about Apex Packaging Co\./)).toBeVisible();
+    await expect(buyer.getByTestId(/^review-row-/)).toHaveCount(theirs.length);
+    // Worded with the supplier it claims and the address it came from (#783).
+    const row = buyer.getByTestId(`review-row-${spoof.id}`);
+    await expect(row).toContainText("Is this email really from Apex Packaging Co?");
+    await expect(row).toContainText(`Sent from ${spoof.names.sender_address ?? ""}`);
+  });
+
   test("dismiss an item with a reason records the dismissal, its reason and its audit row", async ({ buyer, buyerApi }) => {
     const open = await buyerApi.json<ReviewItem[]>("GET", "/review?status=open&kind=sender_mismatch");
     const mismatch = open.find((candidate) => candidate.subject_summary === "Invoice from Apex Packaging");

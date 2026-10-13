@@ -67,12 +67,14 @@ export type ReviewDetailProps = {
   onResolve: (payload: ResolvePayload) => void;
   disabled: boolean;
   error: string | null;
+  /** Ask a dismissed item match again; offered only on one. */
+  onReopen: () => void;
   /** Phone only: back from one question to the list. */
   onBack: () => void;
 };
 
 /** One question: why APRON stopped, the evidence side by side, the answers and what they change. */
-export function ReviewDetail({ item, onResolve, disabled, error, onBack }: ReviewDetailProps): ReactElement {
+export function ReviewDetail({ item, onResolve, disabled, error, onReopen, onBack }: ReviewDetailProps): ReactElement {
   const described = describeReview(item);
   const timezone = useTenantTimezone();
   const sourceHref = subjectHref(item, "/review");
@@ -96,6 +98,12 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
     ...(catalog.data === undefined ? [] : packEvidence(item, catalog.data, timezone)),
   ];
   const answered = answeredSentence(item.resolution);
+  const alert =
+    error === null ? null : (
+      <p role="alert" className="mt-2 text-xs text-bad">
+        Not saved: {error}
+      </p>
+    );
   // An item match is answered right here, so it needs no link away.
   const mapsHere = described.answers.some((answer) => answer.action === "link_item");
 
@@ -157,11 +165,7 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
           <div className="mt-4">
             <ResolveAction item={item} onResolve={onResolve} disabled={disabled} />
           </div>
-          {error === null ? null : (
-            <p role="alert" className="mt-2 text-xs text-bad">
-              Not saved: {error}
-            </p>
-          )}
+          {alert}
           <p className="mt-4 max-w-2xl rounded-lg border border-dashed border-[#2f2f2f] px-3 py-2.5 text-xs text-mut">
             After you answer: {described.after} Your answer is written to the audit log with your name.
           </p>
@@ -178,6 +182,15 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
           </span>
         </p>
       )}
+      {item.status === "dismissed" && item.kind === "item_match" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-mut">
+          <button type="button" className={buttonClass("secondary", "sm")} disabled={disabled} onClick={onReopen}>
+            Ask again
+          </button>
+          Its supplier line is still not matched, so none of its prices are compared.
+        </div>
+      ) : null}
+      {item.status === "open" ? null : alert}
     </article>
   );
 }
