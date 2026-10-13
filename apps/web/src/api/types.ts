@@ -4693,6 +4693,8 @@ export interface components {
       };
       /** Duration Ms */
       duration_ms: number | null;
+      /** Error */
+      error: string | null;
       /** Finished At */
       finished_at: string | null;
       /** Sample Rejections */

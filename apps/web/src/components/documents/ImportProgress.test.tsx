@@ -36,6 +36,7 @@ function report(
 ): ImportReport {
   return {
     status,
+    error: null,
     counts,
     by_reason: byReason,
     started_at: null,

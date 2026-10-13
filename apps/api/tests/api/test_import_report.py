@@ -258,6 +258,50 @@ async def test_status_reflects_job_state(db: AsyncSession, storage: Storage) -> 
 
 
 @pytest.mark.asyncio
+async def test_unparseable_file_reports_failed_with_reason(
+    db: AsyncSession, storage: Storage
+) -> None:
+    """The job finishes (done) but the run failed to parse: the report says failed, and why."""
+
+    tenant = await _tenant(db, "unparseable")
+    garbage = bytes([0x81, 0x8D, 0x90, 0x9D]) * 20
+    key = f"t/{tenant.id}/doc/{uuid4()}/garbage.csv"
+    storage.put_bytes(key, garbage, "text/csv")
+    async with with_tenant(db, tenant.id):
+        document = Document.new(
+            tenant_id=tenant.id,
+            storage_key=key,
+            filename="garbage.csv",
+            mime="text/csv",
+            size=len(garbage),
+            sha256=hashlib.sha256(garbage + tenant.id.bytes).hexdigest(),
+        )
+        db.add(document)
+        await db.flush()
+    mapping = await _mapping(db, tenant)
+    run = await _run(db, tenant, document, mapping)
+
+    async with with_tenant(db, tenant.id):
+        job = Job.new(
+            name="import_tabular",
+            payload={"import_run_id": str(run.id)},
+            idempotency_key=f"import:{document.id}:{mapping.id}:{uuid4().hex[:8]}",
+            tenant_id=tenant.id,
+        )
+        db.add(job)
+        await db.flush()
+        run.job_id = job.id
+        await db.flush()
+        await run_import(db, run.id)
+        job.status = "done"
+        await db.flush()
+        result = await report(db, run)
+
+    assert result.status == "failed"
+    assert result.error
+
+
+@pytest.mark.asyncio
 async def test_by_reason_aggregation(db: AsyncSession, storage: Storage) -> None:
     tenant = await _tenant(db, "reason")
     run = await _completed_run(db, storage, tenant, "import_netsuite_po_three_bad.csv")
