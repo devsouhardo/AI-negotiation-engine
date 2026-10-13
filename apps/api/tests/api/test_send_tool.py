@@ -330,6 +330,40 @@ async def test_level_1_returns_mailto_and_mark_sent_transitions(
     assert savings_event.status == SavingsStage.ASKED.value
 
 
+async def test_send_reads_the_latest_approval(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """An ask rejected and then approved on resubmission sends on the newer approval."""
+
+    tenant, negotiation, message, rejected = await _fixture(
+        db, "resubmit", approval_status=ApprovalStatus.REJECTED
+    )
+    assert rejected is not None
+    async with with_tenant(db, tenant.id):
+        db.add(
+            Approval.new(
+                tenant_id=tenant.id,
+                subject_type="negotiation_message",
+                subject_id=message.id,
+                risk_tier=RiskTier.LOW,
+                requested_by=rejected.requested_by,
+                reason="resubmitted ask",
+                status=ApprovalStatus.APPROVED,
+                decided_by=rejected.requested_by,
+                decided_at=datetime.now(UTC),
+            )
+        )
+        await db.flush()
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/send",
+        headers=_headers(tenant, auth_headers, label="resubmit"),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "mailto"
+
+
 async def test_level_2_medium_still_mailto(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:

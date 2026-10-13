@@ -200,11 +200,16 @@ async def send_supplier_message(
             mailto=mailto_url(to=to, subject=email_subject(negotiation), body=message.body),
         )
 
+    # The latest request decides: a resubmitted ask carries the rejected or
+    # withdrawn approval before the one that counts (#785).
     approval = await session.scalar(
-        select(Approval).where(
+        select(Approval)
+        .where(
             Approval.subject_type == "negotiation_message",
             Approval.subject_id == message.id,
         )
+        .order_by(Approval.created_at.desc(), Approval.id.desc())
+        .limit(1)
     )
     # Level 1 is the ceiling with today's mailto handoff; ``auto_send`` (level
     # 2) exists in the rules but has no transport to act on yet.
