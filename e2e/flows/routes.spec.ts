@@ -109,10 +109,14 @@ async function sweepRoutes(
   }
 }
 
+// One test visits every route (about 40, each waiting for network idle), so it outgrows the
+// 60s default on a CI runner; give it room for the route count rather than per-route speed.
 test("every route renders for buyer", async ({ buyer, buyerApi, allow }) => {
+  test.setTimeout(180_000);
   await sweepRoutes(buyer, buyerApi, "buyer", allow);
 });
 
 test("every route renders for admin", async ({ admin, adminApi, allow }) => {
+  test.setTimeout(180_000);
   await sweepRoutes(admin, adminApi, "admin", allow);
 });

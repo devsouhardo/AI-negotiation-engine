@@ -116,6 +116,15 @@ describe("supplier email", () => {
     expect(screen.getByRole("status", { name: "Loading email setup" })).toBeInTheDocument();
   });
 
+  it("reads the address the documents screen already cached under the same key", async () => {
+    serve({});
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["ingest-address"], { ingest_address: ADDRESS });
+    renderWithQuery(<SetupEmail />, client);
+
+    expect(await screen.findByTestId("ingest-address")).toHaveTextContent(ADDRESS);
+  });
+
   it("puts the forwarding address first, then each way mail arrives, in order", async () => {
     serve({});
     renderWithQuery(<SetupEmail />);
