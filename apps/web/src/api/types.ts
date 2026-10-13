@@ -3716,6 +3716,8 @@ export interface components {
     /**
      * ContractConstraintUseOut
      * @description An opportunity or deterministic rule that consumes a contract clause.
+     *
+     *     An opportunity's label is its item's name (#798); a rule's is the rule's name.
      */
     ContractConstraintUseOut: {
       /** Id */
@@ -3785,6 +3787,8 @@ export interface components {
       effective_at: string;
       /** Expires At */
       expires_at: string | null;
+      /** Expiring Soon */
+      expiring_soon: boolean;
       /**
        * Expiry Status
        * @enum {string}
@@ -3799,6 +3803,8 @@ export interface components {
       label: string;
       /** Reference */
       reference: string | null;
+      /** Renewal Notice Due */
+      renewal_notice_due: string | null;
       /** Renewal Notice Missed */
       renewal_notice_missed: boolean;
       /** Renewed Until */

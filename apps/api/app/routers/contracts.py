@@ -15,6 +15,7 @@ from app.db.tenant import tenant_session
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.models.contract import Contract, ContractConstraint
 from app.models.evidence import Evidence, EvidenceLink, EvidenceSourceType, EvidenceSubjectType
+from app.models.item import CanonicalItem
 from app.models.opportunity import Opportunity
 from app.models.review import ReviewItem
 from app.rules.contract_dates import expiry_state
@@ -98,6 +99,8 @@ async def _contracts_out(session: AsyncSession, contracts: list[Contract]) -> li
                 None if contract.expires_at is None else (contract.expires_at - today).days
             ),
             renewal_notice_missed=state.notice_missed,
+            renewal_notice_due=state.notice_due,
+            expiring_soon=state.expiring_soon,
             expiry_status=state.status,
             renewed_until=state.renewed_until,
         )
@@ -121,10 +124,11 @@ async def _contracts_out(session: AsyncSession, contracts: list[Contract]) -> li
             uses[constraint.id].append(ContractConstraintUseOut(type="rule", label=rule_name))
 
     opportunity_rows = await session.execute(
-        select(Evidence.source_id, Opportunity.id)
+        select(Evidence.source_id, Opportunity.id, CanonicalItem.name)
         .select_from(Evidence)
         .join(EvidenceLink, EvidenceLink.evidence_id == Evidence.id)
         .join(Opportunity, Opportunity.id == EvidenceLink.subject_id)
+        .outerjoin(CanonicalItem, CanonicalItem.id == Opportunity.canonical_item_id)
         .where(
             Evidence.tenant_id == tenant_id,
             Evidence.source_type == EvidenceSourceType.CONTRACT_CONSTRAINT.value,
@@ -134,12 +138,13 @@ async def _contracts_out(session: AsyncSession, contracts: list[Contract]) -> li
             Opportunity.tenant_id == tenant_id,
         )
     )
-    for constraint_id, opportunity_id in opportunity_rows:
+    for constraint_id, opportunity_id, item_name in opportunity_rows:
         uses[constraint_id].append(
             ContractConstraintUseOut(
                 type="opportunity",
                 id=opportunity_id,
-                label=str(opportunity_id),
+                # Named by its item, as the opportunities screen titles it (#798).
+                label=item_name or "unknown item",
             )
         )
 

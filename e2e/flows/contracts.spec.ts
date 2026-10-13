@@ -91,7 +91,7 @@ test.describe("contracts", () => {
     // The contract beside the list: dates, the missed notice, the terms grid and every term as written.
     await expect(buyer.getByText(/expires in \d+ days?/)).toBeVisible();
     await expect(buyer.getByRole("note")).toContainText(
-      "Renewal notice window missed.",
+      /Renewal notice window missed\. Notice was due \w{3} \d{1,2}, \d{4}\./,
     );
     await expect(buyer.getByText("CPI-linked, at most 3%")).toBeVisible();
     await expect(
@@ -157,9 +157,12 @@ test.describe("contracts", () => {
       "Annual price adjustments are capped at 3 percent and tied to CPI.",
     );
     await expect(adjustment).toContainText(/page \d+/i);
-    await expect(
-      adjustment.getByRole("link", { name: "Open at this clause" }),
-    ).toHaveAttribute("href", `/documents?selected=${upload.documentId}`);
+    // The stored file opens in a new tab at the clause's page, through a presigned link (#798).
+    const popup = buyer.waitForEvent("popup");
+    await adjustment.getByRole("button", { name: "Open at this clause" }).click();
+    const tab = await popup;
+    await expect.poll(() => tab.url()).toMatch(/X-Amz-Signature=.+#page=\d+$/);
+    await tab.close();
 
     const paymentTerms = terms
       .locator("li")
