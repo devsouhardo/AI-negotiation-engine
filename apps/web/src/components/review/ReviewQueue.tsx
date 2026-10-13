@@ -1,4 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -230,9 +231,9 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
           title="Nothing to check"
           reason="APRON asks here when it will not guess: a pack size, whether a price includes tax, a sender it cannot verify, an invoice above the agreed price, a contract date coming up. Bringing in quotes and invoices fills this queue."
           actions={
-            <a className={buttonClass("secondary", "sm")} href="/documents">
+            <Link className={buttonClass("secondary", "sm")} to="/documents">
               Bring in documents
-            </a>
+            </Link>
           }
         />
       ) : (

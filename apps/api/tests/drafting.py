@@ -4,6 +4,10 @@
 writes the draft. ``post_draft`` posts, runs the queued job as the worker would
 (inside the tenant's context), and answers with the message the job wrote, or a
 409 carrying the job's ``draft_error``.
+
+The written message is found by id, not position: messages sort by ``created_at``,
+and every draft inside one test transaction shares ``now()``, so a redraft and the
+first draft tie and either can come last (#789).
 """
 
 from uuid import UUID
@@ -43,6 +47,7 @@ async def post_draft(
     *,
     headers: dict[str, str],
 ) -> httpx.Response:
+    before = await _outbound_ids(client, negotiation_id, headers=headers)
     response = await client.post(f"/negotiations/{negotiation_id}/draft", headers=headers)
     if response.status_code != httpx.codes.ACCEPTED:
         return response
@@ -50,5 +55,19 @@ async def post_draft(
     detail = (await client.get(f"/negotiations/{negotiation_id}", headers=headers)).json()
     if detail["draft_error"]:
         return httpx.Response(409, json={"type": "draft_failed", "detail": detail["draft_error"]})
-    outbound = [message for message in detail["messages"] if message["direction"] == "out"]
-    return httpx.Response(200, json=outbound[-1])
+    written = [
+        message
+        for message in detail["messages"]
+        if message["direction"] == "out" and message["id"] not in before
+    ]
+    assert len(written) == 1, f"draft_ask job wrote {len(written)} outbound messages"
+    return httpx.Response(200, json=written[0])
+
+
+async def _outbound_ids(
+    client: httpx.AsyncClient, negotiation_id: UUID, *, headers: dict[str, str]
+) -> set[str]:
+    response = await client.get(f"/negotiations/{negotiation_id}", headers=headers)
+    if response.status_code != httpx.codes.OK:
+        return set()
+    return {m["id"] for m in response.json()["messages"] if m["direction"] == "out"}

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 export function NotFoundState({
@@ -11,9 +12,9 @@ export function NotFoundState({
 }): ReactElement {
   return (
     <section aria-labelledby="not-found-heading" className="max-w-5xl">
-      <a className="text-xs text-mut underline hover:text-fg" href={backHref}>
+      <Link className="text-xs text-mut underline hover:text-fg" to={backHref}>
         {backLabel}
-      </a>
+      </Link>
       <div role="alert" className="mt-4">
         <h1 id="not-found-heading" className="text-lg font-semibold">
           Not found

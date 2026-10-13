@@ -39,6 +39,7 @@ function report(
   return {
     status,
     template,
+    error: null,
     counts,
     by_reason: byReason,
     started_at: null,

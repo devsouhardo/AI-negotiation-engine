@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
 
+import { testRouter, withRouter } from "@/test/router";
+
 import { ResolveAction } from "./ResolveAction";
 import { ReviewQueue, type ReviewSearch } from "./ReviewQueue";
 
@@ -133,8 +135,8 @@ function client(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 }
 
-function renderWithQuery(ui: ReactElement) {
-  return render(<QueryClientProvider client={client()}>{ui}</QueryClientProvider>);
+function renderWithQuery(ui: ReactElement, router = testRouter("/review")) {
+  return render(<QueryClientProvider client={client()}>{withRouter(ui, router)}</QueryClientProvider>);
 }
 
 const onSearch = vi.fn();
@@ -152,8 +154,8 @@ function Harness({ initial }: { initial: ReviewSearch }): ReactElement {
   );
 }
 
-function renderQueue(initial: ReviewSearch = {}) {
-  return renderWithQuery(<Harness initial={initial} />);
+function renderQueue(initial: ReviewSearch = {}, router = testRouter("/review")) {
+  return renderWithQuery(<Harness initial={initial} />, router);
 }
 
 describe("check", () => {
@@ -182,12 +184,16 @@ describe("check", () => {
 
   it("the id param opens that question, subject_type narrows the list, a click selects another", async () => {
     serve([pack, sender]);
-    renderQueue({ id: sender.id, subject_type: "document" });
+    const router = testRouter("/review");
+    renderQueue({ id: sender.id, subject_type: "document" }, router);
 
     const detail = await screen.findByTestId("review-detail");
     expect(within(detail).getByRole("heading", { name: "Is this email really from the supplier it names?" })).toBeInTheDocument();
     expect(within(detail).getByText("Invoice from Apex Packaging", { selector: "dd" })).toBeInTheDocument();
-    expect(within(detail).getByRole("link", { name: "Open the document" })).toHaveAttribute("href", "/documents?highlight=doc-1");
+    const source = within(detail).getByRole("link", { name: "Open the document" });
+    expect(source).toHaveAttribute("href", "/documents?highlight=doc-1");
+    fireEvent.click(source);
+    expect(router.state.location.href).toBe("/documents?highlight=doc-1");
     expect(screen.queryByTestId(`review-row-${pack.id}`)).toBeNull();
     expect(screen.getByText(/Showing questions about documents/)).toBeInTheDocument();
 
@@ -276,9 +282,13 @@ describe("check", () => {
 
   it("an empty queue says what fills it", async () => {
     serve([]);
-    renderQueue();
+    const router = testRouter("/review");
+    renderQueue({}, router);
     expect(await screen.findByText("Nothing to check")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Bring in documents" })).toHaveAttribute("href", "/documents");
+    const link = screen.getByRole("link", { name: "Bring in documents" });
+    expect(link).toHaveAttribute("href", "/documents");
+    fireEvent.click(link);
+    expect(router.state.location.pathname).toBe("/documents");
   });
 
   it("a failed load says why and offers a retry", async () => {

@@ -50,6 +50,7 @@ class ImportReport(BaseModel):
 
     status: str
     template: Template
+    error: str | None
     counts: dict[str, int]
     by_reason: dict[str, int]
     started_at: datetime | None
@@ -90,15 +91,13 @@ async def _sample_rejections(session: AsyncSession, import_run_id: UUID) -> list
 
 
 async def _status(session: AsyncSession, run: ImportRun) -> str:
-    """The job's status until it finishes; then the run's, which says how the import ended.
-
-    A file that will not parse fails the run but finishes the job (#782).
-    """
-
-    job = await session.get(Job, run.job_id) if run.job_id is not None else None
-    if job is None or job.status == "done":
-        return run.status
-    return job.status
+    if run.job_id is not None:
+        job = await session.get(Job, run.job_id)
+        # A file that will not parse fails the run while its job still finishes:
+        # a done job reports the run's own status.
+        if job is not None and job.status != "done":
+            return job.status
+    return run.status
 
 
 def _duration_ms(started_at: datetime | None, finished_at: datetime | None) -> int | None:
@@ -130,6 +129,7 @@ async def report(session: AsyncSession, run: ImportRun) -> ImportReport:
     return ImportReport(
         status=await _status(session, run),
         template=Template(template),
+        error=run.error,
         counts=counts,
         by_reason=await _reason_counts(session, run.id),
         started_at=run.started_at,
