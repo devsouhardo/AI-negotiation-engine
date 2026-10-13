@@ -1,6 +1,6 @@
 """Negotiation records and supplier-facing messages."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING, Self
@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import (
     CHAR,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -81,12 +82,16 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
     draft_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The day an approved counter's price takes effect (#785); set when its accept is approved.
+    agreed_from: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     messages: Mapped[list["NegotiationMessage"]] = relationship(
         back_populates="negotiation",
         cascade="all, delete-orphan",
         lazy="selectin",
-        order_by="NegotiationMessage.created_at",
+        # created_at is the transaction's now(); two messages written in one
+        # transaction tie on it, and the time-ordered uuid7 id breaks the tie.
+        order_by="[NegotiationMessage.created_at, NegotiationMessage.id]",
     )
 
     __table_args__ = (

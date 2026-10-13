@@ -53,5 +53,23 @@ TOOL_MATRIX: dict[str, ToolRule] = {
     "modify_contract": ToolRule(False, "never: critical action, admin only"),
 }
 
+# What each job (an ``agent_run.kind``: a prompt under app/ai/prompts, or the
+# seed's scan job) may use on its own, by TOOL_MATRIX name (#796). The activity
+# screen's "What it could use" reads this, never what a run asked for; every
+# other row of the matrix is out of the job's reach.
+JOB_TOOLS: dict[str, tuple[str, ...]] = {
+    "classify_document": ("eml_unwrap", "pdf_parse", "classify_document"),
+    "extract_quote": ("pdf_parse", "extract_quote", "line_classify", "item_match", "normalize"),
+    "extract_invoice": ("pdf_parse", "line_classify", "item_match", "normalize"),
+    "extract_contract": ("pdf_parse", "extract_contract"),
+    "classify_line": ("line_classify",),
+    "match_item": ("item_match",),
+    "classify_reply": ("eml_unwrap", "classify_reply"),
+    "draft_ask": ("retrieve_evidence", "search_evidence", "draft_ask", "draft_message"),
+    "rfq_wording": ("draft_message",),
+    "scan_opportunities": ("normalize", "compare", "calc_savings"),
+    "ping": (),
+}
 
-__all__ = ["TOOL_MATRIX", "ToolRule"]
+
+__all__ = ["JOB_TOOLS", "TOOL_MATRIX", "ToolRule"]

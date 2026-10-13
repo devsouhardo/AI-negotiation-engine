@@ -209,6 +209,8 @@ async def test_report_counts_match_import_rows(db: AsyncSession, storage: Storag
         result = await report(db, run)
 
     assert result.counts == {"rows": 12, "inserted": 9, "updated": 0, "skipped": 0, "rejected": 3}
+    # The mapping's template: a purchase order import is a price source, an item list is not.
+    assert result.template == "po"
 
 
 async def test_reimport_report_counts_skipped_rows(db: AsyncSession, storage: Storage) -> None:
@@ -249,7 +251,7 @@ async def test_status_reflects_job_state(db: AsyncSession, storage: Storage) -> 
         await db.flush()
         job.status = "dead"
         run.job_id = job.id
-        run.status = "failed"
+        run.status = "running"
         await db.flush()
 
         mirrored = await report(db, run)

@@ -1,6 +1,6 @@
 """Typed request and response schemas for the approval engine."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -48,6 +48,10 @@ class ApprovalOut(BaseModel):
     why_this_tier: list[str]
     subject_summary: str | None
     subject_link: SubjectLink | None
+    # What approving does: send the drafted ask, or accept the supplier's counter (#785).
+    action: Literal["send_ask", "accept_counter"]
+    # An accept's start date for the agreed price; null for an ask.
+    agreed_from: date | None
     allowed_actions: list[Literal["approve", "reject"]]
     created_at: datetime
     updated_at: datetime

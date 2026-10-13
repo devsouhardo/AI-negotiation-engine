@@ -197,6 +197,25 @@ test.describe("full journey", () => {
       // 0.468 sits between the 0.455 target and the 0.475 walk-away, so reassess would open a second
       // round (ask again at the midpoint); the buyer takes the written counter instead.
       await negotiation.acceptCounter();
+      // Accepting waits on its own approval (#785); the admin approves it from the queue.
+      await expect(negotiation.acceptPending()).toBeVisible();
+      const accept = (
+        await adminApi.json<Array<{ id: string; status: string; action: string; subject_summary: string | null }>>(
+          "GET",
+          "/approvals",
+        )
+      ).find(
+        (candidate) =>
+          candidate.status === "pending" &&
+          candidate.action === "accept_counter" &&
+          /meridian/i.test(candidate.subject_summary ?? ""),
+      );
+      if (accept === undefined) throw new Error("Pending accept of the 0.468 Meridian counter was not found");
+      await approvals.goto();
+      await approvals.approve(accept.id);
+      await expect(approvals.row(accept.id)).toContainText("Approved");
+
+      await buyer.reload();
       await expect(negotiation.state()).toHaveText("ACCEPT");
       await negotiation.closeAndRecord();
       await expect(negotiation.state()).toHaveText("CLOSED");

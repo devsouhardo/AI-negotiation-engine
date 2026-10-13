@@ -89,12 +89,15 @@ describe("negotiationActions decisions", () => {
 
   it("enables approve and reject only from the server's allowed_actions", () => {
     expect(negotiationActions({ ...pending, allowedActions: ["approve", "reject"] })).toEqual([
+      { id: "edit_target", disabled: false },
       { id: "reject", disabled: false },
       { id: "approve", disabled: false },
     ]);
     expect(
       negotiationActions({ ...pending, allowedActions: [], decisionBlockedReason: "Only an admin can approve" }),
     ).toEqual([
+      // The requester cannot decide their own ask, but can still take it back to the target (#799).
+      { id: "edit_target", disabled: false },
       { id: "reject", disabled: true, reason: "Only an admin can approve" },
       { id: "approve", disabled: true, reason: "Only an admin can approve" },
     ]);

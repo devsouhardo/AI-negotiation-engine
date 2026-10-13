@@ -29,6 +29,8 @@ function doc(overrides: Partial<Document> = {}): Document {
     storage_key: "t/t1/quote.pdf",
     filename: "quote.pdf",
     display_name: "quote.pdf",
+    supplier_match: null,
+    columns_to_map: null,
     mime: "application/pdf",
     size: 1200,
     sha256: "a".repeat(64),

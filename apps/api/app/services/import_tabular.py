@@ -5,6 +5,11 @@ ever, for a given mapping: the partial unique index on
 ``(tenant_id, mapping_id, row_hash)`` is what makes a re-import a no-op. A
 rejected row can recur on every re-import (helpful for reporting), which is
 why ``rejected`` outcomes are excluded from that index.
+
+The rows land in the caller's transaction and commit together. The run's
+status, total and counts also commit on their own connection as the import
+advances (``_publish_progress``), so ``GET /imports/{id}`` shows "640 of 1,204
+rows" while the rows themselves are still uncommitted.
 """
 
 import hashlib
@@ -17,14 +22,15 @@ from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.db.base import uuid7
+from app.db.tenant import current_tenant_id, with_tenant
 from app.integrations.storage import Storage, get_storage
-from app.integrations.tabular import Cell, Row, TabularParseError
+from app.integrations.tabular import Cell, Parsed, Row, TabularParseError
 from app.integrations.tabular import parse as parse_tabular
 from app.logging import get_logger
 from app.models.document import Document
@@ -41,7 +47,7 @@ from app.services.audit import audit
 from app.services.purchase_orders import po_hash
 from app.services.sites import default_site
 
-_COUNTER_FLUSH_INTERVAL = 500
+_PROGRESS_INTERVAL = 100
 _DEFAULT_UNIT = "each"
 
 REASON_MISSING_SUPPLIER = "missing supplier_name"
@@ -625,14 +631,55 @@ async def _record_parse_failure(run: ImportRun, message: str) -> None:
     )
 
 
-def _sync_counters(
-    run: ImportRun, counters: Mapping[ImportRowOutcome, int], rows_total: int
-) -> None:
-    run.rows_total = rows_total
-    run.inserted = counters[ImportRowOutcome.INSERTED]
-    run.updated = counters[ImportRowOutcome.UPDATED]
-    run.skipped = counters[ImportRowOutcome.SKIPPED]
-    run.rejected = counters[ImportRowOutcome.REJECTED]
+def _parse_and_count(storage: Storage, key: str) -> tuple[Parsed, int]:
+    """Parse the file and count its data rows in one streaming pass, as the import reads them.
+
+    A file that turns undecodable past its first bytes fails here, before any row is written.
+    """
+
+    parsed = parse_tabular(storage, key)
+    return parsed, sum(1 for _ in parsed.rows())
+
+
+def _counts(counters: Mapping[ImportRowOutcome, int]) -> dict[str, int]:
+    """The run's counter columns, which are named after the outcomes."""
+
+    return {outcome.value: count for outcome, count in counters.items()}
+
+
+async def _publish_progress(session: AsyncSession, run: ImportRun, **values: object) -> None:
+    """Commit a running import's status and counts on their own connection.
+
+    The run's own transaction never updates its ``import_run`` row before the end,
+    so this write never waits on it (the rows' foreign keys only take a key-share lock).
+    """
+
+    async with AsyncSession(
+        bind=session.bind, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    ) as side:
+        token = current_tenant_id.set(None)
+        try:
+            async with with_tenant(side, run.tenant_id):
+                await side.execute(update(ImportRun).where(ImportRun.id == run.id).values(values))
+        finally:
+            current_tenant_id.reset(token)
+
+
+async def _finish(session: AsyncSession, run: ImportRun, **values: object) -> None:
+    """Write how the run ended in the caller's transaction, with its rows, and audit it.
+
+    An explicit UPDATE, not ORM attributes: the ORM would skip a value equal to the
+    one it loaded, even though ``_publish_progress`` has since committed another.
+    The refresh hands callers (the import report) the row as written.
+    """
+
+    await session.execute(
+        update(ImportRun)
+        .where(ImportRun.id == run.id)
+        .values(finished_at=datetime.now(UTC), **values)
+    )
+    await session.refresh(run)
+    await _audit_finished(session, run)
 
 
 async def _process_row(  # noqa: PLR0913, PLR0917 -- one keyword per row-processing input
@@ -736,7 +783,11 @@ async def _audit_finished(session: AsyncSession, run: ImportRun) -> None:
 
 
 async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummary:
-    """Run one import to completion, isolating each row in its own savepoint."""
+    """Run one import to completion, isolating each row in its own savepoint.
+
+    Publishes the file's row total before the first row and the counts every
+    ``_PROGRESS_INTERVAL`` rows; a retried run starts its counts again from zero.
+    """
 
     run = await session.get(ImportRun, import_run_id)
     if run is None:
@@ -748,31 +799,35 @@ async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummar
     if document is None:
         raise ValueError(f"document {run.document_id} was not found")
 
-    run.status = ImportStatus.RUNNING.value
-    run.started_at = datetime.now(UTC)
-    await session.flush()
-
+    started_at = datetime.now(UTC)
     storage = _storage_client()
     template = Template(mapping.template)
     tax_convention = TaxConvention(mapping.tax_convention)
 
     try:
-        parsed = await run_in_threadpool(parse_tabular, storage, document.storage_key)
+        parsed, rows_total = await run_in_threadpool(
+            _parse_and_count, storage, document.storage_key
+        )
     except TabularParseError as exc:
-        run.status = ImportStatus.FAILED.value
-        run.error = str(exc)[:4096]
-        run.finished_at = datetime.now(UTC)
+        await _finish(
+            session,
+            run,
+            status=ImportStatus.FAILED.value,
+            started_at=started_at,
+            error=str(exc)[:4096],
+        )
         await _record_parse_failure(run, str(exc))
-        await _audit_finished(session, run)
-        await session.flush()
         return ImportSummary(rows_total=0, inserted=0, updated=0, skipped=0, rejected=0)
 
-    counters: dict[ImportRowOutcome, int] = {
-        ImportRowOutcome.INSERTED: 0,
-        ImportRowOutcome.UPDATED: 0,
-        ImportRowOutcome.SKIPPED: 0,
-        ImportRowOutcome.REJECTED: 0,
-    }
+    counters = dict.fromkeys(ImportRowOutcome, 0)
+    await _publish_progress(
+        session,
+        run,
+        status=ImportStatus.RUNNING.value,
+        started_at=started_at,
+        rows_total=rows_total,
+        **_counts(counters),
+    )
     cache = RunCache()
     row_index = 0
     for raw_row in parsed.rows():
@@ -780,14 +835,17 @@ async def run_import(session: AsyncSession, import_run_id: UUID) -> ImportSummar
         await _process_row(
             session, run, mapping, template, tax_convention, row_index, raw_row, counters, cache
         )
-        if row_index % _COUNTER_FLUSH_INTERVAL == 0:
-            _sync_counters(run, counters, row_index)
-            await session.flush()
+        if row_index % _PROGRESS_INTERVAL == 0:
+            await _publish_progress(session, run, **_counts(counters))
 
-    _sync_counters(run, counters, row_index)
-    run.status = ImportStatus.DONE.value
-    run.finished_at = datetime.now(UTC)
-    await _audit_finished(session, run)
+    await _finish(
+        session,
+        run,
+        status=ImportStatus.DONE.value,
+        started_at=started_at,
+        rows_total=row_index,
+        **_counts(counters),
+    )
     from app.services.normalization import enqueue_renormalize  # noqa: PLC0415
 
     await enqueue_renormalize(session)

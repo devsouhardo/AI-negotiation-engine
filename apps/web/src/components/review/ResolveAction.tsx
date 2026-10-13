@@ -26,8 +26,6 @@ export type ResolveActionProps = {
   item: ReviewItem;
   onResolve: (payload: ResolvePayload) => void;
   disabled?: boolean;
-  /** The pack asked about and the item's base unit, once the item has loaded. */
-  pack?: { name: string | null; unit: string | null };
 };
 
 type SupplierOption = { id: string; name: string };
@@ -46,7 +44,6 @@ export function ResolveAction({
   item,
   onResolve,
   disabled = false,
-  pack,
 }: ResolveActionProps): ReactElement {
   const { answers } = describeReview(item);
   const [units, setUnits] = useState("");
@@ -71,11 +68,25 @@ export function ResolveAction({
   function render(answer: ReviewAnswer, primary: boolean): ReactElement {
     const look = buttonClass(primary ? "primary" : "secondary", "sm");
     switch (answer.action) {
+      case "confirm_proposed_pack":
+        // No units sent: the API confirms the units the pack already holds.
+        return (
+          <button
+            type="button"
+            className={look}
+            disabled={disabled}
+            onClick={() => {
+              onResolve({ action: "confirm_pack" });
+            }}
+          >
+            {answer.label}
+          </button>
+        );
       case "confirm_pack": {
         const parsed = Number(units);
         const valid = units.trim() !== "" && Number.isFinite(parsed) && parsed > 0;
-        const packName = pack?.name ?? "pack";
-        const unit = pack?.unit ?? "units";
+        const packName = item.names.pack_name ?? "pack";
+        const unit = item.names.base_unit ?? "units";
         return (
           <div className="flex flex-wrap items-center gap-2">
             <label className={FIELD}>

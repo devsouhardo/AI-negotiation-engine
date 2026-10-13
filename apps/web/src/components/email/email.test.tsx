@@ -67,6 +67,9 @@ function mailboxFixture(overrides: Partial<Mailbox> = {}): Mailbox {
   };
 }
 
+/** GET /mailboxes: the rows and whether this deployment syncs mailboxes (#797). */
+const list = (items: Mailbox[], syncEnabled = true) => ({ data: { sync_enabled: syncEnabled, items } });
+
 function statsFixture(overrides: Partial<IngestStats> = {}): IngestStats {
   return {
     manual_forward_count_this_month: 14,
@@ -85,7 +88,7 @@ function serve(answers: Partial<Record<string, () => Promise<unknown>>>): void {
     if (answer) return answer();
     if (path === "/ingest/address") return Promise.resolve({ data: { ingest_address: ADDRESS } });
     if (path === "/ingest/stats") return Promise.resolve({ data: statsFixture() });
-    if (path === "/mailboxes") return Promise.resolve({ data: [mailboxFixture()] });
+    if (path === "/mailboxes") return Promise.resolve(list([mailboxFixture()]));
     if (path === "/settings") return Promise.resolve({ data: { checklist: { nda_dpa_signed: "done" }, timezone: "UTC" } });
     if (path === "/settings/display") return Promise.resolve({ data: { timezone: "UTC" } });
     throw new Error(`Unexpected GET ${path}`);
@@ -151,7 +154,7 @@ describe("supplier email", () => {
   });
 
   it("on the first day offers Connect while forwarding works", async () => {
-    serve({ "/mailboxes": () => Promise.resolve({ data: [] }) });
+    serve({ "/mailboxes": () => Promise.resolve(list([])) });
     renderWithQuery(<SetupEmail />);
 
     const google = await screen.findByRole("row", { name: /Google mailbox/ });
@@ -163,7 +166,7 @@ describe("supplier email", () => {
   it("a broken mailbox says why and offers Reconnect", async () => {
     serve({
       "/mailboxes": () =>
-        Promise.resolve({ data: [mailboxFixture({ status: "error", last_error: "Google access was revoked" })] }),
+        Promise.resolve(list([mailboxFixture({ status: "error", last_error: "Google access was revoked" })])),
     });
     renderWithQuery(<SetupEmail />);
 
@@ -173,16 +176,24 @@ describe("supplier email", () => {
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
   });
 
-  it("says when mailbox sync is off here and that forwarding still works", async () => {
+  it("says up front when mailbox sync is off here and that forwarding still works", async () => {
+    serve({ "/mailboxes": () => Promise.resolve(list([], false)) });
+    renderWithQuery(<SetupEmail />);
+
+    expect(await screen.findByText("Mailbox sync is off in this deployment. Forwarding still works.")).toBeInTheDocument();
+    expect(row(/Google mailbox/)).toHaveTextContent("Off here");
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+  });
+
+  it("an older API that refuses the list when sync is off reads the same", async () => {
     serve({ "/mailboxes": () => Promise.reject(SYNC_OFF) });
     renderWithQuery(<SetupEmail />);
 
     expect(await screen.findByText("Mailbox sync is off in this deployment. Forwarding still works.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });
 
   it("a connect refused because sync is off shows the same note", async () => {
-    serve({ "/mailboxes": () => Promise.resolve({ data: [] }) });
+    serve({ "/mailboxes": () => Promise.resolve(list([])) });
     mocks.POST.mockRejectedValue(SYNC_OFF);
     renderWithQuery(<SetupEmail />);
 
@@ -202,7 +213,7 @@ describe("supplier email", () => {
 
   it("a buyer sees the address and no connect, and never asks for settings", async () => {
     mocks.role = "buyer";
-    serve({ "/mailboxes": () => Promise.resolve({ data: [] }) });
+    serve({ "/mailboxes": () => Promise.resolve(list([])) });
     renderWithQuery(<SetupEmail />);
 
     expect(await screen.findByText(ADDRESS)).toBeInTheDocument();
@@ -289,7 +300,7 @@ describe("mailboxes", () => {
   });
 
   it("on the first day offers Connect and the forwarding address", async () => {
-    serve({ "/mailboxes": () => Promise.resolve({ data: [] }) });
+    serve({ "/mailboxes": () => Promise.resolve(list([])) });
     renderWithQuery(<Mailboxes />);
 
     expect(await screen.findByText("No mailbox connected yet.")).toBeInTheDocument();
@@ -298,8 +309,21 @@ describe("mailboxes", () => {
     expect(screen.getByRole("button", { name: "Copy address" })).toBeInTheDocument();
   });
 
+  it("says up front when sync is off here, with no Connect, and keeps a mailbox listed", async () => {
+    serve({ "/mailboxes": () => Promise.resolve(list([], false)) });
+    const { unmount } = renderWithQuery(<Mailboxes />);
+    expect(await screen.findByText("Mailbox sync is off in this deployment.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect a Google mailbox" })).toBeNull();
+    unmount();
+
+    serve({ "/mailboxes": () => Promise.resolve(list([mailboxFixture()], false)) });
+    renderWithQuery(<Mailboxes />);
+    expect(await screen.findByText("Mailbox sync is off in this deployment. Forwarding still works.")).toBeInTheDocument();
+    expect(screen.getByText("procurement@harborfresh.com")).toBeInTheDocument();
+  });
+
   it("a connect refused because sync is off says forwarding still works", async () => {
-    serve({ "/mailboxes": () => Promise.resolve({ data: [] }) });
+    serve({ "/mailboxes": () => Promise.resolve(list([])) });
     mocks.POST.mockRejectedValue(SYNC_OFF);
     renderWithQuery(<Mailboxes />);
 
@@ -313,7 +337,7 @@ describe("mailboxes", () => {
 
   it("a broken mailbox says why and offers Reconnect", async () => {
     serve({
-      "/mailboxes": () => Promise.resolve({ data: [mailboxFixture({ status: "error", last_error: "Google access expired" })] }),
+      "/mailboxes": () => Promise.resolve(list([mailboxFixture({ status: "error", last_error: "Google access expired" })])),
     });
     renderWithQuery(<Mailboxes />);
 
@@ -335,7 +359,7 @@ describe("mailboxes", () => {
 
   it("keeps the mailboxes when a refresh fails and says when they loaded", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(["mailboxes"], [mailboxFixture()], { updatedAt: Date.UTC(2026, 0, 12, 10, 2) });
+    client.setQueryData(["mailboxes"], { sync_enabled: true, items: [mailboxFixture()] }, { updatedAt: Date.UTC(2026, 0, 12, 10, 2) });
     serve({ "/mailboxes": () => Promise.reject(new TypeError("Failed to fetch")) });
     renderWithQuery(<Mailboxes />, client);
 

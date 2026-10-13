@@ -11,7 +11,9 @@ from app.db.tenant import with_tenant
 from app.models.approval import Approval, ApprovalStatus
 from app.models.item import CanonicalItem
 from app.models.negotiation import RiskTier
+from app.models.opportunity import Opportunity, OpportunityKind
 from app.models.price_observation import PriceObservation, SourceType
+from app.models.quote import QuoteLine, SupplierQuote
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
@@ -284,6 +286,93 @@ async def test_events_csv_columns(
     assert columns == list(SavingsEventRead.model_fields)
     assert "total" not in columns
     assert "net" not in columns
+
+
+@pytest.mark.asyncio
+async def test_identified_event_carries_the_price_it_was_found_at(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """#797: a cheaper quote's or another invoice's price, so Savings reads "1.000 to 0.488";
+    an anomaly's alternative is the raised price, and an event with no opportunity has none."""
+
+    tenant, supplier, item, observation_id = await _tenant(db, "found")
+    async with with_tenant(db, tenant.id):
+        quote = SupplierQuote.new(
+            tenant_id=tenant.id,
+            supplier_id=supplier.id,
+            quoted_at=datetime(2026, 10, 12, tzinfo=UTC).date(),
+            currency="USD",
+        )
+        db.add(quote)
+        await db.flush()
+        line = QuoteLine.new(
+            tenant_id=tenant.id,
+            supplier_quote_id=quote.id,
+            line_no=1,
+            supplier_description="Nitrile gloves, medium",
+            quoted_price=Decimal("0.488"),
+            quoted_unit="each",
+            currency="USD",
+        )
+        line.normalized_unit_price = Decimal("0.488")
+        raised = PriceObservation.new(
+            tenant_id=tenant.id,
+            canonical_item_id=item.id,
+            supplier_id=supplier.id,
+            source_type=SourceType.INVOICE,
+            source_id=uuid4(),
+            observed_at=datetime(2026, 10, 1, tzinfo=UTC),
+            quoted_price=Decimal("1.2"),
+            quoted_unit="each",
+            quantity=Decimal("1"),
+            currency="USD",
+        )
+        raised.normalized_unit_price = Decimal("1.2")
+        db.add_all((line, raised))
+        await db.flush()
+        expected: dict[UUID, str | None] = {}
+        for kind, alternative_type, alternative_id, found in (
+            (OpportunityKind.CHEAPER_QUOTE, "quote_line", line.id, "0.488"),
+            (OpportunityKind.ANOMALY, "price_observation", raised.id, None),
+        ):
+            opportunity = Opportunity.new(
+                tenant_id=tenant.id,
+                kind=kind,
+                canonical_item_id=item.id,
+                supplier_id=supplier.id,
+                baseline_observation_id=observation_id,
+                alternative_type=alternative_type,
+                alternative_id=alternative_id,
+                confidence="verified",
+                currency="USD",
+                annual_volume=Decimal("1"),
+                dedupe_key=f"{kind}:{alternative_id}",
+                last_scanned_at=datetime.now(UTC),
+            )
+            db.add(opportunity)
+            await db.flush()
+            event = await _event(
+                db, tenant, supplier, item, observation_id, status=SavingsStage.IDENTIFIED
+            )
+            event.opportunity_id = opportunity.id
+            expected[event.id] = found
+        unlinked = await _event(
+            db, tenant, supplier, item, observation_id, status=SavingsStage.IDENTIFIED
+        )
+        expected[unlinked.id] = None
+        await db.flush()
+
+    response = await client.get("/savings/events", headers=_headers(auth_headers, tenant))
+    assert response.status_code == 200, response.text
+    found_prices = {
+        UUID(row["id"]): row["found_price"] and Decimal(row["found_price"])
+        for row in response.json()
+    }
+    assert found_prices == {
+        key: None if value is None else Decimal(value) for key, value in expected.items()
+    }
 
 
 @pytest.mark.asyncio

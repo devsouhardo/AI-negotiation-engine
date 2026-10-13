@@ -42,6 +42,7 @@ const event: SavingsEvent = {
   baseline_date: "2026-07-02",
   baseline_source: "INV-8790 Bluepeak 2026-07-02",
   baseline_price: "4.850000",
+  found_price: null,
   target_price: "4.600000",
   agreed_price: "4.680000",
   realized_price: "4.680000",
@@ -256,7 +257,8 @@ describe("savings by item", () => {
 
   it("on a phone each saving is a card with its track, figure and price move", () => {
     const identified = { ...asked, id: "identified-1", status: "identified" as const, target_price: null, agreed_price: null };
-    render(<EventsTable events={[event, asked, identified]} timezone="UTC" />);
+    const found = { ...identified, id: "found-1", found_price: "4.488000" };
+    render(<EventsTable events={[event, asked, identified, found]} timezone="UTC" />);
 
     const card = screen.getByTestId(`savings-event-card-${event.id}`);
     expect(card).toHaveTextContent("Stretch film 500mm");
@@ -265,6 +267,8 @@ describe("savings by item", () => {
     expect(screen.getByTestId(`savings-event-card-${asked.id}`)).toHaveTextContent(
       "Asked Aug 27, 2026 · 4.850 to 4.600",
     );
+    // No price to move to: the baseline alone. Found at a price: the move to it (#797).
     expect(screen.getByTestId("savings-event-card-identified-1")).toHaveTextContent(/· baseline 4\.850$/u);
+    expect(screen.getByTestId("savings-event-card-found-1")).toHaveTextContent(/Identified Aug 27, 2026 · 4\.850 to 4\.488$/u);
   });
 });

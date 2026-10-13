@@ -91,7 +91,7 @@ test.describe("contracts", () => {
     // The contract beside the list: dates, the missed notice, the terms grid and every term as written.
     await expect(buyer.getByText(/expires in \d+ days?/)).toBeVisible();
     await expect(buyer.getByRole("note")).toContainText(
-      "Renewal notice window missed.",
+      /Renewal notice window missed\. Notice was due \w{3} \d{1,2}, \d{4}\./,
     );
     await expect(buyer.getByText("CPI-linked, at most 3%")).toBeVisible();
     await expect(
@@ -157,9 +157,14 @@ test.describe("contracts", () => {
       "Annual price adjustments are capped at 3 percent and tied to CPI.",
     );
     await expect(adjustment).toContainText(/page \d+/i);
-    await expect(
-      adjustment.getByRole("link", { name: "Open at this clause" }),
-    ).toHaveAttribute("href", `/documents?selected=${upload.documentId}`);
+    // The stored file opens in a new tab through a presigned link (#798). Headless Chromium
+    // has no PDF viewer, so the tab downloads and keeps about:blank: watch the storage request
+    // instead. Its #page=N fragment never leaves the browser; contracts.test.tsx covers it.
+    const storage = buyer
+      .context()
+      .waitForEvent("request", (request) => request.url().includes("X-Amz-Signature="));
+    await adjustment.getByRole("button", { name: "Open at this clause" }).click();
+    expect((await buyer.request.get((await storage).url())).status()).toBe(200);
 
     const paymentTerms = terms
       .locator("li")

@@ -1,34 +1,34 @@
 # serializer version: 1
 # name: test_render_text_snapshot_matches_mock_structure
   '''
-  Subject: 5 opportunities worth 45,200.00 USD/yr · 1 approval waiting
+  Subject: 5 savings worth 45,200.00 USD a year · 1 approval waiting
   
   Priya Nair, here is what changed at Harbor Fresh snapshot this week.
   
   1. Switch Nitrile gloves, medium to Meridian Supplies [verified]
-     Est. 18,500.00 USD/yr · Meridian Supplies
+     About 18,500.00 USD a year
      (0.52 - 0.45) x 120,000 = 18500 USD/yr
-     Review in Ledgercross: <web>/opportunities?id=00000000-0000-7000-8000-000000000011
+     Review in APRON: <web>/opportunities?id=00000000-0000-7000-8000-000000000011
   
   2. Switch Nitrile gloves, medium to Meridian Supplies [probable]
-     Est. 12,000.00 USD/yr · Meridian Supplies
+     About 12,000.00 USD a year
      (0.52 - 0.45) x 120,000 = 12000 USD/yr
-     Review in Ledgercross: <web>/opportunities?id=00000000-0000-7000-8000-000000000012
+     Review in APRON: <web>/opportunities?id=00000000-0000-7000-8000-000000000012
   
   3. Switch Nitrile gloves, medium to Meridian Supplies [verified]
-     Est. 9,000.00 USD/yr · Meridian Supplies
+     About 9,000.00 USD a year
      (0.52 - 0.45) x 120,000 = 9000 USD/yr
-     Review in Ledgercross: <web>/opportunities?id=00000000-0000-7000-8000-000000000013
+     Review in APRON: <web>/opportunities?id=00000000-0000-7000-8000-000000000013
   
   4. Switch Nitrile gloves, medium to Meridian Supplies [probable]
-     Est. 4,200.00 USD/yr · Meridian Supplies
+     About 4,200.00 USD a year
      (0.52 - 0.45) x 120,000 = 4200 USD/yr
-     Review in Ledgercross: <web>/opportunities?id=00000000-0000-7000-8000-000000000014
+     Review in APRON: <web>/opportunities?id=00000000-0000-7000-8000-000000000014
   
   5. Switch Nitrile gloves, medium to Meridian Supplies [verified]
-     Est. 1,500.00 USD/yr · Meridian Supplies
+     About 1,500.00 USD a year
      (0.52 - 0.45) x 120,000 = 1500 USD/yr
-     Review in Ledgercross: <web>/opportunities?id=00000000-0000-7000-8000-000000000015
+     Review in APRON: <web>/opportunities?id=00000000-0000-7000-8000-000000000015
   
   Waiting on you
   - High-risk approval requested by Priya Nair: Strategic supplier price-rollback request (<web>/approvals)
@@ -37,6 +37,6 @@
   Realized this month
   2,100.00 USD confirmed on invoices. Agreed but not yet invoiced: 6,300.00 USD.
   
-  You get this because weekly digest is on for your tenant. Manage in Setup: <web>/setup
+  You get this because the weekly digest is on for your workspace. Manage in APRON: <web>/digest
   '''
 # ---

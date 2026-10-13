@@ -114,13 +114,20 @@ class Storage:
             )
         )
 
-    def presign_get(self, key: str, expires_in: int) -> str:
-        """Return a presigned GET URL for an internal object."""
+    def presign_get(self, key: str, expires_in: int, disposition: str | None = None) -> str:
+        """Return a presigned GET URL for an internal object.
 
+        ``disposition`` ("inline" or "attachment") becomes the response's
+        Content-Disposition, so a browser shows the file or saves it.
+        """
+
+        params = {"Bucket": self.bucket, "Key": key}
+        if disposition is not None:
+            params["ResponseContentDisposition"] = disposition
         return str(
             self._client.generate_presigned_url(
                 "get_object",
-                Params={"Bucket": self.bucket, "Key": key},
+                Params=params,
                 ExpiresIn=expires_in,
                 HttpMethod="GET",
             )

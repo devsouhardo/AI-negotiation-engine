@@ -8,10 +8,11 @@ pixel ever appears. This mail goes to APRON's own users, never a supplier.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from html import escape
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,7 @@ from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationS
 from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityStatus
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
+from app.models.tenant_settings import TenantSettings
 from app.rules.display import price
 from app.rules.savings import format_money
 from app.services import savings_analytics
@@ -39,7 +41,6 @@ _LISTED_CONFIDENCE = (OpportunityConfidence.VERIFIED.value, OpportunityConfidenc
 class DigestOpportunity:
     id: UUID
     title: str
-    supplier_name: str
     confidence: str
     identified_savings: Decimal
     currency: str
@@ -60,6 +61,7 @@ class Digest:
     to_email: str
     from_address: str
     tenant_name: str
+    # The week reported on, as the email's header reads it: "Oct 5 to Oct 11, 2026".
     week: str
     subject: str
     opportunities: list[DigestOpportunity]
@@ -81,6 +83,22 @@ def iso_week(now: datetime) -> str:
     return f"{calendar.year}-W{calendar.week:02d}"
 
 
+def week_label(now: datetime, timezone: str = "UTC") -> str:
+    """``Oct 5 to Oct 11, 2026``: the Monday to Sunday week before ``now``'s, in the
+    tenant's timezone. The Monday job reports the week just ended, and a preview later
+    in the week reads the same week as the email that went out."""
+
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    today = now.astimezone(zone).date()
+    end = today - timedelta(days=today.weekday() + 1)
+    start = end - timedelta(days=6)
+    first = f"{start:%b} {start.day}" + ("" if start.year == end.year else f", {start.year}")
+    return f"{first} to {end:%b} {end.day}, {end.year}"
+
+
 def _money(amount: Decimal | None, currency: str) -> str:
     if amount is None:
         return f"unavailable (no FX rate into {currency})"
@@ -90,12 +108,12 @@ def _money(amount: Decimal | None, currency: str) -> str:
 def _subject(opportunities: list[DigestOpportunity], approvals_waiting: int) -> str:
     currencies = {row.currency for row in opportunities}
     if not opportunities:
-        head = "No new opportunities"
+        head = "No new savings"
     else:
-        head = f"{len(opportunities)} opportunit{'y' if len(opportunities) == 1 else 'ies'}"
+        head = f"{len(opportunities)} saving{'' if len(opportunities) == 1 else 's'}"
     if opportunities and len(currencies) == 1:
         total = sum((row.identified_savings for row in opportunities), Decimal(0))
-        head += f" worth {_money(total, currencies.pop())}/yr"
+        head += f" worth {_money(total, currencies.pop())} a year"
     if approvals_waiting:
         head += f" · {approvals_waiting} approval{'' if approvals_waiting == 1 else 's'} waiting"
     return head
@@ -127,7 +145,6 @@ async def _top_opportunities(
             DigestOpportunity(
                 id=opportunity.id,
                 title=title_for(opportunity.kind, item_name, supplier.name),
-                supplier_name=supplier.name,
                 confidence=opportunity.confidence,
                 identified_savings=opportunity.identified_savings or Decimal(0),
                 currency=opportunity.currency,
@@ -211,6 +228,9 @@ async def build(session: AsyncSession, user: AppUser, *, now: datetime | None = 
     base_url = settings.WEB_BASE_URL.rstrip("/")
     moment = now or datetime.now(UTC)
     tenant = await session.get(Tenant, tenant_id)
+    timezone = await session.scalar(
+        select(TenantSettings.timezone).where(TenantSettings.tenant_id == tenant_id)
+    )
 
     opportunities = await _top_opportunities(session, tenant_id, base_url)
     waiting = await _waiting(session, tenant_id, base_url)
@@ -223,7 +243,7 @@ async def build(session: AsyncSession, user: AppUser, *, now: datetime | None = 
         to_email=user.email,
         from_address=settings.DIGEST_FROM or "digest (DIGEST_FROM not configured)",
         tenant_name=tenant.name if tenant is not None else "",
-        week=iso_week(moment),
+        week=week_label(moment, timezone or "UTC"),
         subject=_subject(opportunities, sum(1 for row in waiting if row.kind == "approval")),
         opportunities=opportunities,
         waiting=waiting,
@@ -246,9 +266,9 @@ def render_text(digest: Digest) -> str:
     for index, row in enumerate(digest.opportunities, start=1):
         lines += [
             f"{index}. {row.title} [{row.confidence}]",
-            f"   Est. {_money(row.identified_savings, row.currency)}/yr · {row.supplier_name}",
+            f"   About {_money(row.identified_savings, row.currency)} a year",
             f"   {row.evidence}",
-            f"   Review in Ledgercross: {row.url}",
+            f"   Review in APRON: {row.url}",
             "",
         ]
     lines.append("Waiting on you")
@@ -262,8 +282,8 @@ def render_text(digest: Digest) -> str:
         f"{_money(digest.realized_this_month, digest.currency)} confirmed on invoices. "
         f"Agreed but not yet invoiced: {_money(digest.agreed_not_invoiced, digest.currency)}.",
         "",
-        "You get this because weekly digest is on for your tenant. "
-        f"Manage in Setup: {digest.base_url}/setup",
+        "You get this because the weekly digest is on for your workspace. "
+        f"Manage in APRON: {digest.base_url}/digest",
     ]
     return "\n".join(lines)
 
@@ -288,10 +308,10 @@ def render_html(digest: Digest) -> str:
             '<div style="border-top:1px solid #262626;padding:8px 0">'
             f"<b>{index}. {e(row.title)}</b> "
             f'<span style="font-size:12px;color:#9a9a9a">{e(row.confidence)}</span>'
-            f'<div style="color:#c8c8c8">Est. {e(_money(row.identified_savings, row.currency))}'
-            f"/yr · {e(row.supplier_name)}</div>"
+            f'<div style="color:#c8c8c8">About '
+            f"{e(_money(row.identified_savings, row.currency))} a year</div>"
             f'<div style="color:#9a9a9a;font-size:12px">{e(row.evidence)}</div>'
-            f'<div><a href="{e(row.url)}" style="color:#fff">Review in Ledgercross</a></div>'
+            f'<div><a href="{e(row.url)}" style="color:#fff">Review in APRON</a></div>'
             "</div>"
         )
     parts.append('<div style="border-top:1px solid #262626;padding:8px 0"><b>Waiting on you</b>')
@@ -309,9 +329,9 @@ def render_html(digest: Digest) -> str:
         f'<div style="color:#c8c8c8">{e(_money(digest.realized_this_month, digest.currency))} '
         "confirmed on invoices. Agreed but not yet invoiced: "
         f"{e(_money(digest.agreed_not_invoiced, digest.currency))}.</div></div>",
-        '<div style="color:#9a9a9a;font-size:12px;margin-top:10px">You get this because weekly '
-        f'digest is on for your tenant. <a href="{e(digest.base_url)}/setup" style="color:#fff">'
-        "Manage in Setup</a>.</div>",
+        '<div style="color:#9a9a9a;font-size:12px;margin-top:10px">You get this because the '
+        "weekly digest is on for your workspace. "
+        f'<a href="{e(digest.base_url)}/digest" style="color:#fff">Manage in APRON</a>.</div>',
         "</div></body></html>",
     ]
     return "".join(parts)
@@ -325,4 +345,5 @@ __all__ = [
     "iso_week",
     "render_html",
     "render_text",
+    "week_label",
 ]

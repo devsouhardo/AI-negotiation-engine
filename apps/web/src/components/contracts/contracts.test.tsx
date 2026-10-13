@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -88,6 +88,8 @@ function contract(overrides: Partial<Contract> = {}): Contract {
     updated_at: NOW,
     days_to_expiry: 29,
     renewal_notice_missed: false,
+    renewal_notice_due: null,
+    expiring_soon: true,
     expiry_status: "active",
     renewed_until: null,
     ...overrides,
@@ -113,7 +115,7 @@ const APEX_TERMS = [
   constraint({
     used_by: [
       { type: "rule", label: "Contract breach detector" },
-      { type: "opportunity", id: "77777777-7777-7777-8777-777777777777", label: "77777777" },
+      { type: "opportunity", id: "77777777-7777-7777-8777-777777777777", label: "Nitrile gloves, medium" },
     ],
   }),
   constraint({ kind: "confidentiality", value: { pricing_confidential: true }, clause_text: "Pricing is confidential.", clause_ref: "12.3", page: 9 }),
@@ -130,6 +132,8 @@ function api(contracts: Contract[], { detail, document }: { detail?: () => Promi
         return detail?.() ?? Promise.resolve({ data: contracts[0] });
       case "/documents/{document_id}":
         return Promise.resolve({ data: document });
+      case "/documents/{document_id}/original":
+        return Promise.resolve({ data: { url: "https://storage.example/con-11.pdf?sig", expires_at: NOW } });
       default:
         throw new Error(`Unexpected GET ${path}`);
     }
@@ -181,7 +185,14 @@ describe("contract list", () => {
   it("rows show expiry, a missed notice and terms to review; tabs count them", async () => {
     api([
       contract({ renewal_notice_missed: true, constraints: [constraint({ needs_review: true })] }),
-      contract({ id: "con-9", reference: "CON-09", supplier_name: "Bluepeak Logistics", expires_at: "2026-12-31", days_to_expiry: 80 }),
+      contract({
+        id: "con-9",
+        reference: "CON-09",
+        supplier_name: "Bluepeak Logistics",
+        expires_at: "2026-12-31",
+        days_to_expiry: 80,
+        expiring_soon: false,
+      }),
       contract({
         id: "unreferenced",
         reference: null,
@@ -189,6 +200,7 @@ describe("contract list", () => {
         supplier_name: "Crestline Distribution",
         expires_at: "2027-02-28",
         days_to_expiry: 139,
+        expiring_soon: false,
       }),
     ]);
     renderWith(<List />);
@@ -210,7 +222,8 @@ describe("contract list", () => {
   });
 
   it("a filter that hides everything offers Show all", async () => {
-    api([contract({ days_to_expiry: 80 })]);
+    // The API decides the window; a contract 80 days out is not expiring soon (#798).
+    api([contract({ days_to_expiry: 80, expiring_soon: false })]);
     const onSearchChange = vi.fn();
     renderWith(<List search={{ contracts_filter: "expiring" }} onSearchChange={onSearchChange} />);
 
@@ -233,7 +246,9 @@ describe("contract list", () => {
 
 describe("contract record", () => {
   it("shows dates, the missed notice, a short terms grid and every term quoted as written", async () => {
-    api([contract({ renewal_notice_missed: true, constraints: APEX_TERMS })]);
+    api([contract({ renewal_notice_missed: true, renewal_notice_due: "2026-09-11", constraints: APEX_TERMS })]);
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
     renderWith(<ContractRecord contractId={CON11} onUpload={vi.fn()} />);
 
     const heading = await screen.findByRole("heading", { name: "CON-11 · Apex Packaging Co" });
@@ -243,7 +258,7 @@ describe("contract record", () => {
     );
     expect(screen.getByText("Nov 11, 2025 to Nov 10, 2026 · expires in 29 days")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent(
-      "Renewal notice window missed. It renews for 12 more months on Nov 10, 2026.",
+      "Renewal notice window missed. Notice was due Sep 11, 2026. It renews for 12 more months on Nov 10, 2026.",
     );
     expect(screen.getAllByRole("link", { name: "Open document" })[0]).toHaveAttribute(
       "href",
@@ -263,15 +278,17 @@ describe("contract record", () => {
     const adjustment = within(terms).getByText("Price adjustment").closest("li") as HTMLElement;
     expect(adjustment).toHaveTextContent("§4.2 · page 3");
     expect(adjustment).toHaveTextContent("capped at three percent (3%).");
-    expect(adjustment).toHaveTextContent("Used by: Contract breach detector · a saving");
-    expect(within(adjustment).getByRole("link", { name: "Open at this clause" })).toHaveAttribute(
-      "href",
-      `/documents?selected=${DOCUMENT}`,
-    );
-    expect(within(adjustment).getByRole("link", { name: "a saving" })).toHaveAttribute(
+    expect(adjustment).toHaveTextContent("Used by: Contract breach detector · saving on Nitrile gloves, medium");
+    expect(within(adjustment).getByRole("link", { name: "saving on Nitrile gloves, medium" })).toHaveAttribute(
       "href",
       "/opportunities?id=77777777-7777-7777-8777-777777777777",
     );
+    // The original opens in a new tab at the clause's page.
+    fireEvent.click(within(adjustment).getByRole("button", { name: "Open at this clause" }));
+    await waitFor(() => {
+      expect(tab.location.href).toBe("https://storage.example/con-11.pdf?sig#page=3");
+    });
+    open.mockRestore();
     const payment = within(terms).getByText("Payment terms").closest("li") as HTMLElement;
     expect(payment).toHaveTextContent("Used by: nothing yet");
     expect(payment).toHaveTextContent("APRON is not sure it read this right");

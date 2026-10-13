@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import NotFound
 from app.integrations.email_parse import Sender as EmailSender
 from app.jobs.queue import enqueue
-from app.models.document import Document, DocumentStatus, set_status_and_audit
+from app.models.document import Document, DocumentStatus, SupplierMatch, set_status_and_audit
 from app.models.review import ReviewKind
 from app.models.supplier import Supplier, SupplierContact
 from app.rules.sender import Sender, SenderVerdict, _registrable_domain, check_sender
@@ -99,6 +99,12 @@ async def verify_document_sender(session: AsyncSession, document_id: UUID) -> Se
             subject_type="document",
             subject_id=document.id,
             reason=reasons_str,
+            # The supplier the email claims to be, so Check can name it (#783).
+            payload=(
+                {"claimed_supplier_id": str(domain_to_supplier[verdict.matched_domain].id)}
+                if verdict.matched_domain in domain_to_supplier
+                else None
+            ),
         )
         await audit(
             session,
@@ -116,6 +122,7 @@ async def verify_document_sender(session: AsyncSession, document_id: UUID) -> Se
         )
         document.supplier_id = matched_supplier.id if matched_supplier else None
         if matched_supplier is not None:
+            document.meta = {**document.meta, "supplier_match": SupplierMatch.SENDER_DOMAIN.value}
             await capture_contact(
                 session,
                 matched_supplier,

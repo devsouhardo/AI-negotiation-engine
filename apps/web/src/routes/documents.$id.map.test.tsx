@@ -93,6 +93,7 @@ function serve({
         data: {
           columns: COLUMNS,
           sample: [{ "PO Number": "PO-58812", Qty: "400" }],
+          row_count: 1204,
         },
       });
     }
@@ -186,13 +187,15 @@ describe("mapping screen", () => {
       ]);
     });
     expect(screen.getByText("· 3 matched")).toBeInTheDocument();
+    // The file's every data row, from the API, before any import runs.
+    expect(screen.getByText("· 1,204 rows")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Map Quantity, Supplier name, Unit price and Currency to start.",
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^start import$/i }),
+      screen.getByRole("button", { name: "Start import · 1,204 rows" }),
     ).toBeDisabled();
   });
 
@@ -255,7 +258,7 @@ describe("mapping screen", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: /^exclusive\b/i }));
-    const start = screen.getByRole("button", { name: /^start import$/i });
+    const start = screen.getByRole("button", { name: /^start import/i });
     await waitFor(() => {
       expect(start).toBeEnabled();
     });
@@ -321,7 +324,7 @@ describe("mapping screen roles", () => {
     });
     expect(screen.getByText(/suggested mapping shown/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /^exclusive\b/i }));
-    const start = screen.getByRole("button", { name: /^start import$/i });
+    const start = screen.getByRole("button", { name: /^start import/i });
     await waitFor(() => {
       expect(start).toBeEnabled();
     });

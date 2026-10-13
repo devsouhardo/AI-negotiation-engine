@@ -7,12 +7,6 @@ import { EmptyState, Skeleton } from "@/components/ui/states";
 
 type Preview = components["schemas"]["DigestPreviewOut"];
 
-/** "2026-W42" reads "Week 42 of 2026"; anything else is shown as the API sent it. */
-export function weekLabel(week: string): string {
-  const match = /^(\d{4})-W(\d{2})$/u.exec(week);
-  return match === null ? week : `Week ${Number(match[2]).toString()} of ${match[1] ?? ""}`;
-}
-
 const FRAME_HEIGHT = "h-[640px]";
 
 export type DigestFrameProps = {
@@ -61,7 +55,7 @@ export function DigestFrame({ preview }: DigestFrameProps): ReactElement {
           {preview.subject}
         </dd>
         <dt>Week</dt>
-        <dd className="font-medium text-fg">{weekLabel(preview.week)}</dd>
+        <dd className="font-medium text-fg">{preview.week}</dd>
       </dl>
       <iframe
         title="Weekly digest preview"

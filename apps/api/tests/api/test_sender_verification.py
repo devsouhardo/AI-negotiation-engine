@@ -109,6 +109,11 @@ async def test_seed_spoof_is_quarantined_with_review_item(
             )
         ).all()
         assert len(review_items) == 1
+        # The supplier the email claims is kept, so Check can name it (#783).
+        payload = review_items[0].payload or {}
+        claimed = await session.get(Supplier, UUID(str(payload["claimed_supplier_id"])))
+        assert claimed is not None
+        assert claimed.name == "Apex Packaging Co"
 
         # No model call ran for the quarantined email (issue #220). The seed
         # also carries the mock's activity rows (#273) as ``model="seed"``;
@@ -179,6 +184,7 @@ async def test_verified_sender_sets_supplier_and_continues(
         assert verdict.status == "verified"
         assert doc.sender_status == "verified"
         assert doc.supplier_id == meridian.id
+        assert doc.meta["supplier_match"] == "sender_domain"
 
         # Classification is the pipeline's next stage, not enqueued here too (#595).
         job = await session.scalar(
@@ -253,6 +259,7 @@ async def test_mark_trusted_resolution_reprocesses(
         assert doc.status == DocumentStatus.RECEIVED.value
         assert doc.sender_status == "verified"
         assert doc.supplier_id == apex.id
+        assert doc.meta["supplier_match"] == "buyer"
 
         # Verify new SupplierContact was inserted
         contact = await session.scalar(

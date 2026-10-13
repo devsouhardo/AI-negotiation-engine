@@ -176,7 +176,7 @@ type MappingFormProps = {
 
 function MappingForm({
   documentId,
-  columns: { columns, sample },
+  columns: { columns, sample, row_count: rowCount },
   document,
 }: MappingFormProps): ReactElement {
   const navigate = useNavigate();
@@ -512,6 +512,8 @@ function MappingForm({
 
   const baseCurrency = displayQuery.data?.base_currency;
   const matched = new Set(Object.values(columnMap)).size;
+  // Every data row in the file, counted by the API the way the import will read them.
+  const fileRows = `${formatNumber(String(rowCount))} rows`;
 
   return (
     <form className="max-w-6xl" onSubmit={(event) => void handleStart(event)}>
@@ -541,6 +543,7 @@ function MappingForm({
                 {TEMPLATE_LABELS[template]}, from your choice at upload
               </span>
             )}
+            <span>· {fileRows}</span>
             <span>· {formatNumber(String(columns.length))} columns</span>
             <span>· {formatNumber(String(matched))} matched</span>
           </p>
@@ -670,7 +673,7 @@ function MappingForm({
               disabled={!canStart}
               className={buttonClass("primary")}
             >
-              {isStarting ? "Starting import" : "Start import"}
+              {isStarting ? "Starting import" : `Start import · ${fileRows}`}
             </button>
           </div>
         </div>

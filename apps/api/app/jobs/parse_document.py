@@ -135,7 +135,11 @@ async def parse_document(session: AsyncSession, payload: dict[str, object]) -> N
         get_logger().error("parse_document payload has invalid document_id", document_id=raw_id)
         return
 
-    document = await session.scalar(select(Document).where(Document.id == document_id))
+    # Locked, like classify: an email's sender check quarantines its attachments from
+    # another job, and an unlocked parse would write parsed over that quarantine.
+    document = await session.scalar(
+        select(Document).where(Document.id == document_id).with_for_update()
+    )
     if document is None:
         get_logger().info("parse_document skipped; document is gone", document_id=raw_id)
         return

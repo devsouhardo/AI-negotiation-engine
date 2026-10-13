@@ -1,6 +1,7 @@
 """Typed review-queue request and response schemas."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -182,8 +183,33 @@ ResolveAction = Annotated[
 ]
 
 
+class ReviewNames(BaseModel):
+    """What a question is worded with, read from its subject's stored rows (#783).
+
+    A field is null when the subject has no such fact. Numbers are stored values;
+    the web only words them.
+    """
+
+    # Every field is in every response; the defaults only spare the read model from listing them.
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    # The supplier the question is about (``review_supplier_id``): for a sender mismatch,
+    # the one the email claims to be; for a pack, the one whose quote names it.
+    supplier_name: str | None = None
+    item_name: str | None = None
+    base_unit: str | None = None
+    # Sender mismatch: the address the email came from.
+    sender_address: str | None = None
+    # Pack questions: the pack asked about and its units, in base units, while unconfirmed.
+    pack_name: str | None = None
+    proposed_units: Decimal | None = None
+    # Pack questions: the supplier's own text that names the pack, and the quote it is from.
+    quote_text: str | None = None
+    quote_reference: str | None = None
+
+
 class ReviewItemOut(BaseModel):
-    """A review item with SQL-computed age and a related subject summary."""
+    """A review item with SQL-computed age, a related subject summary and its names."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -205,6 +231,7 @@ class ReviewItemOut(BaseModel):
     age_days: int
     subject_summary: str | None
     subject_link: SubjectLink | None
+    names: ReviewNames
 
 
 __all__ = [
@@ -223,4 +250,5 @@ __all__ = [
     "RemoveClaimAction",
     "ResolveAction",
     "ReviewItemOut",
+    "ReviewNames",
 ]

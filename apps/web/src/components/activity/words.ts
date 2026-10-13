@@ -130,23 +130,18 @@ export function runSubject(run: Run): string {
   return arrived === undefined ? name : `${name} · ${arrived}`;
 }
 
-// Which safety check held a run, read from the reason the control plane wrote, and
-// the button a person needs next. Unknown reasons fall back to the generic pair.
-const CHECKS: ReadonlyArray<{ match: RegExp; step: string; action: string }> = [
-  { match: /^sender unverified/iu, step: "Checked the sender", action: "Review sender" },
-  { match: /instruction/iu, step: "Scanned the text for instructions", action: "Review the document" },
-  { match: /^firewall/iu, step: "Checked each claim against its evidence", action: "Review the draft" },
-  { match: /against baseline/iu, step: "Checked the price against its baseline", action: "Review the price" },
-  { match: /^model refused/iu, step: "The model declined", action: "Open the record" },
-];
+// Which safety check held a run, from the code the API records beside its reason (#796),
+// and the button a person needs next. A run with no code gets the generic pair.
+const CHECKS: Record<NonNullable<Run["block_code"]>, { step: string; action: string }> = {
+  sender_unverified: { step: "Checked the sender", action: "Review sender" },
+  document_instruction: { step: "Scanned the text for instructions", action: "Review the document" },
+  firewall: { step: "Checked each claim against its evidence", action: "Review the draft" },
+  baseline_outlier: { step: "Checked the price against its baseline", action: "Review the price" },
+  model_refused: { step: "The model declined", action: "Open the record" },
+};
 
-export function safetyCheck(reason: string | null): { step: string; action: string } {
-  return (
-    CHECKS.find((check) => reason !== null && check.match.test(reason)) ?? {
-      step: "A safety check stopped it",
-      action: "Open the record",
-    }
-  );
+export function safetyCheck(code: Run["block_code"]): { step: string; action: string } {
+  return code === null ? { step: "A safety check stopped it", action: "Open the record" } : CHECKS[code];
 }
 
 // tool_denied reasons (apps/api/app/ai/tools.py).

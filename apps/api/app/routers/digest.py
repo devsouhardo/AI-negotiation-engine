@@ -56,6 +56,7 @@ class DigestPreviewOut(BaseModel):
     from_address: str | None
     to: str
     subject: str
+    # The week the digest reports, in words: "Oct 5 to Oct 11, 2026" (#797).
     week: str
     html: str
     text: str

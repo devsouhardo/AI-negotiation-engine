@@ -32,10 +32,10 @@ type Settings = components["schemas"]["DigestSettingsOut"];
 const preview = {
   from_address: "Ledgercross <digest@ledgercross.example>",
   to: "lena.fischer@harborfresh.example",
-  subject: "5 opportunities worth 45,200.00 USD/yr · 1 approval waiting",
-  week: "2026-W42",
+  subject: "5 savings worth 45,200.00 USD a year · 1 approval waiting",
+  week: "Oct 5 to Oct 11, 2026",
   html: "<!doctype html><html><body><b>Waiting on you</b></body></html>",
-  text: "Subject: 5 opportunities",
+  text: "Subject: 5 savings",
   has_content: true,
 };
 
@@ -70,7 +70,7 @@ describe("digest preview", () => {
     expect(screen.getByText("Ledgercross <digest@ledgercross.example>")).toBeInTheDocument();
     expect(screen.getByText("lena.fischer@harborfresh.example")).toBeInTheDocument();
     expect(screen.getByTestId("digest-subject")).toHaveTextContent(preview.subject);
-    expect(screen.getByText("Week 42 of 2026")).toBeInTheDocument();
+    expect(screen.getByText("Oct 5 to Oct 11, 2026")).toBeInTheDocument();
     const frame = screen.getByTitle("Weekly digest preview");
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
     expect(frame).toHaveAttribute("srcdoc", preview.html);

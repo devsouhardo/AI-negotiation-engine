@@ -71,6 +71,16 @@ const review: ReviewItem = {
   dedupe_key: "sender:doc",
   id: "r1",
   kind: "sender_mismatch",
+  names: {
+    supplier_name: null,
+    item_name: null,
+    base_unit: null,
+    sender_address: null,
+    pack_name: null,
+    proposed_units: null,
+    quote_text: null,
+    quote_reference: null,
+  },
   payload: null,
   reason: "Sender domain is not on file",
   resolution: null,
@@ -86,6 +96,8 @@ const review: ReviewItem = {
 };
 
 const purchaseApproval: Approval = {
+  action: "send_ask",
+  agreed_from: null,
   allowed_actions: ["approve", "reject"],
   created_at: "2026-10-11T10:00:00Z",
   decided_at: null,

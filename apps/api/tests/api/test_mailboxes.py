@@ -170,18 +170,35 @@ async def test_routes_404_feature_disabled_when_flag_off(
 
 
 @pytest.mark.asyncio
-async def test_list_mailboxes_returns_empty_when_nylas_disabled(
+async def test_list_mailboxes_says_sync_is_off_when_nylas_disabled(
     client: httpx.AsyncClient,
     db: AsyncSession,
     auth_headers: Callable[..., dict[str, str]],
 ) -> None:
+    """#797: the list answers 200 and says sync is off, so the screens know before Connect."""
+
     tenant = await _tenant(db, "disabled-list", TenantIds.first)
     headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
 
     response = await client.get("/mailboxes", headers=headers)
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"sync_enabled": False, "items": []}
+
+
+@pytest.mark.asyncio
+async def test_list_mailboxes_says_sync_is_on_when_nylas_is_configured(
+    nylas_client_app: httpx.AsyncClient,
+    db: AsyncSession,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    tenant = await _tenant(db, "enabled-list", TenantIds.first)
+    headers = auth_headers(tenant.id, "admin", org_id=tenant.auth_org_id)
+
+    response = await nylas_client_app.get("/mailboxes", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"sync_enabled": True, "items": []}
 
 
 @pytest.mark.asyncio
@@ -422,7 +439,7 @@ async def test_another_tenant_cannot_see_the_connection(
 
     assert created.status_code == 201
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json()["items"] == []
 
 
 @pytest.mark.asyncio

@@ -55,8 +55,29 @@ export class NegotiationPage {
     await this.page.getByRole("button", { name: /^ask again$/i }).click();
   }
 
+  // "Accept 0.468, needs approval": it asks for an approval; nothing is agreed until it is decided (#785).
   async acceptCounter(): Promise<void> {
     await this.page.getByRole("button", { name: /^accept /i }).click();
+  }
+
+  // The line under the counter while its accept waits on an approval.
+  acceptPending() {
+    return this.page.getByText(/waits on (you|an approver)\.$/);
+  }
+
+  // "Not a counter?": reads the counter again as the buyer says it is.
+  async reclassifyCounter(kind: "Accept" | "Decline" | "Counter"): Promise<void> {
+    await this.page.getByRole("button", { name: "Not a counter?" }).click();
+    const form = this.page.getByRole("form", { name: /classify reply/i });
+    await form.getByRole("radio", { name: kind === "Decline" ? "Reject" : kind }).check();
+    await form.getByRole("button", { name: /classify reply/i }).click();
+  }
+
+  // Edit target in the approval bar (#799): reopens the target step with the current prices filled in.
+  async editTarget(target: string): Promise<void> {
+    await this.page.getByRole("button", { name: /^edit target$/i }).click();
+    await this.page.getByLabel("Target price").fill(target);
+    await this.page.getByRole("button", { name: /^save target$/i }).click();
   }
 
   async closeAndRecord(): Promise<void> {

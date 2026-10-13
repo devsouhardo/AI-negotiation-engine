@@ -10,7 +10,7 @@ import { apiClient } from "@/lib/apiClient";
 import { failureReason, refreshFailed } from "@/lib/staleNote";
 import { useTenantTimezone } from "@/lib/tenantTime";
 
-import { contractDay, expiringSoon, termsToReview, type Contract } from "./terms";
+import { contractDay, termsToReview, type Contract } from "./terms";
 
 export type ContractFilter = "expiring" | "review";
 
@@ -32,7 +32,8 @@ export const contractsQuery = queryOptions({
 });
 
 const FILTERS: Record<ContractFilter, (contract: Contract) => boolean> = {
-  expiring: expiringSoon,
+  // The window lives in app/rules/contract_dates.py (EXPIRY_WINDOW_DAYS), not here (#798).
+  expiring: (contract) => contract.expiring_soon,
   review: (contract) => termsToReview(contract) > 0,
 };
 

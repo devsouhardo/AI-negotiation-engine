@@ -139,6 +139,8 @@ function document(overrides: Partial<Document> & Pick<Document, "id">): Document
     storage_key: "k",
     filename: "file.pdf",
     display_name: "file.pdf",
+    supplier_match: null,
+    columns_to_map: null,
     mime: "application/pdf",
     size: 10,
     sha256: "a".repeat(64),
@@ -322,7 +324,7 @@ describe("supplier record", () => {
 
     expect(screen.getByText("56,740.75")).toBeInTheDocument();
     expect(screen.getByText("14")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Answer" })).toHaveAttribute("href", "/review?subject_type=supplier");
+    expect(screen.getByRole("link", { name: "Answer" })).toHaveAttribute("href", `/review?review_supplier=${APEX}`);
     expect(screen.getByText("j.moreno@apexpack.example")).toBeInTheDocument();
     const contracts = screen.getByRole("region", { name: "Contracts" });
     expect(within(contracts).getByRole("link", { name: "CON-11" })).toHaveAttribute("href", "/contracts/con-11");

@@ -25,6 +25,17 @@ const tenantId = "11111111-1111-7111-8111-111111111111";
 const ITEM_ID = "44444444-4444-7444-8444-444444444444";
 const SUPPLIER_ID = "33333333-3333-7333-8333-333333333333";
 
+const NO_NAMES: ReviewItem["names"] = {
+  supplier_name: null,
+  item_name: null,
+  base_unit: null,
+  sender_address: null,
+  pack_name: null,
+  proposed_units: null,
+  quote_text: null,
+  quote_reference: null,
+};
+
 function review(
   kind: components["schemas"]["ReviewKind"],
   overrides: Partial<ReviewItem> = {},
@@ -48,6 +59,7 @@ function review(
     age_days: 1,
     subject_summary: null,
     subject_link: null,
+    names: NO_NAMES,
     ...overrides,
   };
 }
@@ -57,6 +69,7 @@ const pack = review("pack_unresolved", {
   reason: "Normalization requires review: pack_unconfirmed",
   subject_summary: "Nitrile gloves, medium",
   subject_link: { route: "/items/$id", params: { id: ITEM_ID }, search: {}, href: `/items/${ITEM_ID}` },
+  names: { ...NO_NAMES, item_name: "Nitrile gloves, medium", base_unit: "each", pack_name: "case" },
 });
 const sender = review("sender_mismatch", {
   subject_type: "document",
@@ -88,7 +101,8 @@ const gloves = {
       units_per_pack: "100.000000",
       confirmed: true,
       confirmed_at: "2026-09-12T10:00:00Z",
-      confirmed_by: null,
+      confirmed_by: "user-lena",
+      confirmed_by_name: "Lena Fischer",
       created_at: "2026-09-01T00:00:00Z",
       updated_at: "2026-09-01T00:00:00Z",
     },
@@ -160,7 +174,7 @@ describe("check", () => {
       "Blocks a comparison1",
       "Blocks a document1",
       "Contracts1",
-      "How many units are in one pack of Nitrile gloves, medium?",
+      "How many units are in one case of Nitrile gloves, medium?",
     ]);
     expect(screen.getByTestId(`review-row-${sender.id}`)).toHaveTextContent("Is this email really from the supplier it names?");
     expect(screen.getByTestId(`review-row-${expiry.id}`)).toHaveTextContent("CON-11 expires in 30 days");
@@ -197,8 +211,8 @@ describe("check", () => {
     renderQueue();
 
     const detail = await screen.findByTestId("review-detail");
-    expect(await within(detail).findByText("1 box = 100 each, confirmed Sep 12, 2026")).toBeInTheDocument();
-    expect(within(detail).getByText("1 case = not known yet")).toBeInTheDocument();
+    expect(await within(detail).findByText("1 box = 100 each, confirmed by Lena Fischer, Sep 12, 2026")).toBeInTheDocument();
+    expect(within(detail).getByText("1 case = not confirmed yet")).toBeInTheDocument();
     expect(within(detail).getByText(/written to the audit log with your name/)).toBeInTheDocument();
 
     fireEvent.change(within(detail).getByLabelText("Units per pack"), { target: { value: "1000" } });
@@ -228,6 +242,42 @@ describe("check", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Not saved: Pack confirmation is not valid");
     expect(screen.getByTestId(`review-row-${pack.id}`)).toHaveAttribute("aria-current", "true");
     expect(onSearch).toHaveBeenLastCalledWith({ id: pack.id }, { replace: true });
+  });
+
+  it("a supplier's Answer shows only that supplier's questions, asked of the API", async () => {
+    serve([{ ...sender, names: { ...NO_NAMES, supplier_name: "Apex Packaging Co" } }]);
+    renderQueue({ review_supplier: SUPPLIER_ID });
+
+    expect(await screen.findByText(/Showing questions about Apex Packaging Co\./)).toBeInTheDocument();
+    expect(mocks.GET).toHaveBeenCalledWith("/review", { params: { query: { status: "open", supplier_id: SUPPLIER_ID } } });
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(onSearch).toHaveBeenLastCalledWith({}, { replace: true });
+  });
+
+  it("a dismissed item match can be asked again and opens as an open question", async () => {
+    const dismissed = review("item_match", {
+      subject_type: "catalog_item",
+      subject_summary: "Olive oil 6 x 1l · Apex",
+      status: "dismissed",
+      resolution: { action: "discard", reason: "Later" },
+    });
+    serve([dismissed, { ...sender, status: "dismissed" }]);
+    mocks.POST.mockResolvedValue({ data: { ...dismissed, status: "open", resolution: null } });
+    renderQueue({ review_status: "dismissed", id: dismissed.id });
+
+    const detail = await screen.findByTestId("review-detail");
+    expect(within(detail).getByText("Dismissed: Later", { exact: false })).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole("button", { name: "Ask again" }));
+
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/review/{item_id}/reopen", { params: { path: { item_id: dismissed.id } } });
+    });
+    await waitFor(() => {
+      expect(onSearch).toHaveBeenLastCalledWith({ id: dismissed.id }, { replace: true });
+    });
+    // Only an item match is asked again: its supplier line has nowhere else to be matched.
+    fireEvent.click(screen.getByTestId(`review-row-${sender.id}`));
+    expect(within(await screen.findByTestId("review-detail")).queryByRole("button", { name: "Ask again" })).toBeNull();
   });
 
   it("an empty queue says what fills it", async () => {
@@ -282,6 +332,16 @@ describe("answers", () => {
     fireEvent.change(screen.getByLabelText("Supplier"), { target: { value: SUPPLIER_ID } });
     fireEvent.click(screen.getByRole("button", { name: "It is from Harbor Supplier" }));
     expect(onResolve).toHaveBeenLastCalledWith({ action: "attribute_supplier", supplier_id: SUPPLIER_ID });
+  });
+
+  it("pack: proposed units are confirmed in one click without sending a number", () => {
+    const { onResolve } = answer({
+      ...pack,
+      names: { ...pack.names, supplier_name: "Crestline", proposed_units: "1000.000000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Yes, 1 case = 1,000 each" }));
+    expect(onResolve).toHaveBeenLastCalledWith({ action: "confirm_pack" });
+    expect(screen.getByLabelText("Units per pack")).toBeInTheDocument();
   });
 
   it("dismiss needs a reason and sends it trimmed", () => {

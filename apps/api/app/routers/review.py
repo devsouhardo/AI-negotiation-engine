@@ -1,11 +1,13 @@
 """Human review queue endpoints."""
 
+import typing
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Integer, case, cast, func, select
+from sqlalchemy import Integer, Select, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.auth.deps import require
@@ -24,6 +26,7 @@ from app.models.tenant import Role
 from app.rules.names import REPLY_PREFIX
 from app.schemas.review import DiscardAction, DismissRequest, ResolveAction, ReviewItemOut
 from app.services import review as review_service
+from app.services.review_names import review_names, review_supplier_id
 from app.services.subject_link import subject_link
 
 router = APIRouter(prefix="/review", tags=["review"])
@@ -128,9 +131,29 @@ def _subject_summary() -> ColumnElement[str | None]:
     ).label("subject_summary")
 
 
-async def _response(
-    session: AsyncSession, item: ReviewItem, age_days: int, subject_summary: str | None
-) -> ReviewItemOut:
+# The supplier a question is about, joined under its own name: the summary's
+# subqueries join ``Supplier`` too and must not correlate to this one.
+_QuestionSupplier = aliased(Supplier)
+
+
+# An item, its age in days, its subject summary and the name of the supplier it is about.
+Row = tuple[ReviewItem, int, str | None, str | None]
+
+
+def _rows() -> Select[Row]:
+    statement = select(
+        ReviewItem, _age_days(), _subject_summary(), _QuestionSupplier.name
+    ).outerjoin(
+        _QuestionSupplier,
+        (_QuestionSupplier.id == review_supplier_id())
+        & (_QuestionSupplier.tenant_id == ReviewItem.tenant_id),
+    )
+    # The outer join makes the name nullable, which the typed select cannot know.
+    return typing.cast("Select[Row]", statement)
+
+
+async def _response(session: AsyncSession, row: Row) -> ReviewItemOut:
+    item, age_days, subject_summary, supplier_name = row
     return ReviewItemOut(
         id=item.id,
         tenant_id=item.tenant_id,
@@ -147,9 +170,10 @@ async def _response(
         audience=ReviewAudience(item.audience),
         created_at=item.created_at,
         updated_at=item.updated_at,
-        age_days=age_days,
+        age_days=int(age_days),
         subject_summary=subject_summary,
         subject_link=await subject_link(session, item.subject_type, item.subject_id),
+        names=await review_names(session, item, supplier_name),
     )
 
 
@@ -161,14 +185,10 @@ def _visible_to(principal: Principal) -> list[ColumnElement[bool]]:
     return [ReviewItem.audience == ReviewAudience.BUYER.value]
 
 
-async def _item_or_404(
-    session: AsyncSession,
-    item_id: UUID,
-    principal: Principal,
-) -> tuple[ReviewItem, int, str | None]:
+async def _item_or_404(session: AsyncSession, item_id: UUID, principal: Principal) -> Row:
     row = (
         await session.execute(
-            select(ReviewItem, _age_days(), _subject_summary()).where(
+            _rows().where(
                 ReviewItem.id == item_id,
                 ReviewItem.tenant_id == current_tenant_id.get(),
                 *_visible_to(principal),
@@ -177,21 +197,26 @@ async def _item_or_404(
     ).one_or_none()
     if row is None:
         raise NotFound(f"Review item {item_id} was not found")
-    item, age_days, subject_summary = row
-    return item, int(age_days), subject_summary
+    return row._tuple()
 
 
 @router.get("", response_model=list[ReviewItemOut])
-async def list_review(
+async def list_review(  # noqa: PLR0913, PLR0917 -- list filters are the API contract
     principal: Annotated[Principal, Depends(current_principal)],
     session: Annotated[AsyncSession, Depends(tenant_session)],
     status: ReviewStatus | None = None,
     kind: ReviewKind | None = None,
     subject_type: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
+    supplier_id: UUID | None = None,
 ) -> list[ReviewItemOut]:
-    """List review items, optionally filtered by lifecycle and subject."""
+    """List review items, optionally filtered by lifecycle, subject and supplier.
+
+    ``supplier_id`` keeps the questions about that supplier, the ones each names (#800).
+    """
 
     filters = _visible_to(principal)
+    if supplier_id is not None:
+        filters.append(_QuestionSupplier.id == supplier_id)
     if status is not None:
         filters.append(ReviewItem.status == status.value)
     if kind is not None:
@@ -200,15 +225,12 @@ async def list_review(
         filters.append(ReviewItem.subject_type == subject_type)
     rows = (
         await session.execute(
-            select(ReviewItem, _age_days(), _subject_summary())
+            _rows()
             .where(ReviewItem.tenant_id == current_tenant_id.get(), *filters)
             .order_by(ReviewItem.created_at.desc(), ReviewItem.id.desc())
         )
     ).all()
-    return [
-        await _response(session, item, int(age_days), subject_summary)
-        for item, age_days, subject_summary in rows
-    ]
+    return [await _response(session, row._tuple()) for row in rows]
 
 
 @router.get("/{item_id}", response_model=ReviewItemOut)
@@ -219,8 +241,7 @@ async def get_review(
 ) -> ReviewItemOut:
     """Return one review item or a tenant-scoped 404."""
 
-    item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
-    return await _response(session, item, age_days, subject_summary)
+    return await _response(session, await _item_or_404(session, item_id, principal))
 
 
 @router.post("/{item_id}/resolve", response_model=ReviewItemOut)
@@ -232,10 +253,9 @@ async def resolve_review(
 ) -> ReviewItemOut:
     """Apply one typed action to an open review item."""
 
-    item, _, _ = await _item_or_404(session, item_id, principal)
+    item, *_ = await _item_or_404(session, item_id, principal)
     await review_service.resolve(session, item, payload, principal)
-    item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
-    return await _response(session, item, age_days, subject_summary)
+    return await _response(session, await _item_or_404(session, item_id, principal))
 
 
 @router.post("/{item_id}/dismiss", response_model=ReviewItemOut)
@@ -247,12 +267,24 @@ async def dismiss_review(
 ) -> ReviewItemOut:
     """Dismiss an open review item through the typed discard action."""
 
-    item, _, _ = await _item_or_404(session, item_id, principal)
+    item, *_ = await _item_or_404(session, item_id, principal)
     await review_service.resolve(
         session, item, DiscardAction(action="discard", reason=payload.reason), principal
     )
-    item, age_days, subject_summary = await _item_or_404(session, item_id, principal)
-    return await _response(session, item, age_days, subject_summary)
+    return await _response(session, await _item_or_404(session, item_id, principal))
+
+
+@router.post("/{item_id}/reopen", response_model=ReviewItemOut)
+async def reopen_review(
+    item_id: UUID,
+    principal: Annotated[Principal, Depends(require(Permission.REVIEW_RESOLVE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> ReviewItemOut:
+    """Ask a dismissed item-match question again while its supplier line is unmatched."""
+
+    item, *_ = await _item_or_404(session, item_id, principal)
+    await review_service.reopen(session, item, principal)
+    return await _response(session, await _item_or_404(session, item_id, principal))
 
 
 __all__ = ["router"]

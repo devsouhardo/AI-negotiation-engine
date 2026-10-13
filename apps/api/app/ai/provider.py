@@ -7,6 +7,7 @@ import os
 import time
 from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -557,6 +558,10 @@ class Provider:
             LOGGER.warning("unable to write agent_run without tenant context")
             return
         row = AgentRun(
+            # Written as the call ends, so its start is now less its duration (#796).
+            started_at=datetime.now(UTC) - timedelta(milliseconds=duration_ms),
+            # A refusal is the only block the provider itself sees.
+            block_code="model_refused" if status == "blocked" else None,
             tenant_id=tenant_id,
             kind=prompt.name,
             model=model,

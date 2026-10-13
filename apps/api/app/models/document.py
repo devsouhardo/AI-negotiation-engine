@@ -67,6 +67,18 @@ class DocumentKind(StrEnum):
     ITEM_LIST = "item_list"
 
 
+_PDF = "application/pdf"
+# The file types a buyer may label with each kind, at upload (#772) or later (#784). An .eml
+# is split into its attachments, so it is never labelled.
+KIND_MIMES: dict[DocumentKind, frozenset[str]] = {
+    DocumentKind.QUOTE: frozenset({_PDF}),
+    DocumentKind.CONTRACT: frozenset({_PDF}),
+    DocumentKind.INVOICE: frozenset({_PDF}) | TABULAR_MIMES,
+    DocumentKind.PO: TABULAR_MIMES,
+    DocumentKind.ITEM_LIST: TABULAR_MIMES,
+}
+
+
 class DocumentStatus(StrEnum):
     """Pipeline state for a document."""
 
@@ -77,6 +89,15 @@ class DocumentStatus(StrEnum):
     REVIEW = "review"
     QUARANTINED = "quarantined"
     FAILED = "failed"
+
+
+class SupplierMatch(StrEnum):
+    """How a document's supplier was decided, kept as ``meta.supplier_match`` when set (#784)."""
+
+    SENDER_DOMAIN = "sender_domain"
+    # The supplier the file itself names (an extracted quote or invoice's supplier name).
+    FILE = "file"
+    BUYER = "buyer"
 
 
 class EmbeddingVector(UserDefinedType[list[float] | None]):
@@ -303,6 +324,13 @@ def set_status(
     ):
         # Deliberate re-entry when a stopped document is retried (POST /documents/{id}/retry).
         document.status = target.value
+    elif (
+        current in (DocumentStatus.CLASSIFIED, DocumentStatus.REVIEW, DocumentStatus.FAILED)
+        and target == DocumentStatus.PARSED
+    ):
+        # Deliberate re-entry when a buyer changes the kind (PATCH /documents/{id}): read
+        # again from classify. Never from extracted: its ledger rows came from the old kind.
+        document.status = target.value
     elif target in _LINEAR_STATUSES:
         if current not in _LINEAR_STATUSES:
             raise ValueError(f"cannot transition {current.value} backwards to {target.value}")
@@ -352,11 +380,13 @@ async def set_status_and_audit(
 
 
 __all__ = [
+    "KIND_MIMES",
     "Document",
     "DocumentChunk",
     "DocumentKind",
     "DocumentSource",
     "DocumentStatus",
     "EmbeddingVector",
+    "SupplierMatch",
     "set_status_and_audit",
 ]

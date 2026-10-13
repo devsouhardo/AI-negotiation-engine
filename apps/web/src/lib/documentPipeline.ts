@@ -44,7 +44,7 @@ type Choice = { label: string; formats: string; extensions: readonly string[]; h
 const PDF = [".pdf"];
 const SHEETS = [".csv", ".xlsx", ".xls"];
 
-// Extensions match the API's KIND_MIMES (apps/api/app/routers/uploads.py).
+// Extensions match the API's KIND_MIMES (apps/api/app/models/document.py).
 const CHOICES: Record<UploadKind, Choice & { plural: string }> = {
   quote: {
     label: "Quote",
@@ -99,6 +99,13 @@ export function fitsKind(file: File, kind: UploadKind | undefined): boolean {
   const mime = uploadMime(file);
   if (mime === null) return true;
   return uploadChoice(kind).extensions.some((extension) => UPLOAD_MIME_BY_EXTENSION[extension] === mime);
+}
+
+/** The types a stored file of this media type may be changed to (the API's KIND_MIMES). */
+export function kindsForMime(mime: string | null): UploadKind[] {
+  return UPLOAD_KINDS.filter((kind) =>
+    CHOICES[kind].extensions.some((extension) => UPLOAD_MIME_BY_EXTENSION[extension] === mime),
+  );
 }
 
 /** Why `file` does not fit `kind`, and the way out when the picker offers "Not sure". */
@@ -607,7 +614,7 @@ export function rowStatus(input: StepsInput & { now: number }): RowStatus {
       };
     case "needs_you":
       if (document.status === "classified")
-        return { tone: "need", text: "Map columns", detail, track: null, action: "map" };
+        return { tone: "need", text: mapLabel(document), detail, track: null, action: "map" };
       return {
         tone: "need",
         text: reason?.title ?? "Needs a look",
@@ -672,10 +679,21 @@ export function typeSource(document: Document): { how: string | null; note: stri
   return { how: "detected from the file", note: null };
 }
 
-/** How the supplier was matched, when the document says. */
+const SUPPLIER_MATCH: Record<NonNullable<Document["supplier_match"]>, string> = {
+  sender_domain: "matched by sender domain",
+  file: "named in the file",
+  buyer: "you chose",
+};
+
+/** How the supplier was matched, as the API recorded it (#784). */
 export function supplierSource(document: Document): string | null {
-  if (document.supplier_id === null) return null;
-  return document.source === "upload" || document.source === "csv" ? null : "matched by sender domain";
+  return document.supplier_match === null ? null : SUPPLIER_MATCH[document.supplier_match];
+}
+
+/** "Map 2 columns" when the API counted the required fields still without a column (#784). */
+export function mapLabel(document: Pick<Document, "columns_to_map">): string {
+  const left = document.columns_to_map;
+  return left === null || left === 0 ? "Map columns" : `Map ${plural(left, "column")}`;
 }
 
 /** Where the document came from, e.g. "forwarded to in+key@example". */

@@ -30,6 +30,7 @@ export type ActivitySearch = {
   run_offset?: number | undefined;
   entity_type?: string | undefined;
   entity_id?: string | undefined;
+  entity_name?: string | undefined;
   audit_offset?: number | undefined;
 };
 
@@ -62,12 +63,14 @@ export function runsQueryParams(search: ActivitySearch): {
 export function auditQueryParams(search: ActivitySearch): {
   entity_type?: string;
   entity_id?: string;
+  entity_name?: string;
   limit: number;
   offset: number;
 } {
   return {
     ...(search.entity_type === undefined ? {} : { entity_type: search.entity_type }),
     ...(search.entity_id === undefined || !isEntityId(search.entity_id) ? {} : { entity_id: search.entity_id }),
+    ...(search.entity_name === undefined ? {} : { entity_name: search.entity_name }),
     limit: PAGE_SIZE,
     offset: search.audit_offset ?? 0,
   };
@@ -285,7 +288,15 @@ export function ActivityPage(): ReactElement {
             rows={audit.data?.items}
             filter={auditFilterFromSearch(search)}
             onFilter={(filter) => {
-              update({ entity_type: filter.entity_type, entity_id: filter.entity_id, audit_offset: undefined }, true);
+              update(
+                {
+                  entity_type: filter.entity_type,
+                  entity_id: filter.entity_id,
+                  entity_name: filter.entity_name,
+                  audit_offset: undefined,
+                },
+                true,
+              );
             }}
           />
           {audit.isLoading ? <SkeletonRows label="Loading the audit log" columns={4} /> : null}

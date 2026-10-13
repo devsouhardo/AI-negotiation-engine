@@ -15,7 +15,8 @@ export interface paths {
     };
     /**
      * List Audit
-     * @description The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity.
+     * @description The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity,
+     *     ``entity_name`` finds records by what a person calls them.
      */
     get: operations["list_audit_activity_audit_get"];
     put?: never;
@@ -527,7 +528,17 @@ export interface paths {
     delete: operations["delete_document_documents__document_id__delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Change Document Kind
+     * @description Change what a document is; the buyer's kind then wins over the classifier (#784).
+     *
+     *     Before classification the choice is only recorded. A classified document, or one
+     *     stopped in review or failure, reads again from classify (completed parse, sender check
+     *     and embed are kept) and its open extraction questions are dismissed. A held, extracted
+     *     or imported document keeps its kind: its safety decision or ledger rows came from the
+     *     old one. A document with a stage running waits for it.
+     */
+    patch: operations["change_document_kind_documents__document_id__patch"];
     trace?: never;
   };
   "/documents/{document_id}/columns": {
@@ -539,9 +550,32 @@ export interface paths {
     };
     /**
      * Get Document Columns
-     * @description Return detected columns and three parsed sample rows for a tabular document.
+     * @description Return a tabular document's detected columns, three sample rows and its data row count.
      */
     get: operations["get_document_columns_documents__document_id__columns_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/documents/{document_id}/original": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Open Document Original
+     * @description A five-minute presigned link to the stored file, shown inline in a new tab (#784).
+     *
+     *     Only a key under this tenant's own storage prefix is signed. A file removed by
+     *     retention is gone (410); a file missing from storage is not found.
+     */
+    get: operations["open_document_original_documents__document_id__original_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1139,7 +1173,8 @@ export interface paths {
     };
     /**
      * List Mailboxes
-     * @description List the tenant's mailbox connections, newest first, even when sync is disabled.
+     * @description List the tenant's mailbox connections, newest first, even when sync is disabled,
+     *     and say whether this deployment syncs mailboxes.
      */
     get: operations["list_mailboxes_mailboxes_get"];
     put?: never;
@@ -1346,7 +1381,10 @@ export interface paths {
     put?: never;
     /**
      * Accept Negotiation Counter
-     * @description Accept a counter only after the buyer explicitly clicks the action.
+     * @description Ask to accept the latest counter; it is agreed only once its approval is (#785).
+     *
+     *     Routed by the same risk tiers as an ask. Asking again with another
+     *     ``agreed_from`` while one is pending withdraws that one and asks anew.
      */
     post: operations["accept_negotiation_counter_negotiations__negotiation_id__accept_counter_post"];
     delete?: never;
@@ -1466,6 +1504,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/negotiations/{negotiation_id}/reclassify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reclassify Negotiation Reply
+     * @description Read a reply APRON took for a counter as the buyer says it is ("Not a counter?").
+     *
+     *     Allowed while the negotiation is in ``COUNTER``; a pending accept of the old
+     *     reading is withdrawn and the reply moves on as the new kind, all audited.
+     */
+    post: operations["reclassify_negotiation_reply_negotiations__negotiation_id__reclassify_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/negotiations/{negotiation_id}/send": {
     parameters: {
       query?: never;
@@ -1523,6 +1584,9 @@ export interface paths {
     /**
      * Set Negotiation Target
      * @description Validate target and walk-away against ordering and tenant policy.
+     *
+     *     From ``WAITING_APPROVAL`` this is Edit target (#799): the pending approval is
+     *     withdrawn and the negotiation goes back to the target step to draft again.
      */
     post: operations["set_negotiation_target_negotiations__negotiation_id__target_post"];
     delete?: never;
@@ -1912,7 +1976,9 @@ export interface paths {
     };
     /**
      * List Review
-     * @description List review items, optionally filtered by lifecycle and subject.
+     * @description List review items, optionally filtered by lifecycle, subject and supplier.
+     *
+     *     ``supplier_id`` keeps the questions about that supplier, the ones each names (#800).
      */
     get: operations["list_review_review_get"];
     put?: never;
@@ -1957,6 +2023,26 @@ export interface paths {
      * @description Dismiss an open review item through the typed discard action.
      */
     post: operations["dismiss_review_review__item_id__dismiss_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/review/{item_id}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reopen Review
+     * @description Ask a dismissed item-match question again while its supplier line is unmatched.
+     */
+    post: operations["reopen_review_review__item_id__reopen_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2601,9 +2687,12 @@ export interface components {
   schemas: {
     /**
      * AcceptCounterOut
-     * @description Negotiation state plus the supplier message accepted in writing.
+     * @description Negotiation state plus the approval accepting the counter waits on (#785).
      */
     AcceptCounterOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
+      approval: components["schemas"]["ApprovalOut"];
       /** Baseline Price */
       baseline_price: string | null;
       /**
@@ -2615,6 +2704,11 @@ export interface components {
       closed_at: string | null;
       /** Closed Outcome */
       closed_outcome: string | null;
+      /**
+       * Counter Message Id
+       * Format: uuid
+       */
+      counter_message_id: string;
       /**
        * Created At
        * Format: date-time
@@ -2674,11 +2768,14 @@ export interface components {
       updated_at: string;
       /** Walk Away Price */
       walk_away_price: string | null;
-      /**
-       * Written Confirmation Message Id
-       * Format: uuid
-       */
-      written_confirmation_message_id: string;
+    };
+    /**
+     * AcceptCounterRequest
+     * @description The day the counter's price starts; omitted, the supplier's stated date or today.
+     */
+    AcceptCounterRequest: {
+      /** Agreed From */
+      agreed_from?: string | null;
     };
     /**
      * AcknowledgeAction
@@ -2690,25 +2787,6 @@ export interface components {
        * @enum {string}
        */
       action: "acknowledge";
-    };
-    /** ActionOut */
-    ActionOut: {
-      /** Allowed */
-      allowed: boolean;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Reason */
-      reason: string | null;
-      /** Tool */
-      tool: string;
     };
     /**
      * ActivityCounts
@@ -2733,6 +2811,13 @@ export interface components {
      * @description One approval row, with the display fields the queue needs.
      */
     ApprovalOut: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "send_ask" | "accept_counter";
+      /** Agreed From */
+      agreed_from: string | null;
       /** Allowed Actions */
       allowed_actions: ("approve" | "reject")[];
       /**
@@ -3157,6 +3242,8 @@ export interface components {
      * @description Negotiation state plus the savings event fields the close call set.
      */
     CloseNegotiationOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Agreed Price */
       agreed_price: string | null;
       /** Agreed Savings */
@@ -3683,6 +3770,8 @@ export interface components {
     /**
      * ContractConstraintUseOut
      * @description An opportunity or deterministic rule that consumes a contract clause.
+     *
+     *     An opportunity's label is its item's name (#798); a rule's is the rule's name.
      */
     ContractConstraintUseOut: {
       /** Id */
@@ -3752,6 +3841,8 @@ export interface components {
       effective_at: string;
       /** Expires At */
       expires_at: string | null;
+      /** Expiring Soon */
+      expiring_soon: boolean;
       /**
        * Expiry Status
        * @enum {string}
@@ -3766,6 +3857,8 @@ export interface components {
       label: string;
       /** Reference */
       reference: string | null;
+      /** Renewal Notice Due */
+      renewal_notice_due: string | null;
       /** Renewal Notice Missed */
       renewal_notice_missed: boolean;
       /** Renewed Until */
@@ -3834,6 +3927,28 @@ export interface components {
       renewal_notice_missed: boolean;
       /** Renewed Until */
       renewed_until: string | null;
+    };
+    /**
+     * CounterOut
+     * @description The supplier's counter as the workspace states it; the browser computes none of it.
+     */
+    CounterOut: {
+      /** Accept Needs Approval */
+      accept_needs_approval: boolean;
+      /**
+       * Agreed From Default
+       * Format: date
+       */
+      agreed_from_default: string;
+      /**
+       * Message Id
+       * Format: uuid
+       */
+      message_id: string;
+      /** Pct From Target */
+      pct_from_target: string | null;
+      /** Price */
+      price: string;
     };
     /**
      * CronRead
@@ -4063,11 +4178,13 @@ export interface components {
     };
     /**
      * DocumentColumnsRead
-     * @description Detected tabular columns and a bounded preview of parsed rows.
+     * @description Detected tabular columns, a bounded preview of parsed rows, and the data row count.
      */
     DocumentColumnsRead: {
       /** Columns */
       columns: string[];
+      /** Row Count */
+      row_count: number;
       /** Sample */
       sample: {
         [key: string]: string | string[] | null;
@@ -4116,6 +4233,11 @@ export interface components {
       /** Chunks Count */
       chunks_count: number;
       /**
+       * Columns To Map
+       * @description For "Map N columns" on a spreadsheet waiting for its mapping (#784).
+       */
+      readonly columns_to_map: number | null;
+      /**
        * Created At
        * Format: date-time
        */
@@ -4155,6 +4277,8 @@ export interface components {
       storage_key: string;
       /** Supplier Id */
       supplier_id: string | null;
+      /** @description How the supplier was matched, recorded when it was (#784); null without one. */
+      readonly supplier_match: components["schemas"]["SupplierMatch"] | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -4186,6 +4310,26 @@ export interface components {
       | "other"
       | "unknown"
       | "item_list";
+    /**
+     * DocumentKindChange
+     * @description A buyer's correction of what a document is (#784).
+     */
+    DocumentKindChange: {
+      kind: components["schemas"]["DocumentKind"];
+    };
+    /**
+     * DocumentOriginal
+     * @description A short-lived link that opens the stored file itself.
+     */
+    DocumentOriginal: {
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /** Url */
+      url: string;
+    };
     /**
      * DocumentPage
      * @description A bounded document listing.
@@ -4224,6 +4368,11 @@ export interface components {
      */
     DocumentRead: {
       /**
+       * Columns To Map
+       * @description For "Map N columns" on a spreadsheet waiting for its mapping (#784).
+       */
+      readonly columns_to_map: number | null;
+      /**
        * Created At
        * Format: date-time
        */
@@ -4263,6 +4412,8 @@ export interface components {
       storage_key: string;
       /** Supplier Id */
       supplier_id: string | null;
+      /** @description How the supplier was matched, recorded when it was (#784); null without one. */
+      readonly supplier_match: components["schemas"]["SupplierMatch"] | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -4681,6 +4832,9 @@ export interface components {
     /**
      * ImportReport
      * @description The validation report a buyer sees for one import run.
+     *
+     *     ``template`` is the mapping's: a ``po`` or ``invoice`` import adds prices, an
+     *     ``item_master`` import adds only items.
      */
     ImportReport: {
       /** By Reason */
@@ -4703,6 +4857,7 @@ export interface components {
       started_at: string | null;
       /** Status */
       status: string;
+      template: components["schemas"]["Template"];
     };
     /**
      * ImportRunRead
@@ -5194,6 +5349,16 @@ export interface components {
       new_pack?: components["schemas"]["NewPack"] | null;
     };
     /**
+     * MailboxList
+     * @description The tenant's mailboxes and whether this deployment syncs mailboxes at all (#797).
+     */
+    MailboxList: {
+      /** Items */
+      items: components["schemas"]["MailboxOut"][];
+      /** Sync Enabled */
+      sync_enabled: boolean;
+    };
+    /**
      * MailboxOut
      * @description A connected mailbox as the API returns it.
      */
@@ -5316,6 +5481,8 @@ export interface components {
      * @description Negotiation state plus the message the buyer just confirmed sending.
      */
     MarkSentOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Baseline Price */
       baseline_price: string | null;
       /**
@@ -5453,6 +5620,8 @@ export interface components {
      * @description A negotiation workspace payload.
      */
     NegotiationDetailOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Approvals */
       approvals: components["schemas"]["ApprovalOut"][];
       /** Baseline Price */
@@ -5466,6 +5635,7 @@ export interface components {
       closed_at: string | null;
       /** Closed Outcome */
       closed_outcome: string | null;
+      counter: components["schemas"]["CounterOut"] | null;
       /**
        * Created At
        * Format: date-time
@@ -5480,6 +5650,8 @@ export interface components {
        * @default false
        */
       drafting: boolean;
+      /** Email Subject */
+      email_subject: string;
       /** Evidence Exclusions Count */
       evidence_exclusions_count: number;
       /**
@@ -5573,6 +5745,8 @@ export interface components {
      * @description Compact negotiation row returned by create, list, and target routes.
      */
     NegotiationOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Baseline Price */
       baseline_price: string | null;
       /**
@@ -6973,6 +7147,19 @@ export interface components {
       walk_away_price: string | null;
     };
     /**
+     * ReclassifyRequest
+     * @description How the buyer reads a reply APRON took for a counter ("Not a counter?", #785).
+     */
+    ReclassifyRequest: {
+      /** Counter Price */
+      counter_price?: number | string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "accept" | "counter" | "reject";
+    };
+    /**
      * RecommendationCandidate
      * @description One supplier considered for the item, with its price, score and source.
      */
@@ -7118,7 +7305,7 @@ export interface components {
     ReviewAudience: "buyer" | "admin";
     /**
      * ReviewItemOut
-     * @description A review item with SQL-computed age and a related subject summary.
+     * @description A review item with SQL-computed age, a related subject summary and its names.
      */
     ReviewItemOut: {
       /** Age Days */
@@ -7137,6 +7324,7 @@ export interface components {
        */
       id: string;
       kind: components["schemas"]["ReviewKind"];
+      names: components["schemas"]["ReviewNames"];
       /** Payload */
       payload: {
         [key: string]: unknown;
@@ -7192,6 +7380,31 @@ export interface components {
       | "assumption"
       | "baseline_changed"
       | "other";
+    /**
+     * ReviewNames
+     * @description What a question is worded with, read from its subject's stored rows (#783).
+     *
+     *     A field is null when the subject has no such fact. Numbers are stored values;
+     *     the web only words them.
+     */
+    ReviewNames: {
+      /** Base Unit */
+      base_unit: string | null;
+      /** Item Name */
+      item_name: string | null;
+      /** Pack Name */
+      pack_name: string | null;
+      /** Proposed Units */
+      proposed_units: string | null;
+      /** Quote Reference */
+      quote_reference: string | null;
+      /** Quote Text */
+      quote_text: string | null;
+      /** Sender Address */
+      sender_address: string | null;
+      /** Supplier Name */
+      supplier_name: string | null;
+    };
     /**
      * ReviewStatus
      * @description Lifecycle states for a human review item.
@@ -7420,8 +7633,18 @@ export interface components {
     };
     /** RunOut */
     RunOut: {
-      /** Actions */
-      actions: components["schemas"]["ActionOut"][];
+      /** Allowed Tools */
+      allowed_tools: string[];
+      /** Block Code */
+      block_code:
+        | (
+            | "sender_unverified"
+            | "document_instruction"
+            | "firewall"
+            | "baseline_outlier"
+            | "model_refused"
+          )
+        | null;
       /** Cost Usd */
       cost_usd: string | null;
       /**
@@ -7454,6 +7677,8 @@ export interface components {
       request_id: string;
       /** Status */
       status: string;
+      /** Steps */
+      steps: components["schemas"]["StepOut"][];
       /** Subject Id */
       subject_id: string | null;
       subject_link: components["schemas"]["SubjectLink"] | null;
@@ -7554,6 +7779,8 @@ export interface components {
       evidence: components["schemas"]["SavingsEvidenceRef"][];
       /** Evidence Ids */
       evidence_ids: string[];
+      /** Found Price */
+      found_price: string | null;
       /**
        * Id
        * Format: uuid
@@ -7805,6 +8032,36 @@ export interface components {
      */
     SourceType: "invoice" | "po" | "quote" | "catalog" | "csv";
     /**
+     * StepOut
+     * @description One step of a run in the order it started: the model call or a tool (#796).
+     */
+    StepOut: {
+      /** Allowed */
+      allowed: boolean;
+      /** Cost Usd */
+      cost_usd: string | null;
+      /** Duration Ms */
+      duration_ms: number | null;
+      /** Input Tokens */
+      input_tokens: number | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "model" | "tool";
+      /** Name */
+      name: string;
+      /** Output Tokens */
+      output_tokens: number | null;
+      /** Reason */
+      reason: string | null;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+    };
+    /**
      * SubjectLink
      * @description A web route, its path params and search, plus the rendered href.
      */
@@ -7891,6 +8148,12 @@ export interface components {
         [key: string]: string;
       };
     };
+    /**
+     * SupplierMatch
+     * @description How a document's supplier was decided, kept as ``meta.supplier_match`` when set (#784).
+     * @enum {string}
+     */
+    SupplierMatch: "sender_domain" | "file" | "buyer";
     /**
      * SupplierOut
      * @description Supplier returned by the API, including its contacts.
@@ -8440,6 +8703,7 @@ export interface operations {
       query?: {
         entity_type?: string | null;
         entity_id?: string | null;
+        entity_name?: string | null;
         action?: string | null;
         from?: string | null;
         to?: string | null;
@@ -9862,6 +10126,59 @@ export interface operations {
       };
     };
   };
+  change_document_kind_documents__document_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentKindChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   get_document_columns_documents__document_id__columns_get: {
     parameters: {
       query?: never;
@@ -9880,6 +10197,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentColumnsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  open_document_original_documents__document_id__original_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentOriginal"];
         };
       };
       /** @description Validation Error */
@@ -11602,7 +11968,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["MailboxOut"][];
+          "application/json": components["schemas"]["MailboxList"];
         };
       };
       /** @description Client error */
@@ -12137,7 +12503,12 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json":
+          components["schemas"]["AcceptCounterRequest"] | null;
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -12452,6 +12823,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReassessmentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  reclassify_negotiation_reply_negotiations__negotiation_id__reclassify_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReclassifyRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationOut"];
         };
       };
       /** @description Validation Error */
@@ -13855,6 +14279,7 @@ export interface operations {
         status?: components["schemas"]["ReviewStatus"] | null;
         kind?: components["schemas"]["ReviewKind"] | null;
         subject_type?: string | null;
+        supplier_id?: string | null;
       };
       header?: never;
       path?: never;
@@ -13963,6 +14388,55 @@ export interface operations {
         "application/json": components["schemas"]["DismissRequest"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewItemOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  reopen_review_review__item_id__reopen_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

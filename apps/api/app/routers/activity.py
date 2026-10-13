@@ -7,20 +7,21 @@ name, the verdict and the reason leave.
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 from sqlalchemy.sql import ColumnElement
 
 from app.auth.principal import Principal, current_principal
+from app.db.like import LIKE_ESCAPE, contains_pattern
 from app.db.tenant import tenant_session
 from app.errors import NotFound
-from app.models.agent import AgentRun
+from app.models.agent import AgentRun, BlockCode
 from app.models.audit import AuditLog
 from app.models.contract import Contract
 from app.models.document import Document
@@ -32,19 +33,28 @@ from app.models.tenant import AppUser
 from app.schemas.base import QueryDatetime
 from app.schemas.subject_link import SubjectLink
 from app.services.subject_link import subject_link
-from app.tools.permissions import TOOL_MATRIX
+from app.tools.permissions import JOB_TOOLS, TOOL_MATRIX
 
 router = APIRouter(prefix="/activity", tags=["activity"])
 
 
-class ActionOut(BaseModel):
+class StepOut(BaseModel):
+    """One step of a run in the order it started: the model call or a tool (#796)."""
+
     model_config = ConfigDict(extra="forbid")
 
-    id: UUID
-    tool: str
+    kind: Literal["model", "tool"]
+    # The job on the model step, the tool's name on a tool step.
+    name: str
+    started_at: datetime
+    # Null when nothing was timed: a tool request only recorded, or a row from before #796.
+    duration_ms: int | None
     allowed: bool
     reason: str | None
-    created_at: datetime
+    # Set on the model step only.
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Decimal | None
 
 
 class RunOut(BaseModel):
@@ -57,6 +67,8 @@ class RunOut(BaseModel):
     prompt_version: str
     status: str
     reason: str | None
+    # Which safety check held a blocked run; null otherwise, or when no code was recorded.
+    block_code: BlockCode | None
     subject_type: str | None
     subject_id: UUID | None
     # What a person calls the subject (a file name, a supplier and item), and for a
@@ -70,7 +82,9 @@ class RunOut(BaseModel):
     duration_ms: int
     request_id: str
     created_at: datetime
-    actions: list[ActionOut]
+    steps: list[StepOut]
+    # What this run's job may use on its own, from the registry in code (JOB_TOOLS).
+    allowed_tools: list[str]
 
 
 class RunCounts(BaseModel):
@@ -219,6 +233,37 @@ async def _subject_source(session: AsyncSession, run: AgentRun) -> str | None:
     return None if document is None else document.source
 
 
+def _steps(run: AgentRun) -> list[StepOut]:
+    """The model call and each tool by start; the model call first on a tie."""
+
+    model = StepOut(
+        kind="model",
+        name=run.kind,
+        started_at=run.started_at or run.created_at,
+        duration_ms=run.duration_ms,
+        allowed=True,
+        reason=None,
+        input_tokens=run.input_tokens,
+        output_tokens=run.output_tokens,
+        cost_usd=run.cost_usd,
+    )
+    tools = [
+        StepOut(
+            kind="tool",
+            name=action.tool,
+            started_at=action.created_at,
+            duration_ms=action.duration_ms,
+            allowed=action.allowed,
+            reason=action.reason,
+            input_tokens=None,
+            output_tokens=None,
+            cost_usd=None,
+        )
+        for action in sorted(run.actions, key=lambda a: (a.created_at, a.id))
+    ]
+    return sorted([model, *tools], key=lambda step: step.started_at)
+
+
 async def _run_out(session: AsyncSession, run: AgentRun) -> RunOut:
     return RunOut(
         id=run.id,
@@ -228,6 +273,7 @@ async def _run_out(session: AsyncSession, run: AgentRun) -> RunOut:
         prompt_version=run.prompt_version,
         status=run.status,
         reason=run.error,
+        block_code=cast("BlockCode | None", run.block_code),
         subject_type=run.subject_type,
         subject_id=run.subject_id,
         subject_name=(
@@ -243,16 +289,44 @@ async def _run_out(session: AsyncSession, run: AgentRun) -> RunOut:
         duration_ms=run.duration_ms,
         request_id=run.request_id,
         created_at=run.created_at,
-        actions=[
-            ActionOut(
-                id=action.id,
-                tool=action.tool,
-                allowed=action.allowed,
-                reason=action.reason,
-                created_at=action.created_at,
-            )
-            for action in sorted(run.actions, key=lambda a: (a.created_at, a.id))
-        ],
+        steps=_steps(run),
+        allowed_tools=list(JOB_TOOLS.get(run.kind, ())),
+    )
+
+
+def _named(name: str) -> ColumnElement[bool] | None:
+    """Audit rows whose record a person would find by this name (#796).
+
+    The names ``_entity_name`` shows: a supplier or item name, a file name, a
+    contract reference, and an opportunity or negotiation by either of its names.
+    RLS keeps every lookup inside the tenant. None for blank text.
+    """
+
+    pattern = contains_pattern(name)
+    if pattern is None:
+        return None
+    suppliers = select(Supplier.id).where(Supplier.name.ilike(pattern, escape=LIKE_ESCAPE))
+    items = select(CanonicalItem.id).where(CanonicalItem.name.ilike(pattern, escape=LIKE_ESCAPE))
+    by_type = {
+        "supplier": suppliers,
+        "item": items,
+        "canonical_item": items,
+        "document": select(Document.id).where(Document.filename.ilike(pattern, escape=LIKE_ESCAPE)),
+        "contract": select(Contract.id).where(
+            Contract.reference.ilike(pattern, escape=LIKE_ESCAPE)
+        ),
+        "opportunity": select(Opportunity.id).where(
+            or_(Opportunity.supplier_id.in_(suppliers), Opportunity.canonical_item_id.in_(items))
+        ),
+        "negotiation": select(Negotiation.id).where(
+            or_(Negotiation.supplier_id.in_(suppliers), Negotiation.canonical_item_id.in_(items))
+        ),
+    }
+    return or_(
+        *(
+            and_(AuditLog.entity_type == entity_type, AuditLog.entity_id.in_(ids))
+            for entity_type, ids in by_type.items()
+        )
     )
 
 
@@ -359,19 +433,24 @@ async def list_audit(  # noqa: PLR0913, PLR0917 -- list filters plus pagination
     session: Annotated[AsyncSession, Depends(tenant_session)],
     entity_type: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
     entity_id: UUID | None = None,
+    entity_name: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
     action: Annotated[str | None, Query(pattern=r"^[^\x00]*$")] = None,
     from_: Annotated[QueryDatetime | None, Query(alias="from")] = None,
     to: QueryDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=9_223_372_036_854_775_807)] = 0,
 ) -> AuditPage:
-    """The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity."""
+    """The audit log newest first; ``entity_type`` and ``entity_id`` follow one entity,
+    ``entity_name`` finds records by what a person calls them."""
 
     filters = [AuditLog.tenant_id == principal.tenant_id]
     if entity_type is not None:
         filters.append(AuditLog.entity_type == entity_type)
     if entity_id is not None:
         filters.append(AuditLog.entity_id == entity_id)
+    named = None if entity_name is None else _named(entity_name)
+    if named is not None:
+        filters.append(named)
     if action is not None:
         filters.append(AuditLog.action == action)
     filters += _window(AuditLog.created_at, from_, to)

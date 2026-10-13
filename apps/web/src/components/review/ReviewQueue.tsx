@@ -26,8 +26,8 @@ type Resolution = { item: ReviewItem; payload: ResolvePayload; search: ReviewSea
 type MutationContext = { previous: ReviewItem[] | undefined };
 
 /**
- * /review search params. `id` selects a question; the rest narrow the list. Kind and status
- * are prefixed because every route's search keys share one router-wide type and
+ * /review search params. `id` selects a question; the rest narrow the list. Kind, status and
+ * supplier are prefixed because every route's search keys share one router-wide type and
  * /documents owns a narrower `kind` and `status` (same reason as /activity's run_ keys).
  */
 export type ReviewSearch = {
@@ -35,6 +35,8 @@ export type ReviewSearch = {
   review_kind?: ReviewKind;
   review_status?: "resolved" | "dismissed";
   subject_type?: string;
+  /** A supplier's id: only the questions about that supplier, as a supplier record's Answer opens. */
+  review_supplier?: string;
 };
 
 export type ReviewQueueProps = {
@@ -45,11 +47,13 @@ export type ReviewQueueProps = {
 // How long an answered question takes to fade out of the list before it is removed.
 const EXIT_MS = 160;
 
-function answeredQuery(status: "resolved" | "dismissed") {
+/** The list Check shows. Open questions for every supplier share the journey sidebar's query. */
+function listQueryFor(status: "open" | "resolved" | "dismissed", supplierId: string | undefined) {
+  if (status === "open" && supplierId === undefined) return openReviewQuery;
   return queryOptions({
-    queryKey: ["review", status],
+    queryKey: ["review", status, "supplier", supplierId ?? "all"],
     queryFn: async (): Promise<ReviewItem[]> => {
-      const { data } = await apiClient.GET("/review", { params: { query: { status } } });
+      const { data } = await apiClient.GET("/review", { params: { query: { status, supplier_id: supplierId ?? null } } });
       return data ?? [];
     },
   });
@@ -111,8 +115,7 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [leaving, setLeaving] = useState<string | null>(null);
   const status = search.review_status ?? "open";
-  // Open questions share the journey sidebar's query, so its count moves with every answer.
-  const listQuery = useQuery(status === "open" ? openReviewQuery : answeredQuery(status));
+  const listQuery = useQuery(listQueryFor(status, search.review_supplier));
 
   const all = listQuery.data ?? [];
   const items = all.filter(
@@ -148,16 +151,16 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
       if (data === undefined) throw new Error("The API returned no review item");
       return data;
     },
-    onMutate: async ({ item }) => {
-      await queryClient.cancelQueries({ queryKey: openReviewQuery.queryKey });
-      const previous = queryClient.getQueryData(openReviewQuery.queryKey);
-      queryClient.setQueryData(openReviewQuery.queryKey, (current) =>
-        current?.filter((candidate) => candidate.id !== item.id),
-      );
+    // Only open questions are answered, so the list they leave is the open one being shown.
+    onMutate: async ({ item, search: at }) => {
+      const { queryKey } = listQueryFor("open", at.review_supplier);
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData(queryKey);
+      queryClient.setQueryData(queryKey, (current) => current?.filter((candidate) => candidate.id !== item.id));
       return { previous };
     },
     onError: (error, { item, search: at }, context) => {
-      if (context) queryClient.setQueryData(openReviewQuery.queryKey, context.previous);
+      if (context) queryClient.setQueryData(listQueryFor("open", at.review_supplier).queryKey, context.previous);
       setErrors((current) => ({ ...current, [item.id]: errorTitle(error) }));
       // Bring the question back so its error is seen next to its answers.
       onSearch(withId(at, item.id), { replace: true });
@@ -179,6 +182,25 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
     },
   });
 
+  // A dismissed item match asked again opens in the open list, ready to answer (#800).
+  const reopen = useMutation<ReviewItem, unknown, ReviewItem>({
+    mutationFn: async (item): Promise<ReviewItem> => {
+      const { data } = await apiClient.POST("/review/{item_id}/reopen", { params: { path: { item_id: item.id } } });
+      if (data === undefined) throw new Error("The API returned no review item");
+      return data;
+    },
+    onError: (error, item) => {
+      setErrors((current) => ({ ...current, [item.id]: errorTitle(error) }));
+    },
+    onSuccess: (_data, item) => {
+      void queryClient.invalidateQueries({ queryKey: ["review"] });
+      void queryClient.invalidateQueries({ queryKey: ["catalog-items"] });
+      const next = withId(search, item.id);
+      delete next.review_status;
+      onSearch(next, { replace: true });
+    },
+  });
+
   // The answered question fades out of the list, then leaves it and the next one opens.
   function answer(item: ReviewItem, payload: ResolvePayload): void {
     const index = ordered.findIndex((candidate) => candidate.id === item.id);
@@ -191,7 +213,9 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
     }, EXIT_MS);
   }
 
-  const filtered = search.review_kind !== undefined || search.subject_type !== undefined;
+  const filtered =
+    search.review_kind !== undefined || search.subject_type !== undefined || search.review_supplier !== undefined;
+  const supplierName = items.find((item) => item.names.supplier_name !== null)?.names.supplier_name ?? "this supplier";
   const subtitle = listQuery.isPending
     ? "Questions APRON will not guess. Each answer unblocks the work behind it."
     : status === "open"
@@ -290,10 +314,17 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
             <ReviewDetail
               key={selected.id}
               item={selected}
-              disabled={leaving === selected.id || (resolve.isPending && resolve.variables.item.id === selected.id)}
+              disabled={
+                leaving === selected.id ||
+                (resolve.isPending && resolve.variables.item.id === selected.id) ||
+                (reopen.isPending && reopen.variables.id === selected.id)
+              }
               error={errors[selected.id] ?? null}
               onResolve={(payload) => {
                 answer(selected, payload);
+              }}
+              onReopen={() => {
+                reopen.mutate(selected);
               }}
               onBack={() => {
                 onSearch(withId(search, undefined));
@@ -335,7 +366,8 @@ export function ReviewQueue({ search, onSearch }: ReviewQueueProps): ReactElemen
       {filtered ? (
         <p className="mt-2 text-xs text-mut">
           Showing {search.review_kind === undefined ? "" : `${REVIEW_KIND_LABELS[search.review_kind].toLowerCase()} `}questions
-          {search.subject_type === undefined ? "" : ` about ${search.subject_type.replaceAll("_", " ")}s`}.{" "}
+          {search.subject_type === undefined ? "" : ` about ${search.subject_type.replaceAll("_", " ")}s`}
+          {search.review_supplier === undefined ? "" : ` about ${supplierName}`}.{" "}
           <button
             type="button"
             className="text-fg underline"

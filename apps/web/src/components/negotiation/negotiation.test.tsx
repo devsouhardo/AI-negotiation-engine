@@ -101,8 +101,9 @@ describe("negotiation", () => {
       approvalStatus: "pending",
       simulationEnabled: false,
     });
-    expect(buyerHighRisk.every((spec) => spec.disabled)).toBe(true);
-    expect(buyerHighRisk.map((spec) => spec.id)).toEqual(["reject", "approve"]);
+    // The decision is someone else's; taking the ask back to its target is not (#799).
+    expect(buyerHighRisk.filter((spec) => spec.disabled).map((spec) => spec.id)).toEqual(["reject", "approve"]);
+    expect(buyerHighRisk.map((spec) => spec.id)).toEqual(["edit_target", "reject", "approve"]);
 
     const adminHighRisk = negotiationActions({
       state: "WAITING_APPROVAL",

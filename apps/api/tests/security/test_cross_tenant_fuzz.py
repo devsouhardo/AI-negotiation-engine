@@ -36,6 +36,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from app.auth.jwt import Claims
     from app.config import Settings
     from app.models.tenant import Role
@@ -65,6 +67,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ): "contract_constraint",
     ("/documents/{document_id}", "document_id"): "document",
     ("/documents/{document_id}/columns", "document_id"): "document",
+    ("/documents/{document_id}/original", "document_id"): "document",
     ("/documents/{document_id}/pipeline", "document_id"): "document",
     ("/documents/{document_id}/retry", "document_id"): "document",
     ("/invoices/{invoice_id}", "invoice_id"): "invoice",
@@ -92,6 +95,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/review/{item_id}", "item_id"): "review_item",
     ("/review/{item_id}/resolve", "item_id"): "review_item",
     ("/review/{item_id}/dismiss", "item_id"): "review_item",
+    ("/review/{item_id}/reopen", "item_id"): "review_item",
     ("/rfqs/{rfq_id}", "rfq_id"): "rfq",
     ("/rfqs/{rfq_id}/lines", "rfq_id"): "rfq",
     ("/rfqs/{rfq_id}/drafts", "rfq_id"): "rfq",
@@ -108,6 +112,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/negotiations/{negotiation_id}/send", "negotiation_id"): "negotiation",
     ("/negotiations/{negotiation_id}/mark-sent", "negotiation_id"): "negotiation",
     ("/negotiations/{negotiation_id}/accept-counter", "negotiation_id"): "negotiation",
+    ("/negotiations/{negotiation_id}/reclassify", "negotiation_id"): "negotiation",
     ("/purchase-requests/{request_id}", "request_id"): "purchase_request",
     ("/purchase-requests/{request_id}/rfq", "request_id"): "purchase_request",
     ("/sites/{site_id}", "site_id"): "site",
@@ -213,58 +218,64 @@ def _problem_details_valid(response: Any) -> bool:
     return bool(problem.status == int(response.status_code))
 
 
+# Write bodies that satisfy each route's domain validators, so the probe reaches
+# the tenant lookup instead of stopping at a 422. A callable builds a fresh body.
+_WRITE_BODIES: dict[tuple[str, str], Callable[[], Any]] = {
+    ("PUT", "/import-mappings/{mapping_id}"): lambda: {
+        "name": f"fuzz-probe-{uuid.uuid4().hex}",
+        "template": "po",
+        "column_map": {
+            "po_number": "PO Number",
+            "ordered_at": "Date",
+            "supplier_name": "Vendor",
+            "description": "Description",
+            "quantity": "Qty",
+            "unit_price": "Rate",
+            "currency": "Currency",
+        },
+        "tax_convention": "exclusive",
+    },
+    ("POST", "/contracts/{contract_id}/constraints"): lambda: {
+        "kind": "pricing",
+        "value": {"basis": "quote_based"},
+        "clause_text": "fuzz probe",
+    },
+    ("POST", "/catalog-items/{catalog_item_id}/map"): lambda: {
+        "canonical_item_id": str(uuid.uuid4())
+    },
+    ("POST", "/rfqs/{rfq_id}/lines"): lambda: {
+        "line_no": 1,
+        "canonical_item_id": str(uuid.uuid4()),
+        "quantity": "1",
+        "unit": "each",
+    },
+    ("PUT", "/items/{item_id}"): lambda: {"declared_annual_volume": "1"},
+    ("POST", "/items/{item_id}/packs"): lambda: {
+        "pack_name": f"fuzz-pack-{uuid.uuid4().hex}",
+        "units_per_pack": "1",
+    },
+    # Generated decimals can break the Numeric column bounds, a 422 before the lookup.
+    ("POST", "/packs/{pack_id}/confirm"): lambda: {"units_per_pack": "1"},
+    ("POST", "/negotiations/{negotiation_id}/target"): lambda: {
+        "target_price": "1",
+        "walk_away_price": "2",
+    },
+    ("POST", "/negotiations/{negotiation_id}/reclassify"): lambda: {
+        "kind": "counter",
+        "counter_price": "1",
+    },
+    ("POST", "/negotiations/{negotiation_id}/close"): lambda: {"outcome": "lost"},
+    ("PATCH", "/sites/{site_id}"): lambda: {"name": "Fuzz Site", "country": "US"},
+    ("POST", "/review/{item_id}/resolve"): lambda: {"action": "discard", "reason": "Fuzz"},
+    ("POST", "/review/{item_id}/dismiss"): lambda: {"reason": "Fuzz"},
+}
+
+
 def _valid_write_body(op: APIOperation[Any, Any, Any, Any], generated: Any) -> Any:
     """Keep Schemathesis' request shape, while satisfying domain validators."""
 
-    route = (op.method.upper(), op.path)
-    if route == ("PUT", "/import-mappings/{mapping_id}"):
-        generated = {
-            "name": f"fuzz-probe-{uuid.uuid4().hex}",
-            "template": "po",
-            "column_map": {
-                "po_number": "PO Number",
-                "ordered_at": "Date",
-                "supplier_name": "Vendor",
-                "description": "Description",
-                "quantity": "Qty",
-                "unit_price": "Rate",
-                "currency": "Currency",
-            },
-            "tax_convention": "exclusive",
-        }
-    elif route == ("POST", "/contracts/{contract_id}/constraints"):
-        generated = {
-            "kind": "pricing",
-            "value": {"basis": "quote_based"},
-            "clause_text": "fuzz probe",
-        }
-    elif route == ("POST", "/catalog-items/{catalog_item_id}/map"):
-        generated = {"canonical_item_id": str(uuid.uuid4())}
-    elif route == ("POST", "/rfqs/{rfq_id}/lines"):
-        generated = {
-            "line_no": 1,
-            "canonical_item_id": str(uuid.uuid4()),
-            "quantity": "1",
-            "unit": "each",
-        }
-    elif route == ("PUT", "/items/{item_id}"):
-        generated = {"declared_annual_volume": "1"}
-    elif route == ("POST", "/items/{item_id}/packs"):
-        generated = {"pack_name": f"fuzz-pack-{uuid.uuid4().hex}", "units_per_pack": "1"}
-    # Generated decimals can break the Numeric column bounds, a 422 before the lookup.
-    elif route == ("POST", "/packs/{pack_id}/confirm"):
-        generated = {"units_per_pack": "1"}
-    elif route == ("POST", "/negotiations/{negotiation_id}/target"):
-        generated = {"target_price": "1", "walk_away_price": "2"}
-    elif route == ("POST", "/negotiations/{negotiation_id}/close"):
-        generated = {"outcome": "lost"}
-    elif route == ("PATCH", "/sites/{site_id}"):
-        generated = {"name": "Fuzz Site", "country": "US"}
-    elif route == ("POST", "/review/{item_id}/resolve"):
-        generated = {"action": "discard", "reason": "Fuzz"}
-    elif route == ("POST", "/review/{item_id}/dismiss"):
-        generated = {"reason": "Fuzz"}
-    return generated
+    body = _WRITE_BODIES.get((op.method.upper(), op.path))
+    return generated if body is None else body()
 
 
 def _snapshot_updated_at(

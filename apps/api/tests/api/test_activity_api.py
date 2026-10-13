@@ -3,7 +3,7 @@
 import re
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -13,9 +13,11 @@ from app.db.tenant import with_tenant
 from app.models.agent import AgentAction, AgentRun
 from app.models.audit import AuditLog
 from app.models.document import Document
+from app.models.item import CanonicalItem
+from app.models.negotiation import Negotiation
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser, Tenant
-from app.tools.permissions import TOOL_MATRIX
+from app.tools.permissions import JOB_TOOLS, TOOL_MATRIX
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _PROMPT_TEXT = "PROMPT TEXT THAT MUST NEVER LEAVE THE DATABASE"
@@ -106,15 +108,17 @@ async def test_runs_list_with_actions_and_costs(
     assert first_ok["input_tokens"] == 100
     assert first_ok["output_tokens"] == 50
     assert first_ok["duration_ms"] == 420
-    assert [(a["tool"], a["allowed"], a["reason"]) for a in first_ok["actions"]] == [
-        ("pdf_parse", True, None),
-        ("create_po", False, "tool_not_permitted"),
+    # The model call first (no start recorded, so the run's own time), then each tool in order.
+    assert [(s["kind"], s["name"], s["allowed"], s["reason"]) for s in first_ok["steps"]] == [
+        ("model", "extract_quote", True, None),
+        ("tool", "pdf_parse", True, None),
+        ("tool", "create_po", False, "tool_not_permitted"),
     ]
 
     detail = await client.get(f"/activity/runs/{ok.id}", headers=_headers(tenant, auth_headers))
     assert detail.status_code == 200
     assert detail.json()["id"] == str(ok.id)
-    assert len(detail.json()["actions"]) == 2
+    assert len(detail.json()["steps"]) == 3
 
     by_kind = await client.get(
         "/activity/runs", params={"kind": "draft_ask"}, headers=_headers(tenant, auth_headers)
@@ -409,6 +413,144 @@ async def test_cross_tenant_404(
     assert listed.json()["total"] == 0
 
 
+async def test_run_steps_carry_start_duration_tokens_and_cost(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """Each step has its start and duration; the model step has the tokens and cost (#796)."""
+
+    tenant = await _tenant(db, "steps")
+    start = datetime(2026, 10, 12, 10, 12, 2, tzinfo=UTC)
+    async with with_tenant(db, tenant.id):
+        held = _run(
+            tenant.id,
+            kind="classify_document",
+            status="blocked",
+            error="sender unverified: header From apex-pack-billing.example",
+        )
+        held.block_code = "sender_unverified"
+        held.started_at = start + timedelta(milliseconds=200)
+        held.duration_ms = 1400
+        db.add(held)
+        await db.flush()
+        db.add(
+            AgentAction(
+                tenant_id=tenant.id,
+                run_id=held.id,
+                tool="eml_unwrap",
+                input={},
+                allowed=True,
+                created_at=start,
+                duration_ms=200,
+            )
+        )
+        await db.flush()
+
+    body = (
+        await client.get(f"/activity/runs/{held.id}", headers=_headers(tenant, auth_headers))
+    ).json()
+
+    assert body["block_code"] == "sender_unverified"
+    assert body["reason"].startswith("sender unverified")
+    assert body["steps"] == [
+        {
+            "kind": "tool",
+            "name": "eml_unwrap",
+            "started_at": "2026-10-12T10:12:02Z",
+            "duration_ms": 200,
+            "allowed": True,
+            "reason": None,
+            "input_tokens": None,
+            "output_tokens": None,
+            "cost_usd": None,
+        },
+        {
+            "kind": "model",
+            "name": "classify_document",
+            "started_at": "2026-10-12T10:12:02.200000Z",
+            "duration_ms": 1400,
+            "allowed": True,
+            "reason": None,
+            "input_tokens": 100,
+            "output_tokens": 50,
+            "cost_usd": "0.012345",
+        },
+    ]
+    # What the job may use comes from the registry in code, not from what it asked for.
+    assert body["allowed_tools"] == list(JOB_TOOLS["classify_document"])
+
+
+def test_job_tools_name_only_tools_the_ai_may_call_and_cover_every_prompt() -> None:
+    prompts = Path(__file__).parents[2] / "app" / "ai" / "prompts"
+    jobs = {path.name.split(".")[0] for path in prompts.glob("*.v*.md")}
+    assert jobs <= set(JOB_TOOLS), jobs - set(JOB_TOOLS)
+    for job, tools in JOB_TOOLS.items():
+        for tool in tools:
+            rule = TOOL_MATRIX[tool]
+            # A job lists what it may use on its own: never a human-only or approval-gated action.
+            assert rule.agent_may_call, (job, tool)
+            assert not rule.requires.startswith("control plane only"), (job, tool)
+
+
+async def test_audit_finds_a_record_by_its_name(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """Find a record by what a person calls it: a supplier, an item, or a pair naming it (#796)."""
+
+    tenant = await _tenant(db, "audit-search")
+    suffix = uuid.uuid4().hex[:10]
+    owner = AppUser(auth_user_id=f"activity-search-{suffix}", email=f"o+{suffix}@example.test")
+    db.add(owner)
+    await db.flush()
+    await db.commit()
+    async with with_tenant(db, tenant.id):
+        apex = Supplier.new(tenant_id=tenant.id, name="Apex Packaging Co", normalized_name="apex")
+        bluepeak = Supplier.new(tenant_id=tenant.id, name="Bluepeak", normalized_name="bluepeak")
+        film = CanonicalItem.new(tenant_id=tenant.id, name="Stretch film 50% off", base_unit="roll")
+        db.add_all([apex, bluepeak, film])
+        await db.flush()
+        deal = Negotiation.new(
+            tenant_id=tenant.id,
+            supplier_id=bluepeak.id,
+            canonical_item_id=film.id,
+            owner_user_id=owner.id,
+            currency="USD",
+        )
+        db.add(deal)
+        await db.flush()
+        for entity_type, entity_id in (
+            ("supplier", apex.id),
+            ("supplier", bluepeak.id),
+            ("canonical_item", film.id),
+            ("negotiation", deal.id),
+        ):
+            db.add(
+                AuditLog.new(
+                    tenant.id,
+                    actor_type="system",
+                    action=f"{entity_type}.update",
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                )
+            )
+        await db.flush()
+    headers = _headers(tenant, auth_headers)
+
+    async def found(name: str) -> list[str]:
+        response = await client.get(
+            "/activity/audit", params={"entity_name": name}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        return sorted(row["entity_name"] for row in response.json()["items"])
+
+    assert await found("apex") == ["Apex Packaging Co"]
+    # A pair is found by either of its names.
+    assert await found("BLUEPEAK") == ["Bluepeak", "Bluepeak, Stretch film 50% off"]
+    assert await found("film") == ["Bluepeak, Stretch film 50% off", "Stretch film 50% off"]
+    # LIKE wildcards are literal.
+    assert await found("50%") == ["Bluepeak, Stretch film 50% off", "Stretch film 50% off"]
+    assert await found("_") == []
+
+
 async def test_out_of_range_query_values_are_422_not_500(
     client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
 ) -> None:
@@ -420,7 +562,10 @@ async def test_out_of_range_query_values_are_422_not_500(
     shared = ["offset=9223372036854775808", f"from={year_one_east}", f"to={year_one_east}"]
     cases = [
         *(f"/activity/runs?{query}" for query in shared),
-        *(f"/activity/audit?{query}" for query in [*shared, "entity_type=%00", "action=%00"]),
+        *(
+            f"/activity/audit?{query}"
+            for query in [*shared, "entity_type=%00", "action=%00", "entity_name=%00"]
+        ),
     ]
     for url in cases:
         response = await client.get(url, headers=headers)

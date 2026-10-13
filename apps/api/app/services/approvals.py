@@ -3,14 +3,17 @@
 ``request`` computes the deterministic risk tier (#250) and policy result
 (#249) for a negotiation message, submits the negotiation through the FSM
 (#251, which enforces the firewall guard), and creates the one approval row
-per submission that CLAUDE.md golden rule 5 requires. ``decide`` is the only
-place an approval moves out of ``pending``, and it never lets a requester
-decide their own high-impact item.
+per submission that CLAUDE.md golden rule 5 requires. ``request_accept`` routes
+a buyer's acceptance of a supplier counter the same way (#785): its subject is
+the counter message, and the agreement is recorded only once it is approved.
+``decide`` is the only place an approval moves out of ``pending`` to a
+decision, and it never lets a requester decide their own high-impact item;
+``withdraw`` and ``cancel_pending`` set aside one nobody needs any more.
 """
 
 import dataclasses
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Literal, cast
 
@@ -34,6 +37,10 @@ from app.services.negotiation_guards import raise_if_baseline_changed
 from app.services.policy import base_currency, get_or_create_policy
 
 Decision = Literal["approve", "reject"]
+ApprovalAction = Literal["send_ask", "accept_counter"]
+
+# ``subject_snapshot["action"]`` of an approval to accept a supplier counter (#785).
+ACCEPT_COUNTER: ApprovalAction = "accept_counter"
 
 # Numeric(18, 6), the scale of ``Negotiation.target_price``.
 _PRICE_SCALE = Decimal("0.000001")
@@ -186,6 +193,14 @@ def subject_snapshot(negotiation: Negotiation, message: NegotiationMessage) -> d
     }
 
 
+def action_of(approval: Approval) -> ApprovalAction:
+    """What an approval decides: sending an ask, or accepting a supplier counter."""
+
+    return (
+        ACCEPT_COUNTER if approval.subject_snapshot.get("action") == ACCEPT_COUNTER else "send_ask"
+    )
+
+
 def _routing_status(
     tier: risk_rules.RiskTier,
     policy: NegotiationPolicy,
@@ -285,6 +300,162 @@ async def request(session: AsyncSession, message: NegotiationMessage, actor: Pri
     return approval
 
 
+@dataclass(frozen=True, slots=True)
+class AcceptRouting:
+    """How accepting a counter would be decided: its tier, its policy result, auto or a person."""
+
+    risk: risk_rules.RiskAssessment
+    policy: policy_rules.PolicyResult
+    status: ApprovalStatus
+
+
+async def accept_routing(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    message: NegotiationMessage,
+    counter_price: Decimal,
+) -> AcceptRouting:
+    """Tier and policy for accepting ``counter_price``, routed exactly like an ask.
+
+    The workspace reads this before the buyer clicks ("needs approval") and
+    ``request_accept`` routes the real request with it, so the two never differ.
+    """
+
+    supplier = await session.get(Supplier, negotiation.supplier_id)
+    if supplier is None:
+        raise NotFound(f"Supplier {negotiation.supplier_id} was not found")
+    policy_row = await get_or_create_policy(session, negotiation.tenant_id)
+    raw_terms = (message.classification or {}).get("terms_days")
+    action = policy_rules.ProposedAccept(
+        counter_price=counter_price,
+        reference_price=negotiation.reference_price,
+        terms_days=raw_terms if isinstance(raw_terms, int) else 0,
+    )
+    supplier_facts = _supplier_facts(supplier)
+    risk_assessment = risk_rules.tier(
+        action,
+        policy_row,
+        supplier_facts,
+        risk_rules.MessageFacts(has_numeric_claims=True),
+        base_currency=await base_currency(session, negotiation.tenant_id),
+    )
+    policy_result = policy_rules.evaluate(
+        action,
+        policy_row,
+        supplier_facts,
+        policy_rules.PolicyContext(walk_away_price=negotiation.walk_away_price),
+    )
+    return AcceptRouting(
+        risk=risk_assessment,
+        policy=policy_result,
+        status=_routing_status(risk_assessment.tier, policy_row, policy_result),
+    )
+
+
+async def latest_for(session: AsyncSession, message: NegotiationMessage) -> Approval | None:
+    """The most recent approval requested for one negotiation message."""
+
+    return cast(
+        "Approval | None",
+        await session.scalar(
+            select(Approval)
+            .where(
+                Approval.tenant_id == message.tenant_id,
+                Approval.subject_type == "negotiation_message",
+                Approval.subject_id == message.id,
+            )
+            .order_by(Approval.created_at.desc(), Approval.id.desc())
+            .limit(1)
+        ),
+    )
+
+
+async def request_accept(  # noqa: PLR0913 -- every keyword is a distinct accept-request field
+    session: AsyncSession,
+    negotiation: Negotiation,
+    message: NegotiationMessage,
+    *,
+    counter_price: Decimal,
+    agreed_from: date,
+    actor: Principal,
+) -> Approval:
+    """Ask to accept a supplier's counter at ``counter_price`` from ``agreed_from`` (#785).
+
+    Routed by the same risk tiers and policy as an ask. A pending request for
+    the same counter is withdrawn first, so asking again with another start
+    date supersedes it. An auto-routed accept is recorded at once.
+    """
+
+    await raise_if_baseline_changed(session, negotiation)
+    routing = await accept_routing(session, negotiation, message, counter_price)
+    previous = await latest_for(session, message)
+    if previous is not None and previous.status == ApprovalStatus.PENDING.value:
+        await withdraw(session, previous, actor)
+
+    approval = Approval.new(
+        tenant_id=negotiation.tenant_id,
+        subject_type="negotiation_message",
+        subject_id=message.id,
+        risk_tier=RiskTier(routing.risk.tier.value),
+        requested_by=actor.user_id,
+        reason="",
+        policy_result=_policy_result_json(routing.policy),
+        risk_assessment=_risk_assessment_json(routing.risk),
+        subject_snapshot={
+            "action": ACCEPT_COUNTER,
+            "message_id": str(message.id),
+            "supplier_id": str(negotiation.supplier_id),
+            "canonical_item_id": str(negotiation.canonical_item_id),
+            "target_price": str(counter_price.quantize(_PRICE_SCALE)),
+            "currency": negotiation.currency,
+            "agreed_from": agreed_from.isoformat(),
+        },
+        status=routing.status,
+    )
+    session.add(approval)
+    await session.flush()
+    await session.refresh(approval)
+    await audit(
+        session,
+        action="approval.requested",
+        entity_type="approval",
+        entity_id=approval.id,
+        before=None,
+        after=cast("dict[str, object]", snapshot(approval)),
+        actor=actor,
+    )
+    if routing.status is ApprovalStatus.AUTO:
+        await _record_agreement(session, negotiation, message, approval, actor)
+    await session.flush()
+    return approval
+
+
+async def _record_agreement(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    message: NegotiationMessage,
+    approval: Approval,
+    actor: Principal,
+) -> None:
+    """Apply a decided accept: the counter is the agreed price from its start date.
+
+    The counter message becomes the written confirmation ``close`` cites, and
+    the FSM's ``accept_counter`` guard re-reads this approval before it moves.
+    """
+
+    terms = approval.subject_snapshot
+    classification = dict(message.classification or {})
+    classification["written_confirmation"] = True
+    classification["written_confirmation_reference"] = str(message.id)
+    message.classification = classification
+    negotiation.target_price = Decimal(str(terms["target_price"]))
+    negotiation.agreed_from = date.fromisoformat(str(terms["agreed_from"]))
+    await session.flush()
+    await transition(
+        session, negotiation, Event.ACCEPT_COUNTER, actor, message=message, approval_id=approval.id
+    )
+
+
 def allowed_actions(approval: Approval, actor: Principal) -> list[Decision]:
     """Decisions ``actor`` may take on ``approval`` right now.
 
@@ -356,18 +527,25 @@ async def decide(
     before = cast("dict[str, object]", snapshot(approval))
     approval.decided_by = actor.user_id
     approval.decided_at = datetime.now(UTC)
+    accepting = action_of(approval) == ACCEPT_COUNTER
 
     if decision == "approve":
         approval.status = ApprovalStatus.APPROVED.value
         if reason is not None and reason.strip():
             approval.reason = reason
-        message.status = "approved"
-        await transition(session, negotiation, Event.APPROVE, actor)
+        if accepting:
+            await session.flush()
+            await _record_agreement(session, negotiation, message, approval, actor)
+        else:
+            message.status = "approved"
+            await transition(session, negotiation, Event.APPROVE, actor)
     else:
         approval.status = ApprovalStatus.REJECTED.value
         approval.reason = cast("str", reason)
-        message.status = "draft"
-        await transition(session, negotiation, Event.REJECT_APPROVAL, actor)
+        # A rejected accept leaves the counter open: ask again, accept later, or close.
+        if not accepting:
+            message.status = "draft"
+            await transition(session, negotiation, Event.REJECT_APPROVAL, actor)
 
     await session.flush()
     await session.refresh(approval)
@@ -382,6 +560,30 @@ async def decide(
     )
     await session.flush()
     return approval
+
+
+async def withdraw(session: AsyncSession, approval: Approval, actor: Principal) -> None:
+    """Set aside one pending approval its negotiation moved past, recording who did.
+
+    An edited target supersedes a pending ask (#799); a new accept request, an
+    ask-again or a reclassified reply supersedes a pending accept (#785).
+    """
+
+    before = cast("dict[str, object]", snapshot(approval))
+    approval.status = ApprovalStatus.CANCELLED.value
+    approval.decided_by = actor.user_id
+    approval.decided_at = datetime.now(UTC)
+    await session.flush()
+    await session.refresh(approval)
+    await audit(
+        session,
+        action="approval.withdrawn",
+        entity_type="approval",
+        entity_id=approval.id,
+        before=before,
+        after=cast("dict[str, object]", snapshot(approval)),
+        actor=actor,
+    )
 
 
 async def cancel_pending(session: AsyncSession, negotiation: Negotiation, actor: Principal) -> None:
@@ -418,4 +620,19 @@ async def cancel_pending(session: AsyncSession, negotiation: Negotiation, actor:
         )
 
 
-__all__ = ["Decision", "allowed_actions", "cancel_pending", "decide", "request", "subject_snapshot"]
+__all__ = [
+    "ACCEPT_COUNTER",
+    "AcceptRouting",
+    "ApprovalAction",
+    "Decision",
+    "accept_routing",
+    "action_of",
+    "allowed_actions",
+    "cancel_pending",
+    "decide",
+    "latest_for",
+    "request",
+    "request_accept",
+    "subject_snapshot",
+    "withdraw",
+]
