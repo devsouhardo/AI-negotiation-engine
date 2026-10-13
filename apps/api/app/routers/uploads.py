@@ -27,7 +27,7 @@ from app.integrations.storage import (
 )
 from app.jobs.queue import enqueue
 from app.logging import get_logger
-from app.models.document import TABULAR_MIMES, Document, DocumentKind
+from app.models.document import KIND_MIMES, Document, DocumentKind, SupplierMatch
 from app.models.supplier import Supplier
 from app.routers.documents import DocumentRead
 from app.schemas.uploads import DocumentCreate, UploadRequest, UploadResponse
@@ -36,17 +36,6 @@ from app.services.settings import lock_region
 
 router = APIRouter(tags=["uploads"])
 logger = get_logger()
-
-_PDF = "application/pdf"
-# The file types a buyer may label with each kind at upload (#772). An uploaded .eml is
-# split into its attachments, so it is never labelled; it goes in as "not sure".
-KIND_MIMES: dict[DocumentKind, frozenset[str]] = {
-    DocumentKind.QUOTE: frozenset({_PDF}),
-    DocumentKind.CONTRACT: frozenset({_PDF}),
-    DocumentKind.INVOICE: frozenset({_PDF}) | TABULAR_MIMES,
-    DocumentKind.PO: TABULAR_MIMES,
-    DocumentKind.ITEM_LIST: TABULAR_MIMES,
-}
 
 _ALLOWED_MIMES = frozenset(
     {
@@ -163,8 +152,9 @@ async def finalize_document(
         supplier_id=body.supplier_id,
         kind=(DocumentKind.UNKNOWN if body.kind is None else body.kind).value,
         status="received",
-        # A kind the buyer chose wins over the classifier (#772).
-        meta={} if body.kind is None else {"kind_source": "user"},
+        # A kind the buyer chose wins over the classifier (#772); so does their supplier (#784).
+        meta=({} if body.kind is None else {"kind_source": "user"})
+        | ({} if body.supplier_id is None else {"supplier_match": SupplierMatch.BUYER.value}),
     )
     try:
         async with session.begin_nested():

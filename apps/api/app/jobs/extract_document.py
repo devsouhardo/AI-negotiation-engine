@@ -23,7 +23,13 @@ from app.jobs.pipeline import begin_pipeline_stage, finish_pipeline_stage
 from app.jobs.queue import enqueue
 from app.jobs.registry import job
 from app.logging import get_logger
-from app.models.document import Document, DocumentKind, DocumentStatus, set_status_and_audit
+from app.models.document import (
+    Document,
+    DocumentKind,
+    DocumentStatus,
+    SupplierMatch,
+    set_status_and_audit,
+)
 from app.models.review import ReviewKind
 from app.rules.quote_checks import post_check, settle
 from app.schemas.quote_extraction import Extraction, PageText
@@ -112,6 +118,10 @@ async def _run[E: Extraction](  # noqa: PLR0913 -- extraction and classification
     if supplier_id is None:
         await _review(session, document, payload, "supplier_unresolved")
         return
+    if document.supplier_id is None:
+        # The supplier the file names, recorded on the document with how it matched (#784).
+        document.supplier_id = supplier_id
+        document.meta = {**document.meta, "supplier_match": SupplierMatch.FILE.value}
 
     result = await persist(session, document, settled, supplier_id=supplier_id)
     if result.quote is None and result.invoice is None:

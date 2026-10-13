@@ -527,7 +527,17 @@ export interface paths {
     delete: operations["delete_document_documents__document_id__delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Change Document Kind
+     * @description Change what a document is; the buyer's kind then wins over the classifier (#784).
+     *
+     *     Before classification the choice is only recorded. A classified document, or one
+     *     stopped in review or failure, reads again from classify (completed parse, sender check
+     *     and embed are kept) and its open extraction questions are dismissed. A held, extracted
+     *     or imported document keeps its kind: its safety decision or ledger rows came from the
+     *     old one. A document with a stage running waits for it.
+     */
+    patch: operations["change_document_kind_documents__document_id__patch"];
     trace?: never;
   };
   "/documents/{document_id}/columns": {
@@ -542,6 +552,29 @@ export interface paths {
      * @description Return detected columns and three parsed sample rows for a tabular document.
      */
     get: operations["get_document_columns_documents__document_id__columns_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/documents/{document_id}/original": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Open Document Original
+     * @description A five-minute presigned link to the stored file, shown inline in a new tab (#784).
+     *
+     *     Only a key under this tenant's own storage prefix is signed. A file removed by
+     *     retention is gone (410); a file missing from storage is not found.
+     */
+    get: operations["open_document_original_documents__document_id__original_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -4116,6 +4149,11 @@ export interface components {
       /** Chunks Count */
       chunks_count: number;
       /**
+       * Columns To Map
+       * @description For "Map N columns" on a spreadsheet waiting for its mapping (#784).
+       */
+      readonly columns_to_map: number | null;
+      /**
        * Created At
        * Format: date-time
        */
@@ -4155,6 +4193,8 @@ export interface components {
       storage_key: string;
       /** Supplier Id */
       supplier_id: string | null;
+      /** @description How the supplier was matched, recorded when it was (#784); null without one. */
+      readonly supplier_match: components["schemas"]["SupplierMatch"] | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -4186,6 +4226,26 @@ export interface components {
       | "other"
       | "unknown"
       | "item_list";
+    /**
+     * DocumentKindChange
+     * @description A buyer's correction of what a document is (#784).
+     */
+    DocumentKindChange: {
+      kind: components["schemas"]["DocumentKind"];
+    };
+    /**
+     * DocumentOriginal
+     * @description A short-lived link that opens the stored file itself.
+     */
+    DocumentOriginal: {
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /** Url */
+      url: string;
+    };
     /**
      * DocumentPage
      * @description A bounded document listing.
@@ -4224,6 +4284,11 @@ export interface components {
      */
     DocumentRead: {
       /**
+       * Columns To Map
+       * @description For "Map N columns" on a spreadsheet waiting for its mapping (#784).
+       */
+      readonly columns_to_map: number | null;
+      /**
        * Created At
        * Format: date-time
        */
@@ -4263,6 +4328,8 @@ export interface components {
       storage_key: string;
       /** Supplier Id */
       supplier_id: string | null;
+      /** @description How the supplier was matched, recorded when it was (#784); null without one. */
+      readonly supplier_match: components["schemas"]["SupplierMatch"] | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -7890,6 +7957,12 @@ export interface components {
       };
     };
     /**
+     * SupplierMatch
+     * @description How a document's supplier was decided, kept as ``meta.supplier_match`` when set (#784).
+     * @enum {string}
+     */
+    SupplierMatch: "sender_domain" | "file" | "buyer";
+    /**
      * SupplierOut
      * @description Supplier returned by the API, including its contacts.
      */
@@ -9860,6 +9933,59 @@ export interface operations {
       };
     };
   };
+  change_document_kind_documents__document_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentKindChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   get_document_columns_documents__document_id__columns_get: {
     parameters: {
       query?: never;
@@ -9878,6 +10004,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentColumnsRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  open_document_original_documents__document_id__original_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentOriginal"];
         };
       };
       /** @description Validation Error */

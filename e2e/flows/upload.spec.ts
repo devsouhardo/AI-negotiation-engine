@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { test, expect } from "../fixtures";
 
 const fixturePath = new URL("./fixtures/quote.pdf", import.meta.url).pathname;
@@ -26,6 +28,36 @@ test.describe("document upload", () => {
     );
     expect(stored.id).toBe(body.id);
     await expect(buyer.getByText("quote.pdf", { exact: true })).toBeVisible();
+  });
+
+  test("the detail opens the stored original through a short-lived link", async ({
+    buyer,
+  }) => {
+    await buyer.goto("/documents/upload");
+    const finalized = buyer.waitForResponse(
+      (response) =>
+        response.url().endsWith("/documents") &&
+        response.request().method() === "POST" &&
+        response.status() < 300,
+    );
+    // A rerun gets the same document back (200): the original is the same file either way.
+    await buyer.getByLabel("Upload file").setInputFiles(fixturePath);
+    const body = (await (await finalized).json()) as { id?: unknown };
+    if (typeof body.id !== "string")
+      throw new Error("Upload response has no document id");
+
+    await buyer.goto(`/documents?selected=${body.id}`);
+    const popup = buyer.waitForEvent("popup");
+    await buyer
+      .getByTestId("document-detail")
+      .getByRole("button", { name: "Open original" })
+      .click();
+    const tab = await popup;
+    await expect.poll(() => tab.url()).toContain("X-Amz-Signature=");
+    const original = await buyer.request.get(tab.url());
+    expect(original.status()).toBe(200);
+    expect(await original.body()).toEqual(readFileSync(fixturePath));
+    await tab.close();
   });
 
   test("uploading the same file again shows Already uploaded", async ({

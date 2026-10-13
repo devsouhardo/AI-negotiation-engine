@@ -65,6 +65,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ): "contract_constraint",
     ("/documents/{document_id}", "document_id"): "document",
     ("/documents/{document_id}/columns", "document_id"): "document",
+    ("/documents/{document_id}/original", "document_id"): "document",
     ("/documents/{document_id}/pipeline", "document_id"): "document",
     ("/documents/{document_id}/retry", "document_id"): "document",
     ("/invoices/{invoice_id}", "invoice_id"): "invoice",

@@ -1,6 +1,7 @@
-"""Tenant-scoped document listing, inspection, and retention deletion."""
+"""Tenant-scoped document listing, inspection, kind correction, and retention deletion."""
 
-from datetime import datetime
+import re
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, cast
 from uuid import UUID
@@ -33,23 +34,71 @@ from app.integrations.storage import Storage, get_storage
 from app.integrations.tabular import parse as parse_tabular
 from app.jobs.pipeline import start_pipeline
 from app.models.document import (
+    KIND_MIMES,
     TABULAR_MIMES,
     Document,
     DocumentChunk,
     DocumentKind,
     DocumentSource,
     DocumentStatus,
+    SupplierMatch,
     set_status_and_audit,
 )
+from app.models.import_mapping import TaxConvention, Template
 from app.models.import_run import ImportRun, ImportStatus
-from app.models.review import ReviewItem, ReviewStatus
+from app.models.job import Job
+from app.models.review import ReviewItem, ReviewKind, ReviewStatus
 from app.rules.names import email_display_name
 from app.schemas.document_columns import DocumentColumnsRead
 from app.schemas.review import DiscardAction
 from app.services.audit import audit, snapshot
+from app.services.import_mapping import template_targets, validate_mapping
 from app.services.review import resolve
 
 router = APIRouter(tags=["documents"])
+
+# The mapping template a buyer's chosen kind fixes (the web's templateFromUpload).
+_KIND_TEMPLATE = {
+    DocumentKind.PO: Template.PO,
+    DocumentKind.INVOICE: Template.INVOICE,
+    DocumentKind.ITEM_LIST: Template.ITEM_MASTER,
+}
+# An "open original" link is good for this long: enough to open it, too short to share.
+ORIGINAL_LINK_SECONDS = 300
+
+
+def _squash(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _columns_to_map(document: "DocumentRead") -> int | None:
+    """Required fields a waiting spreadsheet's headers do not fill by name (#784).
+
+    Known only when the buyer chose the kind, which fixes the template. Counted as the
+    mapping screen first shows them: a field whose header is its own name is mapped
+    (components/mapping/fields.ts matchByName), tax exclusive, no default currency.
+    """
+
+    template = _KIND_TEMPLATE.get(document.kind)
+    columns = document.meta.get("columns")
+    if (
+        template is None
+        or document.meta.get("kind_source") != "user"
+        or document.status != DocumentStatus.CLASSIFIED
+        or document.mime not in TABULAR_MIMES
+        or not isinstance(columns, list)
+    ):
+        return None
+    detected = [str(column) for column in columns]
+    by_name = {_squash(column): column for column in detected}
+    column_map = {
+        target.key: column
+        for target in template_targets(template)
+        if (column := by_name.get(_squash(target.label), by_name.get(_squash(target.key))))
+        is not None
+    }
+    validation = validate_mapping(template, column_map, detected, TaxConvention.EXCLUSIVE)
+    return len(validation.missing_required)
 
 
 class DocumentRead(BaseModel):
@@ -83,6 +132,38 @@ class DocumentRead(BaseModel):
         subject = self.meta.get("subject") if self.kind == DocumentKind.EMAIL else None
         name = email_display_name(subject) if isinstance(subject, str) else None
         return name or self.filename
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def supplier_match(self) -> SupplierMatch | None:
+        """How the supplier was matched, recorded when it was (#784); null without one."""
+
+        value = self.meta.get("supplier_match")
+        if self.supplier_id is None or not isinstance(value, str) or value not in SupplierMatch:
+            return None
+        return SupplierMatch(value)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def columns_to_map(self) -> int | None:
+        """For "Map N columns" on a spreadsheet waiting for its mapping (#784)."""
+
+        return _columns_to_map(self)
+
+
+class DocumentKindChange(BaseModel):
+    """A buyer's correction of what a document is (#784)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: DocumentKind
+
+
+class DocumentOriginal(BaseModel):
+    """A short-lived link that opens the stored file itself."""
+
+    url: str
+    expires_at: datetime
 
 
 class DocumentDetail(DocumentRead):
@@ -330,6 +411,131 @@ async def retry_document(
     await set_status_and_audit(session, document, DocumentStatus.RECEIVED, "retry")
     await start_pipeline(session, document, force=True)
     return DocumentRead.model_validate(document)
+
+
+@router.patch("/documents/{document_id}", response_model=DocumentRead)
+async def change_document_kind(
+    document_id: UUID,
+    body: DocumentKindChange,
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    principal: Annotated[Principal, Depends(require(Permission.DOCUMENT_WRITE))],
+) -> DocumentRead:
+    """Change what a document is; the buyer's kind then wins over the classifier (#784).
+
+    Before classification the choice is only recorded. A classified document, or one
+    stopped in review or failure, reads again from classify (completed parse, sender check
+    and embed are kept) and its open extraction questions are dismissed. A held, extracted
+    or imported document keeps its kind: its safety decision or ledger rows came from the
+    old one. A document with a stage running waits for it.
+    """
+
+    document = await session.scalar(
+        select(Document).where(Document.id == document_id).with_for_update()
+    )
+    if document is None:
+        raise NotFound(f"Document {document_id} was not found")
+    if document.mime not in KIND_MIMES.get(body.kind, frozenset()):
+        raise AppError(
+            f"A {document.mime} file cannot be a {body.kind.value}",
+            status=422,
+            type="kind_mime_mismatch",
+            title="File type does not fit the chosen kind",
+        )
+    imported = exists().where(ImportRun.document_id == document.id)
+    if document.status in (
+        DocumentStatus.QUARANTINED.value,
+        DocumentStatus.EXTRACTED.value,
+    ) or await session.scalar(select(imported)):
+        raise Conflict(
+            "A held, read or imported document keeps its kind",
+            type="document_kind_locked",
+            title="Kind cannot change",
+        )
+    running = exists().where(
+        Job.status == "running", Job.payload["document_id"].astext == str(document.id)
+    )
+    if await session.scalar(select(running)):
+        raise Conflict(
+            "A step is running on this document; change its kind once it finishes",
+            type="document_busy",
+            title="Document is busy",
+        )
+
+    before = snapshot(document)
+    document.kind = body.kind.value
+    document.meta = {**document.meta, "kind_source": "user"}
+    if document.status not in (DocumentStatus.RECEIVED.value, DocumentStatus.PARSED.value):
+        open_questions = await session.scalars(
+            select(ReviewItem).where(
+                ReviewItem.subject_type == "document",
+                ReviewItem.subject_id == document.id,
+                ReviewItem.status == ReviewStatus.OPEN.value,
+                ReviewItem.kind == ReviewKind.LOW_CONFIDENCE_EXTRACTION.value,
+            )
+        )
+        for item in open_questions.all():
+            await resolve(
+                session, item, DiscardAction(action="discard", reason="Kind changed"), principal
+            )
+        pipeline = document.meta.get("pipeline")
+        parse = pipeline.get("parse") if isinstance(pipeline, dict) else None
+        parsed = document.status == DocumentStatus.CLASSIFIED.value or (
+            isinstance(parse, dict) and parse.get("status") == "completed"
+        )
+        await set_status_and_audit(
+            session,
+            document,
+            DocumentStatus.PARSED if parsed else DocumentStatus.RECEIVED,
+            "kind_changed",
+            actor=principal,
+        )
+        await start_pipeline(session, document, force=True, keep=("parse", "sender_check", "embed"))
+    await audit(
+        session,
+        action="document.kind",
+        entity_type="document",
+        entity_id=document.id,
+        before=cast("dict[str, object]", before),
+        after=cast("dict[str, object]", snapshot(document)),
+        actor=principal,
+    )
+    return DocumentRead.model_validate(document)
+
+
+@router.get("/documents/{document_id}/original", response_model=DocumentOriginal)
+async def open_document_original(
+    document_id: UUID,
+    principal: Annotated[Principal, Depends(current_principal)],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> DocumentOriginal:
+    """A five-minute presigned link to the stored file, shown inline in a new tab (#784).
+
+    Only a key under this tenant's own storage prefix is signed. A file removed by
+    retention is gone (410); a file missing from storage is not found.
+    """
+
+    document = await session.scalar(select(Document).where(Document.id == document_id))
+    if document is None:
+        raise NotFound("Document not found")
+    if document.raw_deleted_at is not None:
+        raise AppError(
+            "The original file was removed by retention",
+            status=410,
+            type="document_original_removed",
+            title="Original removed",
+        )
+    tenant = principal.tenant_id
+    if not document.storage_key.startswith((f"t/{tenant}/", f"tenants/{tenant}/")) or (
+        await run_in_threadpool(storage.head, document.storage_key) is None
+    ):
+        raise NotFound("The original file was not found")
+    url = await run_in_threadpool(
+        storage.presign_get, document.storage_key, ORIGINAL_LINK_SECONDS, "inline"
+    )
+    return DocumentOriginal(
+        url=url, expires_at=datetime.now(UTC) + timedelta(seconds=ORIGINAL_LINK_SECONDS)
+    )
 
 
 @router.get("/documents/{document_id}", response_model=DocumentDetail)

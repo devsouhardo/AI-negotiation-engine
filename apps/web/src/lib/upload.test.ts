@@ -21,6 +21,8 @@ const document: Document = {
   storage_key: "t/22222222-2222-2222-2222-222222222222/doc/quote.pdf",
   filename: "quote.pdf",
   display_name: "quote.pdf",
+  supplier_match: null,
+  columns_to_map: null,
   mime: "application/pdf",
   size: file.size,
   sha256: "a".repeat(64),
