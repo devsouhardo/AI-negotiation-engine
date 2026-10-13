@@ -80,8 +80,12 @@ async function sweep(page: Page, vp: { width: number; height: number }): Promise
     const raw = text.match(/\d\.\d{5,}/gu);
     if (raw) problems.push(`${r.path}: number with more than 4 fractional digits [${raw.slice(0, 3).join(", ")}]`);
 
-    // #621: a person reads names and references, not database ids.
-    const uuid = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu);
+    // #621: a person reads names and references, not database ids. A draft's subject line is
+    // the email as it will be sent, and it carries the negotiation id that links the supplier's
+    // reply back (#232, #785), so it is left out of this check.
+    const subjects = await page.getByTestId("draft-subject").allInnerTexts();
+    const idText = subjects.reduce((rest, subject) => rest.replace(subject, ""), text);
+    const uuid = idText.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu);
     if (uuid) problems.push(`${r.path}: database id in rendered text [${uuid.slice(0, 3).join(", ")}]`);
 
     // A page with nothing in the tab order (the plain-text privacy policy) has no focus ring to show.

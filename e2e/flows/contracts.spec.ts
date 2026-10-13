@@ -157,12 +157,14 @@ test.describe("contracts", () => {
       "Annual price adjustments are capped at 3 percent and tied to CPI.",
     );
     await expect(adjustment).toContainText(/page \d+/i);
-    // The stored file opens in a new tab at the clause's page, through a presigned link (#798).
-    const popup = buyer.waitForEvent("popup");
+    // The stored file opens in a new tab through a presigned link (#798). Headless Chromium
+    // has no PDF viewer, so the tab downloads and keeps about:blank: watch the storage request
+    // instead. Its #page=N fragment never leaves the browser; contracts.test.tsx covers it.
+    const storage = buyer
+      .context()
+      .waitForEvent("request", (request) => request.url().includes("X-Amz-Signature="));
     await adjustment.getByRole("button", { name: "Open at this clause" }).click();
-    const tab = await popup;
-    await expect.poll(() => tab.url()).toMatch(/X-Amz-Signature=.+#page=\d+$/);
-    await tab.close();
+    expect((await buyer.request.get((await storage).url())).status()).toBe(200);
 
     const paymentTerms = terms
       .locator("li")

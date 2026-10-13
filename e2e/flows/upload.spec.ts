@@ -47,17 +47,18 @@ test.describe("document upload", () => {
       throw new Error("Upload response has no document id");
 
     await buyer.goto(`/documents?selected=${body.id}`);
-    const popup = buyer.waitForEvent("popup");
+    // Headless Chromium has no PDF viewer, so the new tab downloads the file and keeps
+    // about:blank: read the presigned storage request it makes instead.
+    const storage = buyer
+      .context()
+      .waitForEvent("request", (request) => request.url().includes("X-Amz-Signature="));
     await buyer
       .getByTestId("document-detail")
       .getByRole("button", { name: "Open original" })
       .click();
-    const tab = await popup;
-    await expect.poll(() => tab.url()).toContain("X-Amz-Signature=");
-    const original = await buyer.request.get(tab.url());
+    const original = await buyer.request.get((await storage).url());
     expect(original.status()).toBe(200);
     expect(await original.body()).toEqual(readFileSync(fixturePath));
-    await tab.close();
   });
 
   test("uploading the same file again shows Already uploaded", async ({
