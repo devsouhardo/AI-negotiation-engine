@@ -86,7 +86,9 @@ class Negotiation(TenantMixin, TimestampMixin, Base):
         back_populates="negotiation",
         cascade="all, delete-orphan",
         lazy="selectin",
-        order_by="NegotiationMessage.created_at",
+        # created_at is the transaction's now(); two messages written in one
+        # transaction tie on it, and the time-ordered uuid7 id breaks the tie.
+        order_by="[NegotiationMessage.created_at, NegotiationMessage.id]",
     )
 
     __table_args__ = (

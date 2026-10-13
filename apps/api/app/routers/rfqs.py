@@ -232,7 +232,7 @@ async def list_rfq_drafts(
         await session.scalars(
             select(NegotiationMessage)
             .where(NegotiationMessage.rfq_id == rfq.id)
-            .order_by(NegotiationMessage.created_at)
+            .order_by(NegotiationMessage.created_at, NegotiationMessage.id)
         )
     ).all()
     views = [await rfq_service.draft_view(session, message, tenant_name) for message in messages]
