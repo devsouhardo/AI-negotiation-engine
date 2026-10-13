@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import type { components } from "@/api/types";
@@ -12,7 +13,7 @@ import {
   describeReview,
   type ReviewEvidence,
 } from "@/lib/reviewKinds";
-import { subjectHref, type SubjectLink } from "@/lib/subjectLink";
+import { subjectLinkOptions, type SubjectLink } from "@/lib/subjectLink";
 import { formatTenantDateTime, formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 import { ResolveAction, type ResolvePayload } from "./ResolveAction";
@@ -75,7 +76,7 @@ export type ReviewDetailProps = {
 export function ReviewDetail({ item, onResolve, disabled, error, onBack }: ReviewDetailProps): ReactElement {
   const described = describeReview(item);
   const timezone = useTenantTimezone();
-  const sourceHref = subjectHref(item, "/review");
+  const sourceLink = subjectLinkOptions(item, { to: "/review" });
   const link = item.subject_link;
   const catalogId = item.kind === "pack_unresolved" && link?.route === "/items/$id" ? link.params.id : undefined;
   // Same key as the item screen, so the cache and its invalidations are shared.
@@ -148,9 +149,9 @@ export function ReviewDetail({ item, onResolve, disabled, error, onBack }: Revie
       ) : null}
 
       {link !== null && !mapsHere ? (
-        <a className="mt-3 inline-block text-xs text-mut underline hover:text-fg" href={sourceHref}>
+        <Link className="mt-3 inline-block text-xs text-mut underline hover:text-fg" {...sourceLink}>
           {OPEN_LABEL[link.route]}
-        </a>
+        </Link>
       ) : null}
 
       {item.status === "open" ? (
