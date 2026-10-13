@@ -172,6 +172,7 @@ test.describe("roles and isolation", () => {
       ["POST", `${n}/draft/recheck`],
       ["POST", `${n}/reassess`],
       ["POST", `${n}/accept-counter`],
+      ["POST", `${n}/reclassify`, { kind: "accept" }],
       ["POST", `${n}/submit`],
       ["POST", `${n}/send`],
       ["POST", `${n}/mark-sent`, {}],

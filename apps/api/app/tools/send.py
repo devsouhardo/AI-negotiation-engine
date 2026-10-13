@@ -43,7 +43,7 @@ from app.services.audit import Actor, audit, snapshot
 from app.services.negotiation_fsm import Event, transition
 from app.services.negotiation_guards import raise_if_baseline_changed
 
-__all__ = ["SendResult", "mailto_url", "mark_sent", "send_supplier_message"]
+__all__ = ["SendResult", "email_subject", "mailto_url", "mark_sent", "send_supplier_message"]
 
 _DECIDED_APPROVAL_STATUSES = (ApprovalStatus.APPROVED.value, ApprovalStatus.AUTO.value)
 
@@ -61,8 +61,10 @@ def _idempotency_key(negotiation: Negotiation) -> str:
     return f"send:{negotiation.id}:{negotiation.round}"
 
 
-def _subject(negotiation: Negotiation) -> str:
-    """Carry the negotiation id so an inbound reply links back.
+def email_subject(negotiation: Negotiation) -> str:
+    """The ask's subject line; it carries the negotiation id so an inbound reply links back.
+
+    The workspace shows it beside To and the body (#785); only this module builds it.
 
     ``app.services.reply_linking._by_reference_token`` matches a reply by
     looking for ``str(negotiation.id)`` in the inbound subject; this is the
@@ -195,7 +197,7 @@ async def send_supplier_message(
         to = await _to_address(session, negotiation)
         return SendResult(
             mode="mailto",
-            mailto=mailto_url(to=to, subject=_subject(negotiation), body=message.body),
+            mailto=mailto_url(to=to, subject=email_subject(negotiation), body=message.body),
         )
 
     approval = await session.scalar(
@@ -223,7 +225,7 @@ async def send_supplier_message(
         raise
 
     to = await _to_address(session, negotiation)
-    mailto = mailto_url(to=to, subject=_subject(negotiation), body=message.body)
+    mailto = mailto_url(to=to, subject=email_subject(negotiation), body=message.body)
 
     attempt = SendAttempt.new(
         tenant_id=negotiation.tenant_id,

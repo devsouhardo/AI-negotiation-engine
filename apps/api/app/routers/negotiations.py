@@ -1,13 +1,13 @@
 """Negotiation lifecycle endpoints that are not part of the FSM itself."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_CEILING, Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +20,7 @@ from app.errors import Conflict, NotFound, problem_response
 from app.logging import request_id_var
 from app.models.approval import Approval
 from app.models.item import CanonicalItem
-from app.models.negotiation import Negotiation, NegotiationMessage
+from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
 from app.models.negotiation_policy import NegotiationPolicy
 from app.models.opportunity import Opportunity
 from app.models.supplier import Supplier
@@ -116,6 +116,8 @@ class NegotiationOut(BaseModel):
     drafting: bool = False
     # Why the last requested draft could not be written, until the next request.
     draft_error: str | None = None
+    # The day an accepted counter's price takes effect, once its accept is approved (#785).
+    agreed_from: date | None = None
 
 
 class ReassessmentOut(BaseModel):
@@ -133,10 +135,43 @@ class ReassessmentOut(BaseModel):
     auto_drafted: bool = False
 
 
-class AcceptCounterOut(NegotiationOut):
-    """Negotiation state plus the supplier message accepted in writing."""
+class AcceptCounterRequest(BaseModel):
+    """The day the counter's price starts; omitted, the supplier's stated date or today."""
 
-    written_confirmation_message_id: UUID
+    model_config = ConfigDict(extra="forbid")
+
+    agreed_from: date | None = None
+
+
+class AcceptCounterOut(NegotiationOut):
+    """Negotiation state plus the approval accepting the counter waits on (#785)."""
+
+    counter_message_id: UUID
+    approval: ApprovalOut
+
+
+class ReclassifyRequest(BaseModel):
+    """How the buyer reads a reply APRON took for a counter ("Not a counter?", #785)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["accept", "counter", "reject"]
+    # Required for a counter; the service refuses one without it (after the tenant 404).
+    counter_price: Numeric18_6 | None = Field(default=None, gt=0)
+
+
+class CounterOut(BaseModel):
+    """The supplier's counter as the workspace states it; the browser computes none of it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: UUID
+    price: Decimal
+    # Signed percent of the target, one place: 1.5 reads "1.5% above your target".
+    pct_from_target: Decimal | None
+    # Policy sends accepting it to a person ("needs approval") rather than auto.
+    accept_needs_approval: bool
+    agreed_from_default: date
 
 
 class CloseRequest(BaseModel):
@@ -206,6 +241,10 @@ class NegotiationDetailOut(NegotiationOut):
     policy_floor: Decimal | None
     policy_summary: NegotiationPolicySummary
     evidence_exclusions_count: int
+    # The ask's subject line, built by the send tool, shown beside To and the body (#785).
+    email_subject: str
+    # The counter while the negotiation is in COUNTER, else null.
+    counter: CounterOut | None
 
 
 async def _negotiation_or_404(session: AsyncSession, negotiation_id: UUID) -> Negotiation:
@@ -310,6 +349,7 @@ def _row_out(
         updated_at=negotiation.updated_at,
         drafting=negotiations_service.is_drafting(negotiation),
         draft_error=negotiation.draft_error,
+        agreed_from=negotiation.agreed_from,
     )
 
 
@@ -353,10 +393,19 @@ async def set_negotiation_target(
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> NegotiationOut:
-    """Validate target and walk-away against ordering and tenant policy."""
+    """Validate target and walk-away against ordering and tenant policy.
+
+    From ``WAITING_APPROVAL`` this is Edit target (#799): the pending approval is
+    withdrawn and the negotiation goes back to the target step to draft again.
+    """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
-    updated = await negotiations_service.set_target(
+    apply = (
+        negotiations_service.edit_target
+        if negotiation.state == NegotiationState.WAITING_APPROVAL.value
+        else negotiations_service.set_target
+    )
+    updated = await apply(
         session,
         negotiation,
         payload.target_price,
@@ -508,18 +557,56 @@ async def accept_negotiation_counter(
     negotiation_id: UUID,
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
+    payload: AcceptCounterRequest | None = None,
 ) -> AcceptCounterOut:
-    """Accept a counter only after the buyer explicitly clicks the action."""
+    """Ask to accept the latest counter; it is agreed only once its approval is (#785).
+
+    Routed by the same risk tiers as an ask. Asking again with another
+    ``agreed_from`` while one is pending withdraws that one and asks anew.
+    """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
-    updated, message = await negotiations_service.accept_counter(session, negotiation, principal)
+    updated, message, approval = await negotiations_service.accept_counter(
+        session,
+        negotiation,
+        principal,
+        agreed_from=None if payload is None else payload.agreed_from,
+    )
     supplier = await session.get(Supplier, updated.supplier_id)
     item = await session.get(CanonicalItem, updated.canonical_item_id)
     owner = await session.get(AppUser, updated.owner_user_id)
     return AcceptCounterOut(
         **_row_out(updated, supplier, item, owner).model_dump(),
-        written_confirmation_message_id=message.id,
+        counter_message_id=message.id,
+        approval=await serialize_approval(session, approval, principal),
     )
+
+
+@router.post("/negotiations/{negotiation_id}/reclassify", response_model=NegotiationOut)
+async def reclassify_negotiation_reply(
+    negotiation_id: UUID,
+    payload: ReclassifyRequest,
+    principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
+    session: Annotated[AsyncSession, Depends(tenant_session)],
+) -> NegotiationOut:
+    """Read a reply APRON took for a counter as the buyer says it is ("Not a counter?").
+
+    Allowed while the negotiation is in ``COUNTER``; a pending accept of the old
+    reading is withdrawn and the reply moves on as the new kind, all audited.
+    """
+
+    negotiation = await _negotiation_or_404(session, negotiation_id)
+    updated, _ = await negotiations_service.reclassify_counter(
+        session,
+        negotiation,
+        kind=payload.kind,
+        counter_price=payload.counter_price,
+        actor=principal,
+    )
+    supplier = await session.get(Supplier, updated.supplier_id)
+    item = await session.get(CanonicalItem, updated.canonical_item_id)
+    owner = await session.get(AppUser, updated.owner_user_id)
+    return _row_out(updated, supplier, item, owner)
 
 
 @router.post("/negotiations/{negotiation_id}/close", response_model=CloseNegotiationOut)
@@ -624,6 +711,20 @@ async def get_negotiation(
     ]
     exclusions = sum(_excluded_claim_count(message) for message in negotiation.messages)
     floor = _policy_floor(negotiation.reference_price, policy)
+    counter = None
+    if negotiation.state == NegotiationState.COUNTER.value:
+        try:
+            facts = await negotiations_service.counter_facts(session, negotiation)
+        except Conflict:
+            facts = None  # no usable counter price: the reply panel shows the supplier's words
+        if facts is not None:
+            counter = CounterOut(
+                message_id=facts.message.id,
+                price=facts.price,
+                pct_from_target=facts.pct_from_target,
+                accept_needs_approval=facts.accept_needs_approval,
+                agreed_from_default=facts.agreed_from_default,
+            )
     return NegotiationDetailOut(
         **_row_out(negotiation, supplier, item, owner).model_dump(),
         messages=messages,
@@ -636,6 +737,8 @@ async def get_negotiation(
             policy_floor=floor,
         ),
         evidence_exclusions_count=exclusions,
+        email_subject=send_tool.email_subject(negotiation),
+        counter=counter,
     )
 
 

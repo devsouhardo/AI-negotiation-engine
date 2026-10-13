@@ -953,11 +953,79 @@ async def test_approval_carries_requester_and_decider_names(
     assert listed.json()[0]["requested_by_name"] == "Test User"
 
 
+async def test_edit_target_withdraws_the_pending_ask_and_reopens_the_target_step(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    """Edit target in the approval bar (#799): the ask's approval is withdrawn, not decided."""
+
+    tenant = await _tenant(db, "edit-target")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    message = await _draft_message(db, negotiation, claims=_price_claims("52"))
+    approval_id = UUID((await _submit(client, negotiation, tenant, auth_headers)).json()["id"])
+    admin = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/target",
+        headers=admin,
+        json={"target_price": "49", "walk_away_price": "51"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["state"] == NegotiationState.TARGET_SET.value
+    assert Decimal(response.json()["target_price"]) == Decimal("49")
+    withdrawn = await _approval_row(db, tenant, approval_id)
+    assert withdrawn.status == "cancelled"
+    assert withdrawn.subject_id == message.id
+    async with with_tenant(db, tenant.id):
+        actions = [
+            row.action
+            for row in (
+                await db.scalars(select(AuditLog).where(AuditLog.entity_id == approval_id))
+            ).all()
+        ]
+        events = [
+            (row.after or {}).get("event")
+            for row in (
+                await db.scalars(
+                    select(AuditLog).where(
+                        AuditLog.entity_id == negotiation.id,
+                        AuditLog.action == "negotiation.transition",
+                    )
+                )
+            ).all()
+        ]
+    assert "approval.withdrawn" in actions
+    assert "edit_target" in events
+
+
+async def test_edit_target_refuses_an_ask_already_approved(
+    client: httpx.AsyncClient, db: AsyncSession, auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    tenant = await _tenant(db, "edit-target-decided")
+    owner_id = await _owner_user_id(client, tenant, auth_headers)
+    negotiation = await _negotiation(db, tenant, owner_id)
+    await _draft_message(db, negotiation, claims=_price_claims("52"))
+    approval_id = (await _submit(client, negotiation, tenant, auth_headers)).json()["id"]
+    admin = auth_headers(tenant.id, "admin", user_id="admin1", org_id=tenant.auth_org_id)
+    await client.post(f"/approvals/{approval_id}/approve", headers=admin)
+
+    response = await client.post(
+        f"/negotiations/{negotiation.id}/target",
+        headers=admin,
+        json={"target_price": "49", "walk_away_price": "51"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["type"] == "approval_not_pending"
+
+
 COVERS = [
     "GET /approvals",
     "GET /me",
     "POST /approvals/{approval_id}/approve",
     "POST /approvals/{approval_id}/reject",
     "POST /negotiations/{negotiation_id}/submit",
+    "POST /negotiations/{negotiation_id}/target",
     "PUT /policy",
 ]

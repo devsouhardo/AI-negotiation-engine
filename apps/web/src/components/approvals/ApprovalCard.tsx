@@ -9,10 +9,12 @@ import { FirewallTable } from "@/components/negotiation/FirewallTable";
 import { PolicyChecks, policyChecks } from "@/components/negotiation/PolicyChecks";
 import { negotiationQuery } from "@/components/negotiation/queries";
 import { riskSentence } from "@/components/negotiation/risk";
+import { ReplyQuote } from "@/components/negotiation/SupplierReplyPanel";
 import { buttonClass } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/states";
 import { subjectLinkOptions } from "@/lib/subjectLink";
-import { formatTenantDateTime, useTenantTimezone } from "@/lib/tenantTime";
+import { formatPrice } from "@/lib/format";
+import { formatTenantDateTime, formatTenantDay, useTenantTimezone } from "@/lib/tenantTime";
 
 import { DecisionButtons, type ApprovalAction } from "./DecisionButtons";
 
@@ -50,6 +52,8 @@ export function ApprovalCard({
   });
   const message = detail.data?.messages.find((candidate) => candidate.id === approval.subject_id) ?? null;
   const claims = parseFirewall(message)?.claims ?? [];
+  // Accepting a supplier's counter (#785): its subject is the reply, not a drafted ask.
+  const accepting = approval.action === "accept_counter";
 
   return (
     <article
@@ -83,9 +87,26 @@ export function ApprovalCard({
           <Skeleton className="h-40 w-full" />
           <Skeleton className="h-40 w-full" />
         </div>
+      ) : message !== null && detail.data !== undefined && accepting ? (
+        <div className="mt-3 max-w-2xl">
+          <ReplyQuote message={message} heading="Supplier replied · counter">
+            <p className="mt-2">
+              Approving agrees{" "}
+              {detail.data.counter === null ? "the counter" : `${formatPrice(detail.data.counter.price)}/unit`}
+              {approval.agreed_from ? ` from ${formatTenantDay(approval.agreed_from, timezone)}` : ""}. Until then
+              nothing is agreed.
+            </p>
+          </ReplyQuote>
+        </div>
       ) : message !== null && detail.data !== undefined ? (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1.25fr_1fr]">
-          <DraftEditor body={message.body} claims={claims} editable={false} supplierId={detail.data.supplier_id} />
+          <DraftEditor
+            body={message.body}
+            claims={claims}
+            editable={false}
+            supplierId={detail.data.supplier_id}
+            subject={detail.data.email_subject}
+          />
           <div className="grid content-start gap-2.5">
             <FirewallTable claims={claims} timezone={timezone} />
             <PolicyChecks
@@ -114,7 +135,9 @@ export function ApprovalCard({
 
       <div className="mt-4 flex flex-col-reverse gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-center text-xs text-mut sm:text-left">
-          After approval the buyer opens it in their mail app and sends it. APRON never sends email.
+          {accepting
+            ? "Approving records the agreed price. APRON never sends email."
+            : "After approval the buyer opens it in their mail app and sends it. APRON never sends email."}
         </p>
         <DecisionButtons
           approval={approval}

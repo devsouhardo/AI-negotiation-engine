@@ -1379,7 +1379,10 @@ export interface paths {
     put?: never;
     /**
      * Accept Negotiation Counter
-     * @description Accept a counter only after the buyer explicitly clicks the action.
+     * @description Ask to accept the latest counter; it is agreed only once its approval is (#785).
+     *
+     *     Routed by the same risk tiers as an ask. Asking again with another
+     *     ``agreed_from`` while one is pending withdraws that one and asks anew.
      */
     post: operations["accept_negotiation_counter_negotiations__negotiation_id__accept_counter_post"];
     delete?: never;
@@ -1499,6 +1502,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/negotiations/{negotiation_id}/reclassify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reclassify Negotiation Reply
+     * @description Read a reply APRON took for a counter as the buyer says it is ("Not a counter?").
+     *
+     *     Allowed while the negotiation is in ``COUNTER``; a pending accept of the old
+     *     reading is withdrawn and the reply moves on as the new kind, all audited.
+     */
+    post: operations["reclassify_negotiation_reply_negotiations__negotiation_id__reclassify_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/negotiations/{negotiation_id}/send": {
     parameters: {
       query?: never;
@@ -1556,6 +1582,9 @@ export interface paths {
     /**
      * Set Negotiation Target
      * @description Validate target and walk-away against ordering and tenant policy.
+     *
+     *     From ``WAITING_APPROVAL`` this is Edit target (#799): the pending approval is
+     *     withdrawn and the negotiation goes back to the target step to draft again.
      */
     post: operations["set_negotiation_target_negotiations__negotiation_id__target_post"];
     delete?: never;
@@ -2656,9 +2685,12 @@ export interface components {
   schemas: {
     /**
      * AcceptCounterOut
-     * @description Negotiation state plus the supplier message accepted in writing.
+     * @description Negotiation state plus the approval accepting the counter waits on (#785).
      */
     AcceptCounterOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
+      approval: components["schemas"]["ApprovalOut"];
       /** Baseline Price */
       baseline_price: string | null;
       /**
@@ -2670,6 +2702,11 @@ export interface components {
       closed_at: string | null;
       /** Closed Outcome */
       closed_outcome: string | null;
+      /**
+       * Counter Message Id
+       * Format: uuid
+       */
+      counter_message_id: string;
       /**
        * Created At
        * Format: date-time
@@ -2729,11 +2766,14 @@ export interface components {
       updated_at: string;
       /** Walk Away Price */
       walk_away_price: string | null;
-      /**
-       * Written Confirmation Message Id
-       * Format: uuid
-       */
-      written_confirmation_message_id: string;
+    };
+    /**
+     * AcceptCounterRequest
+     * @description The day the counter's price starts; omitted, the supplier's stated date or today.
+     */
+    AcceptCounterRequest: {
+      /** Agreed From */
+      agreed_from?: string | null;
     };
     /**
      * AcknowledgeAction
@@ -2788,6 +2828,13 @@ export interface components {
      * @description One approval row, with the display fields the queue needs.
      */
     ApprovalOut: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "send_ask" | "accept_counter";
+      /** Agreed From */
+      agreed_from: string | null;
       /** Allowed Actions */
       allowed_actions: ("approve" | "reject")[];
       /**
@@ -3212,6 +3259,8 @@ export interface components {
      * @description Negotiation state plus the savings event fields the close call set.
      */
     CloseNegotiationOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Agreed Price */
       agreed_price: string | null;
       /** Agreed Savings */
@@ -3895,6 +3944,28 @@ export interface components {
       renewal_notice_missed: boolean;
       /** Renewed Until */
       renewed_until: string | null;
+    };
+    /**
+     * CounterOut
+     * @description The supplier's counter as the workspace states it; the browser computes none of it.
+     */
+    CounterOut: {
+      /** Accept Needs Approval */
+      accept_needs_approval: boolean;
+      /**
+       * Agreed From Default
+       * Format: date
+       */
+      agreed_from_default: string;
+      /**
+       * Message Id
+       * Format: uuid
+       */
+      message_id: string;
+      /** Pct From Target */
+      pct_from_target: string | null;
+      /** Price */
+      price: string;
     };
     /**
      * CronRead
@@ -5415,6 +5486,8 @@ export interface components {
      * @description Negotiation state plus the message the buyer just confirmed sending.
      */
     MarkSentOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Baseline Price */
       baseline_price: string | null;
       /**
@@ -5552,6 +5625,8 @@ export interface components {
      * @description A negotiation workspace payload.
      */
     NegotiationDetailOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Approvals */
       approvals: components["schemas"]["ApprovalOut"][];
       /** Baseline Price */
@@ -5565,6 +5640,7 @@ export interface components {
       closed_at: string | null;
       /** Closed Outcome */
       closed_outcome: string | null;
+      counter: components["schemas"]["CounterOut"] | null;
       /**
        * Created At
        * Format: date-time
@@ -5579,6 +5655,8 @@ export interface components {
        * @default false
        */
       drafting: boolean;
+      /** Email Subject */
+      email_subject: string;
       /** Evidence Exclusions Count */
       evidence_exclusions_count: number;
       /**
@@ -5672,6 +5750,8 @@ export interface components {
      * @description Compact negotiation row returned by create, list, and target routes.
      */
     NegotiationOut: {
+      /** Agreed From */
+      agreed_from?: string | null;
       /** Baseline Price */
       baseline_price: string | null;
       /**
@@ -7070,6 +7150,19 @@ export interface components {
       target_price: string | null;
       /** Walk Away Price */
       walk_away_price: string | null;
+    };
+    /**
+     * ReclassifyRequest
+     * @description How the buyer reads a reply APRON took for a counter ("Not a counter?", #785).
+     */
+    ReclassifyRequest: {
+      /** Counter Price */
+      counter_price?: number | string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "accept" | "counter" | "reject";
     };
     /**
      * RecommendationCandidate
@@ -12370,7 +12463,12 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json":
+          components["schemas"]["AcceptCounterRequest"] | null;
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -12685,6 +12783,59 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReassessmentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Client error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Server error */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  reclassify_negotiation_reply_negotiations__negotiation_id__reclassify_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        negotiation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReclassifyRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NegotiationOut"];
         };
       };
       /** @description Validation Error */

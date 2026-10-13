@@ -855,10 +855,17 @@ async def test_seeded_negotiations_can_reach_closed(
         assert reassessed.json()["action"] == "accept"
         accepted = await client.post(f"{path}/accept-counter", headers=admin)
         assert accepted.status_code == 200, accepted.text
+        # Accepting waits on its own approval (#785); the admin may decide a medium one.
+        accept_approval = accepted.json()["approval"]
+        assert accept_approval["status"] == "pending"
+        decided = await client.post(f"/approvals/{accept_approval['id']}/approve", headers=admin)
+        assert decided.status_code == 200, decided.text
         closed = await client.post(f"{path}/close", json={"outcome": "won"}, headers=admin)
         assert closed.status_code == 200, closed.text
         assert closed.json()["state"] == NegotiationState.CLOSED.value
         assert closed.json()["savings_status"] == SavingsStage.AGREED.value
+        # The agreed saving cites the approval that let the counter be accepted.
+        assert closed.json()["approval_id"] == accept_approval["id"]
 
 
 async def test_refuses_in_production(

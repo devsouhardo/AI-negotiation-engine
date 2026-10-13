@@ -19,6 +19,8 @@ export type ClassifyReplyFormProps = {
   idPrefix: string;
   onClassify: (payload: ClassifyReplyPayload) => void;
   disabled?: boolean;
+  /** "Not a counter?" (#785) offers accept, counter or decline only: "other" would strand the reply. */
+  withOther?: boolean;
 };
 
 /** A human's classification of a supplier reply the automated checks refused. */
@@ -26,6 +28,7 @@ export function ClassifyReplyForm({
   idPrefix,
   onClassify,
   disabled = false,
+  withOther = true,
 }: ClassifyReplyFormProps): ReactElement {
   const [kind, setKind] = useState<ReplyKind | "">("");
   const [price, setPrice] = useState("");
@@ -54,7 +57,7 @@ export function ClassifyReplyForm({
     >
       <fieldset className="flex flex-wrap items-center gap-3">
         <legend className="sr-only">Reply kind</legend>
-        {KINDS.map((option) => (
+        {KINDS.filter((option) => withOther || option.value !== "other").map((option) => (
           <label key={option.value} className="flex items-center gap-1 text-xs">
             <input
               type="radio"

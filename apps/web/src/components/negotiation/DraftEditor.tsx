@@ -15,6 +15,8 @@ export type DraftEditorProps = {
   editable: boolean;
   /** The supplier the email goes to; its first contact is the mailto address (app/tools/send.py). */
   supplierId?: string;
+  /** The subject line the mailto draft opens with, as the API built it (#785). */
+  subject?: string;
   busy?: boolean;
   onSave?: (body: string) => void;
 };
@@ -41,7 +43,7 @@ function Recipient({ supplierId }: { supplierId: string }): ReactElement {
 }
 
 /**
- * The draft as the email it becomes: the recipient, then the body with every number
+ * The draft as the email it becomes: the recipient and subject, then the body with every number
  * marked by its firewall status. Editing is a plain `<textarea>` (no rich-text editor,
  * per issue #261's Don't clause) and never rewrites the buyer's own words: saving
  * posts the buyer's literal text to `PUT /negotiations/{id}/draft`, the only thing
@@ -52,6 +54,7 @@ export function DraftEditor({
   claims,
   editable,
   supplierId,
+  subject,
   busy = false,
   onSave,
 }: DraftEditorProps): ReactElement {
@@ -63,6 +66,14 @@ export function DraftEditor({
         <div className="grid grid-cols-[52px_1fr] gap-x-2 border-b border-line px-3 py-2 text-[11.5px] text-mut">
           <span>To</span>
           <Recipient supplierId={supplierId} />
+          {subject === undefined ? null : (
+            <>
+              <span>Subject</span>
+              <b data-testid="draft-subject" className="font-medium text-fg">
+                {subject}
+              </b>
+            </>
+          )}
         </div>
       )}
       {editingDraft === null ? (

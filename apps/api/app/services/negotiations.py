@@ -1,10 +1,11 @@
 """Create and target tenant-scoped negotiations from verified opportunities."""
 
 import dataclasses
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +16,7 @@ from app.auth.principal import Principal
 from app.db.base import uuid7
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.jobs.queue import enqueue
-from app.models.approval import Approval
+from app.models.approval import Approval, ApprovalStatus
 from app.models.document import Document
 from app.models.evidence import EvidenceRole, EvidenceSourceType, EvidenceSubjectType
 from app.models.negotiation import Negotiation, NegotiationMessage, NegotiationState
@@ -27,8 +28,9 @@ from app.models.supplier import Supplier
 from app.rules import policy as policy_rules
 from app.rules.claim_verify import FirewallContext
 from app.rules.draft_checks import claims_reference_allowed_evidence, numbers_outside_claims
-from app.rules.reassess import Recommendation, currency_minor_unit, reassess
+from app.rules.reassess import Recommendation, currency_minor_unit, pct_from_target, reassess
 from app.rules.savings import agreed as agreed_savings_of
+from app.rules.types import NormalizedPrice
 from app.services import approvals as approvals_service
 from app.services import autonomy, draft_claims, firewall
 from app.services import evidence as evidence_service
@@ -37,6 +39,7 @@ from app.services.audit import audit, snapshot
 from app.services.denials import record_denial
 from app.services.negotiation_fsm import TRANSITIONS, Event, transition
 from app.services.policy import get_or_create_policy
+from app.services.settings import get_or_create_settings
 
 
 def _supplier_facts(supplier: Supplier) -> policy_rules.SupplierFacts:
@@ -236,14 +239,8 @@ async def create_from_opportunity(
     return negotiation
 
 
-async def set_target(
-    session: AsyncSession,
-    negotiation: Negotiation,
-    target: Decimal,
-    walk_away: Decimal,
-    actor: Principal,
-) -> Negotiation:
-    """Validate the target ordering and policy, persist it, then transition."""
+async def _locked(session: AsyncSession, negotiation: Negotiation) -> Negotiation:
+    """Re-read ``negotiation`` under ``SELECT ... FOR UPDATE`` for this transaction."""
 
     locked = await session.scalar(
         select(Negotiation)
@@ -253,6 +250,76 @@ async def set_target(
     )
     if locked is None:
         raise NotFound(f"Negotiation {negotiation.id} was not found")
+    return locked
+
+
+def _require_transition(negotiation: Negotiation, event: Event) -> None:
+    """409 before any write when ``event`` cannot leave the negotiation's state."""
+
+    state = NegotiationState(negotiation.state)
+    if (state, event) not in TRANSITIONS:
+        raise Conflict(f"{state} + {event}", type="illegal_transition")
+
+
+async def set_target(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    target: Decimal,
+    walk_away: Decimal,
+    actor: Principal,
+) -> Negotiation:
+    """Validate the target ordering and policy, persist it, then transition."""
+
+    locked = await _locked(session, negotiation)
+    await _apply_target(session, locked, target, walk_away, actor)
+    return await transition(session, locked, Event.SET_TARGET, actor)
+
+
+async def edit_target(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    target: Decimal,
+    walk_away: Decimal,
+    actor: Principal,
+) -> Negotiation:
+    """Reopen the target step from an ask still waiting on its approval (#799).
+
+    The pending approval is withdrawn, not decided, and the round, its draft and
+    the approval stay on the record; the buyer drafts the next ask from the new
+    target. A decided ask is past editing: send it, or close the negotiation.
+    """
+
+    locked = await _locked(session, negotiation)
+    _require_transition(locked, Event.EDIT_TARGET)
+    outbound = [
+        message
+        for message in locked.messages
+        if message.direction == "out" and message.round == locked.round
+    ]
+    approval = None if not outbound else await approvals_service.latest_for(session, outbound[-1])
+    if approval is None or approval.status != ApprovalStatus.PENDING.value:
+        raise Conflict(
+            "The ask's approval is already decided; send it or close the negotiation",
+            type="approval_not_pending",
+            title="Approval is not pending",
+        )
+    await _apply_target(session, locked, target, walk_away, actor)
+    updated = await transition(
+        session, locked, Event.EDIT_TARGET, actor, message=outbound[-1], approval_id=approval.id
+    )
+    await approvals_service.withdraw(session, approval, actor)
+    return updated
+
+
+async def _apply_target(
+    session: AsyncSession,
+    locked: Negotiation,
+    target: Decimal,
+    walk_away: Decimal,
+    actor: Principal,
+) -> None:
+    """Check a target against its ordering and the tenant's policy, then store it."""
+
     reference = locked.reference_price
     if reference is None or not (target <= walk_away <= reference):
         raise ValidationFailed(
@@ -290,7 +357,6 @@ async def set_target(
     locked.target_price = target
     locked.walk_away_price = walk_away
     await session.flush()
-    return await transition(session, locked, Event.SET_TARGET, actor)
 
 
 DRAFT_JOB = "draft_ask"
@@ -616,34 +682,176 @@ async def reassess_counter(
             message=message,
             recommendation=recommendation,
         )
+        # Asking again answers the counter: a pending accept of it no longer applies.
+        await _withdraw_pending(session, message, actor)
     return locked, recommendation
+
+
+async def _withdraw_pending(
+    session: AsyncSession, message: NegotiationMessage, actor: Principal
+) -> None:
+    approval = await approvals_service.latest_for(session, message)
+    if approval is not None and approval.status == ApprovalStatus.PENDING.value:
+        await approvals_service.withdraw(session, approval, actor)
+
+
+async def default_agreed_from(
+    session: AsyncSession, negotiation: Negotiation, message: NegotiationMessage
+) -> date:
+    """The day an accepted counter's price starts unless the buyer picks another (#785).
+
+    The supplier's own start date when the reply's classification carries one
+    (``effective_from``; the classifier does not extract it yet), else today in
+    the tenant's timezone, the day of acceptance.
+    """
+
+    stated = (message.classification or {}).get("effective_from")
+    if isinstance(stated, str):
+        try:
+            return date.fromisoformat(stated)
+        except ValueError:
+            pass
+    settings = await get_or_create_settings(session, negotiation.tenant_id)
+    try:
+        zone = ZoneInfo(settings.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    return datetime.now(zone).date()
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class CounterFacts:
+    """The supplier's counter as the workspace states it (#785), every number from here."""
+
+    message: NegotiationMessage
+    price: Decimal
+    # Signed percent of the target, one place: 1.5 reads "1.5% above your target".
+    pct_from_target: Decimal | None
+    # Policy routes accepting it to a person, not to auto ("needs approval").
+    accept_needs_approval: bool
+    agreed_from_default: date
+
+
+async def counter_facts(session: AsyncSession, negotiation: Negotiation) -> CounterFacts:
+    """Read a ``COUNTER`` negotiation's counter, its distance from the target and its routing."""
+
+    message = await _latest_counter_message(session, negotiation)
+    price = _counter_price(message)
+    routing = await approvals_service.accept_routing(session, negotiation, message, price)
+    return CounterFacts(
+        message=message,
+        price=price,
+        pct_from_target=(
+            None
+            if negotiation.target_price is None
+            else pct_from_target(price, negotiation.target_price)
+        ),
+        accept_needs_approval=routing.status is ApprovalStatus.PENDING,
+        agreed_from_default=await default_agreed_from(session, negotiation, message),
+    )
 
 
 async def accept_counter(
     session: AsyncSession,
     negotiation: Negotiation,
     actor: Principal,
-) -> tuple[Negotiation, NegotiationMessage]:
-    """Record buyer acceptance of the latest counter as written evidence."""
+    *,
+    agreed_from: date | None = None,
+) -> tuple[Negotiation, NegotiationMessage, Approval]:
+    """Ask for approval to accept the latest counter; the agreement waits on it (#785).
 
-    locked = await session.scalar(
-        select(Negotiation)
-        .where(Negotiation.id == negotiation.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if locked is None:
-        raise NotFound(f"Negotiation {negotiation.id} was not found")
+    The approval is routed like an ask. Only once it is approved (or policy
+    routes it to auto) does the counter become the agreed price from
+    ``agreed_from`` and the negotiation move to ``ACCEPT``.
+    """
 
+    locked = await _locked(session, negotiation)
+    _require_transition(locked, Event.ACCEPT_COUNTER)
     message = await _latest_counter_message(session, locked)
-    locked.target_price = _counter_price(message)
-    classification = dict(message.classification or {})
-    classification["written_confirmation"] = True
-    classification["written_confirmation_reference"] = str(message.id)
+    approval = await approvals_service.request_accept(
+        session,
+        locked,
+        message,
+        counter_price=_counter_price(message),
+        agreed_from=agreed_from or await default_agreed_from(session, locked, message),
+        actor=actor,
+    )
+    await session.refresh(locked)
+    return locked, message, approval
+
+
+_CLASSIFY_EVENTS: dict[str, Event] = {
+    "accept": Event.CLASSIFY_ACCEPT,
+    "counter": Event.CLASSIFY_COUNTER,
+    "reject": Event.CLASSIFY_REJECT,
+}
+
+
+async def reclassify_counter(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    *,
+    kind: Literal["accept", "counter", "reject"],
+    counter_price: Decimal | None,
+    actor: Principal,
+) -> tuple[Negotiation, NegotiationMessage]:
+    """Read the supplier's counter again as the buyer says it is ("Not a counter?", #785).
+
+    The counter goes back to ``SUPPLIER_RESPONSE`` and the same classify event a
+    person's review answer fires reads it again, both audited. A corrected
+    counter price lands like the manual review path's; an acceptance is of the
+    ask as sent, at the current target. The supplier's quoted words are kept as
+    the written evidence; a pending accept of the old reading is withdrawn.
+    """
+
+    if kind == "counter" and counter_price is None:
+        raise ValidationFailed(
+            "A counter needs the price the supplier named",
+            type="counter_price_required",
+            title="Counter price is required",
+        )
+    locked = await _locked(session, negotiation)
+    _require_transition(locked, Event.RECLASSIFY)
+    message = await _latest_counter_message(session, locked)
+    previous = dict(message.classification or {})
+    classification: dict[str, object] = {
+        "kind": kind,
+        "source": "manual",
+        "reclassified_from": previous.get("kind"),
+    }
+    if isinstance(previous.get("quoted_span"), str):
+        classification["quoted_span"] = previous["quoted_span"]
+    if kind == "counter" and counter_price is not None:
+        # Import lazily: the classify_reply job's module imports the review service.
+        from app.jobs.classify_reply import normalize_reply_price  # noqa: PLC0415
+
+        raw_currency = previous.get("currency")
+        raw_incoterm = previous.get("incoterm")
+        normalized = await normalize_reply_price(
+            session,
+            locked,
+            counter_price,
+            raw_currency if isinstance(raw_currency, str) else locked.currency,
+            datetime.now(UTC).date(),
+            raw_incoterm if isinstance(raw_incoterm, str) else None,
+            None,
+        )
+        classification["counter_price"] = str(
+            normalized.landed_unit_price
+            if isinstance(normalized, NormalizedPrice)
+            else counter_price
+        )
+    elif kind == "accept" and locked.target_price is not None:
+        classification["counter_price"] = str(locked.target_price)
+
+    locked = await transition(
+        session, locked, Event.RECLASSIFY, actor, message=message, previous=previous
+    )
+    await _withdraw_pending(session, message, actor)
     message.classification = classification
     await session.flush()
-    updated = await transition(session, locked, Event.ACCEPT_COUNTER, actor, message=message)
-    return updated, message
+    locked = await transition(session, locked, _CLASSIFY_EVENTS[kind], actor, message=message)
+    return locked, message
 
 
 def _is_written_confirmation(message: NegotiationMessage) -> bool:
@@ -708,15 +916,16 @@ def _price_range(
     return min(bounds), max(bounds)
 
 
-async def _sent_ask_approval(session: AsyncSession, negotiation: Negotiation) -> Approval | None:
-    """The approval that authorised the negotiation's most recently sent ask."""
+async def _agreement_approval(session: AsyncSession, negotiation: Negotiation) -> Approval | None:
+    """The approval behind the agreed price: an approved counter accept (#785), else the
+    approval that authorised the most recently sent ask."""
 
-    sent_ids = [
+    subject_ids = [
         message.id
         for message in negotiation.messages
-        if message.direction == "out" and message.status == "sent"
+        if message.direction == "in" or message.status == "sent"
     ]
-    if not sent_ids:
+    if not subject_ids:
         return None
     return cast(
         "Approval | None",
@@ -725,7 +934,8 @@ async def _sent_ask_approval(session: AsyncSession, negotiation: Negotiation) ->
             .where(
                 Approval.tenant_id == negotiation.tenant_id,
                 Approval.subject_type == "negotiation_message",
-                Approval.subject_id.in_(sent_ids),
+                Approval.subject_id.in_(subject_ids),
+                Approval.status.in_((ApprovalStatus.APPROVED.value, ApprovalStatus.AUTO.value)),
             )
             .order_by(Approval.created_at.desc(), Approval.id.desc())
             .limit(1)
@@ -843,7 +1053,7 @@ async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request f
             confirmation_message_id=confirmation_message_id,
             manual_evidence_document_id=manual_evidence_document_id,
         )
-        approval = await _sent_ask_approval(session, locked)
+        approval = await _agreement_approval(session, locked)
         savings_delta = agreed_savings_of(
             savings_event.baseline_price,
             resolved_price,
@@ -907,10 +1117,15 @@ async def close(  # noqa: PLR0913 -- every keyword is a distinct close-request f
 
 
 __all__ = [
+    "CounterFacts",
     "accept_counter",
     "close",
+    "counter_facts",
     "create_from_opportunity",
+    "default_agreed_from",
     "draft_ask",
+    "edit_target",
     "reassess_counter",
+    "reclassify_counter",
     "set_target",
 ]

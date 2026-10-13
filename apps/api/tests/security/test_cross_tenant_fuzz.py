@@ -110,6 +110,7 @@ PATH_PARAM_TABLE: dict[tuple[str, str], str] = {
     ("/negotiations/{negotiation_id}/send", "negotiation_id"): "negotiation",
     ("/negotiations/{negotiation_id}/mark-sent", "negotiation_id"): "negotiation",
     ("/negotiations/{negotiation_id}/accept-counter", "negotiation_id"): "negotiation",
+    ("/negotiations/{negotiation_id}/reclassify", "negotiation_id"): "negotiation",
     ("/purchase-requests/{request_id}", "request_id"): "purchase_request",
     ("/purchase-requests/{request_id}/rfq", "request_id"): "purchase_request",
     ("/sites/{site_id}", "site_id"): "site",
@@ -258,6 +259,8 @@ def _valid_write_body(op: APIOperation[Any, Any, Any, Any], generated: Any) -> A
         generated = {"units_per_pack": "1"}
     elif route == ("POST", "/negotiations/{negotiation_id}/target"):
         generated = {"target_price": "1", "walk_away_price": "2"}
+    elif route == ("POST", "/negotiations/{negotiation_id}/reclassify"):
+        generated = {"kind": "counter", "counter_price": "1"}
     elif route == ("POST", "/negotiations/{negotiation_id}/close"):
         generated = {"outcome": "lost"}
     elif route == ("PATCH", "/sites/{site_id}"):

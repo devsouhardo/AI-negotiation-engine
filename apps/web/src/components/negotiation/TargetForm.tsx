@@ -60,17 +60,27 @@ function PriceInput({
   );
 }
 
+/**
+ * Target and walk-away for a round. Edit target (#799) opens it filled with the
+ * current prices and a Cancel, so nothing about the round is lost by looking.
+ */
 export function TargetForm({
   disabled,
   errors = {},
+  initial,
+  submitLabel = "Set target",
+  onCancel,
   onSubmit,
 }: {
   disabled: boolean;
   errors?: TargetFieldErrors;
+  initial?: { target: string; walkAway: string };
+  submitLabel?: string;
+  onCancel?: () => void;
   onSubmit: (target: string, walkAway: string) => void;
 }): ReactElement {
-  const [target, setTarget] = useState("");
-  const [walkAway, setWalkAway] = useState("");
+  const [target, setTarget] = useState(initial?.target ?? "");
+  const [walkAway, setWalkAway] = useState(initial?.walkAway ?? "");
   return (
     <form
       className="mt-3 flex flex-wrap items-start gap-3"
@@ -100,8 +110,13 @@ export function TargetForm({
         className={`mt-4 ${buttonClass("primary")}`}
         disabled={disabled || target.trim() === "" || walkAway.trim() === ""}
       >
-        Set target
+        {submitLabel}
       </button>
+      {onCancel === undefined ? null : (
+        <button type="button" className={`mt-4 ${buttonClass("ghost")}`} disabled={disabled} onClick={onCancel}>
+          Cancel
+        </button>
+      )}
     </form>
   );
 }

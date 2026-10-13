@@ -4,7 +4,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from app.models.negotiation_policy import NegotiationPolicy
-from app.rules.reassess import reassess
+from app.rules.reassess import pct_from_target, reassess
 
 
 def _policy(*, max_concession_pct: str = "12") -> NegotiationPolicy:
@@ -83,3 +83,13 @@ def test_proposed_target_respects_policy_floor() -> None:
     assert result.action == "ask_again"
     assert result.proposed_target == Decimal("95")
     assert result.proposed_target <= Decimal("95")
+
+
+def test_pct_from_target_is_signed_and_one_place() -> None:
+    """The mock's "1.5% above your target": 4.620 against 4.550, never a browser sum (#785)."""
+
+    assert pct_from_target(Decimal("4.620"), Decimal("4.550")) == Decimal("1.5")
+    assert pct_from_target(Decimal("0.468"), Decimal("0.455")) == Decimal("2.9")
+    assert pct_from_target(Decimal("0.450"), Decimal("0.455")) == Decimal("-1.1")
+    assert pct_from_target(Decimal("0.455"), Decimal("0.455")) == Decimal("0.0")
+    assert pct_from_target(Decimal("1"), Decimal("0")) is None

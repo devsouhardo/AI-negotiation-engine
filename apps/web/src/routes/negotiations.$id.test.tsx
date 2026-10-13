@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() }));
 vi.mock("@/lib/apiClient", () => ({ apiClient: mocks }));
 vi.mock("@/lib/auth", () => ({ useRole: () => "admin" }));
 
-import { NegotiationWorkspacePage, Route } from "./negotiations.$id";
+import { NegotiationWorkspacePage, Route, targetDistance } from "./negotiations.$id";
 
 type Detail = components["schemas"]["NegotiationDetailOut"];
 
@@ -72,6 +72,10 @@ describe("negotiation workspace", () => {
     expect(screen.getByTestId("state-current")).toHaveTextContent("WAITING_APPROVAL");
     expect(screen.getByTestId("step-approve")).toHaveTextContent("Waiting on you");
     expect(await screen.findByText("sales@bluepeak.example")).toBeVisible();
+    expect(screen.getByTestId("draft-subject")).toHaveTextContent("Negotiation ask - ref neg-1");
+    // The phone's top bar (#799): back to Home, and the risk as a tag.
+    expect(screen.getByRole("link", { name: "‹ Home" })).toHaveAttribute("href", "/");
+    expect(screen.getByText("Medium risk")).toBeVisible();
     expect(screen.getByTestId("firewall-table")).toHaveTextContent("your target");
     expect(screen.getByRole("region", { name: "Policy checks" })).toHaveTextContent("all pass");
 
@@ -122,6 +126,137 @@ describe("negotiation workspace", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "I sent it" })).toBeEnabled();
     });
+  });
+
+  it("Edit target reopens the target step from the approval bar, filled with the current prices", async () => {
+    serve(
+      negotiation({
+        state: "WAITING_APPROVAL",
+        target_price: "4.550000",
+        walk_away_price: "4.700000",
+        messages: [message()],
+        approvals: [approval()],
+      }),
+    );
+    mocks.POST.mockResolvedValue({ data: negotiation({ state: "TARGET_SET" }) });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit target" }));
+    const target = screen.getByLabelText("Target price");
+    expect(target).toHaveValue("4.550");
+    expect(screen.getByLabelText("Walk-away price")).toHaveValue("4.700");
+    fireEvent.change(target, { target: { value: "4.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save target" }));
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/negotiations/{negotiation_id}/target", {
+        params: { path: { negotiation_id: "neg-1" } },
+        body: { target_price: "4.50", walk_away_price: "4.700" },
+      });
+    });
+  });
+
+  it("states a counter against the target from the API and accepts it through an approval", async () => {
+    const reply = message({
+      id: "msg-in-1",
+      direction: "in",
+      status: "received",
+      body: "We can do 4.62 for Q4, delivery unchanged.",
+      classification: { kind: "counter", counter_price: "4.620000", quoted_span: "We can do 4.62 for Q4" },
+    });
+    serve(
+      negotiation({
+        state: "COUNTER",
+        target_price: "4.550000",
+        messages: [message(), reply],
+        counter: {
+          message_id: "msg-in-1",
+          price: "4.620000",
+          pct_from_target: "1.5",
+          accept_needs_approval: true,
+          agreed_from_default: "2026-11-01",
+        },
+      }),
+    );
+    mocks.POST.mockResolvedValue({ data: {} });
+    renderPage();
+
+    expect(await screen.findByText("a counter at 4.620/unit")).toBeVisible();
+    expect(screen.getByText(/1\.5% above your target/)).toBeVisible();
+    expect(screen.getByLabelText("Agreed from")).toHaveValue("2026-11-01");
+    fireEvent.click(screen.getByRole("button", { name: "Accept 4.620, needs approval" }));
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/negotiations/{negotiation_id}/accept-counter", {
+        params: { path: { negotiation_id: "neg-1" } },
+        body: { agreed_from: "2026-11-01" },
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Not a counter?" }));
+    expect(screen.queryByRole("radio", { name: "Other" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Accept" }));
+    fireEvent.click(screen.getByRole("button", { name: "Classify reply" }));
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/negotiations/{negotiation_id}/reclassify", {
+        params: { path: { negotiation_id: "neg-1" } },
+        body: { kind: "accept", counter_price: null },
+      });
+    });
+  });
+
+  it("a pending accept waits on its approver; an agreed one names its start date", async () => {
+    const reply = message({
+      id: "msg-in-1",
+      direction: "in",
+      status: "received",
+      classification: { kind: "counter", counter_price: "4.620000" },
+    });
+    serve(
+      negotiation({
+        state: "COUNTER",
+        target_price: "4.550000",
+        messages: [reply],
+        approvals: [approval({ id: "apr-accept", subject_id: "msg-in-1", action: "accept_counter", agreed_from: "2026-11-01" })],
+        counter: {
+          message_id: "msg-in-1",
+          price: "4.620000",
+          pct_from_target: "1.5",
+          accept_needs_approval: true,
+          agreed_from_default: "2026-10-13",
+        },
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText(/Accept 4\.620\/unit from Nov 1, 2026 waits on you\./)).toBeVisible();
+    expect(screen.getByLabelText("Agreed from")).toHaveValue("2026-11-01");
+    expect(screen.getByRole("button", { name: "Change start date" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^approve$/i })).toBeEnabled();
+  });
+
+  it("an approved accept reads as agreed from its date", async () => {
+    serve(
+      negotiation({
+        state: "ACCEPT",
+        target_price: "4.620000",
+        agreed_from: "2026-11-01",
+        messages: [
+          message({
+            id: "msg-in-1",
+            direction: "in",
+            status: "received",
+            classification: { kind: "counter", counter_price: "4.620000", written_confirmation: true },
+          }),
+        ],
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText("Agreed 4.620/unit from Nov 1, 2026")).toBeVisible();
+  });
+
+  it("reads the API's signed percent as above, below or at the target", () => {
+    expect(targetDistance("1.5")).toBe("1.5% above your target");
+    expect(targetDistance("-1.1")).toBe("1.1% below your target");
+    expect(targetDistance("0.0")).toBe("at your target");
   });
 
   it("closed lost says so in words", async () => {
