@@ -45,6 +45,7 @@ class ImportReport(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     status: str
+    error: str | None
     counts: dict[str, int]
     by_reason: dict[str, int]
     started_at: datetime | None
@@ -87,7 +88,9 @@ async def _sample_rejections(session: AsyncSession, import_run_id: UUID) -> list
 async def _status(session: AsyncSession, run: ImportRun) -> str:
     if run.job_id is not None:
         job = await session.get(Job, run.job_id)
-        if job is not None:
+        # A file that will not parse fails the run while its job still finishes:
+        # a done job reports the run's own status.
+        if job is not None and job.status != "done":
             return job.status
     return run.status
 
@@ -115,6 +118,7 @@ async def report(session: AsyncSession, run: ImportRun) -> ImportReport:
     }
     return ImportReport(
         status=await _status(session, run),
+        error=run.error,
         counts=counts,
         by_reason=await _reason_counts(session, run.id),
         started_at=run.started_at,
