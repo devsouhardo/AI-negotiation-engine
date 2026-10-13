@@ -15,9 +15,11 @@ from app.config import Settings
 from app.db.session import get_session
 from app.db.tenant import with_tenant
 from app.integrations.storage import Storage, get_storage
+from app.jobs import import_tabular as _import_job  # noqa: F401 -- registers its handler
 from app.jobs.normalize import normalize_observations
 from app.jobs.queue import IMPORT_TABULAR_PRIORITY
 from app.jobs.realize_savings import realize_savings as realize_savings_job
+from app.jobs.worker import Worker
 from app.models.document import Document
 from app.models.import_mapping import ImportMapping
 from app.models.import_run import ImportRow, ImportRun, ImportStatus
@@ -825,6 +827,43 @@ async def test_unparseable_file_marks_failed(db: AsyncSession, storage: Storage)
 
     assert run.status == ImportStatus.FAILED.value
     assert run.error is not None
+
+
+@pytest.mark.asyncio
+async def test_unparseable_file_reports_failed_with_its_reason(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    storage: Storage,
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """#782: the job finishes (done) but the run failed, and the report says failed, not done."""
+
+    tenant = await _tenant(db, "bad-file")
+    garbage = bytes([0x81, 0x8D, 0x90, 0x9D]) * 20
+    document = await _document_data(db, storage, tenant, "garbage.csv", garbage)
+    mapping = await _mapping(db, tenant, template="po", column_map=_PO_COLUMN_MAP)
+    headers = auth_headers(tenant.id, "buyer", org_id=tenant.auth_org_id)
+
+    started = await client.post(
+        "/imports",
+        headers=headers,
+        json={"document_id": str(document.id), "mapping_id": str(mapping.id)},
+    )
+    assert started.status_code == 202
+    run_id = started.json()["id"]
+    async with with_tenant(db, tenant.id):
+        job = await db.scalar(select(Job).where(Job.idempotency_key == f"import:{run_id}"))
+    assert job is not None
+    await Worker().process_job(db, job)
+    assert job.status == "done"
+
+    report = await client.get(f"/imports/{run_id}", headers=headers)
+    runs = await client.get(f"/imports?document_id={document.id}", headers=headers)
+
+    assert report.status_code == 200
+    assert report.json()["status"] == ImportStatus.FAILED.value
+    assert runs.json()[0]["status"] == ImportStatus.FAILED.value
+    assert runs.json()[0]["error"] == "undecodable bytes"
 
 
 def _po_csv(rows: list[tuple[str, str, str, str]]) -> bytes:

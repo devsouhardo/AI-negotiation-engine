@@ -127,9 +127,9 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
     });
   };
 
-  // The job dead-letters after its retries (dead), or the file would not parse (run failed).
-  const failed =
-    status === "dead" || status === "failed" || run.status === "failed";
+  // The file would not parse (the run failed, #782), or the job dead-lettered after its retries.
+  const unreadable = status === "failed" || run.status === "failed";
+  const failed = unreadable || status === "dead";
 
   return (
     <div
@@ -140,11 +140,11 @@ export function ImportProgress({ run }: ImportProgressProps): ReactElement {
         <>
           <StatusDot tone="bad">Import failed</StatusDot>
           <p className="mt-1 text-mut">
-            {run.status === "failed"
+            {unreadable
               ? "APRON could not read this file as a table. Fix the file and upload it again."
               : "The import stopped before it finished, and none of its rows were saved."}
           </p>
-          {run.status !== "failed" && run.job_id !== null ? (
+          {!unreadable && run.job_id !== null ? (
             <button
               type="button"
               className={`mt-2 ${buttonClass("secondary", "sm")}`}

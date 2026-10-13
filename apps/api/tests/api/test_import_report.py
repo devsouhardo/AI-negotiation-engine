@@ -249,7 +249,7 @@ async def test_status_reflects_job_state(db: AsyncSession, storage: Storage) -> 
         await db.flush()
         job.status = "dead"
         run.job_id = job.id
-        run.status = "failed"
+        run.status = "running"
         await db.flush()
 
         mirrored = await report(db, run)

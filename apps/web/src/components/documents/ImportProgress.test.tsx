@@ -100,6 +100,21 @@ describe("import progress", () => {
     ).toBeInTheDocument();
   });
 
+  it("says a file that would not parse failed, with no retry, even before the run list catches up", async () => {
+    mocks.GET.mockResolvedValue({
+      data: report("failed", { rows: 0, rejected: 0 }),
+    });
+    renderProgress();
+
+    expect(await screen.findByText("Import failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(/could not read this file as a table/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry import" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("says a dead import failed, why, and offers a retry", async () => {
     mocks.GET.mockResolvedValue({
       data: report("dead", { rows: 0, rejected: 0 }),
