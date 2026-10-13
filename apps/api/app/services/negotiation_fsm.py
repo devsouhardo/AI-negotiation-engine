@@ -16,7 +16,8 @@ Accepting a counter waits the same way, without a state of its own (#785): the
 negotiation stays `COUNTER` while the accept's approval row (its subject is the
 supplier's counter message) is pending, and `accept_counter` fires only once
 that row is approved. `reclassify` takes a counter back to `SUPPLIER_RESPONSE`
-so the same classify events read it again.
+so the same classify events read it again; `edit_target` reopens the target
+step from a pending ask (#799).
 
 | From              | Event            | To                | Guard(s)                    |
 |-------------------|------------------|-------------------|------------------------------|
@@ -30,6 +31,7 @@ so the same classify events read it again.
 | WAITING_APPROVAL  | approve          | WAITING_APPROVAL  | (approval row records it)    |
 | WAITING_APPROVAL  | send             | SENT              | approval_decided, send_recorded |
 | WAITING_APPROVAL  | reject_approval  | ASK_DRAFTED       |                              |
+| WAITING_APPROVAL  | edit_target      | TARGET_SET        | (pending approval withdrawn) |
 | WAITING_APPROVAL  | close_lost       | CLOSED            |                              |
 | SENT              | receive          | SUPPLIER_RESPONSE |                              |
 | SENT              | close_lost       | CLOSED            |                              |
@@ -77,6 +79,7 @@ class Event(StrEnum):
     REASSESS = "reassess"
     ACCEPT_COUNTER = "accept_counter"
     RECLASSIFY = "reclassify"
+    EDIT_TARGET = "edit_target"
     CLOSE_WON = "close_won"
     CLOSE_LOST = "close_lost"
     ESCALATE = "escalate"
@@ -96,6 +99,7 @@ TRANSITIONS: dict[tuple[NegotiationState, Event], NegotiationState] = {
     (_S.WAITING_APPROVAL, _E.APPROVE): _S.WAITING_APPROVAL,
     (_S.WAITING_APPROVAL, _E.SEND): _S.SENT,
     (_S.WAITING_APPROVAL, _E.REJECT_APPROVAL): _S.ASK_DRAFTED,
+    (_S.WAITING_APPROVAL, _E.EDIT_TARGET): _S.TARGET_SET,
     (_S.WAITING_APPROVAL, _E.CLOSE_LOST): _S.CLOSED,
     (_S.SENT, _E.RECEIVE): _S.SUPPLIER_RESPONSE,
     (_S.SENT, _E.CLOSE_LOST): _S.CLOSED,

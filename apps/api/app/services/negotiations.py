@@ -275,6 +275,42 @@ async def set_target(
     return await transition(session, locked, Event.SET_TARGET, actor)
 
 
+async def edit_target(
+    session: AsyncSession,
+    negotiation: Negotiation,
+    target: Decimal,
+    walk_away: Decimal,
+    actor: Principal,
+) -> Negotiation:
+    """Reopen the target step from an ask still waiting on its approval (#799).
+
+    The pending approval is withdrawn, not decided, and the round, its draft and
+    the approval stay on the record; the buyer drafts the next ask from the new
+    target. A decided ask is past editing: send it, or close the negotiation.
+    """
+
+    locked = await _locked(session, negotiation)
+    _require_transition(locked, Event.EDIT_TARGET)
+    outbound = [
+        message
+        for message in locked.messages
+        if message.direction == "out" and message.round == locked.round
+    ]
+    approval = None if not outbound else await approvals_service.latest_for(session, outbound[-1])
+    if approval is None or approval.status != ApprovalStatus.PENDING.value:
+        raise Conflict(
+            "The ask's approval is already decided; send it or close the negotiation",
+            type="approval_not_pending",
+            title="Approval is not pending",
+        )
+    await _apply_target(session, locked, target, walk_away, actor)
+    updated = await transition(
+        session, locked, Event.EDIT_TARGET, actor, message=outbound[-1], approval_id=approval.id
+    )
+    await approvals_service.withdraw(session, approval, actor)
+    return updated
+
+
 async def _apply_target(
     session: AsyncSession,
     locked: Negotiation,
@@ -1088,6 +1124,7 @@ __all__ = [
     "create_from_opportunity",
     "default_agreed_from",
     "draft_ask",
+    "edit_target",
     "reassess_counter",
     "reclassify_counter",
     "set_target",

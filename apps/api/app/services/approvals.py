@@ -565,8 +565,8 @@ async def decide(
 async def withdraw(session: AsyncSession, approval: Approval, actor: Principal) -> None:
     """Set aside one pending approval its negotiation moved past, recording who did.
 
-    A new accept request, an ask-again or a reclassified reply supersedes a
-    pending accept (#785).
+    An edited target supersedes a pending ask (#799); a new accept request, an
+    ask-again or a reclassified reply supersedes a pending accept (#785).
     """
 
     before = cast("dict[str, object]", snapshot(approval))

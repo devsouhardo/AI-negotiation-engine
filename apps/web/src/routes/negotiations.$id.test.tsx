@@ -73,6 +73,9 @@ describe("negotiation workspace", () => {
     expect(screen.getByTestId("step-approve")).toHaveTextContent("Waiting on you");
     expect(await screen.findByText("sales@bluepeak.example")).toBeVisible();
     expect(screen.getByTestId("draft-subject")).toHaveTextContent("Negotiation ask - ref neg-1");
+    // The phone's top bar (#799): back to Home, and the risk as a tag.
+    expect(screen.getByRole("link", { name: "‹ Home" })).toHaveAttribute("href", "/");
+    expect(screen.getByText("Medium risk")).toBeVisible();
     expect(screen.getByTestId("firewall-table")).toHaveTextContent("your target");
     expect(screen.getByRole("region", { name: "Policy checks" })).toHaveTextContent("all pass");
 
@@ -122,6 +125,33 @@ describe("negotiation workspace", () => {
     expect(await screen.findByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", mailto);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "I sent it" })).toBeEnabled();
+    });
+  });
+
+  it("Edit target reopens the target step from the approval bar, filled with the current prices", async () => {
+    serve(
+      negotiation({
+        state: "WAITING_APPROVAL",
+        target_price: "4.550000",
+        walk_away_price: "4.700000",
+        messages: [message()],
+        approvals: [approval()],
+      }),
+    );
+    mocks.POST.mockResolvedValue({ data: negotiation({ state: "TARGET_SET" }) });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit target" }));
+    const target = screen.getByLabelText("Target price");
+    expect(target).toHaveValue("4.550");
+    expect(screen.getByLabelText("Walk-away price")).toHaveValue("4.700");
+    fireEvent.change(target, { target: { value: "4.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save target" }));
+    await waitFor(() => {
+      expect(mocks.POST).toHaveBeenCalledWith("/negotiations/{negotiation_id}/target", {
+        params: { path: { negotiation_id: "neg-1" } },
+        body: { target_price: "4.50", walk_away_price: "4.700" },
+      });
     });
   });
 

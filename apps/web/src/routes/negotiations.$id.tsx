@@ -45,6 +45,14 @@ type NegotiationMessage = components["schemas"]["NegotiationMessageOut"];
 type Approval = components["schemas"]["ApprovalOut"];
 type Permission = components["schemas"]["Permission"];
 type Principal = components["schemas"]["Principal"];
+type RiskTier = components["schemas"]["RiskTier"];
+
+const TIER_TAG: Record<RiskTier, string> = {
+  low: "Low risk",
+  medium: "Medium risk",
+  high: "High risk",
+  critical: "Critical risk",
+};
 
 const FABRICATED_SENTENCE =
   " Also, you charged us 0.61 in March, so this is also a correction.";
@@ -121,6 +129,7 @@ export function NegotiationWorkspacePage(): ReactElement {
   const [recommendation, setRecommendation] =
     useState<ReassessResult | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [editingTarget, setEditingTarget] = useState(false);
   const [notCounterOpen, setNotCounterOpen] = useState(false);
   // The buyer's pick for when an accepted counter's price starts; null until they change it.
   const [agreedFrom, setAgreedFrom] = useState<string | null>(null);
@@ -532,6 +541,9 @@ export function NegotiationWorkspacePage(): ReactElement {
   const acceptAccess =
     pendingAccept === null ? null : decisionAccess(pendingAccept, actorQuery.data, permissionsQuery.data ?? []);
   const startsOn = agreedFrom ?? pendingAccept?.agreed_from ?? negotiation.counter?.agreed_from_default ?? null;
+  // The approval a person decides here, for the phone's risk tag.
+  const pendingApproval =
+    state === "WAITING_APPROVAL" && relevantApproval?.status === "pending" ? relevantApproval : pendingAccept;
   const acceptLabel =
     negotiation.counter === null
       ? counter === null
@@ -579,6 +591,10 @@ export function NegotiationWorkspacePage(): ReactElement {
         break;
       case "accept_counter":
         acceptCounterMutation.mutate(startsOn, { onSettled: done });
+        break;
+      case "edit_target":
+        setEditingTarget((open) => !open);
+        done();
         break;
       case "close_won":
         closeMutation.mutate("won", { onSettled: done });
@@ -647,12 +663,23 @@ export function NegotiationWorkspacePage(): ReactElement {
 
   return (
     <section aria-labelledby="negotiation-heading" className="max-w-[1500px] animate-fade">
-      <p className="text-[11px] text-dim">
-        <Link className="hover:text-fg" to="/negotiations">
-          Negotiate
+      <div className="flex items-center justify-between gap-3 text-[11px] text-dim">
+        {/* A phone opens this from Home's Decide card, so its way back is Home (#799). */}
+        <Link className="text-mut hover:text-fg sm:hidden" to="/">
+          ‹ Home
         </Link>
-        {" · "}Round {negotiation.round}
-      </p>
+        <p className="hidden sm:block">
+          <Link className="hover:text-fg" to="/negotiations">
+            Negotiate
+          </Link>
+          {" · "}Round {negotiation.round}
+        </p>
+        {pendingApproval === null ? null : (
+          <StatusDot tone="need" className="sm:hidden">
+            {TIER_TAG[pendingApproval.risk_tier]}
+          </StatusDot>
+        )}
+      </div>
       <div className="mt-1 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 id="negotiation-heading" className="text-lg font-semibold">
@@ -794,24 +821,61 @@ export function NegotiationWorkspacePage(): ReactElement {
       ) : null}
 
       {state === "WAITING_APPROVAL" && decisionSpecs.length > 0 && relevantApproval !== null ? (
-        <ActionArea note="After approval it opens in your mail app for you to send. APRON never sends email.">
-          <DecisionButtons
-            approval={relevantApproval}
-            allowedActions={decisionSpecs.flatMap((spec) =>
-              spec.disabled || (spec.id !== "approve" && spec.id !== "reject") ? [] : [spec.id],
-            )}
-            {...(decisionSpecs[0]?.reason === undefined ? {} : { disabledReason: decisionSpecs[0].reason })}
-            busy={decisionMutation.isPending}
-            onDecision={(action, note) => {
-              setActionError(null);
-              decisionMutation.mutate({
-                approval: relevantApproval,
-                action,
-                ...(note === undefined ? {} : { note }),
-              });
-            }}
-          />
-        </ActionArea>
+        <>
+          <ActionArea note="After approval it opens in your mail app for you to send. APRON never sends email.">
+            {/* Edit target · Reject with reason · Approve, the mock's approval bar (#799). */}
+            <div className="grid w-full gap-2 sm:flex sm:w-auto sm:items-start">
+              {actions(otherSpecs)}
+              <DecisionButtons
+                approval={relevantApproval}
+                allowedActions={decisionSpecs.flatMap((spec) =>
+                  spec.disabled || (spec.id !== "approve" && spec.id !== "reject") ? [] : [spec.id],
+                )}
+                {...(decisionSpecs[0]?.reason === undefined ? {} : { disabledReason: decisionSpecs[0].reason })}
+                busy={decisionMutation.isPending}
+                onDecision={(action, note) => {
+                  setActionError(null);
+                  decisionMutation.mutate({
+                    approval: relevantApproval,
+                    action,
+                    ...(note === undefined ? {} : { note }),
+                  });
+                }}
+              />
+            </div>
+          </ActionArea>
+          {editingTarget ? (
+            <section aria-label="Edit target" className="mt-3 max-w-xl animate-rise rounded-xl border border-line px-4 py-3.5">
+              <p className="text-xs text-mut">
+                A new target withdraws this approval request and goes back to drafting. The round, this draft and
+                the request stay in the history.
+              </p>
+              <TargetForm
+                initial={{
+                  target: negotiation.target_price === null ? "" : formatPrice(negotiation.target_price),
+                  walkAway: negotiation.walk_away_price === null ? "" : formatPrice(negotiation.walk_away_price),
+                }}
+                submitLabel="Save target"
+                disabled={targetMutation.isPending}
+                errors={targetFieldErrors(targetMutation.error)}
+                onCancel={() => {
+                  setEditingTarget(false);
+                }}
+                onSubmit={(target, walkAway) => {
+                  setActionError(null);
+                  targetMutation.mutate(
+                    { target, walkAway },
+                    {
+                      onSuccess: () => {
+                        setEditingTarget(false);
+                      },
+                    },
+                  );
+                }}
+              />
+            </section>
+          ) : null}
+        </>
       ) : null}
 
       {state === "WAITING_APPROVAL" && decisionSpecs.length === 0 && relevantApproval !== null ? (

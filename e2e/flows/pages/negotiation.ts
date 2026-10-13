@@ -73,6 +73,13 @@ export class NegotiationPage {
     await form.getByRole("button", { name: /classify reply/i }).click();
   }
 
+  // Edit target in the approval bar (#799): reopens the target step with the current prices filled in.
+  async editTarget(target: string): Promise<void> {
+    await this.page.getByRole("button", { name: /^edit target$/i }).click();
+    await this.page.getByLabel("Target price").fill(target);
+    await this.page.getByRole("button", { name: /^save target$/i }).click();
+  }
+
   async closeAndRecord(): Promise<void> {
     await this.page.getByRole("button", { name: /^close as won$/i }).click();
   }

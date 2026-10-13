@@ -37,6 +37,7 @@ export type ApprovalStatus = components["schemas"]["ApprovalStatus"];
 
 export type NegotiationActionId =
   | "set_target"
+  | "edit_target"
   | "draft"
   | "submit"
   | "try_fabricated_number"
@@ -146,6 +147,8 @@ export function negotiationActions(
               },
         );
       } else {
+        // Reopens the target step and withdraws this approval (#799); a buyer may, not just an approver.
+        specs.push({ id: "edit_target", disabled: false });
         for (const id of ["reject", "approve"] as const) {
           specs.push(
             allowedActions.includes(id)

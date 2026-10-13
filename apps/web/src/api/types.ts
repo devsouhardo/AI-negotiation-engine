@@ -1549,6 +1549,9 @@ export interface paths {
     /**
      * Set Negotiation Target
      * @description Validate target and walk-away against ordering and tenant policy.
+     *
+     *     From ``WAITING_APPROVAL`` this is Edit target (#799): the pending approval is
+     *     withdrawn and the negotiation goes back to the target step to draft again.
      */
     post: operations["set_negotiation_target_negotiations__negotiation_id__target_post"];
     delete?: never;

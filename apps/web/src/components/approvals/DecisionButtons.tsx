@@ -33,8 +33,8 @@ export function DecisionButtons({
   const canApprove = allowedActions.includes("approve");
   const canReject = allowedActions.includes("reject");
   const disabledTitle = disabledReason ?? "This action is not allowed";
-  // Taller tap targets on a phone; min-height does not fight the kit's padding.
-  const big = "min-h-10 sm:min-h-0";
+  // The phone mock's large Reject and Approve (#799); min-height does not fight the kit's padding.
+  const big = "min-h-11 sm:min-h-0";
 
   function confirmReject(): void {
     const note = rejectionNote.trim();

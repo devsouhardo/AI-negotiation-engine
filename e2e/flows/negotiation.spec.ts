@@ -429,6 +429,35 @@ test.describe("negotiation", () => {
     await expect(buyer.getByTestId(`savings-event-row-${identified.id}`)).toContainText("Cancelled");
   });
 
+  test("edit target from the approval bar withdraws the approval and reopens the target step", async ({
+    buyer,
+    buyerApi,
+  }) => {
+    const negotiation = new NegotiationPage(buyer);
+    const opportunity = await quoteOpportunity(buyerApi, "Bluepeak Logistics", GLOVES, GLOVES_LINE);
+    const id = await startNegotiation(buyer, opportunity.id);
+    await targetAndDraft(buyer);
+    await negotiation.submitForApproval();
+    await expect(negotiation.state()).toHaveText("WAITING_APPROVAL");
+
+    // On a phone (#799): back to Home, the risk as a tag, and large Reject and Approve.
+    await buyer.setViewportSize({ width: 390, height: 844 });
+    await expect(buyer.getByRole("link", { name: "‹ Home" })).toBeVisible();
+    await expect(buyer.getByText("Medium risk", { exact: true })).toBeVisible();
+    const approveBox = await negotiation.approveButton().boundingBox();
+    expect(approveBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await buyer.setViewportSize({ width: 1280, height: 720 });
+
+    // The buyer asked, so someone else decides; taking the ask back to its target is still theirs.
+    await expect(negotiation.approveButton()).toBeDisabled();
+    await negotiation.editTarget("0.46");
+    await expect(negotiation.state()).toHaveText("TARGET_SET");
+
+    const after = await buyerApi.json<Negotiation>("GET", `/negotiations/${id}`);
+    expect(after.target_price).toBe("0.460000");
+    expect(after.approvals.at(-1)?.status).toBe("cancelled");
+  });
+
   test("a counter that fails its checks is classified by hand and reaches COUNTER", async ({
     buyer,
     buyerApi,

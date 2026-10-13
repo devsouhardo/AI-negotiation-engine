@@ -393,10 +393,19 @@ async def set_negotiation_target(
     principal: Annotated[Principal, Depends(require(Permission.NEGOTIATION_WRITE))],
     session: Annotated[AsyncSession, Depends(tenant_session)],
 ) -> NegotiationOut:
-    """Validate target and walk-away against ordering and tenant policy."""
+    """Validate target and walk-away against ordering and tenant policy.
+
+    From ``WAITING_APPROVAL`` this is Edit target (#799): the pending approval is
+    withdrawn and the negotiation goes back to the target step to draft again.
+    """
 
     negotiation = await _negotiation_or_404(session, negotiation_id)
-    updated = await negotiations_service.set_target(
+    apply = (
+        negotiations_service.edit_target
+        if negotiation.state == NegotiationState.WAITING_APPROVAL.value
+        else negotiations_service.set_target
+    )
+    updated = await apply(
         session,
         negotiation,
         payload.target_price,

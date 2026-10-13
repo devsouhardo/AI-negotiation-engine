@@ -6,6 +6,7 @@ import type { NegotiationActionId, NegotiationActionSpec } from "@/lib/negotiati
 
 const LABEL: Record<NegotiationActionId, string> = {
   set_target: "Set target",
+  edit_target: "Edit target",
   draft: "Draft ask",
   submit: "Submit for approval",
   try_fabricated_number: "Try adding a fabricated number",
