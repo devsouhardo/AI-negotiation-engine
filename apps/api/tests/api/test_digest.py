@@ -301,7 +301,7 @@ async def test_build_top_five_excludes_unverified(db: AsyncSession) -> None:
     assert digest.opportunities[0].evidence == "(0.52 - 0.45) x 120,000 = 18500 USD/yr"
     assert digest.opportunities[0].title == "Switch Nitrile gloves, medium to Meridian Supplies"
     assert digest.opportunities[0].url.endswith(f"/opportunities?id={digest.opportunities[0].id}")
-    assert digest.subject == "5 opportunities worth 45,200.00 USD/yr · 1 approval waiting"
+    assert digest.subject == "5 savings worth 45,200.00 USD a year · 1 approval waiting"
 
 
 _ROUTE_TREE = Path(__file__).parents[4] / "apps" / "web" / "src" / "routeTree.gen.ts"
@@ -355,7 +355,25 @@ async def test_render_text_snapshot_matches_mock_structure(
     html = digest_service.render_html(digest)
     assert "<img" not in html
     assert digest.opportunities[0].title in html
+    # The HTML part says what the text part says, as the approved preview reads (#797).
+    assert "About 18,500.00 USD a year" in html
+    assert "Review in APRON" in html
     assert "Realized this month" in html
+
+
+def test_week_is_the_monday_to_sunday_before_now_in_the_tenant_timezone() -> None:
+    """The Monday job and a preview later that week both name the week just ended (#797)."""
+
+    monday = datetime(2026, 10, 12, 7, 0, tzinfo=UTC)
+    assert digest_service.week_label(monday) == "Oct 5 to Oct 11, 2026"
+    assert digest_service.week_label(monday + timedelta(days=3)) == "Oct 5 to Oct 11, 2026"
+    # Sunday night in UTC is already Monday in Dhaka.
+    sunday_night = datetime(2026, 10, 11, 23, 0, tzinfo=UTC)
+    assert digest_service.week_label(sunday_night) == "Sep 28 to Oct 4, 2026"
+    assert digest_service.week_label(sunday_night, "Asia/Dhaka") == "Oct 5 to Oct 11, 2026"
+    assert (
+        digest_service.week_label(datetime(2027, 1, 4, tzinfo=UTC)) == "Dec 28, 2026 to Jan 3, 2027"
+    )
 
 
 async def test_idempotent_per_week_no_resend(db: AsyncSession, fake_resend: _FakeResend) -> None:
@@ -398,7 +416,7 @@ async def test_resend_called_with_idempotency_key(
         f"digest:{fixture.tenant.id}:{fixture.user.id}:{week.year}-W{week.week:02d}"
     )
     assert call["to"] == fixture.user.email
-    assert call["subject"].startswith("5 opportunities worth")
+    assert call["subject"].startswith("5 savings worth")
     assert "Waiting on you" in call["text"]
     assert current_tenant_id.get() is None
 
@@ -515,7 +533,10 @@ async def test_preview_json_and_send_test(
     assert set(body) == {"from_address", "to", "subject", "week", "html", "text", "has_content"}
     assert body["has_content"] is True
     assert body["to"] == fixture.user.email
-    assert body["subject"].startswith("5 opportunities worth")
+    assert body["subject"].startswith("5 savings worth")
+    assert re.fullmatch(
+        r"[A-Z][a-z]{2} \d{1,2}(, \d{4})? to [A-Z][a-z]{2} \d{1,2}, \d{4}", body["week"]
+    )
     assert body["html"].startswith("<!doctype html>")
 
     forbidden = await client.post("/digest/send-test", headers=buyer)

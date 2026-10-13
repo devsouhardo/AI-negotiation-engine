@@ -47,7 +47,8 @@ export function SetupEmail(): ReactElement {
     retry: false,
   });
 
-  const syncOff = isSyncOff(mailboxes.error) || isSyncOff(connect.error);
+  // The list says so up front (#797); a call answering feature_disabled says it too.
+  const syncOff = mailboxes.data?.sync_enabled === false || isSyncOff(mailboxes.error) || isSyncOff(connect.error);
   const loading = address.isPending && mailboxes.isPending && stats.isPending;
 
   // Connect starts the Google consent flow; the same button reconnects a broken mailbox.
@@ -82,8 +83,8 @@ export function SetupEmail(): ReactElement {
         ),
       };
     const mailbox =
-      mailboxes.data.find((m) => m.provider === "google" && m.status === "connected") ??
-      mailboxes.data.find((m) => m.provider === "google");
+      mailboxes.data.items.find((m) => m.provider === "google" && m.status === "connected") ??
+      mailboxes.data.items.find((m) => m.provider === "google");
     if (mailbox === undefined) {
       const action = connectButton("Connect", "need");
       return {

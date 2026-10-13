@@ -29,6 +29,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import Select
 
@@ -40,9 +41,10 @@ from app.models.fx import FxOverride, FxRate
 from app.models.invoice import Invoice, InvoiceLine
 from app.models.item import CanonicalItem
 from app.models.negotiation import NegotiationMessage
-from app.models.opportunity import OpportunityConfidence
+from app.models.opportunity import Opportunity, OpportunityConfidence, OpportunityKind
 from app.models.price_observation import PriceObservation, SourceType
 from app.models.purchase import PurchaseOrder, PurchaseOrderLine
+from app.models.quote import QuoteLine
 from app.models.savings import SavingsEvent, SavingsStage
 from app.models.supplier import Supplier
 from app.models.tenant import AppUser
@@ -60,6 +62,10 @@ from app.schemas.savings import (
 Dimension = Literal["supplier", "item", "month"]
 SqlCondition = Any
 SqlValue = Any
+
+# Opportunity kinds whose alternative is the lower price a saving was found at. An
+# anomaly's or a contract breach's alternative is the raised price, so they carry none.
+_FOUND_AT_ALTERNATIVE = (OpportunityKind.CHEAPER_QUOTE.value, OpportunityKind.CONSOLIDATION.value)
 
 _REACHED: dict[str, tuple[str, ...]] = {
     "identified": tuple(stage.value for stage in SavingsStage if stage != SavingsStage.CANCELLED),
@@ -606,6 +612,17 @@ async def events(
         filters.append(SavingsEvent.supplier_id == supplier_id)
     if period_from is not None or period_to is not None:
         filters.append(_any_stage_in(period_from, period_to))
+    # The price a saving was found at is its opportunity's alternative, the quote line or
+    # observation its quote evidence cites, as stored (#797).
+    # ponytail: read live, so a later re-normalization of that line shows here; snapshot
+    # it on the event in mark_identified if that ever drifts from identified_savings.
+    found_observation = aliased(PriceObservation)
+    found_price = case(
+        (
+            Opportunity.kind.in_(_FOUND_AT_ALTERNATIVE),
+            func.coalesce(QuoteLine.normalized_unit_price, found_observation.normalized_unit_price),
+        ),
+    )
     statement = (
         select(
             SavingsEvent.id,
@@ -619,6 +636,7 @@ async def events(
             SavingsEvent.baseline_date,
             SavingsEvent.baseline_source,
             SavingsEvent.baseline_price,
+            found_price.label("found_price"),
             SavingsEvent.target_price,
             SavingsEvent.agreed_price,
             SavingsEvent.realized_price,
@@ -647,6 +665,26 @@ async def events(
             and_(Approval.id == SavingsEvent.approval_id, Approval.tenant_id == tenant_id),
         )
         .outerjoin(AppUser, AppUser.id == Approval.decided_by)
+        .outerjoin(
+            Opportunity,
+            and_(Opportunity.id == SavingsEvent.opportunity_id, Opportunity.tenant_id == tenant_id),
+        )
+        .outerjoin(
+            QuoteLine,
+            and_(
+                Opportunity.alternative_type == "quote_line",
+                QuoteLine.id == Opportunity.alternative_id,
+                QuoteLine.tenant_id == tenant_id,
+            ),
+        )
+        .outerjoin(
+            found_observation,
+            and_(
+                Opportunity.alternative_type == "price_observation",
+                found_observation.id == Opportunity.alternative_id,
+                found_observation.tenant_id == tenant_id,
+            ),
+        )
         .where(*filters)
         .order_by(SavingsEvent.created_at, SavingsEvent.id)
     )

@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -169,6 +170,7 @@ async def test_agent_run_written_with_tokens_and_cost(
     client = FakeClient([response({"answer": "ok"}, input_tokens=1000, output_tokens=2000)])
     gateway, sink = provider(configured, monkeypatch, client=client)
 
+    before = datetime.now(UTC)
     await gateway.complete_structured(
         prompt=prompt(), schema=Answer, user_blocks=[], subject=subject()
     )
@@ -177,6 +179,10 @@ async def test_agent_run_written_with_tokens_and_cost(
     run = sink.rows[0]
     assert (run.status, run.input_tokens, run.output_tokens) == ("ok", 1000, 2000)
     assert run.cost_usd == Decimal("0.005")
+    # The model step's start, so the activity screen can place it among the run's tools (#796).
+    assert run.started_at is not None
+    assert before - timedelta(milliseconds=50) <= run.started_at <= datetime.now(UTC)
+    assert run.block_code is None
 
 
 async def test_agent_run_written_on_failure_with_error(
@@ -281,6 +287,7 @@ async def test_safety_finish_reason_raises_model_refused_and_marks_blocked(
 
     assert raised.value.status == "blocked"
     assert sink.rows[0].status == "blocked"
+    assert sink.rows[0].block_code == "model_refused"
 
 
 async def test_max_tokens_finish_reason_raises_schema_mismatch(

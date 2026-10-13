@@ -1,17 +1,21 @@
 import { test, expect } from "../fixtures";
 
-// Flow: preview and the Monday digest switch (issues 271, 794). The preview is the job's own
+// Flow: preview and the Monday digest switch (issues 271, 794, 797). The preview is the job's own
 // rendering, shown in a sandboxed frame; the switch writes the opt-out through PUT /me/digest.
 test.describe("digest", () => {
   test("preview on the seed reads like the email: header fields, then the waiting block", async ({ buyer, buyerApi }) => {
     await buyer.goto("/digest");
     const subject = buyer.getByTestId("digest-subject");
-    await expect(subject).toContainText(/opportunit/);
+    await expect(subject).toContainText(/saving.* worth .* a year/);
+    // The week the digest reports, as dates.
+    await expect(buyer.getByText(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})? to [A-Z][a-z]{2} \d{1,2}, \d{4}$/)).toBeVisible();
     const frame = buyer.frameLocator('iframe[title="Weekly digest preview"]');
+    await expect(frame.getByText(/^About .* a year$/).first()).toBeVisible();
+    await expect(frame.getByRole("link", { name: "Review in APRON" }).first()).toBeVisible();
     await expect(frame.getByText(/Waiting on you/)).toBeVisible();
     await expect(frame.getByText(/Realized this month/)).toBeVisible();
 
-    // The frame shows what the API renders: the same opportunity count in the subject line.
+    // The frame shows what the API renders: the same saving count in the subject line.
     const preview = await buyerApi.json<{ subject: string }>("GET", "/digest/preview/json");
     await expect(subject).toHaveText(preview.subject);
   });

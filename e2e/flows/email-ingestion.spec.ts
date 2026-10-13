@@ -152,10 +152,11 @@ test.describe("email-ingestion", () => {
     expect(await emailDocs(buyerApi, id)).toEqual([]);
   });
 
-  test("supplier email shows the forwarding address first, then each way mail arrives", async ({ admin, adminApi, allow }) => {
-    // Mailbox sync (Nylas) is off on the local stack: GET /mailboxes still lists (none in the seed), and
-    // connect answers 404 feature_disabled on purpose, which the page shows as sync off here.
-    allow(404, /\/mailboxes(\/connect)?$/);
+  test("supplier email shows the forwarding address first, then each way mail arrives", async ({ admin, adminApi }) => {
+    // Mailbox sync (Nylas) is off on the local stack: GET /mailboxes lists (none in the seed) and says so (#797),
+    // so the page shows sync off before anyone clicks Connect.
+    const mailboxes = await adminApi.json<{ sync_enabled: boolean; items: unknown[] }>("GET", "/mailboxes");
+    expect(mailboxes.sync_enabled).toBe(false);
     const settings = await adminApi.json<{ ingest_address: string }>("GET", "/settings");
     const stats = await adminApi.json<{ manual_forward_count_this_month: number }>("GET", "/ingest/stats");
     // Server: the address shown is the one the ingest endpoint resolves; the seed alone has email documents.
@@ -165,19 +166,20 @@ test.describe("email-ingestion", () => {
 
     await admin.goto("/setup/email");
     await expect(admin.getByTestId("ingest-address")).toContainText(env.ingestAddress);
+    await expect(admin.getByText("Mailbox sync is off in this deployment. Forwarding still works.")).toBeVisible();
     const google = admin.getByRole("row", { name: /Google mailbox/ });
-    await expect(google).toContainText("Not connected");
-    await expect(google).toContainText("forwarding works meanwhile");
+    await expect(google).toContainText("Off here");
+    await expect(google.getByRole("button", { name: "Connect" })).toHaveCount(0);
     const forward = admin.getByRole("row", { name: /You forward it/ });
     await expect(forward).toContainText("In use");
     await expect(forward).toContainText(`${forwarded.toString()} ${forwarded === 1 ? "email" : "emails"} this month`);
 
-    await google.getByRole("button", { name: "Connect" }).click();
-    await expect(admin.getByText("Mailbox sync is off in this deployment. Forwarding still works.")).toBeVisible();
+    await admin.goto("/setup/mailboxes");
+    await expect(admin.getByText("Mailbox sync is off in this deployment.")).toBeVisible();
+    await expect(admin.getByRole("button", { name: /connect a google mailbox/i })).toHaveCount(0);
   });
 
-  test("a buyer sees the forwarding address and no admin-only connect", async ({ buyer, buyerApi, allow }) => {
-    allow(404, /\/mailboxes$/);
+  test("a buyer sees the forwarding address and no admin-only connect", async ({ buyer, buyerApi }) => {
     // Server: any member reads the address; /settings stays admin-only.
     const address = await buyerApi.json<{ ingest_address: string }>("GET", "/ingest/address");
     expect(address.ingest_address).toBe(env.ingestAddress);
