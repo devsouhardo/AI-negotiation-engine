@@ -670,6 +670,7 @@ async def _finish(session: AsyncSession, run: ImportRun, **values: object) -> No
 
     An explicit UPDATE, not ORM attributes: the ORM would skip a value equal to the
     one it loaded, even though ``_publish_progress`` has since committed another.
+    The refresh hands callers (the import report) the row as written.
     """
 
     await session.execute(
@@ -677,6 +678,7 @@ async def _finish(session: AsyncSession, run: ImportRun, **values: object) -> No
         .where(ImportRun.id == run.id)
         .values(finished_at=datetime.now(UTC), **values)
     )
+    await session.refresh(run)
     await _audit_finished(session, run)
 
 
