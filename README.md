@@ -1,6 +1,6 @@
-# AI Procurement Negotiator
+# Supplier Negotiation Platform
 
-The AI Procurement Negotiator is a procurement execution system where AI proposes, deterministic code verifies, policy decides, and humans approve high-impact actions. Its durable asset is an evidence-backed Procurement Ledger for suppliers, items, quotes, contracts, orders, invoices, negotiations, and savings events. The local stack supports quote ingestion through controlled negotiation drafts while tenant isolation, auditability, and deterministic calculations remain system boundaries.
+A supplier negotiation platform: a procurement execution system where AI proposes, deterministic code verifies, policy decides, and humans approve high-impact actions. Its durable asset is an evidence-backed Procurement Ledger for suppliers, items, quotes, contracts, orders, invoices, negotiations, and savings events. The local stack supports quote ingestion through controlled negotiation drafts while tenant isolation, auditability, and deterministic calculations remain system boundaries.
 
 ## Quickstart
 
