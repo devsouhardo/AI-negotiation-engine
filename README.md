@@ -1,6 +1,6 @@
 # APRON
 
-APRON is the Ledgercross AI Procurement Negotiator, a procurement execution system where AI proposes, deterministic code verifies, policy decides, and humans approve high-impact actions. Its durable asset is an evidence-backed Procurement Ledger for suppliers, items, quotes, contracts, orders, invoices, negotiations, and savings events. The local stack supports quote ingestion through controlled negotiation drafts while tenant isolation, auditability, and deterministic calculations remain system boundaries.
+APRON is the AI Procurement Negotiator, a procurement execution system where AI proposes, deterministic code verifies, policy decides, and humans approve high-impact actions. Its durable asset is an evidence-backed Procurement Ledger for suppliers, items, quotes, contracts, orders, invoices, negotiations, and savings events. The local stack supports quote ingestion through controlled negotiation drafts while tenant isolation, auditability, and deterministic calculations remain system boundaries.
 
 ## Quickstart
 
